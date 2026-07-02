@@ -106,13 +106,15 @@ Phases 1–3 add **zero fields to traces** and move **zero hashes**. `grounding.
 - [x] Analysis-side dense channel: `criteria_correct` (None-before-dispatch), `pooled_criterion_rate` (None-counts-against), dense↔sparse property test, `trace_schema_version` in `load_run` homogeneity.
 - **Gate: PASSED** — 329 tests green, ruff clean on all touched files, happy-path grounds to float on genuine fixtures, `grading_contract_hash` + `content_hash` byte-identical to the pre-Phase-1 baseline (asserted).
 
-### Phase 2 — Family A build + dev screen
-- [ ] Base-rowset gold + five predicates (DuckDB-fixture unit tests incl. NULL-motion_text row); generator with split; fabricated-name twins + token-LIKE absence guard; solver-map registration + `NUMERIC_FIELDS==GOLD_KEYS` test + sync test.
-- [ ] Dev screen, haiku+sonnet × ours (`--backend agent-sdk`, sequential): **first the definition-misread trace read** (a 40% all-pass from prompt ambiguity looks identical to one from difficulty and invalidates the family), then lazy dial iteration. Sidecar grounding over dev trajectories (parser hardening + early 2×2 look on dev only).
-- **Gate (hard):** promoted rung: sonnet+ours all-pass ∈ [30%,70%], haiku < sonnet, per-field spread (no single killer field), definitions clean.
+### Phase 2 — Family A build + dev screen — ✅ COMPLETE (rung ACCEPTED with documented deviation)
+- [x] Family A built (`7f49833`): five predicates single-sourced in `grounding.py` (gold imports them — zero drift possible); base-rowset gold with STOP-and-surface asserts (vocab drift / NULL tallies / result↔tally consistency); fabricated-NAME twins + token-LIKE guard; all-map registration + `NUMERIC_FIELDS==GOLD_KEYS`; gold==recompute correspondence test on the captured fixture member. 340 tests green; hashes unmoved.
+- [x] Dev screen `briefdev0` (n=10, k=1, dev split, agent-sdk): **haiku 10% / sonnet 80% ITT all-pass**; haiku hallucination 50%; both tiers use the intended strategy (find_people → detailed tool → run_python → submit). Pooled criterion rate: haiku 0.73, sonnet 1.00.
+- [x] **Definition trace-read CLEAN**: sonnet 8/8 perfect on completions with the same prompt; haiku misses are code bugs, not misreads (captured script hardcoded `result_idx==2`, silently dropping all 159 'Agreed to' events → the systematic ~110-vote losing_side undercount).
+- [x] **Grounding live on first contact** (sidecar 2×2 on dev trajectories): all 5 haiku hallucinations UNGROUNDED (own-records recompute contradicts the answer — the miscalculation-catch), all 9 correct answers grounded; coverage 100%.
+- **Gate outcome (user-ratified 2026-07-02): rung ACCEPTED with a documented deviation.** haiku ≪ sonnet ✓; per-field spread ✓ (losing_side 5, suspension_yea/narrow_wins/pivotal 1 each); definitions clean ✓; sonnet band [30,70] **failed high** — 80% ITT / **100% conditional** (only losses are 300s timeouts; mean sonnet latency 277s rides the cap). The conditional ceiling is STRUCTURAL: with run_python + the bulk tool, any deterministic predicate set is one correct script away for a strong coder-agent (the covoting lesson resurfacing). Consistent with the RLVR pivot (tier separation is the goal — and it is dramatic). Deviation + rationale carried into REV 4.7; dial iteration declined as low-expected-value; the ours timeout cap (277s mean vs 300s limit) flagged as an as-run-caps decision for REV 4.7.
 
-### Phase 3 — CONTINGENT Family B
-- [ ] Only if Family A misses its band after two dial iterations or drops `pivotal`. Same registration path; watch the tally-shortlist shortcut.
+### Phase 3 — CONTINGENT Family B — NOT TRIGGERED
+- Family A's rung was accepted (Phase-2 gate, user-ratified deviation) with `pivotal` intact → the contingency condition never fired. Family B remains fully spec'd as a future option.
 
 ### Phase 4 — REV 4.7 freeze → the bump → powered validation run → report
 - [ ] **REV 4.7** (before any powered cell): grounding reconciliation definitions verbatim; dense-metric encoding (None-against) ; bucket semantics (unchanged — pinned); promoted rung(s); salt addendum reference; validation gates; n/k from dev evidence + discordance rule; runtime budget; **ingestion-quiescence rule** (fingerprint-equality resume guard makes mid-run ingestion fatal-by-design; remedy = fresh run_id, never an override — scar: `lab/runs/contaminated_pre45ms/`).
