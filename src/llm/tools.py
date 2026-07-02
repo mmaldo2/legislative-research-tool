@@ -215,6 +215,39 @@ RESEARCH_TOOLS = [
         },
     },
     {
+        "name": "get_member_voting_record_detailed",
+        "description": (
+            "Get one member's recorded option on each roll call they voted on in a (congress, "
+            "chamber) window, WITH each event's outcome context (result, yea/nay totals, motion "
+            "text) in one bulk call. Use this instead of per-event lookups when you need to "
+            "combine how the member voted with how each vote turned out. The response is compact "
+            "columnar: `legend` holds lookup tables (`id_prefix`, `options`, `results`, "
+            "`motions`) and `columns` names each position; `rows` is a list of "
+            "[vote_event_id_suffix, option_idx, result_idx, yes_count, no_count, motion_idx] — "
+            "reconstruct each record by prepending legend.id_prefix to the suffix and indexing "
+            "the legend lists. Use the person_id from find_people. An error means no such member "
+            "voted in that window."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "person_id": {
+                    "type": "string",
+                    "description": "The member's person id (from find_people).",
+                },
+                "congress": {
+                    "type": "string",
+                    "description": "The Congress number (e.g. '118').",
+                },
+                "chamber": {
+                    "type": "string",
+                    "description": "The chamber: 'house' or 'senate'.",
+                },
+            },
+            "required": ["person_id", "congress", "chamber"],
+        },
+    },
+    {
         "name": "list_jurisdictions",
         "description": (
             "List all available jurisdictions (states, territories, and federal) with their "

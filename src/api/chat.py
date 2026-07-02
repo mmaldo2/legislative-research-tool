@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 import uuid
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
@@ -534,6 +535,112 @@ async def _tool_get_member_voting_record(
         return json.dumps({"error": "Failed to retrieve the member voting record."})
 
 
+def _encode_detailed_records(
+    person_id: str, congress: str, chamber: str, rows: list[tuple]
+) -> str:
+    """Compact COLUMNAR encoding of a member's voting record with per-event context.
+
+    Legend tables (options/results/motions) replace repeated strings with small indices, and the
+    shared event-id prefix is factored out — measured at ~35KB / ~8.8k tokens for a full-attendance
+    118-House member vs ~217KB naive per-record objects (Round 2R Phase 0 sizing). Pure function
+    (no DB) so the encoding is hermetically testable. Row tuples: (vote_event_id, option, result,
+    yes_count, no_count, motion_text); a NULL motion_text encodes as "" (defensive — none exist
+    in reconciled windows).
+    """
+    options = sorted({r[1] for r in rows})
+    results = sorted({r[2] for r in rows})
+    motions = sorted({r[5] if r[5] is not None else "" for r in rows})
+    o_idx = {v: i for i, v in enumerate(options)}
+    r_idx = {v: i for i, v in enumerate(results)}
+    m_idx = {v: i for i, v in enumerate(motions)}
+    ids = [r[0] for r in rows]
+    prefix = os.path.commonprefix(ids) if len(ids) > 1 else ""
+    return json.dumps(
+        {
+            "person_id": person_id,
+            "congress": congress,
+            "chamber": chamber,
+            "count": len(rows),
+            "legend": {
+                "id_prefix": prefix,
+                "options": options,
+                "results": results,
+                "motions": motions,
+                "columns": [
+                    "vote_event_id_suffix",
+                    "option_idx",
+                    "result_idx",
+                    "yes_count",
+                    "no_count",
+                    "motion_idx",
+                ],
+            },
+            "rows": [
+                [
+                    r[0][len(prefix) :],
+                    o_idx[r[1]],
+                    r_idx[r[2]],
+                    r[3],
+                    r[4],
+                    m_idx[r[5] if r[5] is not None else ""],
+                ]
+                for r in rows
+            ],
+        },
+        separators=(",", ":"),
+    )
+
+
+async def _tool_get_member_voting_record_detailed(
+    arguments: dict[str, Any], db: AsyncSession, harness: LLMHarness
+) -> str:
+    """One member's option on each roll call in a (congress, chamber) window WITH per-event
+    context (result, tallies, motion text) in one bulk call — the joined row-set an agent needs
+    to compute outcome-aware aggregates (losing-side counts, margin analysis, motion
+    classification) without one get_vote_event call per event.
+
+    Response is compact columnar (see _encode_detailed_records): a `legend` of lookup tables +
+    `rows` of indices. 0 records -> the same not-found error shape as get_member_voting_record.
+    Guarded.
+    """
+    person_id = arguments.get("person_id", "")
+    congress = arguments.get("congress", "")
+    chamber = arguments.get("chamber", "")
+    try:
+        stmt = (
+            select(
+                VoteRecord.vote_event_id,
+                VoteRecord.option,
+                VoteEvent.result,
+                VoteEvent.yes_count,
+                VoteEvent.no_count,
+                VoteEvent.motion_text,
+            )
+            .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+            .join(Bill, Bill.id == VoteEvent.bill_id)
+            .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+            .where(
+                VoteRecord.person_id == person_id,
+                LegislativeSession.identifier == congress,
+                VoteEvent.chamber == chamber,
+            )
+            .order_by(VoteRecord.vote_event_id)
+        )
+        rows = (await db.execute(stmt)).all()
+        if not rows:
+            return json.dumps(
+                {"error": f"Member '{person_id}' not found in {chamber} Congress {congress}."}
+            )
+        return _encode_detailed_records(person_id, congress, chamber, [tuple(r) for r in rows])
+    except Exception:
+        logger.exception(
+            "get_member_voting_record_detailed failed for person=%r congress=%r",
+            person_id,
+            congress,
+        )
+        return json.dumps({"error": "Failed to retrieve the detailed member voting record."})
+
+
 async def _tool_list_jurisdictions(
     arguments: dict[str, Any], db: AsyncSession, harness: LLMHarness
 ) -> str:
@@ -766,6 +873,7 @@ _TOOL_HANDLERS: dict[str, _ToolHandler] = {
     "list_vote_events": _tool_list_vote_events,
     "find_people": _tool_find_people,
     "get_member_voting_record": _tool_get_member_voting_record,
+    "get_member_voting_record_detailed": _tool_get_member_voting_record_detailed,
     "list_jurisdictions": _tool_list_jurisdictions,
     "find_similar_bills": _tool_find_similar_bills,
     "analyze_version_diff": _tool_analyze_version_diff,

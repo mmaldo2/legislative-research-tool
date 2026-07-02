@@ -97,14 +97,14 @@ Phases 1–3 add **zero fields to traces** and move **zero hashes**. `grounding.
 - [x] **(d) Web-arm exclusion-resolvability probe**: CONFIRMED — `motion_text` is verbatim the Clerk's public `vote-question` field (proven by fetch); exclusion phrased in prompt using the same public strings.
 - **Gate: ALL PASS** — distribution ≥ floor; exclusion list finalized; payload fits budgets; parser assumption verified.
 
-### Phase 1 — T0 tool + grounding core + split plumbing (no contract movement, no new trace fields)
-- [ ] `get_member_voting_record_detailed` (`src/api/chat.py` handler + `src/llm/tools.py` schema + `RESEARCH_TOOLS`; one MCP-schema assert test); `TEMPLATE_TOOLS` E1 entry (safe pre-registration — sync test is one-directional).
-- [ ] `lab/grounding.py`: name-keyed allowlist parser (new tool shape + existing ours tools) + recompute dispatch + decision table. **Fixture source pinned**: call the extended handler directly against the live DB, wrap the genuine result string in a synthetic trajectory (fixtures-not-mocks); re-harden later against genuine Phase-2 dev trajectories — that is the deferred-bump rationale, stated.
-- [ ] Full H1 test battery + failure-shaped fixtures + v1⇒grounded-None assertion + deterministic/infra-gate tests.
-- [ ] `manifest.stamp_hashes` equality guard + idempotent-restamp test + `module_hashes` stamp.
-- [ ] Split: `_split_bucket`, resolve-time partial binding, `--split` CLI (E1 default `"dev"`, hard-error on non-split-aware), audit function + tests. **Commit the salt addendum** (doc SHA recorded).
-- [ ] Analysis-side dense extension: per-field decomposition (`None`-before-dispatch), pooled rate (None-counts-against), dense↔sparse property test, `trace_schema_version` in `load_run` homogeneity.
-- **Gate:** `pytest tests/test_lab/` + `ruff` green; happy-path grounds to float on the synthetic-real fixture; `grading_contract_hash` UNMOVED (asserted).
+### Phase 1 — T0 tool + grounding core + split plumbing (no contract movement, no new trace fields) — ✅ COMPLETE
+- [x] `get_member_voting_record_detailed` shipped (handler + pure `_encode_detailed_records` + schema + `RESEARCH_TOOLS` + MCP assert + `TEMPLATE_TOOLS` E1 entry). Real payload: 31.7KB for a full-attendance member — smaller than the thin tool's 76KB.
+- [x] `lab/grounding.py`: name-keyed allowlist (thin + detailed shapes), recompute dispatch, full decision table, `grounding_eligible` gate (agent-kind + infra-subtype), `grounded_for_row`; dev-screen sidecar (`lab/experiments/grounding_sidecar.py`) stamping `grounding_code_hash`.
+- [x] 19-test battery on GENUINE fixtures (`tests/test_lab/fixtures/grounding/` — captured round-1 steps + direct live-DB handler calls): happy-path 1.0, field-granular contradiction, real-web→None, failure-shaped→non-evidence, empty-scope+zero→None, no-gold-leak (inspect-pinned signature), determinism, v1⇒grounded-None, `_CONTRACT_FILES` golden pin, recomputer/exempt coverage.
+- [x] `manifest.stamp_hashes` equality guard (idempotent restamp OK; movement → fresh run_id) + `module_hashes` {lift_instances, grounding, solvers} provenance stamp.
+- [x] Split shipped + **salt addendum committed @ `382ad05`** (before any dev screen or balance inspection): member-keyed 80/20, resolve-time `functools.partial` binding, `--split` CLI, resolved-split recorded per template in the manifest, `audit_split` re-derives membership and hard-fails leakage.
+- [x] Analysis-side dense channel: `criteria_correct` (None-before-dispatch), `pooled_criterion_rate` (None-counts-against), dense↔sparse property test, `trace_schema_version` in `load_run` homogeneity.
+- **Gate: PASSED** — 329 tests green, ruff clean on all touched files, happy-path grounds to float on genuine fixtures, `grading_contract_hash` + `content_hash` byte-identical to the pre-Phase-1 baseline (asserted).
 
 ### Phase 2 — Family A build + dev screen
 - [ ] Base-rowset gold + five predicates (DuckDB-fixture unit tests incl. NULL-motion_text row); generator with split; fabricated-name twins + token-LIKE absence guard; solver-map registration + `NUMERIC_FIELDS==GOLD_KEYS` test + sync test.

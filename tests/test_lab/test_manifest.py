@@ -36,6 +36,46 @@ def test_manifest_load_missing_raises(tmp_path):
         RunManifest.load("absent", tmp_path)
 
 
+def test_stamp_hashes_idempotent_same_value_restamp(tmp_path):
+    """run_matrix re-stamps once per template with the same ctx -- must stay a no-op."""
+    m = RunManifest(run_id="r2", params={}, rollout_seed=1)
+    ctx = _Ctx("CH", "COH", {"vote_events": 7})
+    m.stamp_hashes(ctx, tmp_path)
+    m.stamp_hashes(ctx, tmp_path)  # same values: no error
+    assert RunManifest.load("r2", tmp_path).grading_contract_hash == "CH"
+
+
+def test_stamp_hashes_refuses_moved_contract(tmp_path):
+    """The v1/v2 --resume footgun: resuming after ANY stamped surface moved must fail fast at
+    launch (fresh run_id is the remedy), never mix incomparable cells until analysis."""
+    m = RunManifest(run_id="r3", params={}, rollout_seed=1)
+    m.stamp_hashes(_Ctx("CH", "COH", {"vote_events": 7}), tmp_path)
+    with pytest.raises(RuntimeError, match="grading_contract_hash moved"):
+        m.stamp_hashes(_Ctx("CH-MOVED", "COH", {"vote_events": 7}), tmp_path)
+    with pytest.raises(RuntimeError, match="dataset_fingerprint moved"):
+        m.stamp_hashes(_Ctx("CH", "COH", {"vote_events": 8}), tmp_path)
+
+
+def test_stamp_hashes_records_module_provenance(tmp_path):
+    """module_hashes (lift gold SQL / grounding drafts / solver surface -- all outside both frozen
+    hashes) are stamped for provenance; old manifests without the field still load."""
+    from lab.manifest import _MODULE_HASH_FILES, module_hashes
+
+    m = RunManifest(run_id="r4", params={}, rollout_seed=1)
+    m.stamp_hashes(_Ctx("CH", "COH", {}), tmp_path)
+    stamped = RunManifest.load("r4", tmp_path).module_hashes
+    assert set(stamped) == set(_MODULE_HASH_FILES) == set(module_hashes())
+    assert all(len(v) == 64 for v in stamped.values())
+    # back-compat: a pre-round-2R manifest (no module_hashes key) still loads
+    raw = RunManifest.path_for("r4", tmp_path).read_text()
+    import json as _json
+
+    d = _json.loads(raw)
+    d.pop("module_hashes")
+    RunManifest.path_for("r5", tmp_path).write_text(_json.dumps({**d, "run_id": "r5"}))
+    assert RunManifest.load("r5", tmp_path).module_hashes == {}
+
+
 def test_classify_agent_error_turns_budget_vs_infra():
     from lab.solvers import _classify_agent_error
 

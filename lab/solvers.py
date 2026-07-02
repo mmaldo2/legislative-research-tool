@@ -298,6 +298,17 @@ for _lift_id, _frozen_id in (
     SUBMIT_SCHEMAS[_lift_id] = SUBMIT_SCHEMAS[_frozen_id]
     TEMPLATE_TOOLS[_lift_id] = TEMPLATE_TOOLS[_frozen_id]
 
+# Round 2R (E1) pre-registration: the compound-briefing family is provisioned the BULK evidence
+# tool (per-event result/tallies/motion context in one call) — a distinct tool NAME, not an opt-in
+# flag, so the grounding parser's name-keyed allowlist sees exactly one payload shape and the dev
+# screen never measures flag-discovery. GOLD_KEYS/SUBMIT_SCHEMAS/generator land in Phase 2
+# (lab/experiments/lift_instances.py); registering the tool subset early is safe (the sync test is
+# one-directional over the round-1 lift ids).
+TEMPLATE_TOOLS["lift.member_briefing5_118house"] = [
+    "find_people",
+    "get_member_voting_record_detailed",
+]
+
 
 def research_tool_for(name: str) -> dict:
     """The product RESEARCH_TOOLS def for a tool name (lazy import keeps product code off the

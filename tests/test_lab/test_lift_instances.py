@@ -184,3 +184,58 @@ def test_pairwise_live_shape_disjoint_and_no_leak():
             assert a not in i.prompt and b not in i.prompt  # names in prompt, not internal ids
     finally:
         conn.close()
+
+
+# --- Round 2R: dev/holdout split (pure) --------------------------------------------------------
+class TestSplit:
+    def test_bucket_deterministic_and_binary(self):
+        from lab.experiments.lift_instances import member_split_bucket
+
+        ids = [f"p{i}" for i in range(500)]
+        buckets = [member_split_bucket(i) for i in ids]
+        assert set(buckets) <= {"dev", "holdout"}
+        assert buckets == [member_split_bucket(i) for i in ids]  # deterministic
+
+    def test_split_ratio_roughly_80_20(self):
+        from lab.experiments.lift_instances import member_split_bucket
+
+        ids = [f"m{i:04d}" for i in range(2000)]
+        dev = sum(1 for i in ids if member_split_bucket(i) == "dev")
+        assert 0.75 < dev / len(ids) < 0.85  # 80% nominal
+
+    def test_split_universe_filter_and_all_identity(self):
+        from lab.experiments.lift_instances import _split_universe, member_split_bucket
+
+        ids = [f"p{i}" for i in range(100)]
+        assert _split_universe(ids, "all") == ids  # round-1 --resume back-compat: IDENTITY
+        dev = _split_universe(ids, "dev")
+        hold = _split_universe(ids, "holdout")
+        assert sorted(dev + hold) == sorted(ids) and dev and hold
+        assert all(member_split_bucket(i) == "dev" for i in dev)
+        with pytest.raises(ValueError, match="split must be"):
+            _split_universe(ids, "test")
+
+    def test_salt_is_the_committed_value(self):
+        """GOLDEN: the salt is pre-committed (docs/plans/2026-07-02-round2r-split-salt-addendum
+        .md); changing it after any dev screen is a protocol violation, not a refactor."""
+        from lab.experiments.lift_instances import SPLIT_SALT
+
+        assert SPLIT_SALT == "round2r-condorcet-2026-07-02"
+
+
+@pytest.mark.requires_pg
+def test_member_summary_split_dev_only_and_tagged():
+    from lab.experiments.lift_instances import member_split_bucket
+    from lab.precompute import Precomputed
+
+    conn = _conn()
+    try:
+        insts = generate_lift_member_summary(conn, 8, 42, Precomputed(), split="dev")
+        for i in insts:
+            if i.is_refusal:
+                assert "split" not in i.params  # twins are split-exempt
+            else:
+                assert i.params["split"] == "dev"
+                assert member_split_bucket(i.params["person_id"]) == "dev"
+    finally:
+        conn.close()

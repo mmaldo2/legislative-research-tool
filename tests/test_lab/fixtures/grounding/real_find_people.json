@@ -1,0 +1,9 @@
+{
+ "tool": "find_people",
+ "arguments": {
+  "name": "Suzanne Bonamici",
+  "congress": "118",
+  "chamber": "house"
+ },
+ "result": "{\"people\": [{\"person_id\": \"B001278\", \"name\": \"Rep. Bonamici, Suzanne [D-OR-1]\"}], \"count\": 1}"
+}

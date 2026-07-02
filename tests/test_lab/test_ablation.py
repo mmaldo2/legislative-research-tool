@@ -159,3 +159,46 @@ class TestAggregateBySwitcher:
         agg = _aggregate_by_switcher(cells)
         assert agg["Amash"]["hallucination"] == 2 and agg["Amash"]["correct"] == 1
         assert agg["Sinema"]["correct"] == 1
+
+
+# --- Round 2R: resolve-time split binding ------------------------------------------------------
+def test_bind_split_defaults_and_binding():
+    from types import SimpleNamespace
+
+    from lab.ablation import _bind_split
+
+    calls = {}
+
+    def gen(conn, n, seed, pre, *, split="all"):
+        calls["split"] = split
+        return []
+
+    t = SimpleNamespace(
+        name="lift_x", template_id="lift.x", generate=gen, split_aware=True, default_split="all"
+    )
+    # unspecified -> template default ('all' for round-1 lift templates: --resume back-compat)
+    bound = _bind_split(t, None)
+    bound.generate(None, 1, 42, None)
+    assert calls["split"] == "all"
+    # explicit dev binds through the partial; prepare_run's positional call shape is preserved
+    _bind_split(t, "dev").generate(None, 1, 42, None)
+    assert calls["split"] == "dev"
+    # an E1-style template defaults to dev when unspecified (forgotten flag cannot leak holdout)
+    e1 = SimpleNamespace(
+        name="lift_e1", template_id="lift.e1", generate=gen, split_aware=True, default_split="dev"
+    )
+    _bind_split(e1, None).generate(None, 1, 42, None)
+    assert calls["split"] == "dev"
+
+
+def test_bind_split_hard_errors_on_non_split_aware():
+    from types import SimpleNamespace
+
+    import pytest as _pytest
+
+    from lab.ablation import _bind_split
+
+    frozen = SimpleNamespace(name="vote_lookup", template_id="family1.vote_lookup", generate=None)
+    assert _bind_split(frozen, None) is frozen  # untouched without a request
+    with _pytest.raises(SystemExit, match="not split-aware"):
+        _bind_split(frozen, "dev")
