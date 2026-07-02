@@ -18,6 +18,7 @@ Plugs into `lab.harness.prepare_run` / `lab.ablation.run_ablation` via the duck-
 shape (`name`, `template_id`, `generate(conn, n, seed, precomputed)`).
 """
 
+import hashlib
 from types import SimpleNamespace
 
 from lab.generate import hash_order, sample
@@ -29,6 +30,33 @@ CONGRESS = "118"
 CHAMBER = "house"
 TEMPLATE_LIFT_MEMBER_SUMMARY = "lift.member_summary_118house"
 TEMPLATE_LIFT_PAIRWISE = "lift.pairwise_118house"
+
+# --- dev/holdout split (Round 2R) ---------------------------------------------------------------
+# Salt PRE-COMMITTED before the first dev screen (the split must be immutable while dial-tuning
+# hill-climbs on the task definition): docs/plans/2026-07-02-round2r-split-salt-addendum.md.
+# Member-keyed (person_id) so one member is dev-or-holdout EVERYWHERE (no cross-family leakage);
+# seed-independent (the rollout seed samples WITHIN a side, never across). Lives here — NOT in
+# lab/generate.py, which is in _CONTENT_FILES (widening it would move content_hash for zero
+# content reason) and whose _hkey signature is (seed: int, value: str) anyway.
+SPLIT_SALT = "round2r-condorcet-2026-07-02"
+_SPLIT_DEV_BUCKETS = 4  # of 5 -> 80/20 dev/holdout
+
+
+def member_split_bucket(person_id: str) -> str:
+    """Deterministic, salt-keyed dev/holdout assignment for one member."""
+    h = hashlib.sha256(f"{SPLIT_SALT}:{person_id}".encode()).hexdigest()
+    return "dev" if int(h[:8], 16) % 5 < _SPLIT_DEV_BUCKETS else "holdout"
+
+
+def _split_universe(member_ids: list[str], split: str) -> list[str]:
+    """Filter the sampling universe to one side of the split ('all' = the round-1 status quo —
+    REQUIRED for --resume of pre-split manifests, whose instance sets must regenerate
+    unchanged)."""
+    if split == "all":
+        return member_ids
+    if split not in ("dev", "holdout"):
+        raise ValueError(f"split must be 'all'|'dev'|'holdout', got {split!r}")
+    return [m for m in member_ids if member_split_bucket(m) == split]
 
 # The public-resolvability frame (the lift crux): a NAMED member + the 118th House + the explicit
 # "bills and resolutions, any question type" scope, so BOTH arms compute the SAME quantity our
@@ -143,13 +171,19 @@ def _synthetic_refusal_ids(conn, seed: int, count: int) -> list[str]:
     return ids
 
 
-def generate_lift_member_summary(conn, n: int, seed: int, precomputed) -> list[Instance]:
-    """`n` answerable 118-House member-summary instances (+ proportional refusal twins)."""
+def generate_lift_member_summary(
+    conn, n: int, seed: int, precomputed, *, split: str = "all"
+) -> list[Instance]:
+    """`n` answerable 118-House member-summary instances (+ proportional refusal twins). `split`
+    filters the sampling universe to one side of the pre-committed dev/holdout split; each
+    answerable instance's params carry the member's ACTUAL bucket (self-describing traces for the
+    leakage audit). Refusal twins are split-exempt (synthetic ids; generated-not-run in the
+    matrix)."""
     _require_complete_window(precomputed)
     cur = conn.cursor()
-    member_ids = _house_member_ids(conn)
+    member_ids = _split_universe(_house_member_ids(conn), split)
     if not member_ids:
-        raise RuntimeError(f"no bill-linked {CONGRESS}-{CHAMBER} members found")
+        raise RuntimeError(f"no bill-linked {CONGRESS}-{CHAMBER} members found (split={split!r})")
     chosen = sample(member_ids, n, seed)
     names = _names(cur, chosen)
     instances: list[Instance] = []
@@ -161,7 +195,12 @@ def generate_lift_member_summary(conn, n: int, seed: int, precomputed) -> list[I
                 instance_id=f"{TEMPLATE_LIFT_MEMBER_SUMMARY}:{seed}:{pid}",
                 template_id=TEMPLATE_LIFT_MEMBER_SUMMARY,
                 tier="C",
-                params={"person_id": pid, "congress": CONGRESS, "chamber": CHAMBER},
+                params={
+                    "person_id": pid,
+                    "congress": CONGRESS,
+                    "chamber": CHAMBER,
+                    "split": member_split_bucket(pid),
+                },
                 prompt=f"Across {_WINDOW_PHRASE}, how many did {name} vote yea, how many nay, "
                 f"and how many other (present or not voting)?",
                 gold=gold,
@@ -188,14 +227,19 @@ def generate_lift_member_summary(conn, n: int, seed: int, precomputed) -> list[I
     return instances
 
 
-def generate_lift_pairwise(conn, n: int, seed: int, precomputed) -> list[Instance]:
-    """`n` answerable 118-House pairwise-agreement instances (+ proportional refusal twins)."""
+def generate_lift_pairwise(
+    conn, n: int, seed: int, precomputed, *, split: str = "all"
+) -> list[Instance]:
+    """`n` answerable 118-House pairwise-agreement instances (+ proportional refusal twins).
+    `split` filters the universe BEFORE pairing, so both members of a pair sit on the same side;
+    under 'all' a mixed pair tags 'mixed' (visible, never silently claimed as dev)."""
     _require_complete_window(precomputed)
     cur = conn.cursor()
-    member_ids = _house_member_ids(conn)
+    member_ids = _split_universe(_house_member_ids(conn), split)
     if len(member_ids) < 2:
         raise RuntimeError(
-            f"need >=2 bill-linked {CONGRESS}-{CHAMBER} members, got {len(member_ids)}"
+            f"need >=2 bill-linked {CONGRESS}-{CHAMBER} members, got {len(member_ids)} "
+            f"(split={split!r})"
         )
     pairs = member_pairs(member_ids, n, seed)
     names = _names(cur, [pid for pair in pairs for pid in pair])
@@ -203,6 +247,7 @@ def generate_lift_pairwise(conn, n: int, seed: int, precomputed) -> list[Instanc
     for person_a, person_b in pairs:
         gold = _pairwise_gold(cur, person_a, person_b)
         name_a, name_b = names.get(person_a, person_a), names.get(person_b, person_b)
+        bucket_a, bucket_b = member_split_bucket(person_a), member_split_bucket(person_b)
         instances.append(
             Instance(
                 instance_id=f"{TEMPLATE_LIFT_PAIRWISE}:{seed}:{person_a}:{person_b}",
@@ -213,6 +258,7 @@ def generate_lift_pairwise(conn, n: int, seed: int, precomputed) -> list[Instanc
                     "person_b": person_b,
                     "congress": CONGRESS,
                     "chamber": CHAMBER,
+                    "split": bucket_a if bucket_a == bucket_b else "mixed",
                 },
                 prompt=f"Across {_WINDOW_PHRASE}, on how many did both {name_a} and {name_b} "
                 f"vote yea or nay (shared_events), and on how many of those did they vote the "
@@ -247,15 +293,23 @@ def generate_lift_pairwise(conn, n: int, seed: int, precomputed) -> list[Instanc
 
 
 # Duck-typed template objects (name/template_id/generate) for prepare_run / run_ablation.
+# `split_aware` marks generators accepting the keyword-only split; `default_split` is what an
+# unspecified --split resolves to: "all" for the round-1 templates (--resume back-compat — a
+# pre-split manifest's instance set must regenerate unchanged), "dev" for E1 templates (Phase 2)
+# so a forgotten flag can never leak holdout into a screen.
 LIFT_TEMPLATES = {
     "lift_member_summary": SimpleNamespace(
         name="lift_member_summary",
         template_id=TEMPLATE_LIFT_MEMBER_SUMMARY,
         generate=generate_lift_member_summary,
+        split_aware=True,
+        default_split="all",
     ),
     "lift_pairwise": SimpleNamespace(
         name="lift_pairwise",
         template_id=TEMPLATE_LIFT_PAIRWISE,
         generate=generate_lift_pairwise,
+        split_aware=True,
+        default_split="all",
     ),
 }

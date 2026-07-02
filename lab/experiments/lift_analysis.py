@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from lab.graders import _match_field
 from lab.harness import RUNS_DIR
 from lab.manifest import RunManifest
 
@@ -193,15 +194,54 @@ def load_run(run_id: str, runs_dir: Path = RUNS_DIR) -> tuple[list[dict], RunMan
             r["grading_contract_hash"],
             r["content_hash"],
             json.dumps(r["dataset_fingerprint"], sort_keys=True),
+            # Round 2R: the schema version joins the homogeneity signature — v1/v2 mixing was
+            # previously blocked only INCIDENTALLY (the v2 bump also moves the contract hash);
+            # assert it directly so the coupling is an invariant, not an accident.
+            r.get("trace_schema_version", "v1"),
         )
         for r in rows
     }
     if len(sigs) != 1:
         raise RuntimeError(
-            f"run {run_id!r}: {len(sigs)} distinct (contract/content/fingerprint) signatures in "
-            f"the loaded rows -- a stale or cross-run file is mixed in; refusing to analyze."
+            f"run {run_id!r}: {len(sigs)} distinct (contract/content/fingerprint/schema) "
+            f"signatures in the loaded rows -- a stale or cross-run file is mixed in; "
+            f"refusing to analyze."
         )
+    audit_split(rows, manifest)  # leakage audit: dev-tagged runs must contain zero holdout rows
     return rows, manifest
+
+
+def audit_split(rows: list[dict], manifest) -> None:
+    """Round 2R leakage audit. For a manifest declaring split in {dev, holdout}: every answerable
+    row's member(s) must hash to the declared side under the PRE-COMMITTED salt (membership is
+    RE-DERIVED — the params tag alone is generator output, not proof), and the params tag must
+    agree. A declared 'all'/None split audits nothing (round-1 manifests). Refusal twins are
+    split-exempt (synthetic ids)."""
+    mparams = getattr(manifest, "params", None) or {}
+    resolved: dict = mparams.get("split_resolved") or {}
+    fallback = mparams.get("split")
+    if not resolved and fallback not in ("dev", "holdout"):
+        return
+    from lab.experiments.lift_instances import member_split_bucket  # lazy: salt owner
+
+    offenders = []
+    for r in rows:
+        if r.get("is_refusal"):
+            continue
+        declared = resolved.get(r.get("template_id"), fallback)
+        if declared not in ("dev", "holdout"):
+            continue  # 'all'/None for this template: nothing to audit
+        params = r.get("params") or {}
+        pids = [params[k] for k in ("person_id", "person_a", "person_b") if params.get(k)]
+        derived = {member_split_bucket(pid) for pid in pids}
+        if derived != {declared} or params.get("split") != declared:
+            offenders.append((r.get("instance_id"), sorted(derived), params.get("split")))
+    if offenders:
+        raise RuntimeError(
+            f"SPLIT LEAKAGE: {len(offenders)} answerable rows sit off their manifest-declared "
+            f"split side (first 5: {offenders[:5]}) -- the declared set is contaminated; "
+            f"do not analyze, do not reuse these instances."
+        )
 
 
 # APPARATUS failures (sandbox down / OOM / SDK-transport / auth / CREDIT exhaustion) -- NOT a
@@ -225,6 +265,49 @@ def _rep_success(row: dict) -> bool:
 
 def _rep_correct(row: dict) -> bool:
     return _rep_success(row) and row["verdict"]["subscores"].get("answer_correct") == 1.0
+
+
+def criteria_correct(row: dict) -> dict[str, float | None] | None:
+    """Round 2R dense channel (ANALYSIS-SIDE this round; record-level fields are the round-3
+    bump): per-field correctness for a `fields`-grader row, decomposed from the PERSISTED
+    gold/answer with the grader's own per-field equality (graders._match_field — no second ==).
+
+    Encoding: 1.0 correct / 0.0 wrong / None unanswered — the None check runs BEFORE dispatch
+    (an omitted field coerces to None, and _match_field(gold_int, None) would return a false
+    "wrong"; unanswered is a DIFFERENT training signal from wrong). Whole-row None when the row
+    is not per-field decomposable: non-fields grader, ineligible (answer_correct is None — the
+    refusal / over-refusal / format-fail population), or a non-dict answer.
+
+    Dense↔sparse tie (property-tested): for a coerced answer (key-set == gold's, guaranteed by
+    solvers.coerce building from GOLD_KEYS), all fields == 1.0 ⟺ answer_correct == 1.0. A
+    key-set MISMATCH row (impossible via coerce) grades answer_correct=0 while missing fields
+    decompose to None — the property holds only over the coerced population."""
+    if row.get("grader") != "fields":
+        return None
+    if row["verdict"]["subscores"].get("answer_correct") is None:
+        return None
+    gold, answer = row.get("gold"), row.get("answer")
+    if not isinstance(gold, dict) or not gold or not isinstance(answer, dict):
+        return None
+    return {
+        k: (None if answer.get(k) is None else float(_match_field(gv, answer.get(k))))
+        for k, gv in gold.items()
+    }
+
+
+def pooled_criterion_rate(rows: list[dict]) -> tuple[float | None, int]:
+    """The dense metric (the future hill-climb objective; all-pass stays the sparse headline).
+    Numerator: fields == 1.0. Denominator: ALL fields of every decomposable row — None
+    (unanswered) counts AGAINST, so strategic field-omission is never cheaper than a wrong
+    attempt (pre-registered in REV 4.7). Returns (rate | None, n_fields)."""
+    passed = total = 0
+    for r in rows:
+        crit = criteria_correct(r)
+        if crit is None:
+            continue
+        total += len(crit)
+        passed += sum(1 for v in crit.values() if v == 1.0)
+    return (passed / total if total else None), total
 
 
 def pair_by_instance(rows: list[dict]) -> dict[tuple[str, str, str], dict[str, list[dict]]]:

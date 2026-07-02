@@ -16,9 +16,11 @@ pop/restore in _asolve_sdk is a process-global race; never parallelize cells in-
 
 import argparse
 import asyncio
+import functools
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 from lab import templates
 from lab.experiments.lift_instances import LIFT_TEMPLATES
@@ -44,6 +46,30 @@ def _resolve_template(name):
     raise KeyError(
         f"unknown template {name!r}; "
         f"frozen={sorted(templates.TEMPLATE_REGISTRY)} lift={sorted(LIFT_TEMPLATES)}"
+    )
+
+
+def _bind_split(template, split: str | None):
+    """Bind the dev/holdout split at RESOLVE time (Round 2R): a functools.partial on the
+    duck-typed template object, so the frozen `prepare_run(template, n, seed, ...)` call
+    signature never changes. An unspecified split resolves to the template's `default_split`
+    ("all" for round-1 lift templates — --resume back-compat; "dev" for E1). Requesting a split
+    on a non-split-aware template (the frozen registry) is a hard error, not a silent no-op."""
+    aware = getattr(template, "split_aware", False)
+    effective = split if split is not None else getattr(template, "default_split", None)
+    if effective is None:
+        return template  # frozen template, no split requested: untouched
+    if not aware:
+        raise SystemExit(
+            f"--split {effective!r} requested but template {template.name!r} is not split-aware "
+            f"(only lift-study generators accept a split)"
+        )
+    return SimpleNamespace(
+        name=template.name,
+        template_id=template.template_id,
+        generate=functools.partial(template.generate, split=effective),
+        split_aware=True,
+        default_split=effective,
     )
 
 
@@ -173,7 +199,17 @@ def _fmt_pct(x: float) -> str:
 
 
 def run_ablation(
-    template_name, models, surfaces, n, seed, repeats, *, run_id=None, manifest=None, exclude=None
+    template_name,
+    models,
+    surfaces,
+    n,
+    seed,
+    repeats,
+    *,
+    run_id=None,
+    manifest=None,
+    exclude=None,
+    split=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -197,9 +233,14 @@ def run_ablation(
     else:
         print(f"  sandbox image ready: {_SANDBOX_IMAGE}")
 
-    template = _resolve_template(template_name)
+    template = _bind_split(_resolve_template(template_name), split)
     all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
     if manifest is not None:  # stamp the run's hashes before any cell (crash-safe provenance)
+        # record the RESOLVED per-template split (a None CLI value can resolve to a template's
+        # "dev" default) -- the leakage audit reads this, never the raw CLI knob.
+        manifest.params.setdefault("split_resolved", {})[template.template_id] = getattr(
+            template, "default_split", None
+        )
         manifest.stamp_hashes(ctx, RUNS_DIR)
     answerable = [i for i in all_instances if not i.is_refusal]  # answerable arm only (B1)
     by_kind = _partition_by_kind(answerable)
@@ -261,6 +302,7 @@ def run_matrix(
     prereg_sha=None,
     exclude=None,
     resume=False,
+    split=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -292,6 +334,7 @@ def run_matrix(
                 "sandbox_image": _SANDBOX_IMAGE,
                 "backend": "agent-sdk",
                 "exclude": sorted(exclude or set()),
+                "split": split,  # None -> per-template default ("all" round-1, "dev" E1)
             },
             rollout_seed=seed,
             prereg_doc_sha=prereg_sha,
@@ -309,6 +352,7 @@ def run_matrix(
             run_id=run_id,
             manifest=manifest,
             exclude=exclude,
+            split=split,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "
@@ -432,6 +476,9 @@ def main(argv=None) -> int:
     # resume an interrupted run-id: load its manifest + skip reps already on disk (long runs survive
     # machine sleep / interruption by re-launching with --resume).
     p.add_argument("--resume", action="store_true")
+    # dev/holdout split side (Round 2R). Unset -> the template's default ("all" for round-1 lift
+    # templates, "dev" for E1); explicit "holdout" is a post-freeze act (leakage-audited).
+    p.add_argument("--split", default=None, choices=["all", "dev", "holdout"])
     args = p.parse_args(argv)
     template_names = [t.strip() for t in args.template.split(",")]
     models = [m.strip() for m in args.models.split(",")]
@@ -449,10 +496,13 @@ def main(argv=None) -> int:
             prereg_sha=args.prereg_sha,
             exclude=exclude,
             resume=args.resume,
+            split=args.split,
         )
     else:  # back-compat: no manifest, single or multi template
         for name in template_names:
-            run_ablation(name, models, surfaces, args.n, args.seed, args.repeats)
+            run_ablation(
+                name, models, surfaces, args.n, args.seed, args.repeats, split=args.split
+            )
     return 0
 
 
