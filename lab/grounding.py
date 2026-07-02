@@ -139,8 +139,125 @@ def records_from_trajectory(trajectory: list | None) -> list[dict]:
             ev, pid = rec.get("vote_event_id"), rec.get("person_id")
             if not ev or not pid:
                 continue
+            # Context-aware merge: a later THIN record must not evict an earlier DETAILED one
+            # (the briefing recompute needs event context; keep the richer record, last-write-wins
+            # only on a tie in richness).
+            old = dedup.get((pid, ev))
+            if old is not None and _richness(old) > _richness(rec):
+                continue
             dedup[(pid, ev)] = rec
     return list(dedup.values())
+
+
+def _richness(rec: dict) -> int:
+    return sum(1 for v in rec.values() if v is not None)
+
+
+# --- Family-A briefing predicates (Round 2R E1) -------------------------------------------------
+# SINGLE SOURCE for the five briefing semantics: the GOLD builder (lift_instances imports these —
+# non-frozen importing to-be-frozen, never the reverse) and the grounding recompute both call the
+# same functions, so gold and reconciliation cannot drift. Definitions pinned from the Phase-0
+# censuses (docs/plans/2026-07-02-round2r-phase0-findings.md) and restated verbatim in the prompt.
+
+PASSED_RESULTS = frozenset({"Passed", "Agreed to"})
+FAILED_RESULTS = frozenset({"Failed"})
+_SUSPENSION_PREFIX = "on motion to suspend the rules"  # 2/3 threshold; 240/1210 in-window
+_VETO_OVERRIDE = "passage, objections of the president to the contrary notwithstanding"  # 7 events
+
+
+def is_suspension(motion_text: Any) -> bool:
+    return isinstance(motion_text, str) and motion_text.strip().lower().startswith(
+        _SUSPENSION_PREFIX
+    )
+
+
+def is_supermajority_question(motion_text: Any) -> bool:
+    """The finalized exclusion (Phase-0): suspension-of-the-rules + veto-override. A None/absent
+    motion_text is EXCLUDED from the majority universe (conservative; census: zero in-window)."""
+    if not isinstance(motion_text, str):
+        return True
+    m = motion_text.strip().lower()
+    return m.startswith(_SUSPENSION_PREFIX) or m == _VETO_OVERRIDE
+
+
+def classify_result(result: Any) -> bool | None:
+    """True = passed-class, False = failed-class, None = unclassifiable (vocab drift; the GOLD
+    path pre-asserts the vocabulary and never sees None — the recompute path skips the row)."""
+    if result in PASSED_RESULTS:
+        return True
+    if result in FAILED_RESULTS:
+        return False
+    return None
+
+
+def briefing_fields(rows: list[dict]) -> dict[str, int]:
+    """The five Family-A fields over one member's joined (option, result, yes_count, no_count,
+    motion_text) rows. LENIENT row handling (recompute path): a row with an unclassifiable
+    result or missing tallies is skipped for the fields that need them — the gold path pre-runs
+    `assert_briefing_rows` so lenient == strict there.
+
+    - votes_cast:      rows where the member voted yea or nay (any question type)
+    - losing_side:     yea on failed-class OR nay on passed-class (any question type)
+    - suspension_yea:  yea on a suspension-of-the-rules question
+    - narrow_wins:     majority-universe only — winning side with |yes-no| <= 5
+    - pivotal:         majority-universe only — the flip predicate under the House tie-fails
+                       rule: (passed ∧ yea ∧ yes-no <= 2) ∨ (failed ∧ nay ∧ no-yes <= 1)
+    """
+    fields = {
+        "votes_cast": 0,
+        "losing_side": 0,
+        "suspension_yea": 0,
+        "narrow_wins": 0,
+        "pivotal": 0,
+    }
+    for r in rows:
+        option = r.get("option")
+        cast = option in ("yea", "nay")
+        if cast:
+            fields["votes_cast"] += 1
+        passed = classify_result(r.get("result"))
+        if cast and passed is not None:
+            if (option == "yea" and not passed) or (option == "nay" and passed):
+                fields["losing_side"] += 1
+        if option == "yea" and is_suspension(r.get("motion_text")):
+            fields["suspension_yea"] += 1
+        yes, no = r.get("yes_count"), r.get("no_count")
+        if (
+            cast
+            and passed is not None
+            and isinstance(yes, int)
+            and isinstance(no, int)
+            and not is_supermajority_question(r.get("motion_text"))
+        ):
+            winning = (passed and option == "yea") or (not passed and option == "nay")
+            if winning and abs(yes - no) <= 5:
+                fields["narrow_wins"] += 1
+            if (passed and option == "yea" and yes - no <= 2) or (
+                not passed and option == "nay" and no - yes <= 1
+            ):
+                fields["pivotal"] += 1
+    return fields
+
+
+def assert_briefing_rows(rows: list[dict]) -> None:
+    """GOLD-path gate (STOP-and-surface, per the lab hard rules): every result must classify
+    (the in-window vocabulary is exactly {Passed, Agreed to, Failed} — a fourth value is data
+    drift, not a row to skip), and on the majority universe the result class must agree with the
+    tallies (the Phase-0 scan caught the veto overrides exactly this way; post-exclusion the
+    scan is clean, so a violation here means the exclusion list is incomplete — fix the list +
+    the REV, never silently drop)."""
+    for r in rows:
+        passed = classify_result(r.get("result"))
+        if passed is None:
+            raise ValueError(f"unclassifiable result {r.get('result')!r} (vocab drift): {r}")
+        yes, no = r.get("yes_count"), r.get("no_count")
+        if not isinstance(yes, int) or not isinstance(no, int):
+            raise ValueError(f"NULL tallies (census said zero in-window): {r}")
+        if not is_supermajority_question(r.get("motion_text")) and passed != (yes > no):
+            raise ValueError(
+                f"result<->tally inconsistency on a majority question -- the supermajority "
+                f"exclusion list is incomplete: {r}"
+            )
 
 
 # --- per-template recomputation (pure dispatch; hard default None) ------------------------------
@@ -191,12 +308,33 @@ def _recompute_pairwise(params: dict, records: list[dict]) -> dict | None:
     return {"agreements": agreements, "shared_events": shared}
 
 
+def _recompute_briefing(params: dict, records: list[dict]) -> dict | None:
+    """Family-A recompute: the SAME five predicates the gold builder uses, over the agent's
+    retrieved CONTEXT-COMPLETE records (result + tallies + motion_text present — the detailed
+    tool's shape). A thin-only retrieval cannot verify ANY briefing field: partial-context
+    verification would let four hallucinated fields hide behind one verifiable votes_cast, so
+    context-incomplete scopes return None (cannot reconcile), never a partial fraction."""
+    scoped = _scoped(records, params, params.get("person_id"))
+    ctx_rows = [
+        r
+        for r in scoped
+        if classify_result(r.get("result")) is not None
+        and isinstance(r.get("yes_count"), int)
+        and isinstance(r.get("no_count"), int)
+        and "motion_text" in r
+    ]
+    if not ctx_rows:
+        return None
+    return briefing_fields(ctx_rows)
+
+
 # Template-id dispatch is a SECOND frozen axis beside grader-name (once this file is hashed).
 # Pure table + hard ``None`` default + the GROUNDING_EXEMPT coverage test keep it growing only
-# deliberately. The Family-A briefing recomputer lands in Phase 2.
+# deliberately.
 _RECOMPUTERS = {
     "lift.member_summary_118house": _recompute_member_summary,
     "lift.pairwise_118house": _recompute_pairwise,
+    "lift.member_briefing5_118house": _recompute_briefing,
 }
 
 # Registered lift templates with NO recomputer must be listed here with a reason (the coverage

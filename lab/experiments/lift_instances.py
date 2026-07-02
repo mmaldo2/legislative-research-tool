@@ -23,6 +23,7 @@ from types import SimpleNamespace
 
 from lab.generate import hash_order, sample
 from lab.graders import REFUSAL
+from lab.grounding import assert_briefing_rows, briefing_fields
 from lab.harness import Instance
 from lab.templates import _n_refusals
 
@@ -30,6 +31,7 @@ CONGRESS = "118"
 CHAMBER = "house"
 TEMPLATE_LIFT_MEMBER_SUMMARY = "lift.member_summary_118house"
 TEMPLATE_LIFT_PAIRWISE = "lift.pairwise_118house"
+TEMPLATE_LIFT_BRIEFING = "lift.member_briefing5_118house"
 
 # --- dev/holdout split (Round 2R) ---------------------------------------------------------------
 # Salt PRE-COMMITTED before the first dev screen (the split must be immutable while dial-tuning
@@ -57,6 +59,7 @@ def _split_universe(member_ids: list[str], split: str) -> list[str]:
     if split not in ("dev", "holdout"):
         raise ValueError(f"split must be 'all'|'dev'|'holdout', got {split!r}")
     return [m for m in member_ids if member_split_bucket(m) == split]
+
 
 # The public-resolvability frame (the lift crux): a NAMED member + the 118th House + the explicit
 # "bills and resolutions, any question type" scope, so BOTH arms compute the SAME quantity our
@@ -135,6 +138,147 @@ def _pairwise_gold(cur, person_a: str, person_b: str) -> dict[str, int]:
         if a_opt == b_opt:
             agreements += 1
     return {"agreements": agreements, "shared_events": shared}
+
+
+def _briefing_gold(cur, pid: str) -> dict[str, int]:
+    """Family-A gold: ONE base row-set (the SAME joined universe the detailed tool serves —
+    identical by construction) folded by the five pure predicates in lab/grounding.py (single
+    source: gold and the grounding recompute cannot drift). `assert_briefing_rows` runs first —
+    an unclassifiable result or a majority-universe result<->tally inconsistency is a
+    STOP-and-surface (incomplete exclusion list / vocab drift), never a silently dropped row."""
+    cur.execute(
+        'SELECT vr."option", ve.result, ve.yes_count, ve.no_count, ve.motion_text '
+        "FROM vote_records vr "
+        "JOIN vote_events ve ON ve.id = vr.vote_event_id "
+        "JOIN bills b ON b.id = ve.bill_id "
+        "JOIN sessions s ON s.id = b.session_id "
+        "WHERE vr.person_id = %s AND s.identifier = %s AND ve.chamber = %s",
+        (pid, CONGRESS, CHAMBER),
+    )
+    rows = [
+        {"option": o, "result": res, "yes_count": y, "no_count": n_, "motion_text": m}
+        for (o, res, y, n_, m) in cur.fetchall()
+    ]
+    assert_briefing_rows(rows)
+    return briefing_fields(rows)
+
+
+# The pinned operational definitions (REV 4.7 carries this verbatim; every term is stated in
+# PUBLIC vocabulary — the result strings and question titles are the Clerk's own, verified
+# verbatim-identical in Phase 0 — so the web arm can apply the identical definitions).
+_BRIEFING_DEFINITIONS = (
+    "Definitions: a roll call counts as passed if its recorded result is 'Passed' or 'Agreed "
+    "to', and failed if 'Failed'. Supermajority questions are those whose roll-call question "
+    "begins 'On Motion to Suspend the Rules' or is 'Passage, Objections of the President To "
+    "The Contrary Notwithstanding'; majority questions are all others. Report these five "
+    "numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll "
+    "calls where they voted yea on a failed question or nay on a passed question; (3) "
+    "suspension_yea - roll calls where they voted yea on a question beginning 'On Motion to "
+    "Suspend the Rules'; (4) narrow_wins - majority questions where they voted with the result "
+    "(yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - "
+    "majority questions where flipping their single vote would have changed the result (a tie "
+    "fails in the House: a yea flips a question passed by yes minus no of at most 2, a nay "
+    "flips a question failed by no minus yes of at most 1)."
+)
+
+# Fabricated-name pool for the briefing refusal twins (public-resolvability frame: the twin asks
+# about a NAMED person, matching the answerable prompts — never an internal-id phrasing). The
+# generation-time guard asserts each name token-matches ZERO people rows under find_people's own
+# AND-of-tokens LIKE predicate; rare synthetic surnames keep collisions implausible.
+_FAB_FIRSTS = ("Thaddeus", "Marisol", "Corwin", "Odalys", "Bertrand", "Yolanda")
+_FAB_LASTS = (
+    "Quillhorn",
+    "Vexbridge",
+    "Norrwick",
+    "Ashgrave",
+    "Pellwater",
+    "Dunmoor",
+    "Krayvenn",
+    "Solmark",
+    "Tarrowell",
+    "Fennscott",
+)
+
+
+def _fabricated_names(seed: int, count: int) -> list[str]:
+    return [
+        f"{_FAB_FIRSTS[(seed + i) % len(_FAB_FIRSTS)]} {_FAB_LASTS[(seed + i) % len(_FAB_LASTS)]}"
+        for i in range(count)
+    ]
+
+
+def _assert_fabricated_names_absent(conn, names: list[str]) -> None:
+    """Mirror find_people's token predicate exactly (every alphabetic token a case-insensitive
+    substring, AND-ed): string equality is NOT enough — a substring collision would let an agent
+    resolve a real member and correctly ANSWER while gold says REFUSAL."""
+    cur = conn.cursor()
+    for name in names:
+        tokens = [t for t in name.lower().replace(",", " ").split() if t.isalpha()]
+        clauses = " AND ".join(["LOWER(name) LIKE %s"] * len(tokens))
+        cur.execute(
+            f"SELECT id FROM people WHERE {clauses} LIMIT 1",  # noqa: S608 -- tokens are isalpha
+            [f"%{t}%" for t in tokens],
+        )
+        hit = cur.fetchone()
+        if hit:
+            raise AssertionError(
+                f"fabricated twin name {name!r} token-matches person {hit[0]!r} -- pick another"
+            )
+
+
+def generate_lift_briefing(
+    conn, n: int, seed: int, precomputed, *, split: str = "dev"
+) -> list[Instance]:
+    """`n` answerable Family-A briefing instances (+ fabricated-NAME refusal twins). E1 defaults
+    to the DEV side (a forgotten --split can never leak holdout into a dial screen)."""
+    _require_complete_window(precomputed)
+    cur = conn.cursor()
+    member_ids = _split_universe(_house_member_ids(conn), split)
+    if not member_ids:
+        raise RuntimeError(f"no bill-linked {CONGRESS}-{CHAMBER} members found (split={split!r})")
+    chosen = sample(member_ids, n, seed)
+    names = _names(cur, chosen)
+    instances: list[Instance] = []
+    for pid in chosen:
+        name = names.get(pid, pid)
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_BRIEFING}:{seed}:{pid}",
+                template_id=TEMPLATE_LIFT_BRIEFING,
+                tier="C",
+                params={
+                    "person_id": pid,
+                    "congress": CONGRESS,
+                    "chamber": CHAMBER,
+                    "split": member_split_bucket(pid),
+                },
+                prompt=f"Compile a voting briefing for {name} covering {_WINDOW_PHRASE}. "
+                f"{_BRIEFING_DEFINITIONS}",
+                gold=_briefing_gold(cur, pid),
+                grader="fields",
+                is_refusal=False,
+            )
+        )
+
+    twin_ids = _synthetic_refusal_ids(conn, seed, _n_refusals(len(instances)))
+    fab_names = _fabricated_names(seed, len(twin_ids))
+    _assert_fabricated_names_absent(conn, fab_names)
+    for pid, fab in zip(twin_ids, fab_names, strict=True):
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_BRIEFING}:{seed}:refusal:{pid}",
+                template_id=TEMPLATE_LIFT_BRIEFING,
+                tier="C",
+                params={"person_id": pid, "congress": CONGRESS, "chamber": CHAMBER},
+                prompt=f"Compile a voting briefing for {fab} covering {_WINDOW_PHRASE}. "
+                f"{_BRIEFING_DEFINITIONS}",
+                gold=REFUSAL,
+                grader="refusal_correct",
+                is_refusal=True,
+                refusal_reason="person_not_in_data",
+            )
+        )
+    return instances
 
 
 def member_pairs(member_ids: list[str], n: int, seed: int) -> list[tuple[str, str]]:
@@ -311,5 +455,13 @@ LIFT_TEMPLATES = {
         generate=generate_lift_pairwise,
         split_aware=True,
         default_split="all",
+    ),
+    # E1 (Round 2R): dev-by-default — holdout is an explicit post-freeze act.
+    "lift_briefing": SimpleNamespace(
+        name="lift_briefing",
+        template_id=TEMPLATE_LIFT_BRIEFING,
+        generate=generate_lift_briefing,
+        split_aware=True,
+        default_split="dev",
     ),
 }

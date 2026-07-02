@@ -298,13 +298,50 @@ for _lift_id, _frozen_id in (
     SUBMIT_SCHEMAS[_lift_id] = SUBMIT_SCHEMAS[_frozen_id]
     TEMPLATE_TOOLS[_lift_id] = TEMPLATE_TOOLS[_frozen_id]
 
-# Round 2R (E1) pre-registration: the compound-briefing family is provisioned the BULK evidence
-# tool (per-event result/tallies/motion context in one call) — a distinct tool NAME, not an opt-in
-# flag, so the grounding parser's name-keyed allowlist sees exactly one payload shape and the dev
-# screen never measures flag-discovery. GOLD_KEYS/SUBMIT_SCHEMAS/generator land in Phase 2
-# (lab/experiments/lift_instances.py); registering the tool subset early is safe (the sync test is
-# one-directional over the round-1 lift ids).
-TEMPLATE_TOOLS["lift.member_briefing5_118house"] = [
+# Round 2R (E1) — the compound-briefing family. Provisioned the BULK evidence tool (per-event
+# result/tallies/motion context in one call) — a distinct tool NAME, not an opt-in flag, so the
+# grounding parser's name-keyed allowlist sees exactly one payload shape and the dev screen never
+# measures flag-discovery. All-int fields => NUMERIC_FIELDS == GOLD_KEYS (the P8 str-coercion
+# trap; guarded in tests). Field descriptions restate the QUESTION's quantities — never answer
+# values or the computation method (leak-safe); "as defined in the task" defers to the prompt's
+# pinned public definitions.
+_LIFT_BRIEFING = "lift.member_briefing5_118house"
+GOLD_KEYS[_LIFT_BRIEFING] = (
+    "votes_cast",
+    "losing_side",
+    "suspension_yea",
+    "narrow_wins",
+    "pivotal",
+)
+NUMERIC_FIELDS[_LIFT_BRIEFING] = GOLD_KEYS[_LIFT_BRIEFING]
+SUBMIT_SCHEMAS[_LIFT_BRIEFING] = {
+    "votes_cast": {
+        "type": "integer",
+        "description": "The number of roll calls on which the member voted yea or nay.",
+    },
+    "losing_side": {
+        "type": "integer",
+        "description": "The number of roll calls where the member voted yea on a failed "
+        "question or nay on a passed question.",
+    },
+    "suspension_yea": {
+        "type": "integer",
+        "description": "The number of roll calls where the member voted yea on a question "
+        "beginning 'On Motion to Suspend the Rules'.",
+    },
+    "narrow_wins": {
+        "type": "integer",
+        "description": "The number of scope-eligible questions (per the task's definitions) "
+        "where the member voted with the result and the yea/nay margin was at most 5.",
+    },
+    "pivotal": {
+        "type": "integer",
+        "description": "The number of scope-eligible questions (per the task's definitions) "
+        "where flipping the member's single vote would have changed the result.",
+    },
+    **_REFUSED_FIELD,
+}
+TEMPLATE_TOOLS[_LIFT_BRIEFING] = [
     "find_people",
     "get_member_voting_record_detailed",
 ]
