@@ -38,7 +38,7 @@ class TestRoundTrip:
 
     def test_record_shape(self):
         rec = _record()
-        assert rec.trace_schema_version == "v1"
+        assert rec.trace_schema_version == "v2"  # REV 4.7 bump
         assert rec.solver_kind == "deterministic"
         assert rec.policy == {"name": "oracle"}
         assert rec.raw == "nay"  # non-destructive capture of the final text

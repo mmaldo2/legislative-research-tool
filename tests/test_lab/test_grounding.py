@@ -1,8 +1,9 @@
 """Round 2R grounding battery (H1). Hermetic — every 'real' fixture under
 tests/test_lab/fixtures/grounding/ is a GENUINE captured artifact (a round-1 rollout step or a
 direct live-DB handler call), never a hand-authored payload; synthetic cases are built by
-corrupting the real ones. Pins, pre-freeze: grounding.py is NOT yet in _CONTRACT_FILES, and
-every v1 verdict carries subscores.grounded is None."""
+corrupting the real ones. Post-freeze (REV 4.7 / v2): grounding.py is IN _CONTRACT_FILES, the
+grader still never emits grounded (harness post-verdict step only), and score/passed are
+grounded-invariant."""
 
 import copy
 import json
@@ -239,21 +240,26 @@ def test_gate_excludes_infra_and_ineligible():
     assert grounding_eligible(solver_kind="agent", answer_correct=0.0, result_subtype=None)
 
 
-# --- pre-freeze contract pins -------------------------------------------------------------------
+# --- v2 contract pins (REV 4.7, commit ae445115) --------------------------------------------------
 
 
-def test_contract_files_do_not_include_grounding_yet():
-    """GOLDEN, pre-freeze: grounding.py joins _CONTRACT_FILES only in the deliberate REV 4.7
-    commit (with the v2 bump + _SCORED_SUBSCORES + wiring, all at once). This test is UPDATED in
-    that same commit — any earlier movement is a red flag."""
-    assert _CONTRACT_FILES == ("scoring.py", "graders.py")
+def test_contract_files_include_grounding_v2():
+    """GOLDEN, post-freeze: grounding.py joined _CONTRACT_FILES in the deliberate REV 4.7 commit
+    (v2 bump + _SCORED_SUBSCORES + solve_grade_write wiring, one commit). Any FURTHER change to
+    either tuple is a new contract generation — justify it or revert."""
+    assert _CONTRACT_FILES == ("scoring.py", "graders.py", "grounding.py")
     assert _CONTENT_FILES == ("templates.py", "generate.py", "precompute.py")
 
 
-def test_v1_records_never_carry_grounded():
-    """Every verdict built under v1 has subscores.grounded None (checked invariant, not
-    convention), and the TraceRecord default version is v1."""
-    assert TraceRecord.model_fields["trace_schema_version"].default == "v1"
+def test_grader_still_never_emits_grounded_and_score_is_grounded_invariant():
+    """v2 semantics: grade() itself STILL never emits grounded (graders.py byte-identical —
+    grounding is a post-verdict harness step), the TraceRecord default is v2, and injecting a
+    grounded float NEVER changes score/passed (_SCORED_SUBSCORES excludes it from the mean)."""
+    import dataclasses
+
+    from lab.scoring import score_verdict
+
+    assert TraceRecord.model_fields["trace_schema_version"].default == "v2"
     cases = [
         ("fields", {"yea": 1, "nay": 2, "other": 0}, {"yea": 1, "nay": 2, "other": 0}, False),
         ("fields", {"yea": 1, "nay": 2, "other": 0}, {"yea": 9, "nay": 2, "other": 0}, False),
@@ -263,7 +269,56 @@ def test_v1_records_never_carry_grounded():
     ]
     for grader, gold, answer, is_refusal in cases:
         verdict = grade(grader, gold, answer, is_refusal=is_refusal)
-        assert verdict.subscores["grounded"] is None
+        assert verdict.subscores["grounded"] is None  # the grader never grounds
+        for g in (0.0, 0.4, 1.0):
+            injected = dataclasses.replace(verdict, subscores={**verdict.subscores, "grounded": g})
+            assert (injected.score, injected.passed) == (verdict.score, verdict.passed)
+            if verdict.subscores["format_valid"] == 1.0:
+                assert score_verdict(injected.subscores, is_refusal=is_refusal) == verdict.score
+
+
+def test_harness_wiring_grounds_agent_rows_only(tmp_path):
+    """END-TO-END through the single producer: an agent-kind solver with a REAL fixture
+    trajectory gets a grounded float in its written record; a deterministic solver's record is
+    untouched; score/passed identical either way."""
+    import io
+
+    from lab.harness import Instance, solve_grade_write
+    from lab.trace import RunContext
+
+    records = records_from_trajectory([_step("real_thin_result.json")])
+    truth = _true_summary(records)
+    inst = Instance(
+        instance_id=f"{MS_TEMPLATE}:42:B001278",
+        template_id=MS_TEMPLATE,
+        tier="C",
+        params=dict(MS_PARAMS),
+        prompt="p",
+        gold=truth,  # gold equals the faithful answer here; grounding never reads it
+        grader="fields",
+        is_refusal=False,
+    )
+    ctx = RunContext(grading_contract_hash="CH", content_hash="CO", dataset_fingerprint={})
+
+    class _Solver:
+        def __init__(self, kind, extras):
+            self.kind, self.trace_extras = kind, extras
+            self.name, self.policy = f"{kind}-s", {"name": f"{kind}-s"}
+
+        def solve(self, inst):
+            return dict(truth)
+
+    agent = _Solver(
+        "agent", {"trajectory": [_step("real_thin_result.json")], "result_subtype": "success"}
+    )
+    det = _Solver("deterministic", None)
+    fh = io.StringIO()
+    verdicts = [v for _s, _i, v in solve_grade_write([inst], [agent, det], ctx, 42, fh)]
+    lines = [TraceRecord.model_validate_json(x) for x in fh.getvalue().splitlines()]
+    assert lines[0].verdict.subscores["grounded"] == 1.0  # agent row grounded
+    assert lines[1].verdict.subscores["grounded"] is None  # deterministic untouched
+    assert verdicts[0].score == verdicts[1].score == 1.0  # score unaffected by grounding
+    assert all(line.trace_schema_version == "v2" for line in lines)
 
 
 def test_every_lift_template_has_recomputer_or_exemption():

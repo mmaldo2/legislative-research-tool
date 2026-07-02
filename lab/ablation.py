@@ -85,7 +85,9 @@ def _bind_split(template, split: str | None):
 _MAX_TURNS = 20  # ours (window retrieve + run_python tally)
 _MAX_TURNS_WEB = 30  # web (multi-search WebSearch -> fetch_url -> run_python honest path)
 _MAX_BUDGET_USD = 3.5  # headroom over the $1.33 opus x web observed at 180s
-_TIMEOUT_S = 300.0  # was 180s; opus's honest path needs the room (pilot: 67% timeout)
+# REV 4.7: 300 -> 450 for BOTH surfaces (parity). briefdev0 evidence: sonnet_ours mean 277s rode
+# the 300s cap and every dev loss was a timeout -- a cap artifact, not capability.
+_TIMEOUT_S = 450.0
 
 _BUCKETS = ("correct", "hallucination", "over_refusal", "format_fail", "errored")
 _TAG = {

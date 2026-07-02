@@ -12,8 +12,10 @@ import shutil
 
 from lab import trace
 
-_CONTRACT = ("scoring.py", "graders.py")
-_CONTENT = ("templates.py", "generate.py", "precompute.py")
+# Derived from the real tuples (the golden pin lives in test_grounding.py) so this copy
+# list can never go stale when a file joins a hash (as grounding.py did in REV 4.7 v2).
+_CONTRACT = trace._CONTRACT_FILES
+_CONTENT = trace._CONTENT_FILES
 
 
 def _copy_lab(dest):
