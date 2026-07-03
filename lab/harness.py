@@ -8,6 +8,7 @@ The connection is opened only for the load phase (precompute + fingerprint + gen
 solvers and graders touch no DB in v1, so it is closed before the solve/grade/write loop.
 """
 
+import dataclasses
 import os
 import re
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from typing import Any
 import psycopg2
 
 from lab.graders import REFUSAL, grade
+from lab.grounding import ground_answer, grounding_eligible, records_from_trajectory
 from lab.precompute import precompute
 from lab.trace import (
     RunContext,
@@ -103,6 +105,25 @@ def solve_grade_write(instances, solvers, ctx, seed: int, fh):
             # additive agent-telemetry channel; deterministic solvers don't set it (-> None).
             extras = getattr(solver, "trace_extras", None)
             verdict = grade(inst.grader, inst.gold, answer, is_refusal=inst.is_refusal)
+            # v2 (REV 4.7): post-verdict grounding — OUTSIDE grade() (graders stay pure and
+            # byte-identical). Reconciles the answer against the agent's OWN retrieved records;
+            # never gold, no DB. score/passed are NOT recomputed (grounded is diagnostic —
+            # _SCORED_SUBSCORES); dataclasses.replace re-runs the Verdict invariants unchanged.
+            if extras is not None and grounding_eligible(
+                solver_kind=getattr(solver, "kind", None),
+                answer_correct=verdict.subscores["answer_correct"],
+                result_subtype=extras.get("result_subtype"),
+            ):
+                g = ground_answer(
+                    inst.template_id,
+                    inst.params,
+                    answer,
+                    records_from_trajectory(extras.get("trajectory")),
+                )
+                if g is not None:
+                    verdict = dataclasses.replace(
+                        verdict, subscores={**verdict.subscores, "grounded": g}
+                    )
             write_trace(build_record(inst, solver, answer, verdict, ctx, seed, extras=extras), fh)
             yield solver, inst, verdict
 

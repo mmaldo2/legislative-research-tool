@@ -17,14 +17,23 @@ Subscores (each float in [0,1], or None=N/A):
   - decision_correct Every instance. Answerable: 1.0 if it attempted (answer != REFUSAL),
                      else 0.0 (over-refusal). Refusal: 1.0 if it refused, else 0.0 (fabrication).
   - answer_correct   Answerable AND attempted: the grader float (exact -> {0.0, 1.0}). Else None.
-  - grounded         None for all of v1 (reserved for the agent slice + v2 groundedness).
-                     Activating it is a trace_schema_version bump that re-baselines invariants;
-                     v1 score/passed are NOT comparable across that boundary.
+  - grounded         ACTIVE as of v2 (REV 4.7, Round 2R): the gold-free reconciliation fraction
+                     computed post-verdict in solve_grade_write from the agent's OWN retrieved
+                     records (lab/grounding.py — contract-hashed). DIAGNOSTIC in v2, NOT scored:
+                     _SCORED_SUBSCORES excludes it from the mean, so score/passed are unchanged
+                     by its presence (round-3 RL may fold it in — a one-line tuple edit + a new
+                     contract generation). v1 rows carry None; v1 and v2 score/passed remain
+                     comparable ONLY on the answer_correct axis.
 """
 
 from dataclasses import dataclass
 from statistics import mean
 from typing import TypedDict
+
+# The subscores that ENTER the score mean. Explicit allowlist (not "all present non-gate"):
+# grounded is exported first-class but deliberately unscored in v2 — folding a float grounded
+# into the mean would silently flip `passed` on every wrong-but-grounded row.
+_SCORED_SUBSCORES = ("decision_correct", "answer_correct")
 
 
 class Subscores(TypedDict):
@@ -55,6 +64,6 @@ def score_verdict(s: Subscores, *, is_refusal: bool) -> float:
         return 0.0  # gate: unparseable output is a total failure
     if is_refusal and s["decision_correct"] == 0.0:
         return 0.0  # fabrication on a refusal item is the cardinal sin — hard floor
-    present = [v for k, v in s.items() if k != "format_valid" and v is not None]
+    present = [s[k] for k in _SCORED_SUBSCORES if s[k] is not None]
     assert present, "format_valid==1.0 must imply decision_correct is present"
     return float(mean(present))

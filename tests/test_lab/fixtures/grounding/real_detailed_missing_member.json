@@ -1,0 +1,9 @@
+{
+ "tool": "get_member_voting_record_detailed",
+ "arguments": {
+  "person_id": "NX-42-0001",
+  "congress": "118",
+  "chamber": "house"
+ },
+ "result": "{\"error\": \"Member 'NX-42-0001' not found in house Congress 118.\"}"
+}

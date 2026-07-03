@@ -11,10 +11,26 @@ Modeled with Pydantic (like TraceRecord/RunContext in trace.py) so writer and re
 definition, not a hand-rolled dict on each side. NON-FROZEN: this file is in NEITHER frozen hash.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
 from pydantic import BaseModel
+
+# Round 2R provenance: modules whose bytes matter to a run's integrity but sit in NEITHER frozen
+# hash — the lift gold SQL (lift_instances), the grounding reconciler (pre-freeze drafts must be
+# attributable), and the harness/solver surface (HarnessForge: trajectories reused as training
+# data must be attributable to the harness that produced them). Manifest-level, not TraceRecord:
+# a manifest maps to its cell files, which is attribution enough this round.
+_MODULE_HASH_FILES = ("experiments/lift_instances.py", "grounding.py", "solvers.py")
+
+
+def module_hashes() -> dict[str, str]:
+    lab_dir = Path(__file__).resolve().parent
+    return {
+        name: hashlib.sha256((lab_dir / name).read_bytes()).hexdigest()
+        for name in _MODULE_HASH_FILES
+    }
 
 
 class RunManifest(BaseModel):
@@ -28,14 +44,34 @@ class RunManifest(BaseModel):
     grading_contract_hash: str | None = None
     content_hash: str | None = None
     dataset_fingerprint: dict = {}
+    module_hashes: dict = {}  # non-frozen-module provenance (see _MODULE_HASH_FILES)
     cell_files: list[str] = []  # per-cell jsonl filenames (basenames; resolved against RUNS_DIR)
 
     def stamp_hashes(self, ctx, runs_dir: Path) -> None:
         """Record the run's contract/content hashes + dataset fingerprint from the RunContext and
-        persist. Idempotent (re-stamping with the same ctx is a no-op write)."""
-        self.grading_contract_hash = ctx.grading_contract_hash
-        self.content_hash = ctx.content_hash
-        self.dataset_fingerprint = dict(ctx.dataset_fingerprint)
+        persist. Idempotent for a SAME-VALUE restamp (run_matrix re-stamps per template) but an
+        ENFORCED precondition against movement: resuming after the grading contract, the content,
+        the dataset, or a stamped module has moved would silently mix incomparable cells under one
+        run_id and fail only at analysis, after burning budget (the v1/v2 --resume footgun).
+        Fail-fast here: the remedy is a FRESH run_id, never an override."""
+        new = {
+            "grading_contract_hash": ctx.grading_contract_hash,
+            "content_hash": ctx.content_hash,
+            "dataset_fingerprint": dict(ctx.dataset_fingerprint),
+            "module_hashes": module_hashes(),
+        }
+        for field, value in new.items():
+            old = getattr(self, field)
+            if old and old != value:
+                raise RuntimeError(
+                    f"run {self.run_id!r}: {field} moved since this manifest was stamped "
+                    f"(stored {old!r} != current {value!r}). The contract/content/dataset/module "
+                    f"surface changed mid-run -- do not resume; start a fresh run_id."
+                )
+        self.grading_contract_hash = new["grading_contract_hash"]
+        self.content_hash = new["content_hash"]
+        self.dataset_fingerprint = new["dataset_fingerprint"]
+        self.module_hashes = new["module_hashes"]
         self.save(runs_dir)
 
     @staticmethod

@@ -331,8 +331,7 @@ def test_load_run_tolerates_benign_drift_and_restores_subtype(tmp_path):
     its true subtype and analyzed, not blocked."""
     mdl = "claude-sonnet-4-6"
     synthetic = (
-        "<MODEL_DRIFT requested=claude-sonnet-4-6 "
-        "served=['<synthetic>', 'claude-sonnet-4-6']>"
+        "<MODEL_DRIFT requested=claude-sonnet-4-6 served=['<synthetic>', 'claude-sonnet-4-6']>"
     )
     snapshot = "<MODEL_DRIFT requested=claude-sonnet-4-6 served=['claude-sonnet-4-6-20250930']>"
     _write_run(
@@ -381,3 +380,100 @@ def test_infra_rollouts_dropped_entirely():
     summ = la.arm_summary(cell)
     # completion = 1 success / 2 kept rollouts (timeout counts against it; infra does not)
     assert summ["rollouts"] == 2 and summ["completion"] == 0.5
+
+
+# --- Round 2R: dense per-criterion channel (analysis-side) -------------------------------------
+def _fields_row(gold, answer, *, ac, grader="fields"):
+    r = _trace_row("i-x", "m", "ours", ac=ac)
+    r["gold"], r["answer"], r["grader"] = gold, answer, grader
+    return r
+
+
+def test_criteria_correct_encoding():
+    gold = {"yea": 3, "nay": 2, "other": 1}
+    # correct / wrong / omitted -> 1.0 / 0.0 / None (None checked BEFORE _match_field dispatch)
+    crit = la.criteria_correct(_fields_row(gold, {"yea": 3, "nay": 9, "other": None}, ac=0.0))
+    assert crit == {"yea": 1.0, "nay": 0.0, "other": None}
+    # all-correct row
+    assert la.criteria_correct(_fields_row(gold, dict(gold), ac=1.0)) == {
+        "yea": 1.0,
+        "nay": 1.0,
+        "other": 1.0,
+    }
+    # whole-row None: non-fields grader, ineligible (answer_correct None), non-dict answer
+    assert la.criteria_correct(_fields_row(5, 5, ac=1.0, grader="exact_int")) is None
+    assert la.criteria_correct(_fields_row(gold, dict(gold), ac=None)) is None
+    assert la.criteria_correct(_fields_row(gold, "not a dict", ac=0.0)) is None
+
+
+def test_dense_sparse_consistency_property():
+    """For coerced rows (key-set == gold's): all fields 1.0 <=> answer_correct == 1.0."""
+    from lab.graders import grade
+
+    gold = {"yea": 3, "nay": 2, "other": 1}
+    for answer in (
+        dict(gold),
+        {**gold, "nay": 5},
+        {**gold, "other": None},
+        {"yea": 0, "nay": 0, "other": 0},
+    ):
+        verdict = grade("fields", gold, answer, is_refusal=False)
+        row = _fields_row(gold, answer, ac=verdict.subscores["answer_correct"])
+        crit = la.criteria_correct(row)
+        assert (verdict.subscores["answer_correct"] == 1.0) == all(v == 1.0 for v in crit.values())
+
+
+def test_pooled_criterion_rate_none_counts_against():
+    gold = {"a": 1, "b": 2}
+    rows = [
+        _fields_row(gold, {"a": 1, "b": 2}, ac=1.0),  # 2/2
+        _fields_row(gold, {"a": 1, "b": None}, ac=0.0),  # 1/2 -- omission counts against
+        _fields_row(5, 5, ac=1.0, grader="exact_int"),  # not decomposable -> excluded
+    ]
+    rate, total = la.pooled_criterion_rate(rows)
+    assert total == 4 and rate == pytest.approx(3 / 4)
+    assert la.pooled_criterion_rate([]) == (None, 0)
+
+
+# --- Round 2R: schema-version homogeneity + split leakage audit --------------------------------
+def test_load_run_rejects_mixed_schema_versions(tmp_path):
+    r1 = _trace_row("i1", "m", "ours")
+    r2 = _trace_row("i2", "m", "ours")
+    r2["trace_schema_version"] = "v2"
+    _write_run(tmp_path, "rv", [("a.jsonl", [r1, r2])])
+    with pytest.raises(RuntimeError, match="signatures"):
+        la.load_run("rv", tmp_path)
+
+
+def _split_row(iid, pid, tag, template="lift.member_summary_118house"):
+    r = _trace_row(iid, "m", "ours")
+    r["template_id"] = template
+    r["params"] = {"person_id": pid, "congress": "118", "chamber": "house", "split": tag}
+    return r
+
+
+def test_audit_split_passes_clean_dev_and_skips_all(tmp_path):
+    from lab.experiments.lift_instances import member_split_bucket
+
+    dev_pid = next(f"p{i}" for i in range(100) if member_split_bucket(f"p{i}") == "dev")
+    row = _split_row("i1", dev_pid, "dev")
+    _write_run(tmp_path, "rs1", [("a.jsonl", [row])])
+    m = RunManifest.load("rs1", tmp_path)
+    m.params = {"split_resolved": {"lift.member_summary_118house": "dev"}}
+    la.audit_split([row], m)  # clean: no raise
+    m.params = {"split": "all"}
+    la.audit_split([_split_row("i2", "anything", None)], m)  # 'all': audits nothing
+
+
+def test_audit_split_hard_fails_on_leakage(tmp_path):
+    from lab.experiments.lift_instances import member_split_bucket
+
+    holdout_pid = next(f"p{i}" for i in range(200) if member_split_bucket(f"p{i}") == "holdout")
+    leaked = _split_row("i1", holdout_pid, "dev")  # generator tag LIES; audit re-derives
+    m = RunManifest(run_id="rs2", params={"split": "dev"}, rollout_seed=42)
+    with pytest.raises(RuntimeError, match="SPLIT LEAKAGE"):
+        la.audit_split([leaked], m)
+    # refusal twins are exempt
+    twin = _split_row("i3", holdout_pid, None)
+    twin["is_refusal"] = True
+    la.audit_split([twin], m)

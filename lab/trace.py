@@ -32,7 +32,9 @@ from src.ingestion.vote_parsers import (
 _LAB_DIR = Path(__file__).resolve().parent
 
 # Files whose change is a GRADING-CONTRACT red flag (anti-cheat) vs files that grow with content.
-_CONTRACT_FILES = ("scoring.py", "graders.py")
+# v2 (REV 4.7, commit ae445115): grounding.py joins the contract — reconciliation IS a grading
+# rule, so its bytes live under grading_contract_hash from the moment the subscore activates.
+_CONTRACT_FILES = ("scoring.py", "graders.py", "grounding.py")
 _CONTENT_FILES = ("templates.py", "generate.py", "precompute.py")
 
 
@@ -99,7 +101,9 @@ class VerdictModel(BaseModel):
 
 
 class TraceRecord(BaseModel):
-    trace_schema_version: str = "v1"
+    # v2 (REV 4.7): subscores.grounded may be non-None on agent rows; score/passed formula
+    # unchanged (grounded is diagnostic, excluded from the mean by _SCORED_SUBSCORES).
+    trace_schema_version: str = "v2"
     instance_id: str
     template_id: str
     tier: str
