@@ -38,12 +38,23 @@ _CONTRACT_FILES = ("scoring.py", "graders.py", "grounding.py")
 _CONTENT_FILES = ("templates.py", "generate.py", "precompute.py")
 
 
+def normalized_file_bytes(path: Path) -> bytes:
+    """CONTENT-normalized bytes for hashing: CRLF folds to LF. Round-3 apparatus fix — on Windows
+    with core.autocrlf=true, a branch checkout re-smudges line endings and silently moves a
+    raw-byte hash with ZERO content change (observed 2026-07-03: the post-PR#55 checkout moved
+    the raw contract hash off the d5f081af... value the r2rbrief manifest stamped AS-RUN).
+    Normalizing makes hash = f(content), not f(line-ending accident): the normalized hash of the
+    unchanged contract files EQUALS the stamped as-run value (golden-tested), so continuity with
+    every v2 trace/manifest is restored, not rewritten."""
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def grading_contract_hash() -> str:
     """sha256 over the grading rules + the resolved vocab VALUES. A change here means someone
     touched how answers are scored — a review red flag, not legitimate content growth."""
     h = hashlib.sha256()
     for name in _CONTRACT_FILES:
-        h.update((_LAB_DIR / name).read_bytes())
+        h.update(normalized_file_bytes(_LAB_DIR / name))
     vocab = {
         "OPTION_BUCKETS": list(OPTION_BUCKETS),
         "VOTE_OPTION_MAP": VOTE_OPTION_MAP,
@@ -59,7 +70,7 @@ def content_hash() -> str:
     legitimately each phase as templates are added."""
     h = hashlib.sha256()
     for name in _CONTENT_FILES:
-        h.update((_LAB_DIR / name).read_bytes())
+        h.update(normalized_file_bytes(_LAB_DIR / name))
     return h.hexdigest()
 
 

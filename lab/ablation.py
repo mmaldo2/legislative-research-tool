@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from lab import templates
 from lab.experiments.lift_instances import LIFT_TEMPLATES
 from lab.harness import RUNS_DIR, prepare_run, solve_grade_write
+from lab.harness_frame import config_hash
 from lab.manifest import RunManifest
 from lab.solvers import _SANDBOX_IMAGE, AgentSolver, ensure_sandbox_image
 from src.ingestion.vote_parsers import OPTION_BUCKETS
@@ -131,11 +132,33 @@ def _partition_by_kind(instances) -> dict[str, list]:
     return by_kind
 
 
-def _run_cell(model: str, surface: str, kind: str, instances, ctx, seed: int, run_id=None) -> dict:
-    """Run one (model, surface, kind) cell over the kind's answerable instances. Fresh solver +
-    guaranteed close() (disposes the asyncpg pool on its Runner's loop). The web arm gets a higher
-    turn cap (PR-5). Additively accumulates a per-switcher bucket breakdown (the cluster check) —
-    the classify->Counter core is unchanged; `by_switcher` is an extra dict, keyed off the trace."""
+def _cell_tag(model: str, surface: str, kind: str, harness_config=None) -> str:
+    """The cell-file name/RESUME-prefix core. Round 3: a harness-config'd cell appends
+    `{config_id}-{hash8}` (hash8 disambiguates same-id param tweaks) so a paired baseline-vs-
+    candidate run under ONE run_id keeps its arms' files — and their resume prefix counts —
+    separate. config_id charset [a-z0-9-] is construction-enforced ('_' is the field separator
+    here). No config (pre-round-3 invocation) -> the exact historical name, byte-compatible."""
+    tag = f"{model}_{surface}_{kind}"
+    if harness_config is not None:
+        tag += f"_{harness_config.config_id}-{config_hash(harness_config)[:8]}"
+    return tag
+
+
+def _run_cell(
+    model: str,
+    surface: str,
+    kind: str,
+    instances,
+    ctx,
+    seed: int,
+    run_id=None,
+    harness_config=None,
+) -> dict:
+    """Run one (model, surface, kind[, harness_config]) cell over the kind's answerable instances.
+    Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop). The web arm
+    gets a higher turn cap (PR-5). Additively accumulates a per-switcher bucket breakdown (the
+    cluster check) — the classify->Counter core is unchanged; `by_switcher` is an extra dict,
+    keyed off the trace."""
     solver = AgentSolver(
         model=_MODEL_IDS[model],
         backend="agent-sdk",
@@ -143,6 +166,7 @@ def _run_cell(model: str, surface: str, kind: str, instances, ctx, seed: int, ru
         max_turns=_MAX_TURNS_WEB if surface == "web" else _MAX_TURNS,
         max_budget_usd=_MAX_BUDGET_USD,
         timeout_s=_TIMEOUT_S,
+        harness_config=harness_config,
     )
     counts: Counter = Counter()
     by_switcher: dict[str, Counter] = {}  # switcher_name -> bucket counts (mandatory breakdown)
@@ -153,7 +177,8 @@ def _run_cell(model: str, surface: str, kind: str, instances, ctx, seed: int, ru
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     tag = f"{run_id}_" if run_id else ""  # run-id tag -> the manifest groups a run's cell files
-    out_path = RUNS_DIR / f"ablation_{tag}{model}_{surface}_{kind}_{ts}.jsonl"
+    cell = _cell_tag(model, surface, kind, harness_config)
+    out_path = RUNS_DIR / f"ablation_{tag}{cell}_{ts}.jsonl"
     try:
         with open(out_path, "a", encoding="utf-8") as fh:
             for _s, inst, verdict in solve_grade_write(instances, [solver], ctx, seed, fh):
@@ -166,7 +191,13 @@ def _run_cell(model: str, surface: str, kind: str, instances, ctx, seed: int, ru
                 if x.get("result_subtype") in ("sandbox_infra", "agent_infra"):
                     bucket = "errored"  # apparatus failure (sandbox / SDK / credit) -> excluded
                 else:
-                    bucket = classify(verdict.subscores, h["errored"])
+                    # Round 3 grade-on-answer: a SALVAGED exhaustion row carries the agent-error
+                    # marker in raw (h["errored"]) but a GRADED answer (format_valid==1.0) — it
+                    # buckets by its grade, never as `errored` (the subtype stays visible below).
+                    # Pre-round-3 rows are unaffected: their non-success rows are all NO_ANSWER
+                    # (format_valid==0.0), so the errored flag passes through unchanged.
+                    graded = verdict.subscores["format_valid"] == 1.0
+                    bucket = classify(verdict.subscores, h["errored"] and not graded)
                 counts[bucket] += 1
                 sw = inst.params.get("switcher_name")
                 if sw is not None:
@@ -184,6 +215,11 @@ def _run_cell(model: str, surface: str, kind: str, instances, ctx, seed: int, ru
         "model": model,
         "surface": surface,
         "kind": kind,
+        # Round 3 arm identity (None/absent for pre-round-3 style invocations). NB: the print
+        # summary (_agg) pools across configs by design — the paired screen reads the jsonl rows
+        # (policy-attributed) via lift_analysis, never these console records.
+        "config_id": harness_config.config_id if harness_config is not None else None,
+        "config_hash": config_hash(harness_config) if harness_config is not None else None,
         "out_path": str(out_path),  # the manifest enumerates a run's cell files from this
         "n": n,
         "counts": dict(counts),
@@ -212,6 +248,7 @@ def run_ablation(
     manifest=None,
     exclude=None,
     split=None,
+    harness_configs=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -222,6 +259,12 @@ def run_ablation(
     cell's path appended + re-persisted -> crash-safe provenance for run_matrix's multi-template.
     `exclude` is a set of "model:surface" cells to SKIP (e.g. {"opus:ours"} -- goal #2, not in the
     pre-registered 5-cell design).
+
+    `harness_configs` (Round 3): a list of HarnessConfig arms run as an EXTRA matrix axis over the
+    SAME in-memory instance list — the paired baseline-vs-candidate screen. One run_id spans all
+    arms so stamp_hashes enforces dataset-fingerprint equality ACROSS arms (per-arm run_ids would
+    let a mutating DB silently diverge the pair). None -> the single implicit-BASELINE axis with
+    the exact pre-round-3 cell naming (byte-compatible resume).
     """
     exclude = exclude or set()
     # Generate the answerable set ONCE and reuse across ALL cells + repeats (P10): so ours-vs-web
@@ -260,34 +303,49 @@ def run_ablation(
     )
 
     runs: list[dict] = []
+    configs = harness_configs if harness_configs else [None]
     for model in models:
         for surface in surfaces:
             for kind in kinds:
                 if f"{model}:{surface}" in exclude:
                     continue  # a deselected cell (e.g. opus:ours = goal #2)
-                # RESUME: skip reps already on disk for this (run_id, model, surface, kind) -- an
-                # interrupted long run (machine sleep) re-launches with --resume and continues.
-                prefix = f"ablation_{run_id}_{model}_{surface}_{kind}_" if run_id else None
-                done = (
-                    sum(1 for f in manifest.cell_files if f.startswith(prefix))
-                    if (manifest is not None and prefix)
-                    else 0
-                )
-                for rep in range(done, repeats):
-                    r = _run_cell(model, surface, kind, by_kind[kind], ctx, seed, run_id=run_id)
-                    runs.append(r)
-                    if manifest is not None:
-                        manifest.add_cell(Path(r["out_path"]), RUNS_DIR)
-                    cost_str = "n/a" if r["mean_cost"] is None else f"${r['mean_cost']:.2f}"
-                    rr = r["rates"]
-                    print(
-                        f"  [{model:7} {surface:4} {kind:8} rep{rep + 1}] "
-                        f"acc={_fmt_pct(rr['correct'])} halluc={_fmt_pct(rr['hallucination'])} "
-                        f"over_ref={_fmt_pct(rr['over_refusal'])} "
-                        f"fmt_fail={_fmt_pct(rr['format_fail'])} "
-                        f"err={_fmt_pct(rr['errored'])} retr={_fmt_pct(r['retrieved_rate'])} "
-                        f"lat={r['mean_latency_s']:.0f}s cost={cost_str}"
+                for cfg in configs:
+                    # RESUME: skip reps already on disk for this (run_id, model, surface, kind[,
+                    # config]) -- an interrupted long run (machine sleep) re-launches with
+                    # --resume and continues. The prefix INCLUDES the config tag: a paired run's
+                    # arms must never count each other's files.
+                    cell = _cell_tag(model, surface, kind, cfg)
+                    prefix = f"ablation_{run_id}_{cell}_" if run_id else None
+                    done = (
+                        sum(1 for f in manifest.cell_files if f.startswith(prefix))
+                        if (manifest is not None and prefix)
+                        else 0
                     )
+                    clabel = f" {cfg.config_id:12}" if cfg is not None else ""
+                    for rep in range(done, repeats):
+                        r = _run_cell(
+                            model,
+                            surface,
+                            kind,
+                            by_kind[kind],
+                            ctx,
+                            seed,
+                            run_id=run_id,
+                            harness_config=cfg,
+                        )
+                        runs.append(r)
+                        if manifest is not None:
+                            manifest.add_cell(Path(r["out_path"]), RUNS_DIR)
+                        cost_str = "n/a" if r["mean_cost"] is None else f"${r['mean_cost']:.2f}"
+                        rr = r["rates"]
+                        print(
+                            f"  [{model:7} {surface:4} {kind:8}{clabel} rep{rep + 1}] "
+                            f"acc={_fmt_pct(rr['correct'])} halluc={_fmt_pct(rr['hallucination'])} "
+                            f"over_ref={_fmt_pct(rr['over_refusal'])} "
+                            f"fmt_fail={_fmt_pct(rr['format_fail'])} "
+                            f"err={_fmt_pct(rr['errored'])} retr={_fmt_pct(r['retrieved_rate'])} "
+                            f"lat={r['mean_latency_s']:.0f}s cost={cost_str}"
+                        )
     _print_summary(runs, models, surfaces, kinds)
     return runs
 
@@ -305,6 +363,7 @@ def run_matrix(
     exclude=None,
     resume=False,
     split=None,
+    harness_configs=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -337,6 +396,12 @@ def run_matrix(
                 "backend": "agent-sdk",
                 "exclude": sorted(exclude or set()),
                 "split": split,  # None -> per-template default ("all" round-1, "dev" E1)
+                # Round 3 run-level config provenance (per-row lives in policy; this is the
+                # manifest's own record of WHICH arms ran under this run_id).
+                "harness_configs": [
+                    {"config_id": c.config_id, "config_hash": config_hash(c)}
+                    for c in (harness_configs or [])
+                ],
             },
             rollout_seed=seed,
             prereg_doc_sha=prereg_sha,
@@ -355,6 +420,7 @@ def run_matrix(
             manifest=manifest,
             exclude=exclude,
             split=split,
+            harness_configs=harness_configs,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "
