@@ -30,19 +30,26 @@ The frozen core (`scoring.py`, `graders.py`, `harness.py` run loop, the gold SQL
 be weakened to inflate a pass rate. Freezing is **convention + hash-attestation**, not a hard
 runtime gate — every trace records two hashes:
 
-- **`grading_contract_hash`** — `scoring.py` + `graders.py` + resolved vocab values. **A change
-  here is a PR red flag**: it means someone altered *how answers are scored*. Justify it.
+- **`grading_contract_hash`** — `scoring.py` + `graders.py` + `grounding.py` + resolved vocab
+  values. **A change here is a PR red flag**: it means someone altered *how answers are scored
+  or reconciled*. Justify it (the v2 activation was pre-registered: REV 4.7 @ `ae44511`,
+  executed `33a2dd8`).
 - **`content_hash`** — `templates.py` + `generate.py` + `precompute.py`. Grows legitimately as
   templates are added each phase; a change here is expected content growth, not a red flag.
 
 `dataset_fingerprint` is **drift-detection, not reproduction** (`vote_events`/`vote_records`
-have no `updated_at`, so in-place edits are invisible).
+have no `updated_at`, so in-place edits are invisible). Run manifests additionally stamp
+`module_hashes` over the unhashed-but-load-bearing modules (lift gold SQL, grounding, solvers).
 
 ## Schema versioning
 
-`trace_schema_version` is `"v1"`. Forward strategy: **readers tolerate older versions** — never
-delete-on-bump for post-freeze data. Activating the reserved `grounded` subscore is a v2 bump
-that re-baselines the invariants; v1 `score`/`passed` are not comparable across that boundary.
+`trace_schema_version` is `"v2"` (Round 2R, REV 4.7): the `grounded` subscore is ACTIVE — a
+gold-free reconciliation fraction computed post-verdict in `solve_grade_write` from the agent's
+own retrieved records (`grounding.py`, contract-hashed). It is DIAGNOSTIC, not scored:
+`_SCORED_SUBSCORES` keeps it out of the score mean, so `score`/`passed` are grounded-invariant
+and v1/v2 remain comparable on the `answer_correct` axis (validated: REV 4.7 §8). Forward
+strategy: **readers tolerate older versions** — never delete-on-bump for post-freeze data; the
+analysis homogeneity check refuses mixed-version runs.
 
 ## Hard rules (non-negotiable)
 
