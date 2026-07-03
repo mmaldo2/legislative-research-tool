@@ -1,0 +1,47 @@
+{
+  "label": "mechanism#1 pre_submit_grounding_check (grade-time PROXY)",
+  "bank": {
+    "run_id": "r2rbrief",
+    "sha256": {
+      "manifest_r2rbrief.json": "25c35c7085f475067dc73080568245b4dd7da68c88d410f0d92517a39dc871af",
+      "ablation_r2rbrief_haiku_ours_all_2026-07-02_173119_176944.jsonl": "4279ed55f201edd9ed0633274cabe1c90eb6374f2517dfea2d86a610b96a4e58",
+      "ablation_r2rbrief_haiku_ours_all_2026-07-02_190312_025433.jsonl": "3bd84f9436e2fa57d75f618f3e52fae56d8295e1f09eb2f21441dae0ecd680c0",
+      "ablation_r2rbrief_haiku_ours_all_2026-07-02_203028_456650.jsonl": "aa7e9696ec9ec764d6cdf78a2d0dd35a5c97fa328188f4471fe0851206fad99e",
+      "ablation_r2rbrief_haiku_web_all_2026-07-02_215242_317638.jsonl": "5254b0967b9798fa65b431cb32300589dc7954bd98f4d3e717329f68467c7c46",
+      "ablation_r2rbrief_haiku_web_all_2026-07-02_225425_103614.jsonl": "cc0ea62208d48976f5c3adba377ca0419fd6a87680061818abb46d28c3d310ce",
+      "ablation_r2rbrief_haiku_web_all_2026-07-02_235051_535281.jsonl": "3f54b2acbec9a7a06d5c6a556b030a9897bf82dbc43bb90a65446a0243def6d4",
+      "ablation_r2rbrief_sonnet_ours_all_2026-07-03_004910_670289.jsonl": "01cb66627c822eed09943c4352e2596a42d236b64c1f725ae82700ba8139068a",
+      "ablation_r2rbrief_sonnet_ours_all_2026-07-03_022232_741155.jsonl": "d67e47b5731bee4aacdfe6c4d68fcc9ebf99890a80020b9cf9ddb57a2db9363d",
+      "ablation_r2rbrief_sonnet_ours_all_2026-07-03_040528_623203.jsonl": "b20dd75a303756e01f7472baff76bb1c88d044b4eae750e763cfa07229e686ef",
+      "ablation_r2rbrief_sonnet_web_all_2026-07-03_054219_138903.jsonl": "70b0c3fbb831d7faad346af14fbd1d62ead42ec57d5e9c68b12a5cceaa047fd9",
+      "ablation_r2rbrief_sonnet_web_all_2026-07-03_063606_264776.jsonl": "4787c9937780dc4078c70c4bf44365077db5f95364e97211080b38cbf3d2141a",
+      "ablation_r2rbrief_sonnet_web_all_2026-07-03_072705_417876.jsonl": "6065bb32b7acf43c976f467a1fbef92c54532e0c322e8c8814a828ed7a9256a5"
+    }
+  },
+  "mechanisms_module_hash": null,
+  "predicate_note": "PROXY: in-record grade-time grounding (params-scoped). Phase 2 re-issues with the runtime scope-from-own-retrieval function (same-import rule from tier 1 on).",
+  "n_rows": 60,
+  "n_evaluable": 60,
+  "detection_rate_on_wrong": 1.0,
+  "detection_counts": [
+    32,
+    32,
+    37
+  ],
+  "false_fire_rate_on_correct": 0.0,
+  "false_fire_counts": [
+    0,
+    23,
+    23
+  ],
+  "coverage": 0.9166666666666666,
+  "failure_mass": 0.6166666666666667,
+  "max_plausible_gain": 0.6166666666666667,
+  "max_plausible_harm": 0.0,
+  "net_upper_bound": 0.6166666666666667,
+  "caveat": "detection is an UPPER BOUND on gain: correction rate is unknowable from replay",
+  "machinery_validation": {
+    "n_rows": 240,
+    "ok": true
+  }
+}
