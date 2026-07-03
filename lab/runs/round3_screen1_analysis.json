@@ -1,0 +1,35 @@
+{
+  "run_id": "r3screen1",
+  "config_hashes": {
+    "baseline": "0211973d2fa39830b5b83f15aedbec5f51b45808f16118694531a6ed1f728734",
+    "psgc-v1": "c6ad2b657ef82270e4e3afcb1004d7f47d8c4ef567ca3b349b9242dd39270f9e"
+  },
+  "n_pairs": 20,
+  "paired_2x2_cand_vs_base_abcd": [
+    3,
+    11,
+    1,
+    5
+  ],
+  "discordant": 12,
+  "delta_allpass": 0.5,
+  "mcnemar_one_sided_p": 0.00317,
+  "base": {
+    "allpass": 0.2,
+    "pooled": 0.65,
+    "objective": 0.736,
+    "cost_cov": 0.85
+  },
+  "cand": {
+    "allpass": 0.7,
+    "pooled": 0.82,
+    "objective": 1.151,
+    "cost_cov": 0.65
+  },
+  "guards": {
+    "over_refusal_delta": 0.0,
+    "completion_delta": -0.2,
+    "mechanism_crashes": 0
+  },
+  "rejections_fired_rollouts": 10
+}
