@@ -420,11 +420,7 @@ def _model_matches(served: str, pinned: str) -> bool:
     to a different model (`claude-sonnet-4-6`, a fresh `claude-sonnet-5-...`) shares no such prefix
     and is rejected. The `-` separator stops `claude-haiku-4-5` matching `claude-haiku-4-50`.
     PURE -> hermetically testable."""
-    return (
-        served == pinned
-        or served.startswith(pinned + "-")
-        or pinned.startswith(served + "-")
-    )
+    return served == pinned or served.startswith(pinned + "-") or pinned.startswith(served + "-")
 
 
 def _usage_tokens(usage) -> tuple[int | None, int | None]:
@@ -1309,6 +1305,11 @@ class AgentSolver:
 
         submit_schema = {"type": "object", "properties": SUBMIT_SCHEMAS[inst.template_id]}
 
+        # Budget-aware interception (iteration 2): the deadline is captured at closure creation,
+        # a beat before wait_for actually arms — remaining_s is thus slightly UNDER-estimated,
+        # which errs toward skipping a doomed rejection, never toward firing one late.
+        deadline = None if self.timeout_s is None else time.monotonic() + self.timeout_s
+
         @tool("submit_answer", _SUBMIT_DESCRIPTION, submit_schema)
         async def _sdk_submit(args):
             # Round 3 pre-submit interceptor. ORDERING CONTRACT (cancellation-atomicity): the
@@ -1323,6 +1324,8 @@ class AgentSolver:
                     dict(args),
                     observations,
                     len(rejected_submits),
+                    remaining_s=None if deadline is None else deadline - time.monotonic(),
+                    min_retry_headroom_s=self.harness_config.min_retry_headroom_s,
                 )
                 if feedback is not None:
                     rejected_submits.append(dict(args))  # sync, pre-await

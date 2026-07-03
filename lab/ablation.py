@@ -153,6 +153,7 @@ def _run_cell(
     seed: int,
     run_id=None,
     harness_config=None,
+    timeout_s=None,
 ) -> dict:
     """Run one (model, surface, kind[, harness_config]) cell over the kind's answerable instances.
     Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop). The web arm
@@ -165,7 +166,9 @@ def _run_cell(
         surface=surface,
         max_turns=_MAX_TURNS_WEB if surface == "web" else _MAX_TURNS,
         max_budget_usd=_MAX_BUDGET_USD,
-        timeout_s=_TIMEOUT_S,
+        # screen-scoped override (Round 3 iteration 2+: 600s both arms so a post-rejection retry
+        # has room to land); None -> the REV 4.7 default. Recorded in manifest params as-run.
+        timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
         harness_config=harness_config,
     )
     counts: Counter = Counter()
@@ -249,6 +252,7 @@ def run_ablation(
     exclude=None,
     split=None,
     harness_configs=None,
+    timeout_s=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -332,6 +336,7 @@ def run_ablation(
                             seed,
                             run_id=run_id,
                             harness_config=cfg,
+                            timeout_s=timeout_s,
                         )
                         runs.append(r)
                         if manifest is not None:
@@ -364,6 +369,7 @@ def run_matrix(
     resume=False,
     split=None,
     harness_configs=None,
+    timeout_s=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -391,7 +397,7 @@ def run_matrix(
                 "max_turns": _MAX_TURNS,
                 "max_turns_web": _MAX_TURNS_WEB,
                 "max_budget_usd": _MAX_BUDGET_USD,
-                "timeout_s": _TIMEOUT_S,
+                "timeout_s": timeout_s if timeout_s is not None else _TIMEOUT_S,  # as-run
                 "sandbox_image": _SANDBOX_IMAGE,
                 "backend": "agent-sdk",
                 "exclude": sorted(exclude or set()),
@@ -421,6 +427,7 @@ def run_matrix(
             exclude=exclude,
             split=split,
             harness_configs=harness_configs,
+            timeout_s=timeout_s,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "
@@ -568,9 +575,7 @@ def main(argv=None) -> int:
         )
     else:  # back-compat: no manifest, single or multi template
         for name in template_names:
-            run_ablation(
-                name, models, surfaces, args.n, args.seed, args.repeats, split=args.split
-            )
+            run_ablation(name, models, surfaces, args.n, args.seed, args.repeats, split=args.split)
     return 0
 
 

@@ -187,3 +187,34 @@ def test_crash_then_reject_accumulates_the_event_before_the_reject():
     v = ((MechanismSpec.make("a"), boom), (MechanismSpec.make("b"), _reject_all))
     feedback, events = intercept_submit(v, 2, "t", {"x": 1}, [], 0)
     assert feedback is not None and len(events) == 1  # crash event kept alongside the rejection
+
+
+# --- budget-aware rejection (iteration 2) --------------------------------------------------------
+
+
+def test_budget_aware_accepts_without_calling_validator_when_time_is_short():
+    calls = []
+    v = _validators(lambda *a: calls.append(a) or "reject")
+    out = intercept_submit(v, 2, "t", {"x": 1}, [], 0, remaining_s=90.0, min_retry_headroom_s=150.0)
+    assert out == (None, []) and calls == []  # no time to act -> accept, don't gamble
+
+
+def test_budget_aware_inert_without_clock_or_with_zero_headroom():
+    v = _validators(_reject_all)
+    # no clock (remaining_s=None): fires as before
+    assert intercept_submit(v, 2, "t", {"x": 1}, [], 0, None, 150.0)[0] is not None
+    # feature off (headroom 0.0): fires even with a nearly-dead clock
+    assert intercept_submit(v, 2, "t", {"x": 1}, [], 0, 1.0, 0.0)[0] is not None
+    # plenty of time: fires
+    assert intercept_submit(v, 2, "t", {"x": 1}, [], 0, 400.0, 150.0)[0] is not None
+
+
+def test_headroom_field_validated_and_hashed():
+    with pytest.raises(ValueError, match="min_retry_headroom_s"):
+        HarnessConfig(config_id="ok", min_retry_headroom_s=-1.0)
+    with pytest.raises(ValueError, match="min_retry_headroom_s"):
+        HarnessConfig(config_id="ok", min_retry_headroom_s=float("nan"))
+    a = HarnessConfig("same", min_retry_headroom_s=0.0)
+    b = HarnessConfig("same", min_retry_headroom_s=150.0)
+    assert config_hash(a) != config_hash(b)  # headroom IS harness semantics
+    assert canonical_dict(b)["min_retry_headroom_s"] == 150.0

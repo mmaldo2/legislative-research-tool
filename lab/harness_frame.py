@@ -74,11 +74,18 @@ class HarnessConfig:
     """The hashed harness identity the loop mutates (via harness_mechanisms.py entries) and every
     trace row is attributed to. Deliberately minimal (panel): slots grow in the between-session
     human edit that first needs them — a reserved field in a hashed identity object is dead weight
-    that still moves the hash."""
+    that still moves the hash. (min_retry_headroom_s was exactly such an edit: added at iteration
+    2 after screen r3screen1 measured the late-rejection/cap interaction; every config hash moved
+    once, journaled.)"""
 
     config_id: str  # human label; EXCLUDED from the hash (renaming != a new mechanism)
     pre_submit_validators: tuple[MechanismSpec, ...] = ()
     max_rejections: int = 2  # total rejections per episode; identical resubmits consume it
+    # BUDGET-AWARE REJECTION (iteration 2): skip rejecting when fewer than this many wall-clock
+    # seconds remain — a rejection the agent has no time to act on converts a graded answer into
+    # a cap-riding retry (r3screen1: 6/10 firings burned to the 450s wall; salvage kept the
+    # original answers, so the cost was pure wall-clock + cost-telemetry). 0.0 = feature off.
+    min_retry_headroom_s: float = 0.0
 
     def __post_init__(self) -> None:
         if not _CONFIG_ID_RE.fullmatch(self.config_id):
@@ -88,6 +95,9 @@ class HarnessConfig:
             )
         if not isinstance(self.max_rejections, int) or self.max_rejections < 0:
             raise ValueError(f"max_rejections must be an int >= 0, got {self.max_rejections!r}")
+        h = self.min_retry_headroom_s
+        if not isinstance(h, int | float) or isinstance(h, bool) or not math.isfinite(h) or h < 0:
+            raise ValueError(f"min_retry_headroom_s must be a finite number >= 0, got {h!r}")
         for spec in self.pre_submit_validators:
             if not isinstance(spec, MechanismSpec):
                 raise TypeError(f"pre_submit_validators entries must be MechanismSpec: {spec!r}")
@@ -105,6 +115,7 @@ def canonical_dict(cfg: HarnessConfig) -> dict:
             for s in cfg.pre_submit_validators
         ],
         "max_rejections": cfg.max_rejections,
+        "min_retry_headroom_s": float(cfg.min_retry_headroom_s),
     }
 
 
@@ -191,6 +202,8 @@ def intercept_submit(
     args: dict,
     observations: list,
     rejections_so_far: int,
+    remaining_s: float | None = None,
+    min_retry_headroom_s: float = 0.0,
 ) -> tuple[str | None, list[dict]]:
     """The pre-submit state machine (SYNCHRONOUS PURE decision — the closure appends to
     submit_box/rejected_submits before any await, so cancellation can never tear the state).
@@ -198,6 +211,10 @@ def intercept_submit(
     Returns (feedback | None, mechanism_error_events). None = ACCEPT the submit; a string =
     REJECT, send the feedback, let the agent retry. Pinned state table (tests cover every cell):
       - rejection budget exhausted           -> ACCEPT unconditionally
+      - remaining_s < min_retry_headroom_s   -> ACCEPT unconditionally (budget-aware, iteration
+                                                2: a rejection with no time to act on it is a
+                                                pure wall-clock loss; remaining_s=None — no
+                                                clock — or headroom 0.0 disables the check)
       - refused=true payload                 -> ACCEPT silently (never evaluated)
       - validator returns None               -> that validator accepts (incl. cannot-reconcile:
                                                 rejecting what it cannot check punishes paths it
@@ -212,6 +229,9 @@ def intercept_submit(
     """
     if not validators or rejections_so_far >= max_rejections:
         return None, []
+    if remaining_s is not None and min_retry_headroom_s > 0.0:
+        if remaining_s < min_retry_headroom_s:
+            return None, []  # budget-aware: no time to act on a rejection -> accept, don't gamble
     if isinstance(args, dict) and args.get("refused"):
         return None, []
     events: list[dict] = []

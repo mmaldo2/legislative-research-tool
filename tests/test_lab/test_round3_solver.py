@@ -166,6 +166,31 @@ def test_max_rejections_budget_then_unconditional_accept(monkeypatch):
     assert ans == {"yea": 9, "nay": 5, "other": 2}  # accepted at budget — never force-refused
 
 
+def test_budget_aware_skips_rejection_when_headroom_exceeds_remaining(monkeypatch):
+    """Iteration 2: with a live clock and headroom larger than the whole timeout, the interceptor
+    must accept a submit the mechanism would otherwise reject (no doomed retry gamble)."""
+    monkeypatch.setitem(hm.MECHANISM_REGISTRY, "toy", _reject_all_factory)
+    cfg = HarnessConfig(
+        "psgc-v2-toy", (MechanismSpec.make("toy"),), max_rejections=2, min_retry_headroom_s=9999.0
+    )
+    sdk_tools: dict = {}
+    replies: list = []
+
+    async def fake_query(*, prompt, options):
+        replies.append(await sdk_tools["submit_answer"].handler({"yea": 9, "nay": 5, "other": 2}))
+        if False:
+            yield
+
+    _patch_sdk(monkeypatch, fake_query, sdk_tools)
+    solver = solvers.AgentSolver(backend="agent-sdk", timeout_s=60.0, harness_config=cfg)
+    ans = solver.solve(_inst())
+    solver.close()
+
+    assert "recorded" in replies[0]["content"][0]["text"]  # accepted, not rejected
+    assert ans == {"yea": 9, "nay": 5, "other": 2}
+    assert solver.trace_extras["result_subtype"] is None
+
+
 def test_baseline_submit_path_is_unchanged(monkeypatch):
     sdk_tools: dict = {}
 
