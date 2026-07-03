@@ -14,11 +14,126 @@ MODULE CONTRACT (the frame enforces the rest — see lab/harness_frame.py):
     row's policy["mechanisms_module_hash"] — each candidate edit is committed (with its journal
     INTENT entry) BEFORE any evaluation, so every hash resolves to bytes forever.
 
-Round-3 Phase 1 ships the registry EMPTY; mechanism #1 (pre_submit_grounding_check) lands in
-Phase 2 with its test battery.
+Mechanism #1 (Phase 2): `pre_submit_grounding_check` — reject-and-retry on self-inconsistency.
+SCOPE-FROM-OWN-RETRIEVAL (the C1 resolution): the grade-time recompute needs `inst.params` for
+scoping, which is walled from the solver; instead, candidate scopes are the distinct
+(person_id, congress, chamber) triples parsed FROM THE AGENT'S OWN RETRIEVED RECORDS, and the
+submit is accepted iff it reconciles against at least one complete scope. Consequences, stated:
+wrong-member retrieval self-reconciles and PASSES this mechanism (entity-resolution errors are
+out of its reach by design; grade-time grounding, which sees params, still catches them) — it
+targets the dominant observed failure class, computation bugs. No bit of inst.params flows in.
 """
 
 from collections.abc import Callable
 
+from lab.graders import _match_field  # read-only import of the grader's own per-field equality
+from lab.grounding import _RECOMPUTERS, records_from_trajectory  # read-only; NEVER modify
+
+
+def _as_int(v):
+    """Light pre-coercion mirroring the grade-time int fold (grade-time answers pass through
+    solvers.coerce before ground_answer sees them; the mechanism sees RAW submit args)."""
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, str):
+        s = v.strip()
+        if s.lstrip("+-").isdigit():
+            return int(s)
+    return v
+
+
+def _candidate_scopes(records: list[dict]) -> list[dict]:
+    """The leak-free params substitutes: every distinct (person_id, congress, chamber) present in
+    the agent's own records, WINDOW-COHERENT (panel MAJOR: person-only partitioning would pool a
+    wrong-window exploration into the right member's scope, inflate every count, and false-reject
+    a correct submission — _scoped's None-window tolerance handles parser-blind rows, so only
+    concrete windows enumerate here; a person seen ONLY with blind windows scopes as (pid, None,
+    None))."""
+    per_person: dict[str, set] = {}
+    for r in records:
+        pid = r.get("person_id")
+        if pid is None:
+            continue
+        win = (r.get("congress"), r.get("chamber"))
+        per_person.setdefault(pid, set())
+        if win != (None, None):
+            per_person[pid].add(win)
+    scopes = []
+    for pid, wins in per_person.items():
+        for congress, chamber in sorted(wins, key=str) or [(None, None)]:
+            scopes.append({"person_id": pid, "congress": congress, "chamber": chamber})
+    return scopes
+
+
+def recompute_mismatch(template_id: str, answer: dict, records: list[dict]) -> list[str] | None:
+    """The tri-state core SHARED by the runtime check and the tier-0 replay predicate (same
+    function object — the estimates must attribute to what the interceptor runs):
+      None -> cannot evaluate (no recomputer / no evaluable scope / no common fields)
+      []   -> the answer reconciles against at least one complete candidate scope
+      [f…] -> mismatched field names of the BEST (fewest-mismatch) scope
+    Reuses the contract recomputers verbatim via synthetic params built from the records
+    themselves — no reimplementation, no drift, no inst.params."""
+    recompute = _RECOMPUTERS.get(template_id)
+    if recompute is None or not isinstance(answer, dict) or not answer:
+        return None
+    coerced = {k: _as_int(v) for k, v in answer.items()}
+    best: list[str] | None = None
+    for params in _candidate_scopes(records):
+        derived = recompute(params, records)
+        if derived is None:
+            continue
+        common = [k for k in coerced if k in derived]
+        if not common:
+            continue
+        mismatched = sorted(k for k in common if not _match_field(derived[k], coerced[k]))
+        if not mismatched:
+            return []
+        if best is None or len(mismatched) < len(best):
+            best = mismatched
+    return best
+
+
+def replay_would_fire(row: dict) -> bool | None:
+    """Tier-0 predicate over a persisted TraceRecord row (loop_harness.tier0_replay signature):
+    would the mechanism have rejected this row's final answer? Same core as the runtime check."""
+    answer = row.get("answer")
+    if not isinstance(answer, dict):
+        return None
+    m = recompute_mismatch(
+        row.get("template_id", ""), answer, records_from_trajectory(row.get("trajectory"))
+    )
+    return None if m is None else bool(m)
+
+
+def pre_submit_grounding_check() -> Callable:
+    """Mechanism #1 factory (no params in v1). Feedback carries per-field mismatch NAMES and a
+    retry license ONLY — never values, counts, or digits (the frame's runtime guard enforces;
+    field names are digit-free by construction)."""
+
+    def check(template_id: str, args: dict, observations: list) -> str | None:
+        if not isinstance(args, dict):
+            return None
+        answer = {k: v for k, v in args.items() if k != "refused"}
+        m = recompute_mismatch(template_id, answer, records_from_trajectory(observations))
+        if not m:  # None (cannot evaluate) or [] (reconciles) -> accept
+            return None
+        fields = ", ".join(m)
+        return (
+            "Pre-submit self-consistency check: comparing your submitted fields against the "
+            f"vote records you already retrieved, these fields do NOT match your own records: "
+            f"{fields}. Any other submitted fields match. Recompute the mismatched fields from "
+            "your existing tool results — do not re-retrieve — and call submit_answer again "
+            "with the corrected values."
+        )
+
+    return check
+
+
 # name -> factory(**params) -> fn(template_id, args, observations) -> str | None
-MECHANISM_REGISTRY: dict[str, Callable] = {}
+MECHANISM_REGISTRY: dict[str, Callable] = {
+    "pre_submit_grounding_check": pre_submit_grounding_check,
+}
