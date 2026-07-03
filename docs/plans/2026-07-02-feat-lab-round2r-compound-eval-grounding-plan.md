@@ -1,7 +1,7 @@
 ---
 title: "feat: Round 2R — compound conjunctive eval families (E1) + grounding gate (H1)"
 type: feat
-status: active
+status: completed
 date: 2026-07-02
 origin: docs/scopes/2026-07-02-round2r-compound-eval-grounding-scope.md
 supersedes: docs/plans/2026-07-02-feat-lab-grounding-gate-verifiable-reward-plan.md (H1 content carried forward; resequenced)
@@ -116,12 +116,12 @@ Phases 1–3 add **zero fields to traces** and move **zero hashes**. `grounding.
 ### Phase 3 — CONTINGENT Family B — NOT TRIGGERED
 - Family A's rung was accepted (Phase-2 gate, user-ratified deviation) with `pivotal` intact → the contingency condition never fired. Family B remains fully spec'd as a future option.
 
-### Phase 4 — REV 4.7 freeze → the bump → powered validation run → report
-- [ ] **REV 4.7** (before any powered cell): grounding reconciliation definitions verbatim; dense-metric encoding (None-against) ; bucket semantics (unchanged — pinned); promoted rung(s); salt addendum reference; validation gates; n/k from dev evidence + discordance rule; runtime budget; **ingestion-quiescence rule** (fingerprint-equality resume guard makes mid-run ingestion fatal-by-design; remedy = fresh run_id, never an override — scar: `lab/runs/contaminated_pre45ms/`).
-- [ ] **The single contract bump** (one commit): v2, `_CONTRACT_FILES += grounding.py`, `_SCORED_SUBSCORES`, subscore activation, `solve_grade_write` wiring, golden-hash update.
-- [ ] Powered run: haiku+sonnet × {ours,web} on the promoted rung, **dev** instances (holdout reserved for the eventual public-benchmark report; leakage audit green).
-- [ ] Report: all-pass (sparse headline) + pooled criterion rate (dense) per arm; within-arm grounding 2×2 + coverage vs floor; `P(wrong|ungrounded)` vs `P(wrong|grounded)` Wilson CIs; cost ratios; round-1 invariance confirmation.
-- **Validation gates:** both off-diagonal 2×2 cells materially non-zero; CIs non-overlapping; coverage ≥ floor; grounded-rate separates tiers independent of `answer_correct`.
+### Phase 4 — REV 4.7 freeze → the bump → powered validation run → report — ✅ COMPLETE, ALL GATES PASS
+- [x] **REV 4.7 committed @ `ae445115`** (docs/plans/2026-07-02-rev4.7-round2r-prereg.md): definitions verbatim, revised validation gates (honest-error reported-not-required, structural suppression disclosed pre-run), n=20/k=3, 450s cap parity, dev-only, ingestion quiescence.
+- [x] **The bump @ `33a2dd8`** (one commit, as pre-declared): v2, `_CONTRACT_FILES += grounding.py`, `_SCORED_SUBSCORES`, `solve_grade_write` wiring, golden updates. New contract `d5f081af…`; `graders.py` byte-identical; **round-1 invariance verified pre-launch**.
+- [x] **Powered run `r2rbrief`** (2026-07-03, ~14h, 240 rollouts, no deviations, no resume): homogeneity + split-leakage audits green.
+- [x] **Report**: REV 4.7 §8 results addendum. Headline: haiku_ours 38% / sonnet_ours 92% / sonnet_web **5% with 95% confident hallucination** / haiku_web 0% (92% turn-capped). Lift ours−web: haiku +38pp, sonnet **+87pp** at equal-or-lower cost. Dense: haiku 0.811 / sonnet 0.969 / sonnet_web 0.47.
+- **Validation gates (per REV 4.7 §6): ALL REQUIRED PASS** — separation P(wrong|g<1)=1.000 [0.904,1.000] vs P(wrong|g=1)=0.000 [0.000,0.047]; 36 hallucinations captured; coverage 100%; tier CIs non-overlapping (0.418 vs 0.932); honest-error 0 (reported, structural); web rows all None (allowlist live). **The gold-free `grounded` reward signal is VALIDATED under pre-registration.**
 
 ## Alternative Approaches Considered
 - **Measure grounded on existing tasks first** (prior plan's Phase 2): rejected — pre45 data already shows the degenerate outcome.
