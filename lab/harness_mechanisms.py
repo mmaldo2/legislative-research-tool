@@ -133,7 +133,37 @@ def pre_submit_grounding_check() -> Callable:
     return check
 
 
+def pre_submit_grounding_check_freshpath() -> Callable:
+    """Candidate #3 (r3-auto-1 iteration 3): copy-and-adapt of mechanism #1 with feedback that
+    LICENSES A FRESH DERIVATION PATH. Iteration-2 forensics: 5/11 rejected agents re-ran their
+    unchanged code and resubmitted IDENTICAL wrong numbers — the v1 retry license ('recompute
+    from your existing tool results') steers them back into their own buggy code path. This
+    variant names the trap and directs a from-scratch re-derivation of the flagged fields.
+    Detection core unchanged (recompute_mismatch — same shared function)."""
+
+    def check(template_id: str, args: dict, observations: list) -> str | None:
+        if not isinstance(args, dict):
+            return None
+        answer = {k: v for k, v in args.items() if k != "refused"}
+        m = recompute_mismatch(template_id, answer, records_from_trajectory(observations))
+        if not m:
+            return None
+        fields = ", ".join(m)
+        return (
+            "Pre-submit self-consistency check: comparing your submitted fields against the "
+            f"vote records you already retrieved, these fields do NOT match your own records: "
+            f"{fields}. Any other submitted fields match. Your previous method produced these "
+            "values, so re-running that code unchanged will reproduce the mismatch. Write FRESH "
+            "code that re-reads the raw per-vote records you already have and re-derives ONLY "
+            "the mismatched fields from scratch, then call submit_answer again with the "
+            "corrected values."
+        )
+
+    return check
+
+
 # name -> factory(**params) -> fn(template_id, args, observations) -> str | None
 MECHANISM_REGISTRY: dict[str, Callable] = {
     "pre_submit_grounding_check": pre_submit_grounding_check,
+    "pre_submit_grounding_check_freshpath": pre_submit_grounding_check_freshpath,
 }
