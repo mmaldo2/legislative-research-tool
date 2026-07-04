@@ -124,3 +124,81 @@ def test_pin_bank_hashes_manifest_and_cells(tmp_path):
     assert set(pin["sha256"]) == {"manifest_x.json", cell.name}
     cell.write_text('{"row": 2}\n')  # any byte change moves the pin
     assert lh.pin_bank("x", runs_dir=tmp_path)["sha256"][cell.name] != pin["sha256"][cell.name]
+
+
+# --- analyze_screen (the packaged tier-1 evaluator) ----------------------------------------------
+
+
+def _arm_row(iid, cfg_hash, *, ac, subtype="success", dc=1.0):
+    r = _row(
+        iid,
+        answer=dict(_GOLD) if ac == 1.0 else {"a": 1, "b": 9, "c": 9, "d": 9, "e": 9},
+        ac=ac,
+        subtype=subtype,
+    )
+    r["policy"]["harness_config_hash"] = cfg_hash
+    r["verdict"]["subscores"]["decision_correct"] = dc
+    return r
+
+
+def _screen_rows(base_ok, cand_ok, n=20):
+    rows = []
+    for i in range(n):
+        rows.append(_arm_row(f"i{i}", "BH", ac=1.0 if i < base_ok else 0.0))
+        rows.append(_arm_row(f"i{i}", "CH", ac=1.0 if i < cand_ok else 0.0))
+    return rows
+
+
+_GUARDS = {"over_refusal_delta_max": 0.10, "completion_delta_min": -0.10}
+
+
+def _analyze(rows):
+    return lh.analyze_screen(
+        rows,
+        template_id="lift.t",
+        model="m",
+        baseline_hash="BH",
+        candidate_hash="CH",
+        min_delta=0.20,
+        discordant_floor=8,
+        guards=_GUARDS,
+    )
+
+
+def test_analyze_screen_promotes_a_clear_win():
+    out = _analyze(_screen_rows(base_ok=4, cand_ok=14))
+    assert out["verdict"] == "PROMOTE_CANDIDATE"
+    assert out["paired_2x2_cand_vs_base_abcd"] == [4, 10, 0, 6]
+    assert out["delta_allpass"] == 0.5 and out["mcnemar_one_sided_p"] < 0.05
+
+
+def test_analyze_screen_null_when_arms_tie():
+    rows = _screen_rows(base_ok=10, cand_ok=10)
+    # make discordance symmetric: flip 6 instances in opposite directions
+    for r in rows:
+        i = int(r["instance_id"][1:])
+        ch = r["policy"]["harness_config_hash"]
+        if 10 <= i < 13 and ch == "CH":  # cand-only correct x3
+            r["verdict"]["subscores"]["answer_correct"] = 1.0
+            r["answer"] = dict(_GOLD)
+        if 7 <= i < 10 and ch == "CH":  # base-only correct x3
+            r["verdict"]["subscores"]["answer_correct"] = 0.0
+            r["answer"] = {"a": 1, "b": 9, "c": 9, "d": 9, "e": 9}
+    out = _analyze(rows)
+    assert out["verdict"] == "FAIL_null" and out["mcnemar_one_sided_p"] > 0.05
+
+
+def test_analyze_screen_flags_guard_breach_on_a_passing_primary():
+    rows = _screen_rows(base_ok=4, cand_ok=14)
+    for r in rows:  # candidate arm loses clean finishes (graded answers salvaged)
+        if r["policy"]["harness_config_hash"] == "CH" and r["instance_id"] in ("i0", "i1", "i2"):
+            r["result_subtype"] = "timeout"
+    out = _analyze(rows)
+    assert out["verdict"] == "FAIL_guard_breach"
+    assert any("completion" in b for b in out["guards"]["breaches"])
+
+
+def test_analyze_screen_invalidates_on_mechanism_crash():
+    rows = _screen_rows(base_ok=4, cand_ok=14)
+    rows[3]["trajectory"] = [{"tool": MECHANISM_ERROR_TOOL, "arguments": {}, "result": "<e>"}]
+    assert _analyze(rows)["verdict"] == "INVALID_apparatus"

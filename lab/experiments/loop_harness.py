@@ -38,9 +38,7 @@ PRICE_TABLE_VERSION = "lift_analysis._PRICES@2026-07-03"
 
 def _eligible(row: dict) -> bool:
     """A rollout in the objective's N: answerable (not a refusal twin) and not apparatus."""
-    return not (
-        row.get("is_refusal") or graded_correct(row) is None or mechanism_crashed(row)
-    )
+    return not (row.get("is_refusal") or graded_correct(row) is None or mechanism_crashed(row))
 
 
 def _n_fields(row: dict) -> int:
@@ -102,6 +100,100 @@ def objective(rows: list[dict], *, lambda_cost: float = LAMBDA_COST) -> dict:
         "cost_coverage": cov,
         "lambda_cost": lambda_cost,
         "n_eligible": a_den,
+    }
+
+
+# --- tier 1: the packaged screen analysis (the twice-hand-validated sequence, r3screen1/2) ------
+
+
+def mcnemar_one_sided(better: int, worse: int) -> float:
+    """One-sided exact binomial on the discordant pairs, H1: candidate > baseline."""
+    n = better + worse
+    if n == 0:
+        return 1.0
+    import math
+
+    return sum(math.comb(n, i) for i in range(better, n + 1)) * (0.5**n)
+
+
+def analyze_screen(
+    rows: list[dict],
+    *,
+    template_id: str,
+    model: str,
+    baseline_hash: str,
+    candidate_hash: str,
+    min_delta: float,
+    discordant_floor: int,
+    guards: dict,
+    alpha: float = 0.05,
+) -> dict:
+    """One paired tier-1 screen, verdict included — the deterministic evaluator the proposer
+    reads (never edits). `guards` = {"over_refusal_delta_max", "completion_delta_min"}.
+    Verdict ∈ {PROMOTE_CANDIDATE (stop-and-surface), FAIL_null, FAIL_guard_breach,
+    INVALID_apparatus}. Journal/commit stay with the session driver — this function is pure."""
+    from lab.experiments.lift_analysis import (
+        build_2x2,
+        instance_outcome,
+        mechanism_crashed,
+        pair_by_instance,
+    )
+
+    if any(mechanism_crashed(r) for r in rows):
+        return {"verdict": "INVALID_apparatus", "reason": "mechanism crash event in trajectory"}
+    cells = pair_by_instance(rows)
+    base = cells.get((template_id, model, "ours", baseline_hash), {})
+    cand = cells.get((template_id, model, "ours", candidate_hash), {})
+    base_rows = [r for reps in base.values() for r in reps]
+    cand_rows = [r for reps in cand.values() for r in reps]
+    if not base or not cand:
+        return {"verdict": "INVALID_apparatus", "reason": "missing arm cell(s)"}
+    out_b = {i: instance_outcome(r) for i, r in base.items()}
+    out_c = {i: instance_outcome(r) for i, r in cand.items()}
+    a, b, c, d = build_2x2(out_c, out_b, key="itt_correct")
+    p = mcnemar_one_sided(b, c)
+    ob, oc = objective(base_rows), objective(cand_rows)
+    delta = (oc["allpass_itt"] or 0.0) - (ob["allpass_itt"] or 0.0)
+
+    def _over_ref(rs):
+        return sum(1 for r in rs if r["verdict"]["subscores"].get("decision_correct") == 0.0)
+
+    def _compl(rs):
+        return sum(r.get("result_subtype") == "success" for r in rs) / len(rs) if rs else 0.0
+
+    over_ref_delta = (_over_ref(cand_rows) - _over_ref(base_rows)) / max(len(cand_rows), 1)
+    compl_delta = _compl(cand_rows) - _compl(base_rows)
+    breaches = []
+    if over_ref_delta > guards["over_refusal_delta_max"]:
+        breaches.append(f"over_refusal_delta {over_ref_delta:+.3f}")
+    if compl_delta < guards["completion_delta_min"]:
+        breaches.append(f"completion_delta {compl_delta:+.3f}")
+    primary_pass = p < alpha and delta >= min_delta and (b + c) >= discordant_floor
+    objective_pass = (
+        oc["objective"] is not None
+        and ob["objective"] is not None
+        and oc["objective"] > ob["objective"]
+    )
+    if primary_pass and objective_pass and not breaches:
+        verdict = "PROMOTE_CANDIDATE"
+    elif breaches:
+        verdict = "FAIL_guard_breach" if primary_pass else "FAIL_null"
+    else:
+        verdict = "FAIL_null"
+    return {
+        "verdict": verdict,
+        "paired_2x2_cand_vs_base_abcd": [a, b, c, d],
+        "discordant": b + c,
+        "delta_allpass": round(delta, 4),
+        "mcnemar_one_sided_p": round(p, 6),
+        "objective_baseline": ob,
+        "objective_candidate": oc,
+        "guards": {
+            "over_refusal_delta": round(over_ref_delta, 4),
+            "completion_delta": round(compl_delta, 4),
+            "breaches": breaches,
+        },
+        "n_common_pairs": a + b + c + d,
     }
 
 
