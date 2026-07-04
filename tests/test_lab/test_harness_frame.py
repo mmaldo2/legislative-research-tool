@@ -218,3 +218,34 @@ def test_headroom_field_validated_and_hashed():
     b = HarnessConfig("same", min_retry_headroom_s=150.0)
     assert config_hash(a) != config_hash(b)  # headroom IS harness semantics
     assert canonical_dict(b)["min_retry_headroom_s"] == 150.0
+
+
+# --- method scaffolds (iteration-4 slot) ----------------------------------------------------------
+
+
+def test_method_scaffolds_are_hashed_and_validated():
+    a = HarnessConfig("same")
+    b = HarnessConfig("same", method_scaffolds=(MechanismSpec.make("s"),))
+    assert config_hash(a) != config_hash(b)  # a scaffold IS harness semantics
+    assert canonical_dict(b)["method_scaffolds"][0]["name"] == "s"
+    with pytest.raises(TypeError, match="MechanismSpec"):
+        HarnessConfig("ok", method_scaffolds=("not-a-spec",))
+
+
+def test_resolve_scaffolds_fails_early_on_unregistered_name():
+    cfg = HarnessConfig("x", method_scaffolds=(MechanismSpec.make("no-such-scaffold"),))
+    with pytest.raises(KeyError, match="no-such-scaffold"):
+        hf.resolve_scaffolds(cfg)
+
+
+def test_render_scaffolds_concatenates_and_fails_open():
+    spec = MechanismSpec.make("s")
+    ok = (spec, lambda tid: "recipe text" if tid == "t1" else None)
+    boom = (spec, lambda tid: (_ for _ in ()).throw(RuntimeError("count 42")))
+    huge = (spec, lambda tid: "x" * (hf._SCAFFOLD_MAX_CHARS + 1))
+    text, events = hf.render_scaffolds((ok, boom, huge), "t1")
+    assert text == "recipe text"  # crashers and over-length are SKIPPED, never fatal
+    assert len(events) == 2 and all(e["tool"] == MECHANISM_ERROR_TOOL for e in events)
+    assert all(feedback_violation(e["result"]) is None for e in events)  # sanitized payloads
+    text2, _ = hf.render_scaffolds((ok,), "other-template")
+    assert text2 == ""  # template-keyed: no scaffold, empty text

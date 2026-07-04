@@ -319,3 +319,49 @@ def test_append_before_await_survives_a_mid_handler_failure(monkeypatch):
     assert ans == {"yea": 10, "nay": 5, "other": 2}  # the append preceded the failing await
     traj = solver.trace_extras["trajectory"]
     assert [o for o in traj if o["tool"] == "submit_answer"] == []  # torn: no observation written
+
+
+def test_method_scaffold_appends_to_system_prompt_and_baseline_is_untouched(monkeypatch):
+    from lab.harness_mechanisms import SCAFFOLD_REGISTRY
+
+    monkeypatch.setitem(
+        SCAFFOLD_REGISTRY,
+        "toy-scaffold",
+        lambda: lambda tid: "METHOD RECIPE" if tid == _MS else None,
+    )
+    cfg = HarnessConfig("scaf-v1", method_scaffolds=(MechanismSpec.make("toy-scaffold"),))
+    sdk_tools: dict = {}
+    captured: dict = {}
+
+    async def fake_query(*, prompt, options):
+        captured["options"] = options
+        await sdk_tools["submit_answer"].handler({"yea": 10, "nay": 5, "other": 2})
+        if False:
+            yield
+
+    _patch_sdk(monkeypatch, fake_query, sdk_tools)
+    solver = solvers.AgentSolver(backend="agent-sdk", harness_config=cfg)
+    solver.solve(_inst())
+    solver.close()
+    assert captured["options"].system_prompt.endswith("METHOD RECIPE")
+    assert captured["options"].system_prompt.startswith(solver.system_prompt)
+
+    # BASELINE: byte-identical prompt (no scaffolds resolved)
+    captured.clear()
+    solver2 = solvers.AgentSolver(backend="agent-sdk")
+    solver2.solve(_inst())
+    solver2.close()
+    assert captured["options"].system_prompt == solver2.system_prompt
+
+
+def test_briefing_method_recipe_is_template_keyed_and_registered():
+    from lab.harness_mechanisms import SCAFFOLD_REGISTRY, briefing_method_recipe
+
+    assert "briefing_method_recipe" in SCAFFOLD_REGISTRY
+    fn = briefing_method_recipe()
+    import inspect
+
+    assert list(inspect.signature(fn).parameters) == ["template_id"]  # never sees instance data
+    assert fn("lift.member_briefing5_118house") is not None
+    assert fn("family1.vote_lookup") is None
+    assert len(fn("lift.member_briefing5_118house")) <= 4000

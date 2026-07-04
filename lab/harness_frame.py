@@ -86,6 +86,14 @@ class HarnessConfig:
     # a cap-riding retry (r3screen1: 6/10 firings burned to the 450s wall; salvage kept the
     # original answers, so the cost was pure wall-clock + cost-telemetry). 0.0 = feature off.
     min_retry_headroom_s: float = 0.0
+    # METHOD SCAFFOLDS (iteration 4 slot, added after r3-auto-1 surfaced it): registered
+    # functions of TEMPLATE_ID ONLY -> static method-recipe text appended to the system prompt.
+    # Attacks the failure mode the verify-retry class cannot (systematic method bugs: ~29%
+    # per-fire correction across three feedback variants). Integrity: a scaffold is fixed at
+    # config-authoring time and never sees the instance — it cannot leak gold by construction;
+    # its content must restate/operationalize ONLY task-public material (prompt definitions,
+    # tool docs). The rejection-feedback leak guard does NOT apply to this static channel.
+    method_scaffolds: tuple[MechanismSpec, ...] = ()
 
     def __post_init__(self) -> None:
         if not _CONFIG_ID_RE.fullmatch(self.config_id):
@@ -98,9 +106,9 @@ class HarnessConfig:
         h = self.min_retry_headroom_s
         if not isinstance(h, int | float) or isinstance(h, bool) or not math.isfinite(h) or h < 0:
             raise ValueError(f"min_retry_headroom_s must be a finite number >= 0, got {h!r}")
-        for spec in self.pre_submit_validators:
+        for spec in self.pre_submit_validators + self.method_scaffolds:
             if not isinstance(spec, MechanismSpec):
-                raise TypeError(f"pre_submit_validators entries must be MechanismSpec: {spec!r}")
+                raise TypeError(f"mechanism slot entries must be MechanismSpec: {spec!r}")
 
 
 BASELINE = HarnessConfig(config_id="baseline")
@@ -116,6 +124,9 @@ def canonical_dict(cfg: HarnessConfig) -> dict:
         ],
         "max_rejections": cfg.max_rejections,
         "min_retry_headroom_s": float(cfg.min_retry_headroom_s),
+        "method_scaffolds": [
+            {"name": s.name, "params": {k: v for k, v in s.params}} for s in cfg.method_scaffolds
+        ],
     }
 
 
@@ -185,6 +196,51 @@ def resolve_validators(cfg: HarnessConfig) -> tuple[ResolvedValidator, ...]:
         factory = MECHANISM_REGISTRY[spec.name]
         resolved.append((spec, factory(**{k: v for k, v in spec.params})))
     return tuple(resolved)
+
+
+_SCAFFOLD_MAX_CHARS = 4000  # bound prompt bloat; an over-length scaffold fails open (skipped)
+
+
+def resolve_scaffolds(cfg: HarnessConfig) -> tuple[ResolvedValidator, ...]:
+    """Resolve method_scaffolds against SCAFFOLD_REGISTRY at solver construction (same fail-early
+    contract as validators). A scaffold fn's signature is (template_id) -> str | None — it can
+    never see instance data."""
+    from lab.harness_mechanisms import SCAFFOLD_REGISTRY
+
+    resolved = []
+    for spec in cfg.method_scaffolds:
+        if spec.name not in SCAFFOLD_REGISTRY:
+            raise KeyError(
+                f"harness config {cfg.config_id!r} references unregistered scaffold "
+                f"{spec.name!r}; registered={sorted(SCAFFOLD_REGISTRY)}"
+            )
+        factory = SCAFFOLD_REGISTRY[spec.name]
+        resolved.append((spec, factory(**{k: v for k, v in spec.params})))
+    return tuple(resolved)
+
+
+def render_scaffolds(
+    scaffolds: tuple[ResolvedValidator, ...], template_id: str
+) -> tuple[str, list[dict]]:
+    """Concatenated scaffold text for this template (empty string = none) + fail-open mechanism
+    error events (a raising or over-length scaffold is SKIPPED and evented, never fatal)."""
+    parts: list[str] = []
+    events: list[dict] = []
+    for spec, fn in scaffolds:
+        try:
+            text = fn(template_id)
+        except Exception as exc:  # noqa: BLE001 — fail-open containment is the contract
+            events.append(_mechanism_error_event(spec, exc))
+            continue
+        if text is None:
+            continue
+        if not isinstance(text, str) or len(text) > _SCAFFOLD_MAX_CHARS:
+            events.append(
+                _mechanism_error_event(spec, ValueError("scaffold not a string or over-length"))
+            )
+            continue
+        parts.append(text)
+    return "\n\n".join(parts), events
 
 
 def _mechanism_error_event(spec: MechanismSpec, exc: Exception) -> dict:

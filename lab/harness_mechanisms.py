@@ -167,3 +167,49 @@ MECHANISM_REGISTRY: dict[str, Callable] = {
     "pre_submit_grounding_check": pre_submit_grounding_check,
     "pre_submit_grounding_check_freshpath": pre_submit_grounding_check_freshpath,
 }
+
+
+def briefing_method_recipe() -> Callable:
+    """Candidate #4 (iteration 4): METHOD SCAFFOLD for the briefing template — a static
+    implementation checklist appended to the system prompt BEFORE the agent computes. Targets
+    the measured failure mode the verify-retry class could not fix (systematic method bugs;
+    ~29% per-fire correction across v1/v2/v3): losing_side result-classification (the banked
+    haiku bug matched results by ARRAY INDEX instead of by string, silently dropping every
+    'Agreed to' event) and margin arithmetic. Content is strictly an operationalization of the
+    PUBLIC prompt definitions + the tool's own legend documentation — no gold, no instance
+    data, nothing underivable by the agent."""
+
+    recipe = (
+        "Implementation checklist for member voting briefings (follow exactly):\n"
+        "1. Decode the columnar payload via its legend: for each row, map o -> legend.options, "
+        "r -> legend.results, m -> legend.motions BY STRING VALUE. Never assume which index "
+        "means which result — look up the string, then classify.\n"
+        "2. Classify each event's result string: passed means the string is 'Passed' OR "
+        "'Agreed to' (two distinct strings, BOTH count as passed); failed means 'Failed'. "
+        "Common bug: comparing r to a hardcoded index drops every 'Agreed to' event and "
+        "silently undercounts losing_side.\n"
+        "3. Supermajority exclusion: a question is supermajority if its motion text begins "
+        "'On Motion to Suspend the Rules' or equals 'Passage, Objections of the President To "
+        "The Contrary Notwithstanding'. narrow_wins and pivotal are computed over the "
+        "remaining (majority) questions ONLY; losing_side and votes_cast use ALL questions.\n"
+        "4. Compute in one pass per definition: votes_cast = events voted yea or nay; "
+        "losing_side = yea on failed + nay on passed; suspension_yea = yea where motion "
+        "begins 'On Motion to Suspend the Rules'; narrow_wins = majority questions voted "
+        "with the result and abs(yes - no) <= 5; pivotal = majority questions where (voted "
+        "yea AND passed AND yes - no <= 2) OR (voted nay AND failed AND no - yes <= 1).\n"
+        "5. Self-check before submitting: votes_cast must equal your yea-count plus nay-count; "
+        "recount losing_side directly from the decoded strings, not from any intermediate "
+        "index-based table."
+    )
+
+    def scaffold(template_id: str) -> str | None:
+        return recipe if template_id == "lift.member_briefing5_118house" else None
+
+    return scaffold
+
+
+# name -> factory(**params) -> fn(template_id) -> str | None  (STATIC text; template-keyed;
+# fixed at config-authoring time — structurally unable to leak instance data)
+SCAFFOLD_REGISTRY: dict[str, Callable] = {
+    "briefing_method_recipe": briefing_method_recipe,
+}

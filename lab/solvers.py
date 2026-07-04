@@ -33,6 +33,8 @@ from lab.harness_frame import (
     config_hash,
     intercept_submit,
     mechanisms_module_hash,
+    render_scaffolds,
+    resolve_scaffolds,
     resolve_validators,
 )
 from src.ingestion.vote_parsers import OPTION_BUCKETS, VOTE_OPTION_MAP
@@ -1124,6 +1126,7 @@ class AgentSolver:
             )
         # Resolve mechanisms AT CONSTRUCTION: an unregistered name fails before any rollout.
         self._validators = resolve_validators(self.harness_config)
+        self._scaffolds = resolve_scaffolds(self.harness_config)
         self._mechanisms_module_hash = mechanisms_module_hash()
         self.model = model
         self.backend = backend  # "messages-api" (Option X) | "agent-sdk" (Option W)
@@ -1350,6 +1353,11 @@ class AgentSolver:
         # to run rollouts concurrently IN-PROCESS, this env mutation races (A's finally restores
         # the key mid-B) and must move to a per-query env= override instead.
         saved_key = os.environ.pop("ANTHROPIC_API_KEY", None)
+        # Iteration-4 slot: method scaffolds append STATIC, template-keyed method-recipe text to
+        # the system prompt (empty for BASELINE -> byte-identical prompt). Fail-open: a raising
+        # or over-length scaffold is skipped with a __mechanism_error__ event.
+        scaffold_text, scaffold_events = render_scaffolds(self._scaffolds, inst.template_id)
+        observations.extend(scaffold_events)
         options = ClaudeAgentOptions(
             model=self.model,
             mcp_servers={"lab": server},
@@ -1360,7 +1368,9 @@ class AgentSolver:
             # per-rollout overrides (None → window defaults); the ablation sets these tight.
             max_turns=self.max_turns if self.max_turns is not None else 14,
             max_budget_usd=self.max_budget_usd if self.max_budget_usd is not None else 6.0,
-            system_prompt=self.system_prompt,
+            system_prompt=(
+                self.system_prompt + "\n\n" + scaffold_text if scaffold_text else self.system_prompt
+            ),
         )
         started = time.monotonic()
         text_parts: list[str] = []
