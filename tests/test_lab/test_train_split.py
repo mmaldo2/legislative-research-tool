@@ -136,3 +136,18 @@ class TestTrainAudit:
         row = _row(_EVAL[0], train_split="train")
         row["is_refusal"] = True
         audit_split([row], self._m("train"))
+
+
+class TestTemplateSlugInCellFiles:
+    """r4cal0 regression: two templates sharing kind 'all' under ONE run_id must never share a
+    resume prefix (template 2 silently skipped as already-done)."""
+
+    def test_slug_disambiguates(self):
+        from types import SimpleNamespace
+
+        from lab.ablation import _template_slug
+
+        brief = [SimpleNamespace(template_id="lift.member_briefing5_118house")]
+        ms = [SimpleNamespace(template_id="lift.member_summary_118house")]
+        assert _template_slug(brief) != _template_slug(ms)
+        assert _template_slug([]) == ""

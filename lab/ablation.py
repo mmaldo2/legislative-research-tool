@@ -172,6 +172,14 @@ def _cell_tag(model: str, surface: str, kind: str, harness_config=None, adapter_
     return tag
 
 
+def _template_slug(instances) -> str:
+    """Short filename-safe template discriminator (e.g. 'member_briefing5_118house.') derived
+    from the cell's instances; empty for an empty cell (degenerate, never resumed)."""
+    if not instances:
+        return ""
+    return instances[0].template_id.split(".")[-1] + "."
+
+
 def _run_cell(
     model: str,
     surface: str,
@@ -234,8 +242,14 @@ def _run_cell(
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     tag = f"{run_id}_" if run_id else ""  # run-id tag -> the manifest groups a run's cell files
+    # Round 4 fix: the TEMPLATE SLUG joins the filename — two templates sharing kind "all" under
+    # one run_id had IDENTICAL resume prefixes, so template 2's cells counted template 1's files
+    # as already-done and silently skipped (hit by r4cal0; multi-template one-run_id was never
+    # exercised before — pre45ms/pre45pw used per-template run_ids). New-run naming only; old
+    # manifests are non-resumable regardless (the round-4 _MODULE_HASH_FILES growth).
+    slug = _template_slug(instances)
     cell = _cell_tag(model, surface, kind, harness_config, adapter_id)
-    out_path = RUNS_DIR / f"ablation_{tag}{cell}_{ts}.jsonl"
+    out_path = RUNS_DIR / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
     try:
         with open(out_path, "a", encoding="utf-8") as fh:
             for _s, inst, verdict in solve_grade_write(instances, [solver], ctx, seed, fh):
@@ -379,7 +393,8 @@ def run_ablation(
                     # --resume and continues. The prefix INCLUDES the config tag: a paired run's
                     # arms must never count each other's files.
                     cell = _cell_tag(model, surface, kind, cfg)
-                    prefix = f"ablation_{run_id}_{cell}_" if run_id else None
+                    slug = template.template_id.split(".")[-1] + "."
+                    prefix = f"ablation_{run_id}_{slug}{cell}_" if run_id else None
                     done = (
                         sum(1 for f in manifest.cell_files if f.startswith(prefix))
                         if (manifest is not None and prefix)
