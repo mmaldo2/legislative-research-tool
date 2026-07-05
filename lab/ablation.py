@@ -17,6 +17,7 @@ pop/restore in _asolve_sdk is a process-global race; never parallelize cells in-
 import argparse
 import asyncio
 import functools
+import re
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +36,17 @@ _MODEL_IDS = {
     "sonnet": "claude-sonnet-4-6",
     "opus": "claude-opus-4-8",  # pre-registered frontier (harness-lift study rev 4.2)
 }
+
+# Round 4 open-model trainees (plan decision 5): registry key -> (Tinker base-model id,
+# context limit, prefill $/Mtok, sample $/Mtok) per the 1a menu snapshot. Keys are the cell-tag
+# model component and MUST match _CELL_TAG_SAFE (no '_' — it is the tag field separator).
+# The fallback queue (Nemotron-3-Nano-30B-A3B -> gpt-oss-20b) joins here ONLY if its pinned
+# trigger fires (both primaries weak-side out-of-band or context-eliminated).
+_OPENMODEL_IDS = {
+    "qwen3-8b": ("Qwen/Qwen3-8B", 32768, 0.13, 0.40),
+    "qwen35-4b": ("Qwen/Qwen3.5-4B", 65536, 0.22, 0.67),
+}
+_CELL_TAG_SAFE = re.compile(r"^[a-z0-9.-]+$")  # resume-prefix safety: '_' separates tag fields
 
 
 def _resolve_template(name):
@@ -132,7 +144,7 @@ def _partition_by_kind(instances) -> dict[str, list]:
     return by_kind
 
 
-def _cell_tag(model: str, surface: str, kind: str, harness_config=None) -> str:
+def _cell_tag(model: str, surface: str, kind: str, harness_config=None, adapter_id=None) -> str:
     """The cell-file name/RESUME-prefix core. Round 3: a harness-config'd cell appends
     `{config_id}-{hash8}` (hash8 disambiguates same-id param tweaks) so a paired baseline-vs-
     candidate run under ONE run_id keeps its arms' files — and their resume prefix counts —
@@ -141,6 +153,14 @@ def _cell_tag(model: str, surface: str, kind: str, harness_config=None) -> str:
     tag = f"{model}_{surface}_{kind}"
     if harness_config is not None:
         tag += f"_{harness_config.config_id}-{config_hash(harness_config)[:8]}"
+    if adapter_id is not None:
+        # Round 4: the adapter joins the tag so a before/after --resume can never cross-skip
+        # reps between the base and trained arms. Charset construction-enforced (no '_').
+        if not _CELL_TAG_SAFE.match(adapter_id):
+            raise ValueError(
+                f"adapter_id {adapter_id!r} not cell-tag-safe ({_CELL_TAG_SAFE.pattern})"
+            )
+        tag += f"_{adapter_id}"
     return tag
 
 
@@ -154,23 +174,49 @@ def _run_cell(
     run_id=None,
     harness_config=None,
     timeout_s=None,
+    adapter_path=None,
+    adapter_id=None,
+    max_spend_usd=None,
 ) -> dict:
-    """Run one (model, surface, kind[, harness_config]) cell over the kind's answerable instances.
-    Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop). The web arm
-    gets a higher turn cap (PR-5). Additively accumulates a per-switcher bucket breakdown (the
-    cluster check) — the classify->Counter core is unchanged; `by_switcher` is an extra dict,
-    keyed off the trace."""
-    solver = AgentSolver(
-        model=_MODEL_IDS[model],
-        backend="agent-sdk",
-        surface=surface,
-        max_turns=_MAX_TURNS_WEB if surface == "web" else _MAX_TURNS,
-        max_budget_usd=_MAX_BUDGET_USD,
-        # screen-scoped override (Round 3 iteration 2+: 600s both arms so a post-rejection retry
-        # has room to land); None -> the REV 4.7 default. Recorded in manifest params as-run.
-        timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
-        harness_config=harness_config,
-    )
+    """Run one (model, surface, kind[, harness_config][, adapter]) cell over the kind's answerable
+    instances. Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop).
+    The web arm gets a higher turn cap (PR-5). Additively accumulates a per-switcher bucket
+    breakdown (the cluster check) — the classify->Counter core is unchanged; `by_switcher` is an
+    extra dict, keyed off the trace.
+
+    Round 4 solver factory (a simple branch, deliberately not a registry): a model key in
+    _OPENMODEL_IDS routes to the Tinker-sampling OpenModelSolver (surface 'ours' only; the web
+    arm is a Claude-tooling construct); anything else is the AgentSolver path, byte-unchanged."""
+    if model in _OPENMODEL_IDS:
+        if surface != "ours":
+            raise ValueError(f"open-model cells are surface='ours' only (got {surface!r})")
+        from lab.openmodel_driver import OpenModelSolver
+
+        tinker_id, ctx_limit, prefill, sample = _OPENMODEL_IDS[model]
+        solver = OpenModelSolver(
+            model=tinker_id,
+            adapter_path=adapter_path,
+            adapter_id=adapter_id,
+            context_limit=ctx_limit,
+            max_turns=_MAX_TURNS,
+            timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
+            max_spend_usd=max_spend_usd,
+            prefill_per_mtok=prefill,
+            sample_per_mtok=sample,
+            harness_config=harness_config,
+        )
+    else:
+        solver = AgentSolver(
+            model=_MODEL_IDS[model],
+            backend="agent-sdk",
+            surface=surface,
+            max_turns=_MAX_TURNS_WEB if surface == "web" else _MAX_TURNS,
+            max_budget_usd=_MAX_BUDGET_USD,
+            # screen-scoped override (Round 3 iteration 2+: 600s both arms so a post-rejection
+            # retry has room to land); None -> the REV 4.7 default. Recorded in manifest params.
+            timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
+            harness_config=harness_config,
+        )
     counts: Counter = Counter()
     by_switcher: dict[str, Counter] = {}  # switcher_name -> bucket counts (mandatory breakdown)
     retrieved = 0
@@ -180,7 +226,7 @@ def _run_cell(
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     tag = f"{run_id}_" if run_id else ""  # run-id tag -> the manifest groups a run's cell files
-    cell = _cell_tag(model, surface, kind, harness_config)
+    cell = _cell_tag(model, surface, kind, harness_config, adapter_id)
     out_path = RUNS_DIR / f"ablation_{tag}{cell}_{ts}.jsonl"
     try:
         with open(out_path, "a", encoding="utf-8") as fh:

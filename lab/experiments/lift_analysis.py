@@ -41,6 +41,11 @@ _PRICES = {
     "claude-haiku-4-5": (1.0e-6, 5.0e-6),
     "claude-sonnet-4-6": (3.0e-6, 15.0e-6),
     "claude-opus-4-8": (15.0e-6, 75.0e-6),
+    # Round 4 trainees (Tinker per-Mtok menu, snapshot lab/runs/round4_tinker_menu.json,
+    # 2026-07-05: prefill/sample). Insurance only — OpenModelSolver sets `cost` directly from
+    # its spend meter, so these fire only if a driver row ever lands with cost None.
+    "Qwen/Qwen3-8B": (0.13e-6, 0.40e-6),
+    "Qwen/Qwen3.5-4B": (0.22e-6, 0.67e-6),
 }
 
 
@@ -297,16 +302,21 @@ _INFRA_SUBTYPES = {"sandbox_infra", "agent_infra"}
 
 
 # --- pure aggregation helpers (decomposed for testability) ------------------------------------
-def _cell_key(row: dict) -> tuple[str, str, str, str | None]:
+def _cell_key(row: dict) -> tuple[str, str, str, str | None, str | None]:
     """Round 3: the harness-config hash joins the cell axis so a paired baseline-vs-candidate run
     under ONE run_id keeps its arms separate (pre-round-3 rows have no key -> None; a run's rows
     are hash-homogeneous per arm by construction, so None never mixes with a real hash within a
-    template x model x surface cell)."""
+    template x model x surface cell). Round 4 (panel BLOCKER): `adapter_id` is the FIFTH
+    component — a before/after SFT pair shares template+model+surface+config, and without the
+    adapter axis pair_by_instance would silently POOL the two arms into one cell and the gate's
+    McNemar would run on mixed reps. None on every pre-round-4 row (same precedent as the
+    round-3 addition)."""
     return (
         row["template_id"],
         row["policy"]["model"],
         row["policy"]["surface"],
         row["policy"].get("harness_config_hash"),
+        row["policy"].get("adapter_id"),
     )
 
 
@@ -528,7 +538,9 @@ def arm_summary(inst_reps: dict[str, list[dict]]) -> dict:
 
 
 # --- orchestration ----------------------------------------------------------------------------
-def _comparisons(arms: set[tuple[str, str, str | None]]) -> list[tuple[str, tuple, tuple]]:
+def _comparisons(
+    arms: set[tuple[str, str, str | None, str | None]],
+) -> list[tuple[str, tuple, tuple]]:
     """The arm-pairs to report, driven by which (model, surface, config_hash) cells are present
     (robust to a smoke subset). Lift (secondary, model held fixed): m/ours vs m/web. Punch-up
     (primary family): m/ours vs opus/web (F+T). Each emitted only if BOTH arms ran.
@@ -536,14 +548,19 @@ def _comparisons(arms: set[tuple[str, str, str | None]]) -> list[tuple[str, tupl
     NOT config-aware beyond holding it FIXED within a pair (ours-vs-web compared under the SAME
     harness identity; pre-round-3 rows pair at config None, so old-run reanalysis is unchanged).
     The Round-3 paired baseline-vs-candidate McNemar does NOT route through here — the loop
-    harness calls build_2x2 on the two config cells directly."""
+    harness calls build_2x2 on the two config cells directly. Round 4: ADAPTER-tagged arms
+    (trained checkpoints) likewise never route through here — the SFT/RL gate calls build_2x2 on
+    the (base, adapter) cell pair directly; only base-model arms (adapter None) are auto-paired,
+    with the adapter component held at None in the emitted keys."""
     out: list[tuple[str, tuple, tuple]] = []
-    model_cfgs = sorted({(m, c) for m, _s, c in arms}, key=lambda mc: (mc[0], mc[1] or ""))
+    base_arms = {a for a in arms if a[3] is None}
+    model_cfgs = sorted({(m, c) for m, _s, c, _a in base_arms}, key=lambda mc: (mc[0], mc[1] or ""))
     for m, c in model_cfgs:
-        sh, st, ft = (m, "ours", c), (m, "web", c), ("claude-opus-4-8", "web", c)
-        if sh in arms and st in arms:
+        sh, st = (m, "ours", c, None), (m, "web", c, None)
+        ft = ("claude-opus-4-8", "web", c, None)
+        if sh in base_arms and st in base_arms:
             out.append(("lift_SH_vs_ST", sh, st))
-        if sh in arms and ft in arms and sh != ft:
+        if sh in base_arms and ft in base_arms and sh != ft:
             out.append(("punchup_SH_vs_FT", sh, ft))
     return out
 
@@ -615,14 +632,16 @@ def analyze(
         "templates": {},
     }
     for template in templates:
-        # arm = (model, surface, config_hash); label carries hash8 only when a config is present,
-        # so pre-round-3 reanalysis emits byte-identical arm keys ("haiku|ours").
+        # arm = (model, surface, config_hash, adapter_id); labels append hash8/adapter only when
+        # present, so pre-round-3 reanalysis emits byte-identical arm keys ("haiku|ours").
         arms = {k[1:] for k in cells if k[0] == template}
-        arms_sorted = sorted(arms, key=lambda a: (a[0], a[1], a[2] or ""))
+        arms_sorted = sorted(arms, key=lambda a: (a[0], a[1], a[2] or "", a[3] or ""))
         report["templates"][template] = {
             "arms": {
-                (f"{m}|{s}" + (f"|{c[:8]}" if c else "")): arm_summary(cells[(template, m, s, c)])
-                for m, s, c in arms_sorted
+                (
+                    f"{m}|{s}" + (f"|{c[:8]}" if c else "") + (f"|{ad}" if ad else "")
+                ): arm_summary(cells[(template, m, s, c, ad)])
+                for m, s, c, ad in arms_sorted
             },
             "comparisons": [
                 {

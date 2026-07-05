@@ -1,0 +1,273 @@
+"""Round 4 open-model driver: episode-outcome state table, salvage, spend meter, token-fidelity
+ledger, structural gold-freedom, and the tinker import boundary. Hermetic — renderer + sampler
+are injected fakes; no SDK, no DB, no Docker."""
+
+import sys
+
+import pytest
+
+import lab.openmodel_driver as omd
+from lab.openmodel_driver import (
+    OpenModelSolver,
+    ParsedTurn,
+    SpendCapExceededError,
+    SpendMeter,
+    build_initial_messages,
+)
+from lab.solvers import NO_ANSWER, SandboxResult
+
+TEMPLATE = "lift.member_briefing5_118house"
+_ANSWER = {"votes_cast": 10, "losing_side": 2, "suspension_yea": 3, "narrow_wins": 1, "pivotal": 0}
+
+
+class _Inst:
+    """Instance stand-in whose gold/params RAISE on access — the structural gold-freedom
+    sentinel: an episode that completes proves the driver never touched them."""
+
+    instance_id = f"{TEMPLATE}:1"
+    template_id = TEMPLATE
+    grader = "fields"
+    prompt = "Compute the five briefing fields for the named member."
+    is_refusal = False
+
+    @property
+    def gold(self):
+        raise AssertionError("driver touched inst.gold")
+
+    @property
+    def params(self):
+        raise AssertionError("driver touched inst.params")
+
+
+class FakeRenderer:
+    def __init__(self, turns, tokens_per_message=5):
+        self.turns = list(turns)
+        self.tpm = tokens_per_message
+        self.tools_seen: list[str] | None = None
+
+    def initial_messages(self, system_text, tools):
+        self.tools_seen = [t["name"] for t in tools]
+        return [{"role": "system", "content": system_text}]
+
+    def prompt_tokens(self, messages):
+        return list(range(self.tpm * len(messages)))
+
+    def parse(self, tokens):
+        return self.turns.pop(0)
+
+    def tool_result_message(self, name, result):
+        return {"role": "tool", "name": name, "content": result}
+
+    def assistant_message(self, turn):
+        return {"role": "assistant", "content": turn.text}
+
+
+def _sampler(captured=None):
+    async def sample_fn(prompt_tokens, max_new):
+        if captured is not None:
+            captured.append(list(prompt_tokens))
+        return [1, 2, 3]
+
+    return sample_fn
+
+
+def _solver(turns, *, captured=None, **kw):
+    fr = FakeRenderer(turns, tokens_per_message=kw.pop("tokens_per_message", 5))
+    kw.setdefault("model", "Qwen/Qwen3-8B")
+    kw.setdefault("context_limit", 32768)
+    return OpenModelSolver(renderer=fr, sample_fn=_sampler(captured), **kw), fr
+
+
+_SUBMIT = ParsedTurn(text="", tool_calls=[("submit_answer", dict(_ANSWER))])
+_PROSE = ParsedTurn(text="thinking aloud...")
+_MALFORMED = ParsedTurn(text="", malformed=True)
+
+
+# --- episode-outcome state table ------------------------------------------------------------------
+
+
+def test_accepted_submit_is_success_and_grades():
+    s, fr = _solver([_SUBMIT])
+    answer = s.solve(_Inst())
+    assert answer == _ANSWER
+    assert s.trace_extras["result_subtype"] == "success"  # the pinned literal
+    assert any(o["tool"] == "submit_answer" for o in s.trace_extras["trajectory"])
+    assert s.history[-1]["result_subtype"] == "success"
+    assert "submit_answer" in fr.tools_seen and "run_python" in fr.tools_seen
+
+
+def test_actionless_prose_streak_is_no_submit():
+    s, _ = _solver([_PROSE, _PROSE, _PROSE])
+    assert s.solve(_Inst()) == NO_ANSWER
+    assert s.trace_extras["result_subtype"] == "error_no_submit"
+
+
+def test_malformed_streak_is_malformed_exhaustion():
+    s, _ = _solver([_MALFORMED, _MALFORMED, _MALFORMED])
+    assert s.solve(_Inst()) == NO_ANSWER
+    assert s.trace_extras["result_subtype"] == "error_malformed_exhaustion"
+
+
+def test_mixed_streak_counts_as_malformed():
+    s, _ = _solver([_MALFORMED, _PROSE, _PROSE])  # any malformed in the streak -> that label
+    s.solve(_Inst())
+    assert s.trace_extras["result_subtype"] == "error_malformed_exhaustion"
+
+
+def test_streak_resets_on_a_real_tool_call(monkeypatch):
+    async def ok(self, name, args, obs, files):
+        obs.append({"tool": name, "arguments": args, "result": "ok"})
+        return "ok"
+
+    monkeypatch.setattr(OpenModelSolver, "_dispatch_tool", ok)
+    tool = ParsedTurn(text="", tool_calls=[("find_people", {"name": "X"})])
+    s, _ = _solver([_PROSE, _PROSE, tool, _PROSE, _PROSE, _SUBMIT])
+    assert s.solve(_Inst()) == _ANSWER
+    assert s.trace_extras["result_subtype"] == "success"
+
+
+def test_turn_budget_exhaustion_is_max_turns(monkeypatch):
+    async def ok(self, name, args, obs, files):
+        return "ok"
+
+    monkeypatch.setattr(OpenModelSolver, "_dispatch_tool", ok)
+    tool = ParsedTurn(text="", tool_calls=[("find_people", {})])
+    s, _ = _solver([tool] * 4, max_turns=4)
+    assert s.solve(_Inst()) == NO_ANSWER
+    assert s.trace_extras["result_subtype"] == "error_max_turns"
+
+
+def test_context_overflow_is_terminal_never_truncated():
+    # 20k tokens/message: the second turn's prompt exceeds the limit -> terminal, no truncation.
+    s, _ = _solver([_PROSE, _PROSE, _PROSE], tokens_per_message=20000, max_new_tokens=2048)
+    assert s.solve(_Inst()) == NO_ANSWER
+    assert s.trace_extras["result_subtype"] == "error_context_overflow"
+
+
+def test_expired_deadline_is_timeout():
+    s, _ = _solver([_SUBMIT], timeout_s=0.0)
+    assert s.solve(_Inst()) == NO_ANSWER
+    assert s.trace_extras["result_subtype"] == "timeout"
+
+
+def test_sampler_api_failure_is_agent_infra():
+    async def boom(prompt_tokens, max_new):
+        raise RuntimeError("429 rate limited")
+
+    fr = FakeRenderer([_SUBMIT])
+    s = OpenModelSolver(model="m", renderer=fr, sample_fn=boom)
+    assert s.solve(_Inst()) == NO_ANSWER
+    assert s.trace_extras["result_subtype"] == "agent_infra"
+    assert "<agent error:" in s.trace_extras["raw"]
+
+
+def test_sandbox_infra_overrides_subtype(monkeypatch):
+    async def broken_sandbox(code, *, inputs=None, **kw):
+        return SandboxResult("Failed: the sandbox runtime is unavailable.",
+                             infra_error="docker_unavailable")
+
+    monkeypatch.setattr(omd, "_exec_sandboxed_python", broken_sandbox)
+    run_py = ParsedTurn(text="", tool_calls=[("run_python", {"code": "print(1)"})])
+    s, _ = _solver([run_py, _SUBMIT])
+    assert s.solve(_Inst()) == _ANSWER  # the answer still maps...
+    assert s.trace_extras["result_subtype"] == "sandbox_infra"  # ...but the row is apparatus
+
+
+# --- salvage + interceptor wiring -----------------------------------------------------------------
+
+
+def test_rejected_submit_salvages_on_exhaustion(monkeypatch):
+    calls = {"n": 0}
+
+    def reject_once(validators, max_rej, template_id, args, obs, n_rej, **kw):
+        calls["n"] += 1
+        return ("the losing_side field does not match your records", []) if calls["n"] == 1 else (
+            None,
+            [],
+        )
+
+    monkeypatch.setattr(omd, "intercept_submit", reject_once)
+    cfg = None  # BASELINE has no validators; force the interceptor path via a truthy sentinel
+    s, _ = _solver([_SUBMIT, _PROSE, _PROSE], max_turns=3, harness_config=cfg)
+    s._validators = (("sentinel", None),)  # non-empty -> the interceptor branch runs
+    assert s.solve(_Inst()) == _ANSWER  # the REJECTED submit is salvaged, never destroyed
+    # the rejected submit is a tool-calling turn (streak resets); the 3-turn budget then
+    # exhausts -> max_turns, with the salvage carrying the rejected answer through.
+    assert s.trace_extras["result_subtype"] == "error_max_turns"
+
+
+def test_rejection_then_accept_is_success(monkeypatch):
+    calls = {"n": 0}
+
+    def reject_once(validators, max_rej, template_id, args, obs, n_rej, **kw):
+        calls["n"] += 1
+        return ("feedback", []) if calls["n"] == 1 else (None, [])
+
+    monkeypatch.setattr(omd, "intercept_submit", reject_once)
+    s, _ = _solver([_SUBMIT, _SUBMIT])
+    s._validators = (("sentinel", None),)
+    assert s.solve(_Inst()) == _ANSWER
+    assert s.trace_extras["result_subtype"] == "success"
+
+
+# --- spend meter ----------------------------------------------------------------------------------
+
+
+def test_spend_meter_math_and_cap():
+    m = SpendMeter(prefill_per_mtok=0.13, sample_per_mtok=0.40, max_spend_usd=None)
+    m.charge(1_000_000, 1_000_000)
+    assert m.spent_usd == pytest.approx(0.53)
+    capped = SpendMeter(0.13, 0.40, max_spend_usd=0.50)
+    with pytest.raises(SpendCapExceededError):
+        capped.charge(1_000_000, 1_000_000)
+
+
+def test_cap_halts_the_solve_loudly():
+    s, _ = _solver([_PROSE, _PROSE, _PROSE], tokens_per_message=200000,
+                   context_limit=10_000_000, prefill_per_mtok=1.0, sample_per_mtok=1.0,
+                   max_spend_usd=0.000001)
+    with pytest.raises(SpendCapExceededError):
+        s.solve(_Inst())
+
+
+def test_cost_lands_in_extras():
+    s, _ = _solver([_SUBMIT], prefill_per_mtok=0.13, sample_per_mtok=0.40)
+    s.solve(_Inst())
+    assert s.trace_extras["cost"] > 0
+    assert s.trace_extras["input_tokens"] > 0 and s.trace_extras["output_tokens"] == 3
+
+
+# --- token fidelity + structure -------------------------------------------------------------------
+
+
+def test_token_fidelity_ledger_is_identity_with_sent_prompts():
+    captured: list[list[int]] = []
+    s, _ = _solver([_PROSE, _SUBMIT], captured=captured)
+    s.solve(_Inst())
+    assert s.verify_token_fidelity(captured)  # identity vs the ModelInput actually sent
+    assert len(captured) == 2
+
+
+def test_gold_freedom_is_structural():
+    # _Inst raises on .gold/.params access — a completed episode IS the assertion. Also pin the
+    # assembler's signature: keyword-only (prompt, system_prompt, scaffold_text, tools).
+    import inspect
+
+    s, _ = _solver([_SUBMIT])
+    s.solve(_Inst())
+    params = inspect.signature(build_initial_messages).parameters
+    assert set(params) == {"renderer", "prompt", "system_prompt", "scaffold_text", "tools"}
+
+
+def test_policy_is_scalar_attribution_with_adapter_id():
+    s, _ = _solver([], adapter_id="sft-r4-001")
+    p = s.policy
+    assert p["adapter_id"] == "sft-r4-001" and p["backend"] == "tinker"
+    assert p["think_policy"] == "disabled"
+    assert p["harness_config_hash"] and p["mechanisms_module_hash"]
+
+
+def test_tinker_import_boundary_holds():
+    # the module is already imported (top of this file) — if it top-level-imported tinker,
+    # collection would have failed (the SDK is deliberately NOT a project dep). Regression pin:
+    assert "tinker" not in sys.modules and "tinker_cookbook" not in sys.modules
