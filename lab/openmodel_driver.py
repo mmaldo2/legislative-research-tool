@@ -305,6 +305,12 @@ class OpenModelSolver:
         tools.append(submit_tool_for(inst.template_id))
         # schema map for pre-dispatch arg coercion (probe finding: int-for-string type errors).
         tool_schemas = {t["name"]: t["input_schema"] for t in tools}
+        # PER-EPISODE accounting (smoke finding, 2026-07-05): the meter is per-SOLVER
+        # (cumulative — that's what the --max-spend cap must see), but extras must report THIS
+        # episode's tokens/cost, else every row after a solver's first carries inflated values.
+        ep_prefill0 = self.meter.prefill_tokens
+        ep_sampled0 = self.meter.sampled_tokens
+        ep_spent0 = self.meter.spent_usd
         messages = build_initial_messages(
             renderer,
             prompt=inst.prompt,  # PROMPT ONLY — never inst.params / inst.gold (structural)
@@ -324,9 +330,9 @@ class OpenModelSolver:
                 "trajectory": observations,
                 "raw": "\n".join(text_parts),
                 "latency_ms": (time.monotonic() - started) * 1000,
-                "input_tokens": self.meter.prefill_tokens,
-                "output_tokens": self.meter.sampled_tokens,
-                "cost": round(self.meter.spent_usd, 6),
+                "input_tokens": self.meter.prefill_tokens - ep_prefill0,
+                "output_tokens": self.meter.sampled_tokens - ep_sampled0,
+                "cost": round(self.meter.spent_usd - ep_spent0, 6),
                 "result_subtype": (
                     "sandbox_infra"
                     if any(o.get("error_kind") == "sandbox_infra" for o in observations)

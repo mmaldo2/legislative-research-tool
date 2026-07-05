@@ -303,3 +303,18 @@ def test_args_coerced_to_schema_before_dispatch(monkeypatch):
     s, _ = _solver([call, _SUBMIT])
     s.solve(_Inst())
     assert seen["find_people"]["congress"] == "118"
+
+
+def test_extras_are_per_episode_not_cumulative():
+    # smoke finding: the meter is per-solver (the cap must see cumulative spend) but extras
+    # must report per-EPISODE deltas — the 40-rollout smoke showed every row after a solver's
+    # first carrying inflated tokens/cost (fidelity ok-rate was exactly 2/40 = first-of-solver).
+    s, fr = _solver([_SUBMIT, _SUBMIT], prefill_per_mtok=1.0, sample_per_mtok=1.0)
+    s.solve(_Inst())
+    first = dict(s.trace_extras)
+    fr.turns = [_SUBMIT]  # rearm the fake for a second episode on the SAME solver
+    s.solve(_Inst())
+    second = dict(s.trace_extras)
+    assert second["output_tokens"] == first["output_tokens"] == 3  # per-episode, not 6
+    assert second["cost"] == pytest.approx(first["cost"])
+    assert s.meter.sampled_tokens == 6  # while the CAP still sees the cumulative truth
