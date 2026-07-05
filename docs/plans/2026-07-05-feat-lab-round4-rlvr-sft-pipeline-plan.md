@@ -286,7 +286,7 @@ templates / dev-holdout salt / holdout; the trainee never sees `inst.gold`/`inst
       _OPENMODEL_IDS factory branch, adapter-tagged cells, _PRICES/PRICE_TABLE_VERSION,
       _MODULE_HASH_FILES one-time growth, sft_corpus row adapter + tie-test, tinker_runs cost
       gate, requirements-tinker.txt; 462 tests)*
-- [ ] **1e. Driver acceptance battery (named gate artifacts, before any paid training call):**
+- [x] **1e. Driver acceptance battery (named gate artifacts, before any paid training call):**
       - Grounding-coverage gate: recomputer over ≥ 40 driver-produced trajectories (smoke, tiny
         spend), eligible-row coverage == 100% (spec-flow BLOCKER 8).
       - Structural gold-freedom: sentinel-gold hermetic test on the context assembler;
@@ -300,6 +300,36 @@ templates / dev-holdout salt / holdout; the trainee never sees `inst.gold`/`inst
       - Hermetic: episode-outcome state table, malformed-call policy, spend-meter halt,
         blocked-`tinker`-import test, split audit fail-closed cases, cell-tag charset. Full
         suite green; ruff clean on touched files.
+
+#### Phase 1 Results (2026-07-05) — GATE PASSED
+
+Branch feat/lab-round4 through `1a8129b`; 466 tests; contract moved exactly once
+(REV 4.9: 094ee8c4→097f30f3, prereg 9ad6df3, bump 92bdc0c); holdout untouched.
+
+- **Context-budget gate (round4_context_budget.json): Qwen3-8B ELIMINATED** (member_summary's
+  single tool result = 36.4k tokens > its whole 32K window; briefing5 leaves 2.5k working
+  headroom). **Qwen3.5-4B survives (64K)** → candidate portfolio = {briefing5, member_summary}.
+  **Pairwise context-excluded** for round 4 on all 64K candidates (2×36.4k = 72.8k). Fallback
+  trigger NOT fired (one primary survives).
+- **Live probe/smoke found and fixed three real driver defects** (each now hermetically
+  pinned): int-for-string tool args → schema coercion pre-dispatch; missing stop sequences →
+  runaway generation to max_tokens; cumulative-vs-per-episode extras accounting (caught BY the
+  token-fidelity check — its designed purpose). Post-fix re-verify: fidelity 1.0.
+- **Grounding-coverage gate: 5/5 eligible rows (100%)** on driver-produced trajectories under
+  scaffold-psgc-v1 (config reconstructed from banked policy, hash-asserted 1270f449).
+  Small-denominator caveat: only 5 substantive answers in 46 rollouts; coverage re-verifies
+  automatically on every calibration load (audit_split + grounding run in load_run).
+- **Episode-outcome totality exercised live**: success 26, malformed_exhaustion 17,
+  max_turns 2, context_overflow 1 (handled terminally, never truncated); spend caps enforced
+  per-solver; total smoke spend ≈ $4.8 (vs the report's $24 sum-of-cumulatives artifact,
+  corrected by the accounting fix).
+- **Dominant 4B behavior signal (capability, not apparatus): heavy OVER-REFUSAL on answerable
+  items** (~16/21 first-smoke successes were refusals; repeated in re-verify) + meandering
+  prose before submitting. Both are exactly what calibration quantifies and the sonnet SFT
+  corpus targets.
+- Tinker menu snapshot @ 14e5fa2 (Nemotron-3-Nano-30B-A3B = 3B-active/64K/discounted —
+  strong fallback); billing live; deps isolated (tinker 0.22.7 / cookbook 0.4.3); renderer
+  golden pins committed.
 
 #### Phase 2 — Calibration (dev-train only; sub-cap ~$30)
 
