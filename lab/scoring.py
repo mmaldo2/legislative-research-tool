@@ -67,3 +67,18 @@ def score_verdict(s: Subscores, *, is_refusal: bool) -> float:
     present = [s[k] for k in _SCORED_SUBSCORES if s[k] is not None]
     assert present, "format_valid==1.0 must imply decision_correct is present"
     return float(mean(present))
+
+
+def training_reward(answer_correct: float | None, grounded: float | None) -> int:
+    """v3 of the contract (REV 4.9, Round 4): the TRAINING-FACING reward predicate — what an
+    SFT curation filter or RL loop optimizes toward. 1 iff the graded answer is exactly correct
+    AND fully reconciles against the agent's OWN retrieved records; None counts as 0 for BOTH
+    inputs (non-evidence is never reward). Deliberately a pure function of two already-persisted
+    subscore scalars with no imports: delegating to analysis-side predicates from a
+    contract-hashed file would let reward semantics move without moving this hash. Population
+    eligibility (apparatus rows are EXCLUDED from training data, never scored 0) is the caller's
+    decision via the un-hashed row adapter (lab/experiments/sft_corpus.py) — exclusion is
+    plumbing, this function is the semantics. score_verdict/_SCORED_SUBSCORES are unchanged:
+    grounded remains an UNSCORED diagnostic in score/passed (the :24 fold-in path was NOT
+    taken)."""
+    return int(answer_correct == 1.0 and grounded == 1.0)
