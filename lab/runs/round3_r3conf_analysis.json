@@ -1,0 +1,110 @@
+{
+  "run_id": "r3conf",
+  "prereg": "7bd93511b4b575cd844f3ec5367a00dc98ebd49b",
+  "models": {
+    "claude-haiku-4-5": {
+      "verdict": "PROMOTE_CANDIDATE",
+      "paired_2x2_cand_vs_base_abcd": [
+        6,
+        12,
+        1,
+        1
+      ],
+      "discordant": 13,
+      "delta_allpass": 0.45,
+      "mcnemar_one_sided_p": 0.001709,
+      "objective_baseline": {
+        "objective": 0.8513998899435029,
+        "pooled_itt": 0.6933333333333334,
+        "pooled_counts": [
+          208,
+          300
+        ],
+        "allpass_itt": 0.35,
+        "allpass_counts": [
+          21,
+          60
+        ],
+        "mean_cost": 0.33866886779661015,
+        "cost_coverage": 0.9833333333333333,
+        "lambda_cost": 0.05,
+        "n_eligible": 60
+      },
+      "objective_candidate": {
+        "objective": 1.3156717792592592,
+        "pooled_itt": 0.9366666666666666,
+        "pooled_counts": [
+          281,
+          300
+        ],
+        "allpass_itt": 0.8,
+        "allpass_counts": [
+          48,
+          60
+        ],
+        "mean_cost": 0.4198977481481482,
+        "cost_coverage": 0.9,
+        "lambda_cost": 0.05,
+        "n_eligible": 60
+      },
+      "guards": {
+        "over_refusal_delta": 0.0,
+        "completion_delta": -0.0833,
+        "breaches": []
+      },
+      "n_common_pairs": 20
+    },
+    "claude-sonnet-4-6": {
+      "verdict": "FAIL_null",
+      "paired_2x2_cand_vs_base_abcd": [
+        20,
+        0,
+        0,
+        0
+      ],
+      "discordant": 0,
+      "delta_allpass": 0.0167,
+      "mcnemar_one_sided_p": 1.0,
+      "objective_baseline": {
+        "objective": 1.3992432103107344,
+        "pooled_itt": 0.9666666666666667,
+        "pooled_counts": [
+          290,
+          300
+        ],
+        "allpass_itt": 0.95,
+        "allpass_counts": [
+          57,
+          60
+        ],
+        "mean_cost": 0.848469127118644,
+        "cost_coverage": 0.9833333333333333,
+        "lambda_cost": 0.05,
+        "n_eligible": 60
+      },
+      "objective_candidate": {
+        "objective": 1.4272064085632183,
+        "pooled_itt": 0.9833333333333333,
+        "pooled_counts": [
+          295,
+          300
+        ],
+        "allpass_itt": 0.9666666666666667,
+        "allpass_counts": [
+          58,
+          60
+        ],
+        "mean_cost": 0.7892051620689655,
+        "cost_coverage": 0.9666666666666667,
+        "lambda_cost": 0.05,
+        "n_eligible": 60
+      },
+      "guards": {
+        "over_refusal_delta": 0.0,
+        "completion_delta": -0.0167,
+        "breaches": []
+      },
+      "n_common_pairs": 20
+    }
+  }
+}
