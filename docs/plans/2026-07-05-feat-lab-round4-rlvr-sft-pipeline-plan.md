@@ -278,11 +278,14 @@ templates / dev-holdout salt / holdout; the trainee never sees `inst.gold`/`inst
       CONTRACT_HASH_PIN together; declared-changes set is exactly these); REV 4.9 doc committed
       BEFORE the bump commit, bump SHA recorded in it. Row adapter + property tie-test land
       with sft_corpus (not contract-side).
-- [ ] **1d. Driver build** (`openmodel_driver.py`): loop, full duck-type surface incl.
+- [x] **1d. Driver build** (`openmodel_driver.py`): loop, full duck-type surface incl.
       `history`, episode-outcome totality incl. `result_subtype="success"` on accepted submits,
       interceptor + scaffold wiring, salvage, `--max-spend` sampling meter, 429 backoff +
       rep-file resumability, structural context-assembly signature (decision 11), import
-      boundary rules.
+      boundary rules. *(executed 2026-07-05 @ 91ce669: + adapter_id 5th _cell_key component,
+      _OPENMODEL_IDS factory branch, adapter-tagged cells, _PRICES/PRICE_TABLE_VERSION,
+      _MODULE_HASH_FILES one-time growth, sft_corpus row adapter + tie-test, tinker_runs cost
+      gate, requirements-tinker.txt; 462 tests)*
 - [ ] **1e. Driver acceptance battery (named gate artifacts, before any paid training call):**
       - Grounding-coverage gate: recomputer over ≥ 40 driver-produced trajectories (smoke, tiny
         spend), eligible-row coverage == 100% (spec-flow BLOCKER 8).
