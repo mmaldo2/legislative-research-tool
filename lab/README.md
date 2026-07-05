@@ -37,9 +37,30 @@ runtime gate — every trace records two hashes:
 - **`content_hash`** — `templates.py` + `generate.py` + `precompute.py`. Grows legitimately as
   templates are added each phase; a change here is expected content growth, not a red flag.
 
+All lab hashes read **CRLF-normalized bytes** (Round 3): a Windows `core.autocrlf` checkout
+re-smudge must never move a hash with zero content change. The normalized golden values are
+pinned in `tests/test_lab/test_hashes.py::TestGoldenValues` — moving those pins without a
+declared contract/content event is the exact cheat the tests exist to catch.
+
 `dataset_fingerprint` is **drift-detection, not reproduction** (`vote_events`/`vote_records`
 have no `updated_at`, so in-place edits are invisible). Run manifests additionally stamp
-`module_hashes` over the unhashed-but-load-bearing modules (lift gold SQL, grounding, solvers).
+`module_hashes` over the unhashed-but-load-bearing modules: lift gold SQL, grounding, solvers,
+and (Round 3) `harness_frame.py` + `harness_mechanisms.py`.
+
+## The harness as a versioned artifact (Round 3)
+
+The agent harness is configured by a hashed **`HarnessConfig`** (`harness_frame.py` — WALLED:
+the interceptor frame, fail-open containment, and feedback leak-guard live here; the autonomous
+loop may only edit `harness_mechanisms.py`, the registry of mechanism/scaffold functions).
+Every trace row carries three-key attribution in `policy`: the canonical config, its hash, and
+the mechanisms-module bytes hash. Exhaustion is **answer-preserving** (the last submit —
+accepted or mechanism-rejected — is salvaged on timeout/turn/budget exits), and
+`lift_analysis.graded_correct` is the single shared outcome predicate (subtype-agnostic;
+apparatus rows excluded). The promoted default `ours` config is **`scaffold-psgc-v1`**
+(method scaffold + grounding verify-retry + budget-aware rejection; REV 4.8 @ `7bd93511`,
+confirmed r3conf: haiku all-pass 0.35 → 0.80). The loop's audit trail lives in
+`docs/loops/round3-loop-journal.jsonl`; its operating contract is
+`docs/plans/2026-07-03-round3-autonomy-envelope.md`.
 
 ## Schema versioning
 
