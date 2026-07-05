@@ -264,11 +264,11 @@ templates / dev-holdout salt / holdout; the trainee never sees `inst.gold`/`inst
 
 #### Phase 1 — Foundations (gate: driver acceptance battery green; zero paid spend beyond smoke)
 
-- [ ] **1a. Tinker verification (no-spend):** account + key; live models.json snapshot →
+- [x] **1a. Tinker verification (no-spend):** account + key; live models.json snapshot →
       `lab/runs/round4_tinker_menu.json` (menu, prices, deprecation windows, renderer names via
       `get_recommended_renderer_name`); confirm checkpoint download / PEFT export on the account
       tier. ($150 credit NOT assumed.)
-- [ ] **1b. Train/eval salt commit — FIRST artifact:** fresh salt in `train_split.py` + salt
+- [x] **1b. Train/eval salt commit — FIRST artifact:** fresh salt in `train_split.py` + salt
       addendum doc (round-2R pattern); orthogonal `train_split` channel + mixed-pair rule +
       fail-closed `audit_split` extension + tests. Pathology rule: re-salt iff either side of
       any portfolio family < 25 members (documented deviation).

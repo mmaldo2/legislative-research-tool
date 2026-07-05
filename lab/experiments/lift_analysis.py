@@ -212,36 +212,81 @@ def load_run(run_id: str, runs_dir: Path = RUNS_DIR) -> tuple[list[dict], RunMan
     return rows, manifest
 
 
+_KNOWN_SPLITS = ("dev", "holdout", "all", None)  # the parent axis' full legal vocabulary
+
+
 def audit_split(rows: list[dict], manifest) -> None:
-    """Round 2R leakage audit. For a manifest declaring split in {dev, holdout}: every answerable
-    row's member(s) must hash to the declared side under the PRE-COMMITTED salt (membership is
-    RE-DERIVED — the params tag alone is generator output, not proof), and the params tag must
-    agree. A declared 'all'/None split audits nothing (round-1 manifests). Refusal twins are
-    split-exempt (synthetic ids)."""
+    """Round 2R leakage audit, Round 4-extended. For a manifest declaring split in
+    {dev, holdout}: every answerable row's member(s) must hash to the declared side under the
+    PRE-COMMITTED salt (membership is RE-DERIVED — the params tag alone is generator output,
+    not proof), and the params tag must agree. A declared 'all'/None split audits nothing
+    (round-1 manifests). Refusal twins are split-exempt (synthetic ids).
+
+    Round 4 (panel fix): the audit FAILS CLOSED — an unrecognized declared value raises instead
+    of silently skipping (the old skip meant a run declaring a novel split name audited
+    NOTHING, including the existing dev/holdout check). The train/eval sub-split is an
+    ORTHOGONAL channel (`train_split`/`train_split_resolved`; lab/experiments/train_split.py):
+    when declared, every answerable member must re-derive to dev under the parent salt AND to
+    the declared side under the train salt, with `params["train_split"]` agreeing; a mixed
+    pair inside a declared run is leakage, not a tag."""
     mparams = getattr(manifest, "params", None) or {}
     resolved: dict = mparams.get("split_resolved") or {}
     fallback = mparams.get("split")
-    if not resolved and fallback not in ("dev", "holdout"):
+    t_resolved: dict = mparams.get("train_split_resolved") or {}
+    t_fallback = mparams.get("train_split")
+    for declared in {fallback, *resolved.values()}:
+        if declared not in _KNOWN_SPLITS:
+            raise RuntimeError(
+                f"UNKNOWN SPLIT DECLARATION {declared!r}: the audit has no rule for it and "
+                f"refuses to silently skip (fail-closed); legal: {_KNOWN_SPLITS}"
+            )
+    for declared in {t_fallback, *t_resolved.values()}:
+        if declared not in ("train", "eval", None):
+            raise RuntimeError(
+                f"UNKNOWN TRAIN_SPLIT DECLARATION {declared!r}: fail-closed; "
+                f"legal: ('train', 'eval', None)"
+            )
+    audit_parent = bool(resolved) or fallback in ("dev", "holdout")
+    audit_train = bool(t_resolved) or t_fallback in ("train", "eval")
+    if not (audit_parent or audit_train):
         return
     from lab.experiments.lift_instances import member_split_bucket  # lazy: salt owner
 
     offenders = []
+    t_offenders = []
     for r in rows:
         if r.get("is_refusal"):
             continue
-        declared = resolved.get(r.get("template_id"), fallback)
-        if declared not in ("dev", "holdout"):
-            continue  # 'all'/None for this template: nothing to audit
         params = r.get("params") or {}
         pids = [params[k] for k in ("person_id", "person_a", "person_b") if params.get(k)]
-        derived = {member_split_bucket(pid) for pid in pids}
-        if derived != {declared} or params.get("split") != declared:
-            offenders.append((r.get("instance_id"), sorted(derived), params.get("split")))
+        declared = resolved.get(r.get("template_id"), fallback)
+        if declared in ("dev", "holdout"):
+            derived = {member_split_bucket(pid) for pid in pids}
+            if derived != {declared} or params.get("split") != declared:
+                offenders.append((r.get("instance_id"), sorted(derived), params.get("split")))
+        t_declared = t_resolved.get(r.get("template_id"), t_fallback)
+        if t_declared in ("train", "eval"):
+            from lab.experiments.train_split import member_train_bucket  # lazy: salt owner
+
+            try:
+                t_derived = {member_train_bucket(pid) for pid in pids}
+            except ValueError:  # a non-dev member inside a train/eval-declared run IS leakage
+                t_derived = {"<non-dev>"}
+            if t_derived != {t_declared} or params.get("train_split") != t_declared:
+                t_offenders.append(
+                    (r.get("instance_id"), sorted(t_derived), params.get("train_split"))
+                )
     if offenders:
         raise RuntimeError(
             f"SPLIT LEAKAGE: {len(offenders)} answerable rows sit off their manifest-declared "
             f"split side (first 5: {offenders[:5]}) -- the declared set is contaminated; "
             f"do not analyze, do not reuse these instances."
+        )
+    if t_offenders:
+        raise RuntimeError(
+            f"TRAIN_SPLIT LEAKAGE: {len(t_offenders)} answerable rows sit off their "
+            f"manifest-declared train/eval side (first 5: {t_offenders[:5]}) -- a corpus/gate "
+            f"population is contaminated; do not analyze, do not train on these instances."
         )
 
 
