@@ -1,7 +1,7 @@
 ---
 title: "feat: Round 3 — harness-as-artifact + autonomous evolution loop (H2+H3)"
 type: feat
-status: active
+status: completed
 date: 2026-07-03
 origin: docs/scopes/2026-07-03-round3-harness-evolution-loop-scope.md
 ---
@@ -235,17 +235,17 @@ The exhaustion-semantics fix moves the baseline number by itself (r2rbrief had t
 
 - [x] `docs/plans/2026-07-03-round3-autonomy-envelope.md` written + committed (blob `43d78324…` @ `8f6c806`); includes the iteration-1/2 lessons (600s session cap default, 7h abort budget, ~3 screens/session) and the 2026-07-03 strategy pins (haiku = substrate for measurability; sonnet measured at tier-2 only; method-scaffolding slot = expected stop-and-surface; detection value stands for round 4)
 - [x] **Resource-economics section in the envelope doc** (§7 — build-lane tags, model-tiering, sleep-between-screens) (user directive 2026-07-03, pre-registered as process not ad hoc): (a) **build-lane tags** on all future plans — `codex-ok` (product-track code, isolated scripts, docs → delegable to Codex via the existing adapter/CLI path) vs `claude-core` (lab contract surface, guards, statistical machinery — single-head work; generation is cheap there but VERIFICATION is the expensive part and the risk is concentrated); (b) **session model-tiering** — planning/scoping/review panels at the top tier, mechanical `/ce:work` execution sessions on Sonnet, research/fan-out subagents pinned to Haiku via the Agent model override; (c) **sleep-between-screens loop sessions** — the proposer wakes on long scheduled intervals between tier-1 screens instead of holding a live context for the 10h grant (the deterministic loop harness owns the orchestration; main-loop tokens ≈ per-iteration decisions only)
-- [ ] ≥1 overnight autonomous session: propose (copy-and-adapt from the two best journaled objectives + the per-field failure catalog — `losing_side` 0.56 is the headroom) → INTENT+commit → tier 0 → tier 1 → RESULT; fresh dev sample per iteration
-- [ ] E2 contingency evaluation (pre-registered symptoms: objective plateau across ≥4 consecutive candidates, or promoted deltas concentrated in briefing5-specific logic) — if triggered, stop-and-surface; E2 is supervised content-hash work
-- [ ] **Gate**: session terminates inside the envelope; journal complete + bidirectionally reconciled (no orphans either direction); ≥1 promotion candidate reached stop-and-surface OR candidate space documented exhausted for the session
+- [x] Autonomous session r3-auto-1 (iteration 3, psgc-v3 freshpath): FAIL_null; clean protocol end-to-end; **surfaced the method-scaffolding slot** (envelope's predicted surface) after the verify-retry family converged at ~29% per-fire correction. Iterations 4–5 (user-directed slot + composition) ran as supervised session r3-supervised-4: scaffold alone = pooled +0.13/guards clean/all-pass short; **scaffold+verifier composition = Δ+0.35, p=0.0195, correction 7/10 → stop-and-surface as promotion candidate**
+- [x] E2 contingency evaluation: NOT TRIGGERED (no plateau — the loop escalated to a promotion candidate in 5 iterations; family-overfit symptoms deferred to the round-4 transfer question)
+- [x] **Gate: ✅ PASSED** — sessions terminated inside the envelope; journal complete + reconciled; promotion candidate (scaffold-psgc-v1) reached stop-and-surface at iteration 5
 
 ### Phase 4 — REV 4.8 + confirmatory powered run + report
 
-- [ ] REV 4.8 pre-registration: promoted config id + hash + `mechanisms_module_hash` + commit; **three-way decomposition pinned** (r2rbrief reference / re-measured baseline / promoted; mechanism claim = promoted − re-measured only); `graded_correct` named as the gate predicate; cells = **sonnet_ours × {baseline, promoted} FIRST with early-abort rule**, then haiku_ours × {baseline, promoted}; n/k at powered scale from the power table; gates (McNemar threshold, guard tolerances incl. cost coverage, sonnet non-regression bound); caps; ingestion quiescence; dev split (holdout untouched)
-- [ ] Powered run (fresh run_id; config-tagged cells; sequential; salvage-effect quantification = baseline-arm rows with non-success subtype + graded answer)
-- [ ] Analysis: paired 2×2 + McNemar over `graded_correct`; pooled_ITT + per-field deltas; cost ratio + coverage; results addendum appended to REV 4.8
-- [ ] Re-baselining per the pinned rule; round report; plan status → completed; memory updated
-- [ ] **Gate (round gate)**: ≥1 promoted mechanism with min_delta over re-measured dev haiku_ours baseline at powered n; sonnet non-regression; three-key attribution on every row; holdout untouched; contract + content hashes byte-identical to round start. (If no candidate promotes in Phase 3, the round closes early with a documented negative + the loop asset — surfaced to the user as a disposition decision, not forced through Phase 4.)
+- [x] REV 4.8 pre-registered + user-RATIFIED @ `7bd93511` (`docs/plans/2026-07-04-rev4.8-round3-prereg.md`): completion guard reframed reported-not-gating with bounded-harm rationale (user ruling); 600s both arms (disclosed 4.7 deviation); sonnet-first early-abort
+- [x] Powered run r3conf: 240 rollouts, two-phase (sonnet tripwire evaluated live: +0.00 → continue), ZERO deviations, quiescence held
+- [x] Analysis + results addendum (REV 4.8 §8; artifact `lab/runs/round3_r3conf_analysis.json`)
+- [x] Re-baselining executed: **scaffold-psgc-v1 (`1270f449…`) = named default `ours` config**; baseline stays registered
+- [x] **Gate (round gate): ✅ PASSED — ALL GATES.** G1: Δ **+0.45** instance-majority (0.35 → 0.80), p = 0.0017, discordant 13. G2: sonnet non-regression clean (+0.00 at ceiling; rollout metrics marginally ahead). G3: over-refusal 0.000; completion −0.083 reported (inside even the retired tolerance at k=3/600s). G4: hashes byte-identical to round start (`094ee8c4…`/`d731706a…`); holdout untouched; three-key attribution on all 240 rows.
 
 ## Alternative Approaches Considered
 
