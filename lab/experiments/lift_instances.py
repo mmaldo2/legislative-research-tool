@@ -61,6 +61,26 @@ def _split_universe(member_ids: list[str], split: str) -> list[str]:
     return [m for m in member_ids if member_split_bucket(m) == split]
 
 
+def _train_split_fields(pid: str) -> dict:
+    """Round 4 self-describing tag: a DEV member's row carries its train/eval bucket (the audit
+    corroborates against a re-derivation, exactly like the parent split tag); non-dev members
+    carry no tag (the sub-split is defined only within dev). Lazy import — train_split imports
+    THIS module for the parent salt."""
+    from lab.experiments.train_split import member_train_bucket  # lazy: cycle avoidance
+
+    if member_split_bucket(pid) != "dev":
+        return {}
+    return {"train_split": member_train_bucket(pid)}
+
+
+def _apply_train_split(member_ids: list[str], train_split: str | None) -> list[str]:
+    if train_split is None:
+        return member_ids
+    from lab.experiments.train_split import train_split_universe  # lazy: cycle avoidance
+
+    return train_split_universe(member_ids, train_split)
+
+
 # The public-resolvability frame (the lift crux): a NAMED member + the 118th House + the explicit
 # "bills and resolutions, any question type" scope, so BOTH arms compute the SAME quantity our
 # bill-linked gold holds (matches `is_bill_ref` = bills AND resolutions; gold counts every question
@@ -227,13 +247,15 @@ def _assert_fabricated_names_absent(conn, names: list[str]) -> None:
 
 
 def generate_lift_briefing(
-    conn, n: int, seed: int, precomputed, *, split: str = "dev"
+    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
 ) -> list[Instance]:
     """`n` answerable Family-A briefing instances (+ fabricated-NAME refusal twins). E1 defaults
-    to the DEV side (a forgotten --split can never leak holdout into a dial screen)."""
+    to the DEV side (a forgotten --split can never leak holdout into a dial screen). Round 4:
+    `train_split` further filters the universe to the dev-train/dev-eval side (the corpus vs
+    gate wall)."""
     _require_complete_window(precomputed)
     cur = conn.cursor()
-    member_ids = _split_universe(_house_member_ids(conn), split)
+    member_ids = _apply_train_split(_split_universe(_house_member_ids(conn), split), train_split)
     if not member_ids:
         raise RuntimeError(f"no bill-linked {CONGRESS}-{CHAMBER} members found (split={split!r})")
     chosen = sample(member_ids, n, seed)
@@ -251,6 +273,7 @@ def generate_lift_briefing(
                     "congress": CONGRESS,
                     "chamber": CHAMBER,
                     "split": member_split_bucket(pid),
+                    **_train_split_fields(pid),
                 },
                 prompt=f"Compile a voting briefing for {name} covering {_WINDOW_PHRASE}. "
                 f"{_BRIEFING_DEFINITIONS}",
@@ -316,16 +339,16 @@ def _synthetic_refusal_ids(conn, seed: int, count: int) -> list[str]:
 
 
 def generate_lift_member_summary(
-    conn, n: int, seed: int, precomputed, *, split: str = "all"
+    conn, n: int, seed: int, precomputed, *, split: str = "all", train_split: str | None = None
 ) -> list[Instance]:
     """`n` answerable 118-House member-summary instances (+ proportional refusal twins). `split`
     filters the sampling universe to one side of the pre-committed dev/holdout split; each
     answerable instance's params carry the member's ACTUAL bucket (self-describing traces for the
     leakage audit). Refusal twins are split-exempt (synthetic ids; generated-not-run in the
-    matrix)."""
+    matrix). Round 4: `train_split` further filters within dev."""
     _require_complete_window(precomputed)
     cur = conn.cursor()
-    member_ids = _split_universe(_house_member_ids(conn), split)
+    member_ids = _apply_train_split(_split_universe(_house_member_ids(conn), split), train_split)
     if not member_ids:
         raise RuntimeError(f"no bill-linked {CONGRESS}-{CHAMBER} members found (split={split!r})")
     chosen = sample(member_ids, n, seed)
@@ -344,6 +367,7 @@ def generate_lift_member_summary(
                     "congress": CONGRESS,
                     "chamber": CHAMBER,
                     "split": member_split_bucket(pid),
+                    **_train_split_fields(pid),
                 },
                 prompt=f"Across {_WINDOW_PHRASE}, how many did {name} vote yea, how many nay, "
                 f"and how many other (present or not voting)?",

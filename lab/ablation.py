@@ -62,7 +62,7 @@ def _resolve_template(name):
     )
 
 
-def _bind_split(template, split: str | None):
+def _bind_split(template, split: str | None, train_split: str | None = None):
     """Bind the dev/holdout split at RESOLVE time (Round 2R): a functools.partial on the
     duck-typed template object, so the frozen `prepare_run(template, n, seed, ...)` call
     signature never changes. An unspecified split resolves to the template's `default_split`
@@ -71,18 +71,26 @@ def _bind_split(template, split: str | None):
     aware = getattr(template, "split_aware", False)
     effective = split if split is not None else getattr(template, "default_split", None)
     if effective is None:
+        if train_split is not None:
+            raise SystemExit(f"--train-split on non-split-aware template {template.name!r}")
         return template  # frozen template, no split requested: untouched
     if not aware:
         raise SystemExit(
             f"--split {effective!r} requested but template {template.name!r} is not split-aware "
             f"(only lift-study generators accept a split)"
         )
+    gen = (
+        functools.partial(template.generate, split=effective, train_split=train_split)
+        if train_split is not None  # a generator without the kwarg fails LOUDLY at generate time
+        else functools.partial(template.generate, split=effective)
+    )
     return SimpleNamespace(
         name=template.name,
         template_id=template.template_id,
-        generate=functools.partial(template.generate, split=effective),
+        generate=gen,
         split_aware=True,
         default_split=effective,
+        train_split=train_split,
     )
 
 
@@ -297,8 +305,10 @@ def run_ablation(
     manifest=None,
     exclude=None,
     split=None,
+    train_split=None,
     harness_configs=None,
     timeout_s=None,
+    max_spend_usd=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -328,13 +338,17 @@ def run_ablation(
     else:
         print(f"  sandbox image ready: {_SANDBOX_IMAGE}")
 
-    template = _bind_split(_resolve_template(template_name), split)
+    template = _bind_split(_resolve_template(template_name), split, train_split)
     all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
     if manifest is not None:  # stamp the run's hashes before any cell (crash-safe provenance)
         # record the RESOLVED per-template split (a None CLI value can resolve to a template's
         # "dev" default) -- the leakage audit reads this, never the raw CLI knob.
         manifest.params.setdefault("split_resolved", {})[template.template_id] = getattr(
             template, "default_split", None
+        )
+        # Round 4: the orthogonal train/eval channel (the fail-closed audit reads this).
+        manifest.params.setdefault("train_split_resolved", {})[template.template_id] = getattr(
+            template, "train_split", None
         )
         manifest.stamp_hashes(ctx, RUNS_DIR)
     answerable = [i for i in all_instances if not i.is_refusal]  # answerable arm only (B1)
@@ -383,6 +397,7 @@ def run_ablation(
                             run_id=run_id,
                             harness_config=cfg,
                             timeout_s=timeout_s,
+                            max_spend_usd=max_spend_usd,
                         )
                         runs.append(r)
                         if manifest is not None:
@@ -414,8 +429,10 @@ def run_matrix(
     exclude=None,
     resume=False,
     split=None,
+    train_split=None,
     harness_configs=None,
     timeout_s=None,
+    max_spend_usd=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -448,6 +465,8 @@ def run_matrix(
                 "backend": "agent-sdk",
                 "exclude": sorted(exclude or set()),
                 "split": split,  # None -> per-template default ("all" round-1, "dev" E1)
+                "train_split": train_split,  # Round 4 orthogonal channel (None pre-round-4)
+                "max_spend_usd": max_spend_usd,
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
                 "harness_configs": [
@@ -472,8 +491,10 @@ def run_matrix(
             manifest=manifest,
             exclude=exclude,
             split=split,
+            train_split=train_split,
             harness_configs=harness_configs,
             timeout_s=timeout_s,
+            max_spend_usd=max_spend_usd,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "
