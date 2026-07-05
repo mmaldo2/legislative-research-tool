@@ -1,0 +1,44 @@
+{
+  "artifact": "round4_calibration",
+  "date": "2026-07-05",
+  "runs": {"scaffold": "r4cal1 (manifest_r4cal1.json)", "baseline_probe": "r4base0"},
+  "trainee": "Qwen/Qwen3.5-4B (sole context-surviving primary; see round4_context_budget.json)",
+  "config": "scaffold-psgc-v1 (1270f449)",
+  "design": "n=20/family, k=3 reps, dev-TRAIN only, T=0.7/top_p=0.95, 600s, agent-loop max 14 turns",
+  "audits": "load_run GREEN: split + train_split (first live exercise of the fail-closed two-salt audit) + drift + homogeneity",
+  "results": {
+    "lift.member_briefing5_118house": {
+      "allpass_majority_k3": 0.05, "rollout_allpass": 0.10, "flip_rate": 0.333,
+      "completion": 0.65,
+      "buckets_per_rollout": {"correct": 6, "hallucination": 5, "format_fail": 33, "errored": 16},
+      "subtypes": {"success": 39, "error_malformed_exhaustion": 15, "error_max_turns": 5, "error_context_overflow": 1},
+      "grounded": {"1.0": 6, "<1": 5, "none": 49},
+      "read": "IN-BAND: non-zero all-pass with real flips; dominant failures = empty/partial submit payloads and meandering-without-submit; hallucinations exist and the grounded channel separates them (all 6 correct rollouts grounded==1.0)."
+    },
+    "lift.member_summary_118house": {
+      "allpass_majority_k3": 0.0, "rollout_allpass": 0.017, "flip_rate": 0.071,
+      "completion": 0.633,
+      "buckets_per_rollout": {"correct": 1, "format_fail": 37, "errored": 22},
+      "subtypes": {"success": 38, "error_malformed_exhaustion": 20, "error_context_overflow": 2},
+      "grounded": {"1.0": 1, "none": 59},
+      "read": "AT FLOOR: 1/60 rollouts. Dominant failure = submit with empty/malformed fields over the RAW 75k-char record dump (no compact legend, and the method scaffold is briefing-keyed so this family effectively runs bare). SFT-from-zero remains measurable; contributes ~no discordant pairs to a gate."
+    }
+  },
+  "baseline_probe_r4base0": {
+    "family": "briefing5", "n": 10, "k": 1,
+    "rates": {"acc": 0.10, "halluc": 0.30, "format_fail": 0.60},
+    "read": "Scaffold effect on the UNTRAINED 4B = HALLUCINATION SUPPRESSION (30% -> ~8%) at similar accuracy: the verify-retry gate catches confident-wrong submits; the 4B cannot yet convert rejections into corrections — exactly the SFT-target behavior. This cell doubles as the Phase-4 scaffold-dependence comparator."
+  },
+  "min_delta": {
+    "rule": "portfolio rollout all-pass 0.058 < 0.10 -> the pre-registered ABSOLUTE FLOOR fires",
+    "value": "+0.15 absolute on briefing5 per-instance majority (k=3) all-pass",
+    "note": "flip-rate 0.333 on briefing5 means the paired design has real discordant mass; power_table Monte-Carlo re-run lands in REV 4.10 with the exact gate n"
+  },
+  "grounding_coverage_followthrough": "12/12 (100%) eligible calibration rows reconcile (cumulative with smoke: 17/17) — the Phase-1 small-denominator caveat is resolved",
+  "spend": {"r4cal1_usd": 7.59, "r4base0_usd": 0.70, "phase2_subcap_usd": 30},
+  "proposal_for_ratification": {
+    "trainee": "Qwen/Qwen3.5-4B",
+    "portfolio": "corpus = BOTH families (diversity + SFT-from-zero measurement); GATE PRIMARY = briefing5 Δall-pass (majority k=3) ≥ +0.15; member_summary Δ reported secondary (not gated)",
+    "fallback": "NOT triggered (briefing5 is in-band on a primary candidate); Nemotron pass remains available on request"
+  }
+}

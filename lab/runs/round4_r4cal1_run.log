@@ -1,0 +1,38 @@
+  RESUME requested but no manifest for 'r4cal1'; starting fresh
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_briefing5_118house]: 20 answerable (all=20) (seed=4410); models=['qwen35-4b'] surfaces=['ours'] repeats=3
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=450.0s | backend=agent-sdk
+  envelope: ~3 cells / ~60 rollouts (<= $210 hard cap; watch for a runaway web cell)
+
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  [qwen35-4b ours all      scaffold-psgc-v1 rep1] acc=  20% halluc=   5% over_ref=   0% fmt_fail=  75% err=   0% retr= 100% lat=80s cost=$0.07
+  [qwen35-4b ours all      scaffold-psgc-v1 rep2] acc=  10% halluc=  10% over_ref=   0% fmt_fail=  80% err=   0% retr= 100% lat=74s cost=$0.07
+  [qwen35-4b ours all      scaffold-psgc-v1 rep3] acc=   0% halluc=  10% over_ref=   0% fmt_fail=  90% err=   0% retr= 100% lat=91s cost=$0.08
+
+=== TRUST-WEIGHTED SUMMARY (mean [min-max] over repeats) ===
+  the moat lives in HALLUCINATION on the SWITCHER subset (confident-wrong)
+
+  qwen35-4b:
+    all      ours: acc=  10% [   0%-  20%]  halluc=   8% [   5%-  10%]  over_ref=   0% [   0%-   0%]  fmt_fail=  82% [  75%-  90%]  err=   0% [   0%-   0%]  retr= 100%
+
+  the SWITCHER halluc rate is the moat; the control should ~tie (web's current default is RIGHT there). A switcher gap WITHOUT control-parity => a confound, not a moat.
+  n_eff ~= the switcher CLUSTER count — READ TRACES + the per-switcher rows first.
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_summary_118house]: 20 answerable (all=20) (seed=4410); models=['qwen35-4b'] surfaces=['ours'] repeats=3
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=450.0s | backend=agent-sdk
+  envelope: ~3 cells / ~60 rollouts (<= $210 hard cap; watch for a runaway web cell)
+
+  [qwen35-4b ours all      scaffold-psgc-v1 rep1] acc=   5% halluc=   0% over_ref=   0% fmt_fail=  95% err=   0% retr= 100% lat=48s cost=$0.05
+  [qwen35-4b ours all      scaffold-psgc-v1 rep2] acc=   0% halluc=   0% over_ref=   0% fmt_fail= 100% err=   0% retr= 100% lat=41s cost=$0.05
+  [qwen35-4b ours all      scaffold-psgc-v1 rep3] acc=   0% halluc=   0% over_ref=   0% fmt_fail= 100% err=   0% retr= 100% lat=41s cost=$0.05
+
+=== TRUST-WEIGHTED SUMMARY (mean [min-max] over repeats) ===
+  the moat lives in HALLUCINATION on the SWITCHER subset (confident-wrong)
+
+  qwen35-4b:
+    all      ours: acc=   2% [   0%-   5%]  halluc=   0% [   0%-   0%]  over_ref=   0% [   0%-   0%]  fmt_fail=  98% [  95%- 100%]  err=   0% [   0%-   0%]  retr= 100%
+
+  the SWITCHER halluc rate is the moat; the control should ~tie (web's current default is RIGHT there). A switcher gap WITHOUT control-parity => a confound, not a moat.
+  n_eff ~= the switcher CLUSTER count — READ TRACES + the per-switcher rows first.
+
+  manifest: lab\runs\manifest_r4cal1.json (6 cell files across 2 templates)
