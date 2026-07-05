@@ -272,7 +272,7 @@ templates / dev-holdout salt / holdout; the trainee never sees `inst.gold`/`inst
       addendum doc (round-2R pattern); orthogonal `train_split` channel + mixed-pair rule +
       fail-closed `audit_split` extension + tests. Pathology rule: re-salt iff either side of
       any portfolio family < 25 members (documented deviation).
-- [ ] **1c. REV 4.9 bump — ONE commit:** `training_reward` pure core in scoring.py (decision 1
+- [x] **1c. REV 4.9 bump — ONE commit:** *(executed 2026-07-05: prereg 9ad6df3 → bump 92bdc0c; contract 094ee8c4→097f30f3, content unmoved; 437 tests)* `training_reward` pure core in scoring.py (decision 1
       semantics + the apparatus excluded-not-zero pin + the scoped-scan definition from
       decision 11); golden pins moved once with provenance (test_hashes.py + loop_guard
       CONTRACT_HASH_PIN together; declared-changes set is exactly these); REV 4.9 doc committed
