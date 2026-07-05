@@ -161,6 +161,29 @@ _MALFORMED_FEEDBACK = (
 _MAX_CONSECUTIVE_MALFORMED = 3
 
 
+def coerce_args_to_schema(args: dict, schema: dict) -> dict:
+    """Small-model robustness (probe finding, 2026-07-05): Qwen3.5-4B passes `congress: 118`
+    (int) where the schema says string — the product handler forwards it verbatim and the SQL
+    layer type-errors, so the model loops on an error result. Coerce scalars to the schema's
+    declared type BEFORE dispatch: int/float/bool -> str where "string"; digit-strings -> int
+    where "integer". TOTAL (never raises, unknown keys pass through untouched); applied to
+    product tools only — submit_answer args keep grade-time coercion semantics untouched."""
+    props = (schema or {}).get("properties") or {}
+    out = dict(args or {})
+    for key, spec in props.items():
+        if key not in out or out[key] is None:
+            continue
+        want, val = spec.get("type"), out[key]
+        if want == "string" and isinstance(val, int | float | bool):
+            out[key] = str(val).lower() if isinstance(val, bool) else str(val)
+        elif want == "integer" and isinstance(val, str):
+            try:
+                out[key] = int(val.strip())
+            except ValueError:
+                pass  # leave it; the tool's own validation reports to the agent
+    return out
+
+
 class OpenModelSolver:
     """The non-Claude policy solver: same duck-typed surface as AgentSolver, client-side loop.
 
@@ -280,6 +303,8 @@ class OpenModelSolver:
         tools = [research_tool_for(n) for n in TEMPLATE_TOOLS[inst.template_id]]
         tools.append(_RUN_PYTHON_TOOL_DEF)
         tools.append(submit_tool_for(inst.template_id))
+        # schema map for pre-dispatch arg coercion (probe finding: int-for-string type errors).
+        tool_schemas = {t["name"]: t["input_schema"] for t in tools}
         messages = build_initial_messages(
             renderer,
             prompt=inst.prompt,  # PROMPT ONLY — never inst.params / inst.gold (structural)
@@ -391,7 +416,8 @@ class OpenModelSolver:
                         {"tool": "submit_answer", "arguments": dict(args), "result": ack}
                     )
                     return _salvaged("success")  # accepted submit — the pinned literal
-                result = await self._dispatch_tool(name, args, observations, sandbox_files)
+                coerced = coerce_args_to_schema(args, tool_schemas.get(name, {}))
+                result = await self._dispatch_tool(name, coerced, observations, sandbox_files)
                 messages.append(renderer.tool_result_message(name, result))
         return _salvaged("error_max_turns")
 
@@ -481,9 +507,16 @@ def _build_tinker_backend(
     # per-family map (verified against get_renderer's registry, cookbook 0.4.3) — never munge.
     rname = _DISABLE_THINKING_RENDERER.get(base_rname, base_rname)
     tokenizer = tokenizer_utils.get_tokenizer(model)
-    renderer = _CookbookRenderer(renderers.get_renderer(rname, tokenizer, model_name=model))
+    inner = renderers.get_renderer(rname, tokenizer, model_name=model)
+    renderer = _CookbookRenderer(inner)
+    # STOP SEQUENCES are load-bearing (probe finding 2): without them sampling runs past the
+    # end-of-turn marker to max_tokens — the probe's model echoed the 28k tool result verbatim
+    # for exactly 3 x max_new_tokens and exhausted as malformed.
     params = ttypes.SamplingParams(
-        max_tokens=max_new_tokens, temperature=temperature, top_p=top_p
+        max_tokens=max_new_tokens,
+        temperature=temperature,
+        top_p=top_p,
+        stop=inner.get_stop_sequences(),
     )
 
     async def sample_fn(prompt_tokens: list[int], _max_new: int):

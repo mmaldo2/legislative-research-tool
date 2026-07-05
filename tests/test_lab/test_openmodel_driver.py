@@ -281,3 +281,25 @@ def test_tinker_import_boundary_holds():
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
     )
     assert out.returncode == 0 and "boundary-ok" in out.stdout, out.stderr[-500:]
+
+
+def test_args_coerced_to_schema_before_dispatch(monkeypatch):
+    # the probe finding: 4B passes congress as an INT where the schema says string; the driver
+    # coerces pre-dispatch so the product handler never sees a type mismatch.
+    from lab.openmodel_driver import coerce_args_to_schema
+
+    schema = {"properties": {"congress": {"type": "string"}, "limit": {"type": "integer"}}}
+    got = coerce_args_to_schema({"congress": 118, "limit": "5", "name": "Smith"}, schema)
+    assert got == {"congress": "118", "limit": 5, "name": "Smith"}
+
+    seen = {}
+
+    async def spy(self, name, args, obs, files):
+        seen[name] = args
+        return "ok"
+
+    monkeypatch.setattr(OpenModelSolver, "_dispatch_tool", spy)
+    call = ParsedTurn(text="", tool_calls=[("find_people", {"congress": 118})])
+    s, _ = _solver([call, _SUBMIT])
+    s.solve(_Inst())
+    assert seen["find_people"]["congress"] == "118"
