@@ -111,6 +111,7 @@ class ParsedTurn:
     text: str
     tool_calls: list[tuple[str, dict]] = field(default_factory=list)
     malformed: bool = False
+    raw_msg: Any = None  # the backend's native message object, replayed verbatim into history
 
 
 class RendererPort(Protocol):
@@ -473,13 +474,14 @@ def _build_tinker_backend(
         if adapter_path
         else service.create_sampling_client(base_model=model)
     )
-    rname = model_info.get_recommended_renderer_name(model)
-    # plan decision 6: think policy = DISABLED, byte-identical across SFT/RL/eval.
-    rname = rname.replace("_thinking", "") + (
-        "_disable_thinking" if "disable" not in rname else ""
-    )
-    tokenizer = sampling.get_tokenizer() if hasattr(sampling, "get_tokenizer") else None
-    renderer = _CookbookRenderer(renderers.get_renderer(rname, tokenizer))
+    from tinker_cookbook import tokenizer_utils  # noqa: PLC0415
+
+    base_rname = model_info.get_recommended_renderer_name(model)
+    # plan decision 6: think policy = DISABLED, byte-identical across SFT/RL/eval. Explicit
+    # per-family map (verified against get_renderer's registry, cookbook 0.4.3) — never munge.
+    rname = _DISABLE_THINKING_RENDERER.get(base_rname, base_rname)
+    tokenizer = tokenizer_utils.get_tokenizer(model)
+    renderer = _CookbookRenderer(renderers.get_renderer(rname, tokenizer, model_name=model))
     params = ttypes.SamplingParams(
         max_tokens=max_new_tokens, temperature=temperature, top_p=top_p
     )
@@ -494,9 +496,21 @@ def _build_tinker_backend(
     return renderer, sample_fn
 
 
+# plan decision 6, per-family (cookbook 0.4.3 registry names; extend when a fallback joins).
+_DISABLE_THINKING_RENDERER = {
+    "qwen3": "qwen3_disable_thinking",
+    "qwen3_5": "qwen3_5_disable_thinking",
+    "nemotron3": "nemotron3_disable_thinking",
+}
+
+
 class _CookbookRenderer:
-    """Adapter: tinker-cookbook renderer -> RendererPort. Kept thin; the renderer golden test
-    (1e) pins its byte behavior per version."""
+    """Adapter: tinker-cookbook renderer -> RendererPort (cookbook 0.4.3 API: Message is a
+    TypedDict; ToolCall.function.arguments is a JSON STRING; parse_response returns
+    (Message, ParseTermination)). Kept thin; the renderer golden test (1e) pins byte behavior
+    per version. `parse` stashes the RAW cookbook Message on the ParsedTurn so
+    `assistant_message` replays it VERBATIM into history — reconstructing it would drop the
+    model's own tool_calls from the rendered conversation."""
 
     def __init__(self, inner):
         self._r = inner
@@ -514,19 +528,39 @@ class _CookbookRenderer:
         return list(self._r.build_generation_prompt(messages).to_ints())
 
     def parse(self, tokens: list[int]) -> ParsedTurn:
+        import json as _json  # noqa: PLC0415
+
+        from tinker_cookbook.renderers import get_text_content  # noqa: PLC0415
+
         msg, termination = self._r.parse_response(tokens)
-        calls = [
-            (tc.name, dict(tc.arguments)) for tc in (getattr(msg, "tool_calls", None) or [])
-        ]
-        malformed = bool(getattr(msg, "unparsed_tool_calls", None)) or (
-            str(getattr(termination, "name", termination)) == "MALFORMED"
+        calls: list[tuple[str, dict]] = []
+        malformed = bool(msg.get("unparsed_tool_calls")) or (
+            str(getattr(termination, "name", termination)).upper().endswith("MALFORMED")
         )
-        text = getattr(msg, "content", "") or ""
-        return ParsedTurn(text=text if isinstance(text, str) else "", tool_calls=calls,
-                          malformed=malformed)
+        for tc in msg.get("tool_calls") or []:
+            fn = tc["function"] if isinstance(tc, dict) else tc.function
+            name = fn["name"] if isinstance(fn, dict) else fn.name
+            raw_args = fn["arguments"] if isinstance(fn, dict) else fn.arguments
+            try:  # OpenAI-shape: arguments is a JSON string
+                args = _json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                if not isinstance(args, dict):
+                    raise ValueError("arguments not an object")
+            except (ValueError, TypeError):
+                malformed = True  # unparseable arguments = a malformed call, agent gets feedback
+                continue
+            calls.append((name, args))
+        try:
+            text = get_text_content(msg) or ""
+        except Exception:  # noqa: BLE001 — text extraction must never kill the episode
+            content = msg.get("content", "")
+            text = content if isinstance(content, str) else ""
+        return ParsedTurn(text=text, tool_calls=calls, malformed=malformed, raw_msg=msg)
 
     def tool_result_message(self, name: str, result: str) -> dict:
+        # role "tool" renders as a user-role <tool_response> block in the qwen3 renderers.
         return {"role": "tool", "name": name, "content": result}
 
     def assistant_message(self, turn: ParsedTurn) -> dict:
+        if turn.raw_msg is not None:
+            return turn.raw_msg  # verbatim replay: keeps the model's tool_calls in history
         return {"role": "assistant", "content": turn.text}

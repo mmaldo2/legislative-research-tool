@@ -268,6 +268,16 @@ def test_policy_is_scalar_attribution_with_adapter_id():
 
 
 def test_tinker_import_boundary_holds():
-    # the module is already imported (top of this file) — if it top-level-imported tinker,
-    # collection would have failed (the SDK is deliberately NOT a project dep). Regression pin:
-    assert "tinker" not in sys.modules and "tinker_cookbook" not in sys.modules
+    # THE boundary contract: importing lab.openmodel_driver must succeed with tinker BLOCKED
+    # (function-local imports only). Subprocess so other tests' legitimate cookbook imports in
+    # this process can't mask a top-level leak.
+    import subprocess
+
+    code = (
+        "import sys; sys.modules['tinker'] = None; sys.modules['tinker_cookbook'] = None; "
+        "import lab.openmodel_driver; print('boundary-ok')"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
+    )
+    assert out.returncode == 0 and "boundary-ok" in out.stdout, out.stderr[-500:]
