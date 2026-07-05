@@ -17,18 +17,32 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from lab.trace import normalized_file_bytes
+
 # Round 2R provenance: modules whose bytes matter to a run's integrity but sit in NEITHER frozen
 # hash — the lift gold SQL (lift_instances), the grounding reconciler (pre-freeze drafts must be
 # attributable), and the harness/solver surface (HarnessForge: trajectories reused as training
 # data must be attributable to the harness that produced them). Manifest-level, not TraceRecord:
 # a manifest maps to its cell files, which is attribution enough this round.
-_MODULE_HASH_FILES = ("experiments/lift_instances.py", "grounding.py", "solvers.py")
+# Round 3 adds the harness frame (walled interceptor/guards) + the loop-editable mechanism
+# registry. NB: growing this tuple makes every OLDER manifest non-resumable by construction
+# (stamp_hashes equality) — deliberate; pre-round-3 baselines are reference NUMBERS, not
+# resumable runs.
+_MODULE_HASH_FILES = (
+    "experiments/lift_instances.py",
+    "grounding.py",
+    "solvers.py",
+    "harness_frame.py",
+    "harness_mechanisms.py",
+)
 
 
 def module_hashes() -> dict[str, str]:
+    # content-normalized (CRLF->LF) like the frozen hashes: a Windows autocrlf re-smudge on
+    # checkout must never read as "the module moved mid-run" (see trace.normalized_file_bytes).
     lab_dir = Path(__file__).resolve().parent
     return {
-        name: hashlib.sha256((lab_dir / name).read_bytes()).hexdigest()
+        name: hashlib.sha256(normalized_file_bytes(lab_dir / name)).hexdigest()
         for name in _MODULE_HASH_FILES
     }
 

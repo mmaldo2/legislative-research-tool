@@ -31,6 +31,7 @@ import numpy as np
 
 from lab.graders import _match_field
 from lab.harness import RUNS_DIR
+from lab.harness_frame import MECHANISM_ERROR_TOOL
 from lab.manifest import RunManifest
 
 # Fallback cost proxy ONLY when ResultMessage.total_cost_usd is null (OAuth/subscription). LIST
@@ -251,12 +252,41 @@ _INFRA_SUBTYPES = {"sandbox_infra", "agent_infra"}
 
 
 # --- pure aggregation helpers (decomposed for testability) ------------------------------------
-def _cell_key(row: dict) -> tuple[str, str, str]:
-    return (row["template_id"], row["policy"]["model"], row["policy"]["surface"])
+def _cell_key(row: dict) -> tuple[str, str, str, str | None]:
+    """Round 3: the harness-config hash joins the cell axis so a paired baseline-vs-candidate run
+    under ONE run_id keeps its arms separate (pre-round-3 rows have no key -> None; a run's rows
+    are hash-homogeneous per arm by construction, so None never mixes with a real hash within a
+    template x model x surface cell)."""
+    return (
+        row["template_id"],
+        row["policy"]["model"],
+        row["policy"]["surface"],
+        row["policy"].get("harness_config_hash"),
+    )
 
 
 def _is_infra(row: dict) -> bool:
     return row.get("result_subtype") in _INFRA_SUBTYPES
+
+
+def mechanism_crashed(row: dict) -> bool:
+    """Round 3 APPARATUS marker: a pre-submit validator raised (fail-open accepted the submit and
+    left a sanitized `__mechanism_error__` event in the trajectory). Excluded like infra — a buggy
+    candidate mechanism must read as an apparatus failure, never a capability regression."""
+    return any(o.get("tool") == MECHANISM_ERROR_TOOL for o in row.get("trajectory", []))
+
+
+def graded_correct(row: dict) -> bool | None:
+    """THE shared per-rollout outcome predicate (Round 3; named in REV 4.8 as the confirmatory
+    gate's key). None = excluded (infra / mechanism-crash apparatus); else answer_correct == 1.0
+    from the persisted verdict, SUBTYPE-AGNOSTIC: a salvaged exhaustion row with a graded answer
+    counts by its grade (the pre-round-3 `_rep_success and correct` predicate would silently
+    zero the salvage semantics — three consumers must not disagree on what a salvaged row is).
+    Identical to the old predicate on pre-round-3 data: non-success rows there are all NO_ANSWER
+    (answer_correct is None -> False either way)."""
+    if _is_infra(row) or mechanism_crashed(row):
+        return None
+    return row["verdict"]["subscores"].get("answer_correct") == 1.0
 
 
 def _rep_success(row: dict) -> bool:
@@ -264,7 +294,9 @@ def _rep_success(row: dict) -> bool:
 
 
 def _rep_correct(row: dict) -> bool:
-    return _rep_success(row) and row["verdict"]["subscores"].get("answer_correct") == 1.0
+    # Round 3: delegates to the shared graded_correct predicate (None -> False; excluded rows are
+    # dropped in pair_by_instance before reps reach the outcome fold anyway).
+    return graded_correct(row) is True
 
 
 def criteria_correct(row: dict) -> dict[str, float | None] | None:
@@ -310,14 +342,17 @@ def pooled_criterion_rate(rows: list[dict]) -> tuple[float | None, int]:
     return (passed / total if total else None), total
 
 
-def pair_by_instance(rows: list[dict]) -> dict[tuple[str, str, str], dict[str, list[dict]]]:
-    """cells[(template, model, surface)][instance_id] -> [rep rows]. ANSWERABLE arm only (the
-    refusal twins are filtered before cells run in run_ablation; split on the row's is_refusal
-    field, never an id substring)."""
-    cells: dict[tuple[str, str, str], dict[str, list[dict]]] = {}
+def pair_by_instance(
+    rows: list[dict],
+) -> dict[tuple[str, str, str, str | None], dict[str, list[dict]]]:
+    """cells[(template, model, surface, config_hash)][instance_id] -> [rep rows]. ANSWERABLE arm
+    only (the refusal twins are filtered before cells run in run_ablation; split on the row's
+    is_refusal field, never an id substring). Round 3: mechanism-crash rows drop with the
+    apparatus failures — a buggy candidate is never scored against the model."""
+    cells: dict[tuple[str, str, str, str | None], dict[str, list[dict]]] = {}
     for r in rows:
-        if r.get("is_refusal") or _is_infra(r):  # drop refusal twins + apparatus failures entirely
-            continue
+        if r.get("is_refusal") or _is_infra(r) or mechanism_crashed(r):
+            continue  # drop refusal twins + apparatus failures (infra / mechanism crash) entirely
         cells.setdefault(_cell_key(r), {}).setdefault(r["instance_id"], []).append(r)
     return cells
 
@@ -406,10 +441,13 @@ def cost_vectors(
 
 def _classify_row(row: dict) -> str:
     """The 3-rate + error partition for ONE rollout, mirroring ablation.classify (read from the
-    persisted verdict/subtype rather than the live flag)."""
-    if not _rep_success(row):
-        return "errored"
+    persisted verdict/subtype rather than the live flag). Round 3 grade-on-answer: a SALVAGED
+    exhaustion row (non-success subtype, format_valid==1.0) buckets by its grade, never as
+    `errored`. Identical on pre-round-3 data (non-success rows there are all NO_ANSWER,
+    format_valid==0.0 -> `errored` as before)."""
     sub = row["verdict"]["subscores"]
+    if not _rep_success(row) and sub.get("format_valid") != 1.0:
+        return "errored"
     if sub.get("format_valid") == 0.0:
         return "format_fail"
     if sub.get("decision_correct") == 0.0:
@@ -445,15 +483,19 @@ def arm_summary(inst_reps: dict[str, list[dict]]) -> dict:
 
 
 # --- orchestration ----------------------------------------------------------------------------
-def _comparisons(arms: set[tuple[str, str]]) -> list[tuple[str, tuple, tuple]]:
-    """The arm-pairs to report, driven by which (model, surface) cells are present (robust to a
-    smoke subset). Lift (secondary, model held fixed): m/ours vs m/web. Punch-up (primary family):
-    m/ours vs opus/web (F+T). Each emitted only if BOTH arms ran."""
+def _comparisons(arms: set[tuple[str, str, str | None]]) -> list[tuple[str, tuple, tuple]]:
+    """The arm-pairs to report, driven by which (model, surface, config_hash) cells are present
+    (robust to a smoke subset). Lift (secondary, model held fixed): m/ours vs m/web. Punch-up
+    (primary family): m/ours vs opus/web (F+T). Each emitted only if BOTH arms ran.
+
+    NOT config-aware beyond holding it FIXED within a pair (ours-vs-web compared under the SAME
+    harness identity; pre-round-3 rows pair at config None, so old-run reanalysis is unchanged).
+    The Round-3 paired baseline-vs-candidate McNemar does NOT route through here — the loop
+    harness calls build_2x2 on the two config cells directly."""
     out: list[tuple[str, tuple, tuple]] = []
-    models = sorted({m for m, _s in arms})
-    ft = ("claude-opus-4-8", "web")
-    for m in models:
-        sh, st = (m, "ours"), (m, "web")
+    model_cfgs = sorted({(m, c) for m, _s, c in arms}, key=lambda mc: (mc[0], mc[1] or ""))
+    for m, c in model_cfgs:
+        sh, st, ft = (m, "ours", c), (m, "web", c), ("claude-opus-4-8", "web", c)
         if sh in arms and st in arms:
             out.append(("lift_SH_vs_ST", sh, st))
         if sh in arms and ft in arms and sh != ft:
@@ -477,8 +519,10 @@ def _pair_report(cells, template, arm_a, arm_b, *, delta, n_boot, seed) -> dict:
     cond_ci = newcombe_paired(*cond)
     itt_ci = newcombe_paired(*itt)
     return {
-        "arm_a": list(arm_a),
-        "arm_b": list(arm_b),
+        # a None config element is DROPPED from the serialized arm (pre-round-3 reanalysis stays
+        # byte-identical: ["claude-haiku-4-5", "ours"], not [..., null]); config'd arms carry it.
+        "arm_a": [x for x in arm_a if x is not None],
+        "arm_b": [x for x in arm_b if x is not None],
         "singletons": {"only_a": sorted(only_a), "only_b": sorted(only_b)},
         "conditional": {
             "table_abcd": list(cond),
@@ -513,7 +557,7 @@ def analyze(
     the lift/punch-up comparisons. Writes a self-describing lift_analysis_<run_id>.json."""
     rows, manifest = load_run(run_id, runs_dir)
     cells = pair_by_instance(rows)
-    templates = sorted({t for t, _m, _s in cells})
+    templates = sorted({k[0] for k in cells})
     report: dict = {
         "run_id": run_id,
         "prereg_doc_sha": manifest.prereg_doc_sha,
@@ -526,9 +570,15 @@ def analyze(
         "templates": {},
     }
     for template in templates:
-        arms = {(m, s) for t, m, s in cells if t == template}
+        # arm = (model, surface, config_hash); label carries hash8 only when a config is present,
+        # so pre-round-3 reanalysis emits byte-identical arm keys ("haiku|ours").
+        arms = {k[1:] for k in cells if k[0] == template}
+        arms_sorted = sorted(arms, key=lambda a: (a[0], a[1], a[2] or ""))
         report["templates"][template] = {
-            "arms": {f"{m}|{s}": arm_summary(cells[(template, m, s)]) for m, s in sorted(arms)},
+            "arms": {
+                (f"{m}|{s}" + (f"|{c[:8]}" if c else "")): arm_summary(cells[(template, m, s, c)])
+                for m, s, c in arms_sorted
+            },
             "comparisons": [
                 {
                     "kind": kind,

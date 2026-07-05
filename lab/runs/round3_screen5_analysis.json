@@ -1,0 +1,55 @@
+{
+  "run_id": "r3screen5",
+  "verdict": "FAIL_guard_breach",
+  "paired_2x2_cand_vs_base_abcd": [
+    9,
+    8,
+    1,
+    2
+  ],
+  "discordant": 9,
+  "delta_allpass": 0.35,
+  "mcnemar_one_sided_p": 0.019531,
+  "objective_baseline": {
+    "objective": 1.0412498940000001,
+    "pooled_itt": 0.81,
+    "pooled_counts": [
+      81,
+      100
+    ],
+    "allpass_itt": 0.5,
+    "allpass_counts": [
+      10,
+      20
+    ],
+    "mean_cost": 0.37500212,
+    "cost_coverage": 1.0,
+    "lambda_cost": 0.05,
+    "n_eligible": 20
+  },
+  "objective_candidate": {
+    "objective": 1.3723887979411764,
+    "pooled_itt": 0.97,
+    "pooled_counts": [
+      97,
+      100
+    ],
+    "allpass_itt": 0.85,
+    "allpass_counts": [
+      17,
+      20
+    ],
+    "mean_cost": 0.4522240411764706,
+    "cost_coverage": 0.85,
+    "lambda_cost": 0.05,
+    "n_eligible": 20
+  },
+  "guards": {
+    "over_refusal_delta": 0.0,
+    "completion_delta": -0.15,
+    "breaches": [
+      "completion_delta -0.150"
+    ]
+  },
+  "n_common_pairs": 20
+}

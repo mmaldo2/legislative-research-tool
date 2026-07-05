@@ -78,6 +78,10 @@ def _rep(subtype="success", correct=1.0):
 
 
 def test_instance_outcome_tie_and_exclusion():
+    # NB (Round 3): non-success reps here carry answer_correct=None — faithful to PRE-round-3
+    # data, where an exhaustion row was NO_ANSWER by construction. A non-success rep WITH a graded
+    # answer is the round-3 SALVAGED shape and now counts by its grade (graded_correct; covered in
+    # test_round3_analysis.py) — that combination could not exist in older traces.
     # 3 success reps, 2 correct -> majority correct
     o = la.instance_outcome([_rep(), _rep(), _rep(correct=0.0)])
     assert o["cond_correct"] is True and o["itt_correct"] is True and o["flipped"] is True
@@ -85,10 +89,10 @@ def test_instance_outcome_tie_and_exclusion():
     o = la.instance_outcome([_rep(), _rep(correct=0.0)])
     assert o["cond_correct"] is False
     # no success rep -> outside the conditional population, ITT scores wrong
-    o = la.instance_outcome([_rep("error_max_turns"), _rep(None)])
+    o = la.instance_outcome([_rep("error_max_turns", correct=None), _rep(None, correct=None)])
     assert o["cond_correct"] is None and o["itt_correct"] is False and o["n_succ"] == 0
     # a truncation among reps lowers ITT but not conditional (1 of 2 success, that one correct)
-    o = la.instance_outcome([_rep(), _rep("error_max_turns")])
+    o = la.instance_outcome([_rep(), _rep("error_max_turns", correct=None)])
     assert o["cond_correct"] is True and o["itt_correct"] is False  # 1/2 not a majority of total
 
 
@@ -362,7 +366,7 @@ def test_refusal_rows_excluded_from_pairing(tmp_path):
     ]
     cells = la.pair_by_instance(rows)
     # the refusal twin is filtered; only the answerable instance is in the cell
-    assert set(cells[("lift.t", mdl, "ours")]) == {"lift.t:1"}
+    assert set(cells[("lift.t", mdl, "ours", None)]) == {"lift.t:1"}
 
 
 def test_infra_rollouts_dropped_entirely():
@@ -375,7 +379,7 @@ def test_infra_rollouts_dropped_entirely():
         _trace_row("lift.t:3", mdl, "web", subtype="sandbox_infra", ac=0.0),  # sandbox -> dropped
         _trace_row("lift.t:4", mdl, "web", subtype="timeout", ac=0.0),  # KEPT (non-completion)
     ]
-    cell = la.pair_by_instance(rows)[("lift.t", mdl, "web")]
+    cell = la.pair_by_instance(rows)[("lift.t", mdl, "web", None)]
     assert set(cell) == {"lift.t:1", "lift.t:4"}  # the two infra rollouts are gone
     summ = la.arm_summary(cell)
     # completion = 1 success / 2 kept rollouts (timeout counts against it; infra does not)

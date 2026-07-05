@@ -26,6 +26,17 @@ from lab.experiments.lift_instances import (
 )
 from lab.graders import REFUSAL
 from lab.harness import Instance
+from lab.harness_frame import (
+    BASELINE,
+    HarnessConfig,
+    canonical_dict,
+    config_hash,
+    intercept_submit,
+    mechanisms_module_hash,
+    render_scaffolds,
+    resolve_scaffolds,
+    resolve_validators,
+)
 from src.ingestion.vote_parsers import OPTION_BUCKETS, VOTE_OPTION_MAP
 
 
@@ -411,11 +422,7 @@ def _model_matches(served: str, pinned: str) -> bool:
     to a different model (`claude-sonnet-4-6`, a fresh `claude-sonnet-5-...`) shares no such prefix
     and is rejected. The `-` separator stops `claude-haiku-4-5` matching `claude-haiku-4-50`.
     PURE -> hermetically testable."""
-    return (
-        served == pinned
-        or served.startswith(pinned + "-")
-        or pinned.startswith(served + "-")
-    )
+    return served == pinned or served.startswith(pinned + "-") or pinned.startswith(served + "-")
 
 
 def _usage_tokens(usage) -> tuple[int | None, int | None]:
@@ -574,6 +581,11 @@ def _map_answer(tool_calls: list[dict], *, grader: str, template_id: str):
     if not submits:
         return NO_ANSWER  # agent never finished
     args = submits[-1].get("arguments") or {}
+    return _map_submit_args(args, grader=grader, template_id=template_id)
+
+
+def _map_submit_args(args: dict, *, grader: str, template_id: str):
+    """The single-submit core of _map_answer (also the salvage path's mapper)."""
     refused = bool(args.get("refused", False))
     present = _answer_present(grader, template_id, args)
     if refused and present:
@@ -583,6 +595,26 @@ def _map_answer(tool_calls: list[dict], *, grader: str, template_id: str):
     if present:
         return coerce(grader, template_id, args)
     return NO_ANSWER  # neither set
+
+
+def _salvage_answer(submit_box: list, rejected_submits: list, *, grader: str, template_id: str):
+    """Round 3 exhaustion semantics: the ANSWER-PRESERVING projection of the closure state. The
+    last ACCEPTED submit wins; with none, the last REJECTED submit is the answer (a pre-submit
+    mechanism can add retry opportunities but can never destroy an answer that existed — this
+    bounds false-fire harm: a correct-but-rejected submit still grades as itself). Reads SNAPSHOT
+    copies so a straggler tool-handler append after cancellation can't tear the projection.
+    Empty state -> NO_ANSWER (format-fails, exactly as before)."""
+    box = list(submit_box) or list(rejected_submits)
+    if not box:
+        return NO_ANSWER
+    return _map_submit_args(dict(box[-1]), grader=grader, template_id=template_id)
+
+
+def _drifted_models(served_models: set, pinned: str) -> set[str]:
+    """The served-model ids that are a GENUINE swap off the pin (alias<->snapshot accepted).
+    Shared by the success and the salvage exit paths — a drifted-then-exhausted rollout must not
+    smuggle a scored answer past the drift guard."""
+    return {m for m in served_models if m and not _model_matches(m, pinned)}
 
 
 # BENCHMARK-INTEGRITY: the Agent SDK exposes the claude CLI's built-in tools. Disallow them so the
@@ -1073,6 +1105,7 @@ class AgentSolver:
         max_turns: int | None = None,
         max_budget_usd: float | None = None,
         timeout_s: float | None = None,
+        harness_config: HarnessConfig | None = None,
     ):
         # `surface` is the tool-surface ablation axis (agent-sdk only): "ours" = the lab tools;
         # "web" = WebSearch + submit_answer ONLY. Default "ours" → behavior unchanged.
@@ -1082,6 +1115,19 @@ class AgentSolver:
             raise ValueError(
                 "surface='web' requires backend='agent-sdk' (the web arm needs the SDK)"
             )
+        # Round 3: the versioned harness identity. Non-BASELINE requires the SDK backend — the
+        # messages-api path has NO interceptor (a parity scaffold no run would exercise is dead
+        # code that rots; it refuses instead of diverging).
+        self.harness_config = harness_config if harness_config is not None else BASELINE
+        if self.harness_config != BASELINE and backend != "agent-sdk":
+            raise ValueError(
+                "a non-baseline harness_config requires backend='agent-sdk' "
+                "(the messages-api path has no pre-submit interceptor)"
+            )
+        # Resolve mechanisms AT CONSTRUCTION: an unregistered name fails before any rollout.
+        self._validators = resolve_validators(self.harness_config)
+        self._scaffolds = resolve_scaffolds(self.harness_config)
+        self._mechanisms_module_hash = mechanisms_module_hash()
         self.model = model
         self.backend = backend  # "messages-api" (Option X) | "agent-sdk" (Option W)
         self.surface = surface
@@ -1097,13 +1143,23 @@ class AgentSolver:
 
     @property
     def policy(self) -> dict:
-        # strings only — NEVER the client or the auth token
+        # strings/JSON scalars only — NEVER the client or the auth token. Round 3 adds the
+        # three-key harness attribution (STRICT SUPERSET of the pre-round-3 keys): the canonical
+        # config + its hash (identity = semantics) + the mechanism-module bytes hash (a config
+        # hash alone is ambiguous across a re-run-after-fix; the pair resolves a row to exact
+        # bytes even when its cell file travels without the manifest).
         return {
             "name": self.name,
             "backend": self.backend,
             "surface": self.surface,
             "model": self.model,
             "system_prompt_id": "lab_family1_v1",
+            "harness_config": {
+                "config_id": self.harness_config.config_id,
+                **canonical_dict(self.harness_config),
+            },
+            "harness_config_hash": config_hash(self.harness_config),
+            "mechanisms_module_hash": self._mechanisms_module_hash,
         }
 
     def _client_or_build(self):
@@ -1247,12 +1303,41 @@ class AgentSolver:
 
         observations: list[dict] = []
         submit_box: list[dict] = []
+        rejected_submits: list[dict] = []  # pre-submit REJECTED payloads (the salvage fallback)
         builtin_by_id: dict[str, dict] = {}  # tool_use_id -> the built-in observation (for results)
 
         submit_schema = {"type": "object", "properties": SUBMIT_SCHEMAS[inst.template_id]}
 
+        # Budget-aware interception (iteration 2): the deadline is captured at closure creation,
+        # a beat before wait_for actually arms — remaining_s is thus slightly UNDER-estimated,
+        # which errs toward skipping a doomed rejection, never toward firing one late.
+        deadline = None if self.timeout_s is None else time.monotonic() + self.timeout_s
+
         @tool("submit_answer", _SUBMIT_DESCRIPTION, submit_schema)
         async def _sdk_submit(args):
+            # Round 3 pre-submit interceptor. ORDERING CONTRACT (cancellation-atomicity): the
+            # decision is synchronous pure code and the submit_box/rejected_submits append happens
+            # BEFORE any await — a wait_for cancellation mid-handler can never lose the state the
+            # salvage path reads. BASELINE (no validators) short-circuits to the original path.
+            if self._validators:
+                feedback, events = intercept_submit(
+                    self._validators,
+                    self.harness_config.max_rejections,
+                    inst.template_id,
+                    dict(args),
+                    observations,
+                    len(rejected_submits),
+                    remaining_s=None if deadline is None else deadline - time.monotonic(),
+                    min_retry_headroom_s=self.harness_config.min_retry_headroom_s,
+                )
+                if feedback is not None:
+                    rejected_submits.append(dict(args))  # sync, pre-await
+                    observations.extend(events)
+                    observations.append(
+                        {"tool": "submit_answer", "arguments": dict(args), "result": feedback}
+                    )
+                    return {"content": [{"type": "text", "text": feedback}]}
+                observations.extend(events)
             submit_box.append(dict(args))
             ack = await lab_execute_tool("submit_answer", args, None, None)
             observations.append({"tool": "submit_answer", "arguments": dict(args), "result": ack})
@@ -1268,6 +1353,11 @@ class AgentSolver:
         # to run rollouts concurrently IN-PROCESS, this env mutation races (A's finally restores
         # the key mid-B) and must move to a per-query env= override instead.
         saved_key = os.environ.pop("ANTHROPIC_API_KEY", None)
+        # Iteration-4 slot: method scaffolds append STATIC, template-keyed method-recipe text to
+        # the system prompt (empty for BASELINE -> byte-identical prompt). Fail-open: a raising
+        # or over-length scaffold is skipped with a __mechanism_error__ event.
+        scaffold_text, scaffold_events = render_scaffolds(self._scaffolds, inst.template_id)
+        observations.extend(scaffold_events)
         options = ClaudeAgentOptions(
             model=self.model,
             mcp_servers={"lab": server},
@@ -1278,7 +1368,9 @@ class AgentSolver:
             # per-rollout overrides (None → window defaults); the ablation sets these tight.
             max_turns=self.max_turns if self.max_turns is not None else 14,
             max_budget_usd=self.max_budget_usd if self.max_budget_usd is not None else 6.0,
-            system_prompt=self.system_prompt,
+            system_prompt=(
+                self.system_prompt + "\n\n" + scaffold_text if scaffold_text else self.system_prompt
+            ),
         )
         started = time.monotonic()
         text_parts: list[str] = []
@@ -1329,32 +1421,53 @@ class AgentSolver:
                 await _drive()
         except TimeoutError as exc:
             # the wall-clock fired: the agent RAN but did not finish in time -- a legitimate
-            # non-completion (the agent's reliability), NOT an apparatus failure. Scored as a
-            # non-success rollout (counts against completion), not excluded.
-            return NO_ANSWER, {
+            # non-completion (the agent's reliability), NOT an apparatus failure. Round 3: SALVAGE
+            # the last submit (accepted, else rejected) instead of discarding it -- the
+            # answer-preserving exhaustion bound; the pre-round-3 path threw away a submitted
+            # answer whenever the episode outlived it. Drift still invalidates (a drifted-then-
+            # timed-out rollout must not smuggle a scored answer).
+            answer = _salvage_answer(
+                submit_box, rejected_submits, grader=inst.grader, template_id=inst.template_id
+            )
+            subtype = "model_drift" if _drifted_models(served_models, self.model) else "timeout"
+            return answer, {
                 "trajectory": observations,
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
-                "result_subtype": "timeout",
+                "result_subtype": subtype,
             }
         except Exception as exc:  # noqa: BLE001 — a live failure FAILS the instance, never crashes
             # _classify_agent_error splits a fair-shot non-completion (turns/budget -> KEEP) from an
-            # APPARATUS failure (credit/auth/transport -> infra-excluded).
-            return NO_ANSWER, {
+            # APPARATUS failure (credit/auth/transport -> infra-excluded). Round 3: the KEPT
+            # non-completions (turns/budget) salvage the last submit too -- a rejection-driven
+            # retry makes turn exhaustion MORE likely by construction, and timeout-only salvage
+            # would destroy answers on exactly the path the mechanism inflates (panel MAJOR).
+            # agent_infra rows stay NO_ANSWER (infra-excluded downstream anyway).
+            subtype = _classify_agent_error(str(exc))
+            answer = NO_ANSWER
+            if subtype in ("error_max_turns", "error_max_budget"):
+                answer = _salvage_answer(
+                    submit_box, rejected_submits, grader=inst.grader, template_id=inst.template_id
+                )
+                if _drifted_models(served_models, self.model):
+                    subtype = "model_drift"
+            return answer, {
                 "trajectory": observations,
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
-                "result_subtype": _classify_agent_error(str(exc)),
+                "result_subtype": subtype,
             }
         finally:
             if saved_key is not None:
                 os.environ["ANTHROPIC_API_KEY"] = saved_key
-        # _map_answer OUTSIDE the try (mapper bugs crash loudly); input is backend-agnostic.
+        # answer mapping OUTSIDE the try (mapper bugs crash loudly); input is backend-agnostic.
+        # Round 3: the clean episode-end path shares the answer-preserving projection (last
+        # ACCEPTED submit wins; with none, the last REJECTED submit -- an agent that gives up
+        # after a rejection still grades on what it submitted).
         latency_ms = (time.monotonic() - started) * 1000
-        tool_calls = (
-            [{"tool_name": "submit_answer", "arguments": submit_box[-1]}] if submit_box else []
+        answer = _salvage_answer(
+            submit_box, rejected_submits, grader=inst.grader, template_id=inst.template_id
         )
-        answer = _map_answer(tool_calls, grader=inst.grader, template_id=inst.template_id)
         # A run_python APPARATUS failure (Docker/image/OOM/mount/host-timeout) is NOT a trust
         # outcome -> override the subtype so the matrix + the lift analysis EXCLUDE this rollout
         # instead of scoring the agent's downstream refusal/guess as a real miss (panel blocker).
