@@ -1,0 +1,72 @@
+{
+  "artifact": "corpus_manifest_r4teach0",
+  "source_run_id": "r4teach0",
+  "source_manifest_params": {
+    "purpose": "round4_teacher_corpus",
+    "teacher": "claude-sonnet-4-6",
+    "backend": "agent-sdk",
+    "split": "dev",
+    "train_split": "train",
+    "plan": [
+      [
+        "lift_briefing",
+        180,
+        2
+      ],
+      [
+        "lift_member_summary",
+        100,
+        2
+      ]
+    ],
+    "timeout_s": 600.0,
+    "max_turns": 20,
+    "harness_configs": [
+      {
+        "config_id": "scaffold-psgc-v1",
+        "config_hash": "1270f449285ba0034d8e9738618b48d5987d16588e04889f1c90f8ea68337d15"
+      }
+    ],
+    "split_resolved": {
+      "lift.member_briefing5_118house": "dev"
+    },
+    "train_split_resolved": {
+      "lift.member_briefing5_118house": "train"
+    }
+  },
+  "grading_contract_hash": "097f30f3882e2ce5ee80219fe979b99865525601ace72f22d1b4c0d457320d17",
+  "tallies": {
+    "answerable_kept": 355,
+    "refusal_kept": 90,
+    "wrong_or_ungrounded": 0,
+    "apparatus_excluded": 0,
+    "refusal_failed": 0,
+    "missing_sidecar": 0,
+    "paste_mode": 2,
+    "think_tag": 0,
+    "overflow_student_context": 0,
+    "mixed_pair": 0,
+    "kept": 443
+  },
+  "scan": "ZERO-HIT",
+  "corpus_hash_datum_level": "357da57fcbc16cb0035b50f3aa75d32ab939c746573e08481c0639f6917f09ad",
+  "renderer": "qwen3_5_disable_thinking",
+  "tokenizer_model": "Qwen/Qwen3.5-4B",
+  "think_policy": "disabled",
+  "versions": {
+    "tinker": "0.22.7",
+    "tinker_cookbook": "0.4.3"
+  },
+  "module_hashes": {
+    "experiments/lift_instances.py": "98a49abe15f15d82b7ab27dcb199dfe9c509b1b555ac7c2883c775b6f0e637be",
+    "grounding.py": "77ac214c0e048cb43bd95a3e416598d81ed688a66eb775b216b19c2919d4164c",
+    "solvers.py": "2c596a3cf3c2597bae89b2e7c9221cf4583172649517a2031dc10523a60c2af9",
+    "harness_frame.py": "97f0662b2cbf7b8f521bb3abf5b470540c47a765f19dfe738f97de5f79dc515b",
+    "harness_mechanisms.py": "a0595b7c17b9bcaa04375ba5ab6c6177a2ab99c81af6a3f923f35cdaeb343a82",
+    "openmodel_driver.py": "16b8968f147f9e13dd6dccafed0f2f5f7a12ec6ccfe6e453d030959e9c6c6dcb",
+    "experiments/train_split.py": "4ced213c91549f1a643f25a848cb41458fbdffcf6e64767deaa10360ab462ccf",
+    "experiments/sft_corpus.py": "1a22b69aca6171a157048df2ccc718b5b7c7e00ac8324973fb29d99e6952de8c",
+    "experiments/tinker_runs.py": "bc38e74c11c80c6690280cf5689ad7af0f77fa2af70c1b65435afa698255640a"
+  },
+  "corpus_path": "corpus_r4teach0.jsonl"
+}

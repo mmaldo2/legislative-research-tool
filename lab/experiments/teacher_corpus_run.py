@@ -30,7 +30,12 @@ from lab.manifest import RunManifest
 from lab.solvers import AgentSolver
 from src.ingestion.vote_parsers import OPTION_BUCKETS
 
-RUN_ID = "r4teach0-smoke" if os.environ.get("TEACH_SMOKE") else "r4teach0"
+# TEACH_RUN_ID env override: the r4teach0 run was stamp-hash-killed at the template
+# boundary (module-hashed files edited mid-run — the guard working as designed); its
+# completed briefing cells stay under r4teach0, member_summary re-runs under a FRESH id.
+RUN_ID = os.environ.get(
+    "TEACH_RUN_ID", "r4teach0-smoke" if os.environ.get("TEACH_SMOKE") else "r4teach0"
+)
 SEED = 4420
 TEACHER_MODEL = "claude-sonnet-4-6"
 
@@ -57,6 +62,8 @@ assert config_hash(SCAFFOLD_PSGC_V1) == _PROMOTED
 
 # (template_key, n_answerable, reps) — ratified: corpus = BOTH families, briefing-weighted.
 PLAN = [("lift_briefing", 180, 2), ("lift_member_summary", 100, 2)]
+if os.environ.get("TEACH_ONLY"):  # e.g. TEACH_ONLY=lift_member_summary
+    PLAN = [x for x in PLAN if x[0] == os.environ["TEACH_ONLY"]]
 if os.environ.get("TEACH_SMOKE"):
     PLAN = [("lift_briefing", 2, 1)]
 
