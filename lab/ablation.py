@@ -323,6 +323,8 @@ def run_ablation(
     harness_configs=None,
     timeout_s=None,
     max_spend_usd=None,
+    adapter_path=None,
+    adapter_id=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -392,7 +394,7 @@ def run_ablation(
                     # config]) -- an interrupted long run (machine sleep) re-launches with
                     # --resume and continues. The prefix INCLUDES the config tag: a paired run's
                     # arms must never count each other's files.
-                    cell = _cell_tag(model, surface, kind, cfg)
+                    cell = _cell_tag(model, surface, kind, cfg, adapter_id)
                     slug = template.template_id.split(".")[-1] + "."
                     prefix = f"ablation_{run_id}_{slug}{cell}_" if run_id else None
                     done = (
@@ -413,6 +415,8 @@ def run_ablation(
                             harness_config=cfg,
                             timeout_s=timeout_s,
                             max_spend_usd=max_spend_usd,
+                            adapter_path=adapter_path,
+                            adapter_id=adapter_id,
                         )
                         runs.append(r)
                         if manifest is not None:
@@ -448,6 +452,8 @@ def run_matrix(
     harness_configs=None,
     timeout_s=None,
     max_spend_usd=None,
+    adapter_path=None,
+    adapter_id=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -482,6 +488,7 @@ def run_matrix(
                 "split": split,  # None -> per-template default ("all" round-1, "dev" E1)
                 "train_split": train_split,  # Round 4 orthogonal channel (None pre-round-4)
                 "max_spend_usd": max_spend_usd,
+                "adapter_id": adapter_id,  # per-arm value recorded per invocation (gate arms)
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
                 "harness_configs": [
@@ -510,6 +517,8 @@ def run_matrix(
             harness_configs=harness_configs,
             timeout_s=timeout_s,
             max_spend_usd=max_spend_usd,
+            adapter_path=adapter_path,
+            adapter_id=adapter_id,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "

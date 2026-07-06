@@ -218,6 +218,43 @@ def _feedback_segments(stream: list[dict]) -> list[str]:
     return out
 
 
+def render_corpus_conversation(template_id: str, prompt: str, turns: list[dict], renderer):
+    """THE shared corpus renderer — export_corpus computes the corpus hash through this exact
+    function and tinker_runs re-renders through it at train time (hash equality = the trainer
+    consumed byte-identical Datums; drift in either direction fails the verify). Returns
+    (model_input, weights_tensor, tokens, weights_ints)."""
+    from tinker_cookbook.renderers import ToolCall, ToolSpec, TrainOnWhat
+
+    system_text, tools = _student_context_parts(template_id)
+    specs = [
+        ToolSpec(name=t["name"], description=t["description"], parameters=t["input_schema"])
+        for t in tools
+    ]
+    msgs = renderer.create_conversation_prefix_with_tools(specs, system_prompt=system_text)
+    msgs = [*msgs, {"role": "user", "content": prompt}]
+    for turn in turns:
+        if turn["role"] == "assistant" and turn.get("tool_calls"):
+            calls = [
+                ToolCall(
+                    type="function",
+                    id=c.get("id"),
+                    function=ToolCall.FunctionBody(
+                        name=c["function"]["name"], arguments=c["function"]["arguments"]
+                    ),
+                )
+                for c in turn["tool_calls"]
+            ]
+            msgs.append({"role": "assistant", "content": turn["content"], "tool_calls": calls})
+        else:
+            msgs.append({"role": turn["role"], "content": turn["content"]})
+    mi, weights = renderer.build_supervised_example(
+        msgs, train_on_what=TrainOnWhat.ALL_ASSISTANT_MESSAGES
+    )
+    tokens = list(mi.to_ints())
+    w = [int(bool(x)) for x in list(weights)]
+    return mi, weights, tokens, w
+
+
 def export_corpus(
     run_id: str,
     *,
@@ -236,7 +273,6 @@ def export_corpus(
 
     from tinker_cookbook import renderers as cb_renderers
     from tinker_cookbook import tokenizer_utils
-    from tinker_cookbook.renderers import ToolCall, TrainOnWhat
 
     from lab.experiments import lift_analysis as la
     from lab.harness import RUNS_DIR
@@ -312,36 +348,9 @@ def export_corpus(
         if hits:
             scan_hits.extend(hits)
             continue
-        specs = [
-            cb_renderers.ToolSpec(
-                name=t["name"], description=t["description"], parameters=t["input_schema"]
-            )
-            for t in tools
-        ]
-        msgs = renderer.create_conversation_prefix_with_tools(specs, system_prompt=system_text)
-        msgs = [*msgs, {"role": "user", "content": prompt}]
-        for turn in turns:
-            if turn["role"] == "assistant" and turn.get("tool_calls"):
-                calls = [
-                    ToolCall(
-                        type="function",
-                        id=c.get("id"),
-                        function=ToolCall.FunctionBody(
-                            name=c["function"]["name"], arguments=c["function"]["arguments"]
-                        ),
-                    )
-                    for c in turn["tool_calls"]
-                ]
-                msgs.append(
-                    {"role": "assistant", "content": turn["content"], "tool_calls": calls}
-                )
-            else:
-                msgs.append({"role": turn["role"], "content": turn["content"]})
-        mi, weights = renderer.build_supervised_example(
-            msgs, train_on_what=TrainOnWhat.ALL_ASSISTANT_MESSAGES
+        _mi, _wt, tokens, w = render_corpus_conversation(
+            view["template_id"], prompt, turns, renderer
         )
-        tokens = list(mi.to_ints())
-        w = [int(bool(x)) for x in list(weights)]
         if len(tokens) > _STUDENT_CONTEXT - _STUDENT_HEADROOM:
             tallies["overflow_student_context"] += 1
             continue
