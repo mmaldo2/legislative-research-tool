@@ -333,20 +333,21 @@ Branch feat/lab-round4 through `1a8129b`; 466 tests; contract moved exactly once
 
 #### Phase 2 — Calibration (dev-train only; sub-cap ~$30)
 
-- [ ] 2 Qwen trainees × scaffold-psgc-v1 × 3 families, n≈15–20 per cell, k=2–3 reps, pinned
-      decoding (T/top-p recorded; identical hereafter). Via `run_matrix` + the factory branch;
-      manifest-stamped. Fallback queue (Nemotron-3 30B-class → gpt-oss-20b) opens ONLY on the
-      pinned trigger (decision 5).
-- [ ] Outputs (committed `lab/runs/round4_calibration.json`): per-cell all-pass/pooled,
-      malformed / no-submit / overflow rates, latency, cost/rollout; trainee flip-rate →
-      `power_table` re-run → **min_delta**; floor rule: baseline all-pass < 10% → min_delta =
-      pre-registered absolute +0.15; V/D/G/C portfolio pick.
-- [ ] One small BASELINE-config probe on the picked trainee (descriptive + the Phase-4
-      scaffold-dependence comparator).
-- [ ] Stop rules: teacher trajectories can't fit the best candidate's context →
-      stop-and-surface; < 2 in-band families → stop-and-surface (a new family REQUIRES a
-      recomputer = a second declared contract event, user sign-off).
-- [ ] Gate: user ratifies trainee + portfolio + min_delta (these freeze into REV 4.10).
+- [x] Calibration runs (as-executed: 1 context-surviving trainee × scaffold-psgc-v1 × the 2
+      context-feasible families, n=20, k=3, dev-train, T=0.7/top_p=0.95, via run_matrix —
+      r4cal1 after the r4cal0 resume-prefix collision fix @ 6d7312d). Fallback not triggered.
+- [x] Outputs committed (`lab/runs/round4_calibration.json`): briefing5 IN-BAND (majority
+      0.05 / rollout 0.10 / flip 0.333); member_summary AT FLOOR (0.017); floor rule FIRED →
+      min_delta = +0.15 absolute; coverage 12/12.
+- [x] BASELINE probe (r4base0): scaffold on untrained 4B = HALLUCINATION SUPPRESSION
+      (30% → ~8% at similar accuracy) — the verify-retry gate catches confident-wrong submits
+      the model cannot yet convert to corrections (the SFT-target behavior).
+- [x] Stop rules: the <2-in-band condition FIRED (member_summary at floor) and was
+      stop-and-surfaced per the rule; user chose: both families in corpus, gate on briefing5
+      only, no new-family build.
+- [x] Gate: USER RATIFIED 2026-07-05 — trainee Qwen3.5-4B; corpus = both families, gate
+      PRIMARY = briefing5 Δall-pass (majority k=3) ≥ +0.15 absolute, member_summary secondary;
+      these freeze into REV 4.10.
 
 #### Phase 3 — SFT corpus (teacher = sonnet_ours(scaffold-psgc-v1) on dev-train; subscription cost only)
 
