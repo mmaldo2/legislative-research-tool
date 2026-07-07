@@ -13,6 +13,7 @@ from lab.ablation import run_matrix
 from lab.harness_frame import HarnessConfig, MechanismSpec, config_hash
 
 RUN_ID = "r4gate0"
+PREREG_SHA = "a631f255ddd8fdc86cf10abf65207ea90f45d7a7"  # REV 4.10 blob @ 6c43158
 GATE_SEED = 4430  # REV 4.10 §2: n=40 dev-EVAL briefing instances, identical across arms
 PROBE_SEED = 4431  # checkpoint-selection probe: 12 dev-TRAIN instances (§3), never eval
 
@@ -37,6 +38,7 @@ def _arm(adapter_path=None, adapter_id=None):
         seed=GATE_SEED,
         repeats=3,
         run_id=RUN_ID,
+        prereg_sha=PREREG_SHA,
         split="dev",
         train_split="eval",
         harness_configs=[SCAFFOLD_PSGC_V1],
