@@ -1,0 +1,38 @@
+{
+  "checkpoints": [
+    [
+      1,
+      "tinker://38b42e5c-9969-54a1-9606-1e341cb5565f:train:0/sampler_weights/r4sft0-ep1",
+      null
+    ],
+    [
+      2,
+      "tinker://38b42e5c-9969-54a1-9606-1e341cb5565f:train:0/sampler_weights/r4sft0-ep2",
+      null
+    ],
+    [
+      3,
+      "tinker://38b42e5c-9969-54a1-9606-1e341cb5565f:train:0/sampler_weights/r4sft0-ep3",
+      null
+    ],
+    [
+      4,
+      "tinker://38b42e5c-9969-54a1-9606-1e341cb5565f:train:0/sampler_weights/r4sft0-ep4",
+      null
+    ]
+  ],
+  "meta": {
+    "model": "Qwen/Qwen3.5-4B",
+    "n_datums": 693,
+    "n_tokens": 11830122,
+    "corpus_hash": [
+      "357da57fcbc16cb0035b50f3aa75d32ab939c746573e08481c0639f6917f09ad",
+      "47121613a0193c55e2e6881c842f1cecbc17641e5e31045c64d5391c8326bf24"
+    ]
+  },
+  "lr": 0.0004905250962784578,
+  "epochs": 4,
+  "batch_size": 16,
+  "lora_rank": 32,
+  "projected_usd": 31.704726960000002
+}
