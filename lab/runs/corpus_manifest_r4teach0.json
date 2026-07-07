@@ -65,7 +65,7 @@
     "harness_mechanisms.py": "a0595b7c17b9bcaa04375ba5ab6c6177a2ab99c81af6a3f923f35cdaeb343a82",
     "openmodel_driver.py": "16b8968f147f9e13dd6dccafed0f2f5f7a12ec6ccfe6e453d030959e9c6c6dcb",
     "experiments/train_split.py": "4ced213c91549f1a643f25a848cb41458fbdffcf6e64767deaa10360ab462ccf",
-    "experiments/sft_corpus.py": "1a22b69aca6171a157048df2ccc718b5b7c7e00ac8324973fb29d99e6952de8c",
+    "experiments/sft_corpus.py": "e184a9c362354336789ad1386de662d00771643b2f61cfad6a8d8891947dd607",
     "experiments/tinker_runs.py": "bc38e74c11c80c6690280cf5689ad7af0f77fa2af70c1b65435afa698255640a"
   },
   "corpus_path": "corpus_r4teach0.jsonl"

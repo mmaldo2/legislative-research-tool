@@ -127,3 +127,13 @@ class TestFeedbackSegments:
         ]
         segs = _feedback_segments(stream)
         assert segs == ["the losing_side field does not match your records"]
+
+
+def test_refusal_twin_ids_are_not_needles():
+    # live false-positive (r4teach1): the ms twin PROMPT names the fabricated id by design;
+    # id-needles are for injected retrieval identifiers on ANSWERABLE rows only.
+    twin = _row("lift.t:refusal:NX-1", refusal=True, passed=True, ac=None, grounded=None)
+    twin["params"]["person_id"] = "NX-4420-0000"
+    twin["gold"] = "REFUSAL"
+    _sel, _t, needles = select_corpus_rows([twin])
+    assert not any("NX-4420" in n for n in needles[("lift.t:refusal:NX-1", 0)])

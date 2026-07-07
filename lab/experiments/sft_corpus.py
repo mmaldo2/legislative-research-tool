@@ -104,9 +104,19 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
                 tallies["wrong_or_ungrounded"] += 1
                 continue
         params = row.get("params") or {}
+        # REFUSAL twins carry NO params-id needles: the member_summary twin PROMPT names the
+        # fabricated id by design (lift_instances — the question IS "the member with id X"),
+        # and a twin's gold is REFUSAL, not the id. The id-needle exists to catch INJECTED
+        # retrieval identifiers on answerable rows; on twins it only false-positives (found
+        # live: 50/50 r4teach1 twins). The gold needle stays (REFUSAL is low-entropy-skipped).
+        id_needles = (
+            []
+            if row.get("is_refusal")
+            else [str(v) for k, v in params.items() if k in ("person_id", "person_a", "person_b")]
+        )
         needles[key] = [
             _json.dumps(row.get("gold"), sort_keys=True, default=str),
-            *(str(v) for k, v in params.items() if k in ("person_id", "person_a", "person_b")),
+            *id_needles,
         ]
     return selected, tallies, needles
 

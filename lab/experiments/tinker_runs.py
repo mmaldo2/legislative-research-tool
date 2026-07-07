@@ -33,11 +33,12 @@ def assert_within_cap(projected_usd: float, cap_usd: float, *, what: str) -> Non
 # ====================================================================================
 
 
-def load_corpus_datums(corpus_manifest_path, *, max_epochs_probe=None):
+def load_corpus_datums(corpus_manifest_paths, *, max_epochs_probe=None):
     """Corpus conversations -> tinker Datums, with the HASH VERIFY gate: re-render every
-    kept row through sft_corpus.render_corpus_conversation and require the Datum-level hash
-    to equal the corpus manifest's — the trainer trains on byte-identical data or not at all.
-    Returns (datums, meta)."""
+    kept row through sft_corpus.render_corpus_conversation and require EACH manifest's
+    Datum-level hash to match — the trainer trains on byte-identical data or not at all.
+    Accepts one manifest path or a list (the r4teach0/r4teach1 split: generation was
+    stamp-hash-partitioned across two run_ids). Returns (datums, meta)."""
     import hashlib
     import json
     from pathlib import Path
@@ -48,34 +49,52 @@ def load_corpus_datums(corpus_manifest_path, *, max_epochs_probe=None):
 
     from lab.experiments.sft_corpus import render_corpus_conversation
 
-    mpath = Path(corpus_manifest_path)
-    manifest = json.loads(mpath.read_text(encoding="utf-8"))
-    corpus_path = mpath.parent / manifest["corpus_path"]
-    model = manifest["tokenizer_model"]
-    tokenizer = tokenizer_utils.get_tokenizer(model)
-    renderer = cb_renderers.get_renderer(manifest["renderer"], tokenizer, model_name=model)
-    datums, h = [], hashlib.sha256()
+    paths = (
+        [corpus_manifest_paths]
+        if isinstance(corpus_manifest_paths, (str, Path))
+        else list(corpus_manifest_paths)
+    )
+    datums = []
     n_tokens = 0
-    for line in corpus_path.read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
-        mi, weights, tokens, w = render_corpus_conversation(
-            row["template_id"], row["prompt"], row["messages"], renderer
-        )
-        h.update(json.dumps([tokens, w], separators=(",", ":")).encode())
-        n_tokens += len(tokens)
-        datums.append(datum_from_model_input_weights(mi, weights))
-    got = h.hexdigest()
-    if got != manifest["corpus_hash_datum_level"]:
-        raise RuntimeError(
-            f"CORPUS HASH MISMATCH: manifest {manifest['corpus_hash_datum_level'][:12]} != "
-            f"re-render {got[:12]} — renderer/tokenizer drifted since export; do not train"
-        )
+    hashes = []
+    model = renderer = tokenizer = None
+    manifests = []
+    for path in paths:
+        mpath = Path(path)
+        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        manifests.append(manifest)
+        corpus_path = mpath.parent / manifest["corpus_path"]
+        if model is None:
+            model = manifest["tokenizer_model"]
+            tokenizer = tokenizer_utils.get_tokenizer(model)
+            renderer = cb_renderers.get_renderer(
+                manifest["renderer"], tokenizer, model_name=model
+            )
+        elif manifest["tokenizer_model"] != model:
+            raise RuntimeError("corpus manifests disagree on the tokenizer model")
+        h = hashlib.sha256()
+        for line in corpus_path.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            mi, weights, tokens, w = render_corpus_conversation(
+                row["template_id"], row["prompt"], row["messages"], renderer
+            )
+            h.update(json.dumps([tokens, w], separators=(",", ":")).encode())
+            n_tokens += len(tokens)
+            datums.append(datum_from_model_input_weights(mi, weights))
+        got = h.hexdigest()
+        if got != manifest["corpus_hash_datum_level"]:
+            raise RuntimeError(
+                f"CORPUS HASH MISMATCH [{mpath.name}]: manifest "
+                f"{manifest['corpus_hash_datum_level'][:12]} != re-render {got[:12]} — "
+                f"renderer/tokenizer drifted since export; do not train"
+            )
+        hashes.append(got)
     return datums, {
         "model": model,
         "n_datums": len(datums),
         "n_tokens": n_tokens,
-        "corpus_hash": got,
-        "source_manifest": manifest,
+        "corpus_hash": hashes if len(hashes) > 1 else hashes[0],
+        "source_manifest": manifests if len(manifests) > 1 else manifests[0],
     }
 
 
