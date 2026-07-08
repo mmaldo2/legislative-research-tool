@@ -1,0 +1,22 @@
+{
+  "artifact": "round4_context_budget",
+  "purpose": "Phase-1e context-budget gate (plan 1e): rendered token measurements of the REAL lab payloads under each candidate's own tokenizer. Decides candidate elimination and the feasible portfolio BEFORE any calibration spend.",
+  "measured": "2026-07-05",
+  "method": "tinker-cookbook 0.4.3 renderers (qwen3_disable_thinking / qwen3_5_disable_thinking), HF tokenizers; initial context = real briefing5 tool surface (find_people + get_member_voting_record_detailed + run_python + submit_answer schemas) + system prompt + scaffold line; payloads = the banked real_detailed_result.json fixture (~1210-row columnar) and a LIVE get_member_voting_record result for the same member (B001278, 118 House).",
+  "measurements": {
+    "initial_context_tokens": {"Qwen/Qwen3-8B": 1188, "Qwen/Qwen3.5-4B": 1270},
+    "briefing5_bulk_result_tokens": {"Qwen/Qwen3-8B": 28207, "Qwen/Qwen3.5-4B": 28287,
+      "note": "initial+result totals; get_member_voting_record_detailed"},
+    "member_summary_result_tokens_qwen3_8b": 36405,
+    "pairwise_two_results_tokens_qwen3_8b": 72810,
+    "generation_reserve_tokens": 2048
+  },
+  "verdicts": {
+    "Qwen/Qwen3-8B": "ELIMINATED (context). member_summary's single tool result (36.4k) exceeds the whole 32K window; briefing5 leaves 2.5k working headroom after ONE retrieval — no room for a retry or run_python turn.",
+    "Qwen/Qwen3.5-4B": "SURVIVES (64K): briefing5 ~35k headroom after the bulk result; member_summary ~25k headroom. Portfolio candidates = {briefing5, member_summary}.",
+    "pairwise": "CONTEXT-EXCLUDED for round 4 on every 64K candidate (two member records = 72.8k > 64K) — a measured V/D/G/C exclusion, not a difficulty judgment. Revisit with extended-context variants or payload redesign in round 5.",
+    "fallback_trigger": "NOT fired (one primary survives). If Qwen3.5-4B calibrates weak-side out-of-band, both-primaries-gone fires and Nemotron-3-Nano-30B-A3B (64K, same portfolio shape) enters."
+  },
+  "renderer_golden_pins": "tests/test_lab/test_renderer_golden.py (cookbook 0.4.3; tokenizer HF snapshots 2026-07-05)",
+  "probe_status": "Live probe 2026-07-05 reached Tinker (auth OK, sampling session negotiated) and stopped at HTTP 402 billing — account payment setup is the pending user step; smoke run + grounding-coverage gate follow."
+}

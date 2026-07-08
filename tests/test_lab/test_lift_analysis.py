@@ -366,7 +366,7 @@ def test_refusal_rows_excluded_from_pairing(tmp_path):
     ]
     cells = la.pair_by_instance(rows)
     # the refusal twin is filtered; only the answerable instance is in the cell
-    assert set(cells[("lift.t", mdl, "ours", None)]) == {"lift.t:1"}
+    assert set(cells[("lift.t", mdl, "ours", None, None)]) == {"lift.t:1"}
 
 
 def test_infra_rollouts_dropped_entirely():
@@ -379,7 +379,7 @@ def test_infra_rollouts_dropped_entirely():
         _trace_row("lift.t:3", mdl, "web", subtype="sandbox_infra", ac=0.0),  # sandbox -> dropped
         _trace_row("lift.t:4", mdl, "web", subtype="timeout", ac=0.0),  # KEPT (non-completion)
     ]
-    cell = la.pair_by_instance(rows)[("lift.t", mdl, "web", None)]
+    cell = la.pair_by_instance(rows)[("lift.t", mdl, "web", None, None)]
     assert set(cell) == {"lift.t:1", "lift.t:4"}  # the two infra rollouts are gone
     summ = la.arm_summary(cell)
     # completion = 1 success / 2 kept rollouts (timeout counts against it; infra does not)

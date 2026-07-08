@@ -72,9 +72,14 @@ def test_baseline_is_empty_and_hashes_stably():
     assert config_hash(BASELINE) == config_hash(HarnessConfig(config_id="renamed"))
 
 
-def test_mechanisms_module_hash_is_the_file_sha256():
+def test_mechanisms_module_hash_is_the_normalized_file_sha256():
+    # NORMALIZED bytes, not raw: the raw-byte comparison was line-ending-fragile (passed only
+    # on LF working trees — the exact autocrlf trap the round-3 normalization fix closed;
+    # this test itself was the last raw-byte holdout, exposed by the post-PR#56 re-smudge).
+    from lab.trace import normalized_file_bytes
+
     p = Path(hf.__file__).resolve().parent / "harness_mechanisms.py"
-    assert mechanisms_module_hash() == hashlib.sha256(p.read_bytes()).hexdigest()
+    assert mechanisms_module_hash() == hashlib.sha256(normalized_file_bytes(p)).hexdigest()
 
 
 # --- feedback leak-guard ------------------------------------------------------------------------

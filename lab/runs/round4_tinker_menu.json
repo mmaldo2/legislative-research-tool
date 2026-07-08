@@ -1,0 +1,66 @@
+{
+  "artifact": "round4_tinker_menu",
+  "purpose": "Phase-1a no-spend verification snapshot of the live Tinker model menu (plan 2026-07-05-feat-lab-round4-rlvr-sft-pipeline-plan.md, task 1a). Gates the trainee shortlist, renderer choices, and spend-cap sizing. Prices USD per Mtok as prefill/sample/train.",
+  "fetched": "2026-07-05",
+  "source": "https://tinker-docs.thinkingmachines.ai/tinker/models.json (via docs page)",
+  "primary_candidates": {
+    "Qwen/Qwen3-8B": {
+      "type": "Hybrid", "arch": "Dense", "size": "Small", "context": 32768,
+      "prefill": 0.13, "sample": 0.40, "train": 0.40,
+      "renderer_family": "qwen3 (hermes tool-calls; disable-thinking variant per plan decision 6)",
+      "notes": "Center candidate. Last classic-Qwen3 survivor (rest retired 2026-06-12) — deprecation risk; base snapshot id must be pinned in provenance. 32K context is the binding risk for briefing5; 1e context-budget check decides."
+    },
+    "Qwen/Qwen3.5-4B": {
+      "type": "Hybrid+Vision", "arch": "Dense", "size": "Compact", "context": 65536,
+      "prefill": 0.22, "sample": 0.67, "train": 0.67,
+      "renderer_family": "qwen3_5 (disable-thinking variant)",
+      "notes": "Second primary. 64K context hedges the briefing5 overflow risk; costlier per token than 8B."
+    }
+  },
+  "fallback_queue": [
+    {
+      "model": "Nemotron-3-Nano-30B-A3B",
+      "type": "Hybrid", "arch": "MoE", "size": "Medium", "context": 65536,
+      "prefill": 0.13, "sample": 0.33, "train": 0.40,
+      "discount": "50% promo (verify duration before Phase-4 spend if picked)",
+      "renderer_family": "nemotron3 (first-class in tinker-cookbook)",
+      "notes": "Fallback #1 (user-suggested; Amendment B revised). 30B-total/3B-ACTIVE MoE — small-active keeps the headline intact; 64K context; sampling CHEAPER than Qwen3-8B under the promo. Covers the both-Qwens-too-weak trigger."
+    },
+    {
+      "model": "GPT-OSS-20B",
+      "type": "Reasoning", "arch": "MoE", "size": "Small", "context": 32768,
+      "prefill": 0.12, "sample": 0.30, "train": 0.36,
+      "renderer_family": "gpt_oss (harmony format — a second renderer family; integration cost noted)",
+      "notes": "Fallback #2. Cheapest on the menu; 32K context shares the Qwen3-8B overflow risk."
+    }
+  ],
+  "fallback_trigger": "Both primaries calibrate weak-side out-of-band (baseline all-pass < ~5% with too few flips to size min_delta) OR both eliminated by the 1e context-budget check.",
+  "menu_full": [
+    {"model": "Nemotron-3-Ultra-550B-A55B", "context": 65536, "prefill": 1.66, "sample": 4.15, "train": 4.98, "discount": "50%"},
+    {"model": "Nemotron-3-Ultra-550B-A55B:256K", "context": 262144, "prefill": 3.32, "sample": 8.30, "train": 9.96, "discount": "50%"},
+    {"model": "Nemotron-3-Super-120B-A12B", "context": 65536, "prefill": 0.38, "sample": 0.96, "train": 1.16, "discount": "50%"},
+    {"model": "Nemotron-3-Super-120B-A12B:256K", "context": 262144, "prefill": 0.76, "sample": 1.92, "train": 2.32, "discount": "50%"},
+    {"model": "Nemotron-3-Nano-30B-A3B", "context": 65536, "prefill": 0.13, "sample": 0.33, "train": 0.40, "discount": "50%"},
+    {"model": "Kimi-K2.6", "context": 32768, "prefill": 1.47, "sample": 3.66, "train": 4.40},
+    {"model": "Kimi-K2.6:128K", "context": 131072, "prefill": 5.15, "sample": 12.81, "train": 15.40},
+    {"model": "Kimi-K2.5", "context": 32768, "prefill": 1.47, "sample": 3.66, "train": 4.40, "retiring": "2026-07-12"},
+    {"model": "Kimi-K2.5:128K", "context": 131072, "prefill": 5.15, "sample": 12.81, "train": 15.40, "retiring": "2026-07-12"},
+    {"model": "Qwen3.6-35B-A3B", "context": 65536, "prefill": 0.36, "sample": 0.89, "train": 1.07},
+    {"model": "Qwen3.6-27B", "context": 65536, "prefill": 1.24, "sample": 3.73, "train": 3.73},
+    {"model": "Qwen3.5-397B-A17B", "context": 65536, "prefill": 2.00, "sample": 5.00, "train": 6.00},
+    {"model": "Qwen3.5-397B-A17B:256K", "context": 262144, "prefill": 4.00, "sample": 10.00, "train": 12.00},
+    {"model": "Qwen3.5-35B-A3B-Base", "context": 65536, "prefill": 0.36, "sample": 0.89, "train": 1.07},
+    {"model": "Qwen3.5-9B", "context": 65536, "prefill": 0.44, "sample": 1.33, "train": 1.33},
+    {"model": "Qwen3.5-9B-Base", "context": 65536, "prefill": 0.44, "sample": 1.33, "train": 1.33},
+    {"model": "Qwen3.5-4B", "context": 65536, "prefill": 0.22, "sample": 0.67, "train": 0.67},
+    {"model": "Qwen3-8B", "context": 32768, "prefill": 0.13, "sample": 0.40, "train": 0.40},
+    {"model": "GPT-OSS-120B", "context": 32768, "prefill": 0.18, "sample": 0.44, "train": 0.52},
+    {"model": "GPT-OSS-120B:128K", "context": 131072, "prefill": 0.63, "sample": 1.54, "train": 1.82},
+    {"model": "GPT-OSS-20B", "context": 32768, "prefill": 0.12, "sample": 0.30, "train": 0.36},
+    {"model": "DeepSeek-V3.1", "context": 32768, "prefill": 1.13, "sample": 2.81, "train": 3.38}
+  ],
+  "user_dependencies": {
+    "account": "Tinker account + TINKER_API_KEY required before 1e smoke rollouts (GA since 2025-12-12, no waitlist). $150 starter credit NOT assumed in the budget.",
+    "export_check": "Checkpoint download / PEFT export to be confirmed on the account tier at first login (plan 1a residual)."
+  }
+}

@@ -1,0 +1,31 @@
+lift_briefing: running 4 dev-train instances
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  [1/4] C001112 error_malformed_exhaustion $0.026 grounded=None
+  [2/4] B000490 success $0.034 grounded=None
+  [3/4] T000481 success $0.046 grounded=None
+  [4/4] B000574 success $0.071 grounded=None
+lift_member_summary: running 2 dev-train instances
+  [1/2] C001112 success $0.057 grounded=None
+  [2/2] B000490 success $0.036 grounded=None
+{
+  "artifact": "round4_smoke_report",
+  "date": "2026-07-05",
+  "model": "Qwen/Qwen3.5-4B",
+  "config": "scaffold-psgc-v1 (1270f449)",
+  "n_rollouts": 6,
+  "episode_outcomes": {
+    "error_malformed_exhaustion": 1,
+    "success": 5
+  },
+  "submission_rate": 0.0,
+  "grounding_coverage": {
+    "eligible": 0,
+    "covered": 0,
+    "coverage": null,
+    "GATE_100pct": false
+  },
+  "token_fidelity_ok_rate": 1.0,
+  "total_spend_usd": 0.2697,
+  "wall_clock_min": 4.6,
+  "pass_rate_smoke_only_not_science": 0.0
+}

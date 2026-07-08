@@ -52,7 +52,7 @@ def test_mechanism_crash_rows_dropped_from_pairing_like_infra():
         _row("lift.t:2", traj=_CRASH),  # buggy candidate mechanism -> apparatus, never scored
     ]
     cells = la.pair_by_instance(rows)
-    assert set(cells[("lift.t", "m", "ours", None)]) == {"lift.t:1"}
+    assert set(cells[("lift.t", "m", "ours", None, None)]) == {"lift.t:1"}
 
 
 # --- the config axis: paired arms never pool ----------------------------------------------------
@@ -65,16 +65,23 @@ def test_config_hash_is_a_cell_axis_so_paired_arms_separate():
         _row("lift.t:2", cfg_hash="aaa"),
     ]
     cells = la.pair_by_instance(rows)
-    assert set(cells) == {("lift.t", "m", "ours", "aaa"), ("lift.t", "m", "ours", "bbb")}
-    assert set(cells[("lift.t", "m", "ours", "aaa")]) == {"lift.t:1", "lift.t:2"}
+    assert set(cells) == {
+        ("lift.t", "m", "ours", "aaa", None),
+        ("lift.t", "m", "ours", "bbb", None),
+    }
+    assert set(cells[("lift.t", "m", "ours", "aaa", None)]) == {"lift.t:1", "lift.t:2"}
     # the paired screen reads the two arms via build_2x2 on these separated cells
-    out_a = {i: la.instance_outcome(r) for i, r in cells[("lift.t", "m", "ours", "aaa")].items()}
-    out_b = {i: la.instance_outcome(r) for i, r in cells[("lift.t", "m", "ours", "bbb")].items()}
+    out_a = {
+        i: la.instance_outcome(r) for i, r in cells[("lift.t", "m", "ours", "aaa", None)].items()
+    }
+    out_b = {
+        i: la.instance_outcome(r) for i, r in cells[("lift.t", "m", "ours", "bbb", None)].items()
+    }
     assert la.build_2x2(out_a, out_b, key="itt_correct") == (0, 1, 0, 0)  # common instance only
 
 
 def test_old_rows_key_at_none_config():
-    assert la._cell_key(_row()) == ("lift.t", "m", "ours", None)
+    assert la._cell_key(_row()) == ("lift.t", "m", "ours", None, None)
 
 
 # --- grade-on-answer row classification ----------------------------------------------------------
@@ -93,12 +100,19 @@ def test_classify_row_grades_salvaged_rows_and_keeps_old_errored():
 
 def test_comparisons_pair_within_config_and_old_none_arms_unchanged():
     # pre-round-3 shape: config None everywhere -> exactly the old pairs
-    arms_old = {("claude-haiku-4-5", "ours", None), ("claude-haiku-4-5", "web", None)}
+    arms_old = {("claude-haiku-4-5", "ours", None, None), ("claude-haiku-4-5", "web", None, None)}
     assert la._comparisons(arms_old) == [
-        ("lift_SH_vs_ST", ("claude-haiku-4-5", "ours", None), ("claude-haiku-4-5", "web", None))
+        (
+            "lift_SH_vs_ST",
+            ("claude-haiku-4-5", "ours", None, None),
+            ("claude-haiku-4-5", "web", None, None),
+        )
     ]
     # a candidate-config ours arm does NOT pair against a baseline-config web arm
-    arms_mixed = {("claude-haiku-4-5", "ours", "cand"), ("claude-haiku-4-5", "web", "base")}
+    arms_mixed = {
+        ("claude-haiku-4-5", "ours", "cand", None),
+        ("claude-haiku-4-5", "web", "base", None),
+    }
     assert la._comparisons(arms_mixed) == []
 
 

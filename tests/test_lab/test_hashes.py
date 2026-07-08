@@ -34,7 +34,7 @@ class TestStability:
 
 
 class TestGoldenValues:
-    """Round-3 golden pins of the NORMALIZED hash values (see trace.normalized_file_bytes).
+    """Golden pins of the NORMALIZED hash values (see trace.normalized_file_bytes).
 
     Provenance, spelled out because a moved pin is a review red flag: the v2 as-run stamps
     (r2rbrief manifest) were contract d5f081af... / content aa61268f..., computed over the
@@ -43,13 +43,17 @@ class TestGoldenValues:
     the contract files (core.autocrlf=true) and silently moved the raw-byte contract hash with
     ZERO content change — git's last contract-file commit remains 33a2dd8, THE declared v2 bump.
     The round-3 apparatus fix hashes CRLF-normalized content, which is checkout-invariant but
-    reproduces neither mixed-state stamp; these pins are the one-time re-reference of the SAME
-    contract/content under normalized hashing. Changing either value below without a declared
+    reproduces neither mixed-state stamp; the round-3 pins (contract 094ee8c4... / content
+    d731706a...) were the one-time re-reference of the SAME contract/content under normalized
+    hashing. v3 (REV 4.9, Round 4, docs/plans/2026-07-05-rev4.9-round4-contract-bump.md): the
+    contract pin moves ONCE for the declared `scoring.training_reward` addition — the
+    training-facing reward predicate joins the hashed surface; score_verdict/passed semantics
+    unchanged; the content pin DOES NOT MOVE. Changing either value below without a declared
     contract/content event is the exact cheat this file exists to catch."""
 
     def test_grading_contract_hash_golden(self):
         assert trace.grading_contract_hash() == (
-            "094ee8c420106b2ab51500b76ae24ddd9bf700cf68d2e1c9ce922f244162da56"
+            "097f30f3882e2ce5ee80219fe979b99865525601ace72f22d1b4c0d457320d17"
         )
 
     def test_content_hash_golden(self):

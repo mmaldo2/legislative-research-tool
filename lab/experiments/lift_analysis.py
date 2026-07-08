@@ -41,6 +41,11 @@ _PRICES = {
     "claude-haiku-4-5": (1.0e-6, 5.0e-6),
     "claude-sonnet-4-6": (3.0e-6, 15.0e-6),
     "claude-opus-4-8": (15.0e-6, 75.0e-6),
+    # Round 4 trainees (Tinker per-Mtok menu, snapshot lab/runs/round4_tinker_menu.json,
+    # 2026-07-05: prefill/sample). Insurance only — OpenModelSolver sets `cost` directly from
+    # its spend meter, so these fire only if a driver row ever lands with cost None.
+    "Qwen/Qwen3-8B": (0.13e-6, 0.40e-6),
+    "Qwen/Qwen3.5-4B": (0.22e-6, 0.67e-6),
 }
 
 
@@ -212,36 +217,81 @@ def load_run(run_id: str, runs_dir: Path = RUNS_DIR) -> tuple[list[dict], RunMan
     return rows, manifest
 
 
+_KNOWN_SPLITS = ("dev", "holdout", "all", None)  # the parent axis' full legal vocabulary
+
+
 def audit_split(rows: list[dict], manifest) -> None:
-    """Round 2R leakage audit. For a manifest declaring split in {dev, holdout}: every answerable
-    row's member(s) must hash to the declared side under the PRE-COMMITTED salt (membership is
-    RE-DERIVED — the params tag alone is generator output, not proof), and the params tag must
-    agree. A declared 'all'/None split audits nothing (round-1 manifests). Refusal twins are
-    split-exempt (synthetic ids)."""
+    """Round 2R leakage audit, Round 4-extended. For a manifest declaring split in
+    {dev, holdout}: every answerable row's member(s) must hash to the declared side under the
+    PRE-COMMITTED salt (membership is RE-DERIVED — the params tag alone is generator output,
+    not proof), and the params tag must agree. A declared 'all'/None split audits nothing
+    (round-1 manifests). Refusal twins are split-exempt (synthetic ids).
+
+    Round 4 (panel fix): the audit FAILS CLOSED — an unrecognized declared value raises instead
+    of silently skipping (the old skip meant a run declaring a novel split name audited
+    NOTHING, including the existing dev/holdout check). The train/eval sub-split is an
+    ORTHOGONAL channel (`train_split`/`train_split_resolved`; lab/experiments/train_split.py):
+    when declared, every answerable member must re-derive to dev under the parent salt AND to
+    the declared side under the train salt, with `params["train_split"]` agreeing; a mixed
+    pair inside a declared run is leakage, not a tag."""
     mparams = getattr(manifest, "params", None) or {}
     resolved: dict = mparams.get("split_resolved") or {}
     fallback = mparams.get("split")
-    if not resolved and fallback not in ("dev", "holdout"):
+    t_resolved: dict = mparams.get("train_split_resolved") or {}
+    t_fallback = mparams.get("train_split")
+    for declared in {fallback, *resolved.values()}:
+        if declared not in _KNOWN_SPLITS:
+            raise RuntimeError(
+                f"UNKNOWN SPLIT DECLARATION {declared!r}: the audit has no rule for it and "
+                f"refuses to silently skip (fail-closed); legal: {_KNOWN_SPLITS}"
+            )
+    for declared in {t_fallback, *t_resolved.values()}:
+        if declared not in ("train", "eval", None):
+            raise RuntimeError(
+                f"UNKNOWN TRAIN_SPLIT DECLARATION {declared!r}: fail-closed; "
+                f"legal: ('train', 'eval', None)"
+            )
+    audit_parent = bool(resolved) or fallback in ("dev", "holdout")
+    audit_train = bool(t_resolved) or t_fallback in ("train", "eval")
+    if not (audit_parent or audit_train):
         return
     from lab.experiments.lift_instances import member_split_bucket  # lazy: salt owner
 
     offenders = []
+    t_offenders = []
     for r in rows:
         if r.get("is_refusal"):
             continue
-        declared = resolved.get(r.get("template_id"), fallback)
-        if declared not in ("dev", "holdout"):
-            continue  # 'all'/None for this template: nothing to audit
         params = r.get("params") or {}
         pids = [params[k] for k in ("person_id", "person_a", "person_b") if params.get(k)]
-        derived = {member_split_bucket(pid) for pid in pids}
-        if derived != {declared} or params.get("split") != declared:
-            offenders.append((r.get("instance_id"), sorted(derived), params.get("split")))
+        declared = resolved.get(r.get("template_id"), fallback)
+        if declared in ("dev", "holdout"):
+            derived = {member_split_bucket(pid) for pid in pids}
+            if derived != {declared} or params.get("split") != declared:
+                offenders.append((r.get("instance_id"), sorted(derived), params.get("split")))
+        t_declared = t_resolved.get(r.get("template_id"), t_fallback)
+        if t_declared in ("train", "eval"):
+            from lab.experiments.train_split import member_train_bucket  # lazy: salt owner
+
+            try:
+                t_derived = {member_train_bucket(pid) for pid in pids}
+            except ValueError:  # a non-dev member inside a train/eval-declared run IS leakage
+                t_derived = {"<non-dev>"}
+            if t_derived != {t_declared} or params.get("train_split") != t_declared:
+                t_offenders.append(
+                    (r.get("instance_id"), sorted(t_derived), params.get("train_split"))
+                )
     if offenders:
         raise RuntimeError(
             f"SPLIT LEAKAGE: {len(offenders)} answerable rows sit off their manifest-declared "
             f"split side (first 5: {offenders[:5]}) -- the declared set is contaminated; "
             f"do not analyze, do not reuse these instances."
+        )
+    if t_offenders:
+        raise RuntimeError(
+            f"TRAIN_SPLIT LEAKAGE: {len(t_offenders)} answerable rows sit off their "
+            f"manifest-declared train/eval side (first 5: {t_offenders[:5]}) -- a corpus/gate "
+            f"population is contaminated; do not analyze, do not train on these instances."
         )
 
 
@@ -252,16 +302,21 @@ _INFRA_SUBTYPES = {"sandbox_infra", "agent_infra"}
 
 
 # --- pure aggregation helpers (decomposed for testability) ------------------------------------
-def _cell_key(row: dict) -> tuple[str, str, str, str | None]:
+def _cell_key(row: dict) -> tuple[str, str, str, str | None, str | None]:
     """Round 3: the harness-config hash joins the cell axis so a paired baseline-vs-candidate run
     under ONE run_id keeps its arms separate (pre-round-3 rows have no key -> None; a run's rows
     are hash-homogeneous per arm by construction, so None never mixes with a real hash within a
-    template x model x surface cell)."""
+    template x model x surface cell). Round 4 (panel BLOCKER): `adapter_id` is the FIFTH
+    component — a before/after SFT pair shares template+model+surface+config, and without the
+    adapter axis pair_by_instance would silently POOL the two arms into one cell and the gate's
+    McNemar would run on mixed reps. None on every pre-round-4 row (same precedent as the
+    round-3 addition)."""
     return (
         row["template_id"],
         row["policy"]["model"],
         row["policy"]["surface"],
         row["policy"].get("harness_config_hash"),
+        row["policy"].get("adapter_id"),
     )
 
 
@@ -483,7 +538,9 @@ def arm_summary(inst_reps: dict[str, list[dict]]) -> dict:
 
 
 # --- orchestration ----------------------------------------------------------------------------
-def _comparisons(arms: set[tuple[str, str, str | None]]) -> list[tuple[str, tuple, tuple]]:
+def _comparisons(
+    arms: set[tuple[str, str, str | None, str | None]],
+) -> list[tuple[str, tuple, tuple]]:
     """The arm-pairs to report, driven by which (model, surface, config_hash) cells are present
     (robust to a smoke subset). Lift (secondary, model held fixed): m/ours vs m/web. Punch-up
     (primary family): m/ours vs opus/web (F+T). Each emitted only if BOTH arms ran.
@@ -491,14 +548,19 @@ def _comparisons(arms: set[tuple[str, str, str | None]]) -> list[tuple[str, tupl
     NOT config-aware beyond holding it FIXED within a pair (ours-vs-web compared under the SAME
     harness identity; pre-round-3 rows pair at config None, so old-run reanalysis is unchanged).
     The Round-3 paired baseline-vs-candidate McNemar does NOT route through here — the loop
-    harness calls build_2x2 on the two config cells directly."""
+    harness calls build_2x2 on the two config cells directly. Round 4: ADAPTER-tagged arms
+    (trained checkpoints) likewise never route through here — the SFT/RL gate calls build_2x2 on
+    the (base, adapter) cell pair directly; only base-model arms (adapter None) are auto-paired,
+    with the adapter component held at None in the emitted keys."""
     out: list[tuple[str, tuple, tuple]] = []
-    model_cfgs = sorted({(m, c) for m, _s, c in arms}, key=lambda mc: (mc[0], mc[1] or ""))
+    base_arms = {a for a in arms if a[3] is None}
+    model_cfgs = sorted({(m, c) for m, _s, c, _a in base_arms}, key=lambda mc: (mc[0], mc[1] or ""))
     for m, c in model_cfgs:
-        sh, st, ft = (m, "ours", c), (m, "web", c), ("claude-opus-4-8", "web", c)
-        if sh in arms and st in arms:
+        sh, st = (m, "ours", c, None), (m, "web", c, None)
+        ft = ("claude-opus-4-8", "web", c, None)
+        if sh in base_arms and st in base_arms:
             out.append(("lift_SH_vs_ST", sh, st))
-        if sh in arms and ft in arms and sh != ft:
+        if sh in base_arms and ft in base_arms and sh != ft:
             out.append(("punchup_SH_vs_FT", sh, ft))
     return out
 
@@ -570,14 +632,16 @@ def analyze(
         "templates": {},
     }
     for template in templates:
-        # arm = (model, surface, config_hash); label carries hash8 only when a config is present,
-        # so pre-round-3 reanalysis emits byte-identical arm keys ("haiku|ours").
+        # arm = (model, surface, config_hash, adapter_id); labels append hash8/adapter only when
+        # present, so pre-round-3 reanalysis emits byte-identical arm keys ("haiku|ours").
         arms = {k[1:] for k in cells if k[0] == template}
-        arms_sorted = sorted(arms, key=lambda a: (a[0], a[1], a[2] or ""))
+        arms_sorted = sorted(arms, key=lambda a: (a[0], a[1], a[2] or "", a[3] or ""))
         report["templates"][template] = {
             "arms": {
-                (f"{m}|{s}" + (f"|{c[:8]}" if c else "")): arm_summary(cells[(template, m, s, c)])
-                for m, s, c in arms_sorted
+                (
+                    f"{m}|{s}" + (f"|{c[:8]}" if c else "") + (f"|{ad}" if ad else "")
+                ): arm_summary(cells[(template, m, s, c, ad)])
+                for m, s, c, ad in arms_sorted
             },
             "comparisons": [
                 {

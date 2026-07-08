@@ -1,0 +1,6 @@
+# Round 4 training-substrate deps — ISOLATED from the project deps by design (plan: the tinker
+# SDK is imported function-locally only; the full test suite must collect and pass WITHOUT these
+# installed — tests/test_lab/test_openmodel_driver.py pins that boundary).
+#   pip install -r lab/experiments/requirements-tinker.txt
+tinker
+tinker-cookbook

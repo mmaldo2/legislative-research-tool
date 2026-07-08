@@ -28,12 +28,21 @@ from lab.trace import normalized_file_bytes
 # registry. NB: growing this tuple makes every OLDER manifest non-resumable by construction
 # (stamp_hashes equality) — deliberate; pre-round-3 baselines are reference NUMBERS, not
 # resumable runs.
+# Round 4 grows it ONCE (panel: the training-code bytes that determine what an adapter IS must
+# be in the provenance chain — REV SHAs cover declared hyperparameters, not implementations):
+# the open-model driver, the train/eval salt owner, the corpus curation/export, and the
+# training-run assembly. Same deliberate side effect: pre-round-4 manifests non-resumable.
+# (token_sidecar.py joins in a SECOND declared growth at Phase-5 entry iff RLVR triggers.)
 _MODULE_HASH_FILES = (
     "experiments/lift_instances.py",
     "grounding.py",
     "solvers.py",
     "harness_frame.py",
     "harness_mechanisms.py",
+    "openmodel_driver.py",
+    "experiments/train_split.py",
+    "experiments/sft_corpus.py",
+    "experiments/tinker_runs.py",
 )
 
 

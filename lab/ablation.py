@@ -17,6 +17,7 @@ pop/restore in _asolve_sdk is a process-global race; never parallelize cells in-
 import argparse
 import asyncio
 import functools
+import re
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -36,6 +37,17 @@ _MODEL_IDS = {
     "opus": "claude-opus-4-8",  # pre-registered frontier (harness-lift study rev 4.2)
 }
 
+# Round 4 open-model trainees (plan decision 5): registry key -> (Tinker base-model id,
+# context limit, prefill $/Mtok, sample $/Mtok) per the 1a menu snapshot. Keys are the cell-tag
+# model component and MUST match _CELL_TAG_SAFE (no '_' — it is the tag field separator).
+# The fallback queue (Nemotron-3-Nano-30B-A3B -> gpt-oss-20b) joins here ONLY if its pinned
+# trigger fires (both primaries weak-side out-of-band or context-eliminated).
+_OPENMODEL_IDS = {
+    "qwen3-8b": ("Qwen/Qwen3-8B", 32768, 0.13, 0.40),
+    "qwen35-4b": ("Qwen/Qwen3.5-4B", 65536, 0.22, 0.67),
+}
+_CELL_TAG_SAFE = re.compile(r"^[a-z0-9.-]+$")  # resume-prefix safety: '_' separates tag fields
+
 
 def _resolve_template(name):
     """Frozen Family-1 templates first, then the NON-FROZEN lift-study generators (REV 4.2): the
@@ -50,7 +62,7 @@ def _resolve_template(name):
     )
 
 
-def _bind_split(template, split: str | None):
+def _bind_split(template, split: str | None, train_split: str | None = None):
     """Bind the dev/holdout split at RESOLVE time (Round 2R): a functools.partial on the
     duck-typed template object, so the frozen `prepare_run(template, n, seed, ...)` call
     signature never changes. An unspecified split resolves to the template's `default_split`
@@ -59,18 +71,26 @@ def _bind_split(template, split: str | None):
     aware = getattr(template, "split_aware", False)
     effective = split if split is not None else getattr(template, "default_split", None)
     if effective is None:
+        if train_split is not None:
+            raise SystemExit(f"--train-split on non-split-aware template {template.name!r}")
         return template  # frozen template, no split requested: untouched
     if not aware:
         raise SystemExit(
             f"--split {effective!r} requested but template {template.name!r} is not split-aware "
             f"(only lift-study generators accept a split)"
         )
+    gen = (
+        functools.partial(template.generate, split=effective, train_split=train_split)
+        if train_split is not None  # a generator without the kwarg fails LOUDLY at generate time
+        else functools.partial(template.generate, split=effective)
+    )
     return SimpleNamespace(
         name=template.name,
         template_id=template.template_id,
-        generate=functools.partial(template.generate, split=effective),
+        generate=gen,
         split_aware=True,
         default_split=effective,
+        train_split=train_split,
     )
 
 
@@ -132,7 +152,7 @@ def _partition_by_kind(instances) -> dict[str, list]:
     return by_kind
 
 
-def _cell_tag(model: str, surface: str, kind: str, harness_config=None) -> str:
+def _cell_tag(model: str, surface: str, kind: str, harness_config=None, adapter_id=None) -> str:
     """The cell-file name/RESUME-prefix core. Round 3: a harness-config'd cell appends
     `{config_id}-{hash8}` (hash8 disambiguates same-id param tweaks) so a paired baseline-vs-
     candidate run under ONE run_id keeps its arms' files — and their resume prefix counts —
@@ -141,7 +161,23 @@ def _cell_tag(model: str, surface: str, kind: str, harness_config=None) -> str:
     tag = f"{model}_{surface}_{kind}"
     if harness_config is not None:
         tag += f"_{harness_config.config_id}-{config_hash(harness_config)[:8]}"
+    if adapter_id is not None:
+        # Round 4: the adapter joins the tag so a before/after --resume can never cross-skip
+        # reps between the base and trained arms. Charset construction-enforced (no '_').
+        if not _CELL_TAG_SAFE.match(adapter_id):
+            raise ValueError(
+                f"adapter_id {adapter_id!r} not cell-tag-safe ({_CELL_TAG_SAFE.pattern})"
+            )
+        tag += f"_{adapter_id}"
     return tag
+
+
+def _template_slug(instances) -> str:
+    """Short filename-safe template discriminator (e.g. 'member_briefing5_118house.') derived
+    from the cell's instances; empty for an empty cell (degenerate, never resumed)."""
+    if not instances:
+        return ""
+    return instances[0].template_id.split(".")[-1] + "."
 
 
 def _run_cell(
@@ -154,23 +190,49 @@ def _run_cell(
     run_id=None,
     harness_config=None,
     timeout_s=None,
+    adapter_path=None,
+    adapter_id=None,
+    max_spend_usd=None,
 ) -> dict:
-    """Run one (model, surface, kind[, harness_config]) cell over the kind's answerable instances.
-    Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop). The web arm
-    gets a higher turn cap (PR-5). Additively accumulates a per-switcher bucket breakdown (the
-    cluster check) — the classify->Counter core is unchanged; `by_switcher` is an extra dict,
-    keyed off the trace."""
-    solver = AgentSolver(
-        model=_MODEL_IDS[model],
-        backend="agent-sdk",
-        surface=surface,
-        max_turns=_MAX_TURNS_WEB if surface == "web" else _MAX_TURNS,
-        max_budget_usd=_MAX_BUDGET_USD,
-        # screen-scoped override (Round 3 iteration 2+: 600s both arms so a post-rejection retry
-        # has room to land); None -> the REV 4.7 default. Recorded in manifest params as-run.
-        timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
-        harness_config=harness_config,
-    )
+    """Run one (model, surface, kind[, harness_config][, adapter]) cell over the kind's answerable
+    instances. Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop).
+    The web arm gets a higher turn cap (PR-5). Additively accumulates a per-switcher bucket
+    breakdown (the cluster check) — the classify->Counter core is unchanged; `by_switcher` is an
+    extra dict, keyed off the trace.
+
+    Round 4 solver factory (a simple branch, deliberately not a registry): a model key in
+    _OPENMODEL_IDS routes to the Tinker-sampling OpenModelSolver (surface 'ours' only; the web
+    arm is a Claude-tooling construct); anything else is the AgentSolver path, byte-unchanged."""
+    if model in _OPENMODEL_IDS:
+        if surface != "ours":
+            raise ValueError(f"open-model cells are surface='ours' only (got {surface!r})")
+        from lab.openmodel_driver import OpenModelSolver
+
+        tinker_id, ctx_limit, prefill, sample = _OPENMODEL_IDS[model]
+        solver = OpenModelSolver(
+            model=tinker_id,
+            adapter_path=adapter_path,
+            adapter_id=adapter_id,
+            context_limit=ctx_limit,
+            max_turns=_MAX_TURNS,
+            timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
+            max_spend_usd=max_spend_usd,
+            prefill_per_mtok=prefill,
+            sample_per_mtok=sample,
+            harness_config=harness_config,
+        )
+    else:
+        solver = AgentSolver(
+            model=_MODEL_IDS[model],
+            backend="agent-sdk",
+            surface=surface,
+            max_turns=_MAX_TURNS_WEB if surface == "web" else _MAX_TURNS,
+            max_budget_usd=_MAX_BUDGET_USD,
+            # screen-scoped override (Round 3 iteration 2+: 600s both arms so a post-rejection
+            # retry has room to land); None -> the REV 4.7 default. Recorded in manifest params.
+            timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
+            harness_config=harness_config,
+        )
     counts: Counter = Counter()
     by_switcher: dict[str, Counter] = {}  # switcher_name -> bucket counts (mandatory breakdown)
     retrieved = 0
@@ -180,8 +242,14 @@ def _run_cell(
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     tag = f"{run_id}_" if run_id else ""  # run-id tag -> the manifest groups a run's cell files
-    cell = _cell_tag(model, surface, kind, harness_config)
-    out_path = RUNS_DIR / f"ablation_{tag}{cell}_{ts}.jsonl"
+    # Round 4 fix: the TEMPLATE SLUG joins the filename — two templates sharing kind "all" under
+    # one run_id had IDENTICAL resume prefixes, so template 2's cells counted template 1's files
+    # as already-done and silently skipped (hit by r4cal0; multi-template one-run_id was never
+    # exercised before — pre45ms/pre45pw used per-template run_ids). New-run naming only; old
+    # manifests are non-resumable regardless (the round-4 _MODULE_HASH_FILES growth).
+    slug = _template_slug(instances)
+    cell = _cell_tag(model, surface, kind, harness_config, adapter_id)
+    out_path = RUNS_DIR / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
     try:
         with open(out_path, "a", encoding="utf-8") as fh:
             for _s, inst, verdict in solve_grade_write(instances, [solver], ctx, seed, fh):
@@ -251,8 +319,12 @@ def run_ablation(
     manifest=None,
     exclude=None,
     split=None,
+    train_split=None,
     harness_configs=None,
     timeout_s=None,
+    max_spend_usd=None,
+    adapter_path=None,
+    adapter_id=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -282,13 +354,17 @@ def run_ablation(
     else:
         print(f"  sandbox image ready: {_SANDBOX_IMAGE}")
 
-    template = _bind_split(_resolve_template(template_name), split)
+    template = _bind_split(_resolve_template(template_name), split, train_split)
     all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
     if manifest is not None:  # stamp the run's hashes before any cell (crash-safe provenance)
         # record the RESOLVED per-template split (a None CLI value can resolve to a template's
         # "dev" default) -- the leakage audit reads this, never the raw CLI knob.
         manifest.params.setdefault("split_resolved", {})[template.template_id] = getattr(
             template, "default_split", None
+        )
+        # Round 4: the orthogonal train/eval channel (the fail-closed audit reads this).
+        manifest.params.setdefault("train_split_resolved", {})[template.template_id] = getattr(
+            template, "train_split", None
         )
         manifest.stamp_hashes(ctx, RUNS_DIR)
     answerable = [i for i in all_instances if not i.is_refusal]  # answerable arm only (B1)
@@ -318,8 +394,9 @@ def run_ablation(
                     # config]) -- an interrupted long run (machine sleep) re-launches with
                     # --resume and continues. The prefix INCLUDES the config tag: a paired run's
                     # arms must never count each other's files.
-                    cell = _cell_tag(model, surface, kind, cfg)
-                    prefix = f"ablation_{run_id}_{cell}_" if run_id else None
+                    cell = _cell_tag(model, surface, kind, cfg, adapter_id)
+                    slug = template.template_id.split(".")[-1] + "."
+                    prefix = f"ablation_{run_id}_{slug}{cell}_" if run_id else None
                     done = (
                         sum(1 for f in manifest.cell_files if f.startswith(prefix))
                         if (manifest is not None and prefix)
@@ -337,6 +414,9 @@ def run_ablation(
                             run_id=run_id,
                             harness_config=cfg,
                             timeout_s=timeout_s,
+                            max_spend_usd=max_spend_usd,
+                            adapter_path=adapter_path,
+                            adapter_id=adapter_id,
                         )
                         runs.append(r)
                         if manifest is not None:
@@ -368,8 +448,12 @@ def run_matrix(
     exclude=None,
     resume=False,
     split=None,
+    train_split=None,
     harness_configs=None,
     timeout_s=None,
+    max_spend_usd=None,
+    adapter_path=None,
+    adapter_id=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -402,6 +486,9 @@ def run_matrix(
                 "backend": "agent-sdk",
                 "exclude": sorted(exclude or set()),
                 "split": split,  # None -> per-template default ("all" round-1, "dev" E1)
+                "train_split": train_split,  # Round 4 orthogonal channel (None pre-round-4)
+                "max_spend_usd": max_spend_usd,
+                "adapter_id": adapter_id,  # per-arm value recorded per invocation (gate arms)
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
                 "harness_configs": [
@@ -426,8 +513,12 @@ def run_matrix(
             manifest=manifest,
             exclude=exclude,
             split=split,
+            train_split=train_split,
             harness_configs=harness_configs,
             timeout_s=timeout_s,
+            max_spend_usd=max_spend_usd,
+            adapter_path=adapter_path,
+            adapter_id=adapter_id,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "

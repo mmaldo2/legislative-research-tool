@@ -1,0 +1,10 @@
+{
+  "base": {
+    "refusal_correct": 8,
+    "n": 10
+  },
+  "r4sft0-ep2": {
+    "refusal_correct": 10,
+    "n": 10
+  }
+}

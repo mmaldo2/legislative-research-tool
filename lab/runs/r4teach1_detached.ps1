@@ -1,0 +1,5 @@
+$env:PYTHONPATH = "."
+$env:TEACH_RUN_ID = "r4teach1"
+$env:TEACH_ONLY = "lift_member_summary"
+Set-Location "C:\Users\marcu\legislative-research-tool"
+& ".\.venv\Scripts\python.exe" -u -m lab.experiments.teacher_corpus_run *>> "lab\runs\round4_r4teach1_run.log"

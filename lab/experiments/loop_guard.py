@@ -29,9 +29,10 @@ LOCK_PATH = _REPO_ROOT / "docs" / "loops" / ".round3-session.lock"
 # The loop's ONLY writable paths (repo-relative, forward slashes as git prints them).
 COMMIT_ALLOWLIST_PREFIXES = ("lab/harness_mechanisms.py", "docs/loops/")
 
-# The pinned contract hash for Round 3 (normalized; test_hashes.py::TestGoldenValues is the
-# same constant's other home — both must move together, deliberately, or not at all).
-CONTRACT_HASH_PIN = "094ee8c420106b2ab51500b76ae24ddd9bf700cf68d2e1c9ce922f244162da56"
+# The pinned contract hash (normalized; test_hashes.py::TestGoldenValues is the same
+# constant's other home — both must move together, deliberately, or not at all). Moved once
+# at REV 4.9 (Round 4, declared: scoring.training_reward joins the hashed surface).
+CONTRACT_HASH_PIN = "097f30f3882e2ce5ee80219fe979b99865525601ace72f22d1b4c0d457320d17"
 
 
 def _now() -> str:

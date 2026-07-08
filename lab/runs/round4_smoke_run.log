@@ -1,0 +1,67 @@
+lift_briefing: running 24 dev-train instances
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  [1/24] V000131 error_malformed_exhaustion $0.026 grounded=None
+  [2/24] R000600 success $0.111 grounded=1.0
+  [3/24] K000385 success $0.217 grounded=None
+  [4/24] L000600 error_malformed_exhaustion $0.242 grounded=None
+  [5/24] F000478 success $0.352 grounded=1.0
+  [6/24] M001210 error_max_turns $0.456 grounded=None
+  [7/24] B001285 success $0.512 grounded=None
+  [8/24] D000230 error_malformed_exhaustion $0.538 grounded=None
+  [9/24] A000375 error_malformed_exhaustion $0.564 grounded=None
+  [10/24] N000147 success $0.594 grounded=None
+  [11/24] F000465 success $0.656 grounded=None
+  [12/24] M001217 error_malformed_exhaustion $0.682 grounded=None
+  [13/24] B000740 error_malformed_exhaustion $0.782 grounded=None
+  [14/24] V000136 error_malformed_exhaustion $0.807 grounded=None
+  [15/24] F000450 success $0.841 grounded=1.0
+  [16/24] M001137 error_malformed_exhaustion $0.866 grounded=None
+  [17/24] H001052 error_malformed_exhaustion $0.892 grounded=None
+  [18/24] B001303 error_max_turns $1.006 grounded=0.8
+  [19/24] F000469 success $1.059 grounded=None
+  [20/24] B001275 error_malformed_exhaustion $1.085 grounded=None
+  [21/24] F000471 error_malformed_exhaustion $1.156 grounded=None
+  [22/24] W000808 success $1.190 grounded=1.0
+  [23/24] W000815 success $1.223 grounded=None
+  [24/24] F000475 error_malformed_exhaustion $1.249 grounded=None
+lift_member_summary: running 16 dev-train instances
+  [1/16] V000131 error_malformed_exhaustion $0.047 grounded=None
+  [2/16] R000600 success $0.078 grounded=None
+  [3/16] K000385 error_malformed_exhaustion $0.109 grounded=None
+  [4/16] L000600 success $0.170 grounded=None
+  [5/16] F000478 success $0.222 grounded=None
+  [6/16] M001210 success $0.283 grounded=None
+  [7/16] B001285 error_context_overflow $0.372 grounded=None
+  [8/16] D000230 success $0.415 grounded=None
+  [9/16] A000375 success $0.458 grounded=None
+  [10/16] N000147 error_malformed_exhaustion $0.476 grounded=None
+  [11/16] F000465 success $0.542 grounded=None
+  [12/16] M001217 success $0.617 grounded=None
+  [13/16] B000740 success $0.676 grounded=None
+  [14/16] V000136 success $0.764 grounded=None
+  [15/16] F000450 success $0.817 grounded=None
+  [16/16] M001137 error_malformed_exhaustion $0.889 grounded=None
+{
+  "artifact": "round4_smoke_report",
+  "date": "2026-07-05",
+  "model": "Qwen/Qwen3.5-4B",
+  "config": "scaffold-psgc-v1 (1270f449)",
+  "n_rollouts": 40,
+  "episode_outcomes": {
+    "error_malformed_exhaustion": 16,
+    "success": 21,
+    "error_max_turns": 2,
+    "error_context_overflow": 1
+  },
+  "submission_rate": 0.125,
+  "grounding_coverage": {
+    "eligible": 5,
+    "covered": 5,
+    "coverage": 1.0,
+    "GATE_100pct": true
+  },
+  "token_fidelity_ok_rate": 0.05,
+  "total_spend_usd": 24.0413,
+  "wall_clock_min": 40.6,
+  "pass_rate_smoke_only_not_science": 0.1
+}

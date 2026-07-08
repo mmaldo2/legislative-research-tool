@@ -77,3 +77,23 @@ analysis homogeneity check refuses mixed-version runs.
 Never fabricate a vote/count; gold only by trusted SQL (never hand-authored — test fixture
 literals are expectations, not gold); "not in the data" is a valid, graded answer; engine-portable
 SQL (DuckDB-ready); point-in-time discipline; a missing registry definition is a STOP-and-surface.
+
+## Round 4: the reward channel trains a model (SFT pipeline)
+
+The environment + gold-free reward now demonstrably CREATE capability (REV 4.10 §8, all gates):
+LoRA SFT (Tinker, Qwen3.5-4B) on a 693-row teacher corpus — sonnet under scaffold-psgc-v1,
+curated by `training_reward` (correct ∧ fully grounded) + passed-refusal twins — took unseen
+dev-eval members from 0.05 → **1.000** majority all-pass on briefing5 (p=3.6e-12) and 0 → 1.0
+on member_summary, exceeding haiku+harness (0.80). Key surfaces:
+
+- `scoring.training_reward` — the training-facing reward predicate (REV 4.9, THE round-4
+  contract bump); row adapter + property tie in `experiments/sft_corpus.py`.
+- `openmodel_driver.py` — non-Claude policies through the same tool surface (episode-outcome
+  totality, spend meter, structural gold-freedom); `experiments/train_split.py` — the
+  train/eval salt within dev (fail-closed two-salt audit in lift_analysis).
+- `experiments/teacher_corpus_run.py` → `sft_corpus.export_corpus` (two-stage gold wall,
+  Datum-level corpus hash) → `tinker_runs.run_sft` (hash-verify gate: re-renders through the
+  SAME function or refuses) → `gate_run.py` (paired arms via the adapter cell axis).
+- Adapter provenance: `lab/runs/round4_adapter_provenance.json` (PEFT export local under
+  lab/adapters/, gitignored; hashes recorded). RLVR declined for round 4 (no post-SFT gradient
+  on this portfolio) — round-5 material.

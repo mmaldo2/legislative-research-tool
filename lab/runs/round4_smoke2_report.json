@@ -1,0 +1,22 @@
+{
+  "artifact": "round4_smoke_report",
+  "date": "2026-07-05",
+  "model": "Qwen/Qwen3.5-4B",
+  "config": "scaffold-psgc-v1 (1270f449)",
+  "n_rollouts": 6,
+  "episode_outcomes": {
+    "error_malformed_exhaustion": 1,
+    "success": 5
+  },
+  "submission_rate": 0.0,
+  "grounding_coverage": {
+    "eligible": 0,
+    "covered": 0,
+    "coverage": null,
+    "GATE_100pct": false
+  },
+  "token_fidelity_ok_rate": 1.0,
+  "total_spend_usd": 0.2697,
+  "wall_clock_min": 4.6,
+  "pass_rate_smoke_only_not_science": 0.0
+}

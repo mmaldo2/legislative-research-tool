@@ -33,7 +33,7 @@ LAMBDA_COST = 0.05
 
 # The price-table version the cost proxy uses (lift_analysis._PRICES) — journaled per session so
 # the cost term stays comparable across iterations.
-PRICE_TABLE_VERSION = "lift_analysis._PRICES@2026-07-03"
+PRICE_TABLE_VERSION = "lift_analysis._PRICES@2026-07-05"  # round 4: +Qwen trainees
 
 
 def _eligible(row: dict) -> bool:
@@ -142,8 +142,10 @@ def analyze_screen(
     if any(mechanism_crashed(r) for r in rows):
         return {"verdict": "INVALID_apparatus", "reason": "mechanism crash event in trajectory"}
     cells = pair_by_instance(rows)
-    base = cells.get((template_id, model, "ours", baseline_hash), {})
-    cand = cells.get((template_id, model, "ours", candidate_hash), {})
+    # round 4: _cell_key grew an adapter_id 5th component; screen arms are base-model
+    # (adapter None) by construction.
+    base = cells.get((template_id, model, "ours", baseline_hash, None), {})
+    cand = cells.get((template_id, model, "ours", candidate_hash, None), {})
     base_rows = [r for reps in base.values() for r in reps]
     cand_rows = [r for reps in cand.values() for r in reps]
     if not base or not cand:

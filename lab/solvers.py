@@ -1381,6 +1381,16 @@ class AgentSolver:
         result_subtype = None  # P7: SDK stop reason — tells truncation apart from a wrong answer
         served_models: set[str] = set()  # the model the SDK ACTUALLY served (drift guard)
 
+        # Round 4 FULL-FIDELITY MESSAGE STREAM (the teacher recorder): the banked `trajectory`
+        # holds tool EVENTS only — no assistant text between calls — which cannot be re-rendered
+        # into an SFT conversation. Capture the ordered stream additively: assistant turns
+        # (text + ALL tool calls incl. mcp__lab__, bare-named) and tool results (attached by
+        # tool_use_id). Lives ONLY in extras["message_stream"] — build_record ignores unknown
+        # extras keys, so traces/consumers are byte-unchanged; the teacher-generation script is
+        # the one reader (writes the corpus sidecar).
+        message_stream: list[dict] = []
+        stream_result_by_id: dict[str, dict] = {}
+
         async def _drive():
             nonlocal cost, usage, result_subtype
             async for msg in query(prompt=inst.prompt, options=options):  # PROMPT ONLY
@@ -1390,23 +1400,42 @@ class AgentSolver:
                     # messages, not model routing) -- only real `claude-*` ids gate drift.
                     if served and not served.startswith("<"):
                         served_models.add(served)
+                    turn: list[dict] = []
                     for b in msg.content:
                         if isinstance(b, TextBlock):
                             text_parts.append(b.text)
-                        # P7: capture BUILT-IN tool calls (WebSearch etc.) from the stream — they do
-                        # NOT route through our @tool side-effects, so the web trajectory would be
-                        # opaque otherwise. Lab tools (mcp__) self-capture; filter them out here so
-                        # they aren't double-counted. No-op for `ours` (built-ins disallowed).
-                        elif isinstance(b, ToolUseBlock) and not b.name.startswith("mcp__"):
-                            obs = {"tool": b.name, "arguments": dict(b.input), "result": None}
-                            observations.append(obs)
-                            builtin_by_id[b.id] = obs
+                            turn.append({"type": "text", "text": b.text})
+                        elif isinstance(b, ToolUseBlock):
+                            bare = b.name.removeprefix("mcp__lab__")
+                            call = {
+                                "type": "tool_call",
+                                "id": b.id,
+                                "name": bare,
+                                "arguments": dict(b.input),
+                            }
+                            turn.append(call)
+                            # P7: BUILT-IN tool calls (WebSearch etc.) do NOT route through our
+                            # @tool side-effects — record them in observations too (lab mcp__
+                            # tools self-capture there; filter to avoid double-counting).
+                            if not b.name.startswith("mcp__"):
+                                obs = {"tool": b.name, "arguments": dict(b.input), "result": None}
+                                observations.append(obs)
+                                builtin_by_id[b.id] = obs
+                    if turn:
+                        message_stream.append({"role": "assistant", "content": turn})
                 elif isinstance(msg, UserMessage):
-                    # built-in tool RESULTS arrive here (not on the AssistantMessage) — attach by id
-                    # so the trust bar sees what the web search actually returned.
+                    # tool RESULTS arrive here (not on the AssistantMessage) — attach by id.
                     for b in msg.content if isinstance(msg.content, list) else []:
-                        if isinstance(b, ToolResultBlock) and b.tool_use_id in builtin_by_id:
-                            builtin_by_id[b.tool_use_id]["result"] = b.content
+                        if isinstance(b, ToolResultBlock):
+                            if b.tool_use_id in builtin_by_id:
+                                builtin_by_id[b.tool_use_id]["result"] = b.content
+                            res = {
+                                "role": "tool",
+                                "tool_use_id": b.tool_use_id,
+                                "content": b.content,
+                            }
+                            message_stream.append(res)
+                            stream_result_by_id[b.tool_use_id] = res
                 elif isinstance(msg, ResultMessage):
                     cost = getattr(msg, "total_cost_usd", None)
                     usage = getattr(msg, "usage", None)
@@ -1435,6 +1464,7 @@ class AgentSolver:
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "result_subtype": subtype,
+                "message_stream": message_stream,
             }
         except Exception as exc:  # noqa: BLE001 — a live failure FAILS the instance, never crashes
             # _classify_agent_error splits a fair-shot non-completion (turns/budget -> KEEP) from an
@@ -1456,6 +1486,7 @@ class AgentSolver:
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "result_subtype": subtype,
+                "message_stream": message_stream,
             }
         finally:
             if saved_key is not None:
@@ -1493,6 +1524,7 @@ class AgentSolver:
             "input_tokens": in_tok,  # token fallback -> a token x public-price cost proxy in
             "output_tokens": out_tok,  # lift_analysis when total_cost_usd is null (subscription)
             "result_subtype": result_subtype,
+            "message_stream": message_stream,  # round 4 teacher recorder (sidecar-only reader)
         }
         return answer, extras
 

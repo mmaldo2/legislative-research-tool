@@ -124,3 +124,21 @@ def test_mechanism_inputs_are_exactly_the_three_args():
         "answer",
         "records",
     ]
+
+
+def test_every_registered_validator_rejection_is_gold_free():
+    """Round 4 (panel): rejection feedback becomes TRAINING DATA (retained retry events), so the
+    'cannot leak gold by construction' comment is upgraded to a registry-wide pin — EVERY
+    registered validator, fired on a genuine mismatch over the real fixture, must emit feedback
+    that passes the leak-guard and contains none of the true per-field values."""
+    traj, records = _real_records()
+    answer = _true_answer(records)
+    wrong = {k: (v + 7 if isinstance(v, int) else v) for k, v in answer.items()}
+    for name in hm.MECHANISM_REGISTRY:
+        check = hm.MECHANISM_REGISTRY[name]()
+        feedback = check(_TID, dict(wrong), traj)
+        if feedback is None:  # a validator that cannot evaluate this shape accepts silently
+            continue
+        assert feedback_violation(feedback) is None, f"{name}: leak-guard violation"
+        for v in answer.values():
+            assert str(v) not in feedback, f"{name}: recomputed value {v} leaked into feedback"
