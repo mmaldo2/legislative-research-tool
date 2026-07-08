@@ -10,23 +10,14 @@ resume prefixes, and analysis separate. Committed so post-wall sessions run it m
 import sys
 
 from lab.ablation import run_matrix
-from lab.harness_frame import HarnessConfig, MechanismSpec, config_hash
 
 RUN_ID = "r4gate0"
 PREREG_SHA = "a631f255ddd8fdc86cf10abf65207ea90f45d7a7"  # REV 4.10 blob @ 6c43158
 GATE_SEED = 4430  # REV 4.10 §2: n=40 dev-EVAL briefing instances, identical across arms
 PROBE_SEED = 4431  # checkpoint-selection probe: 12 dev-TRAIN instances (§3), never eval
 
-SCAFFOLD_PSGC_V1 = HarnessConfig(
-    config_id="scaffold-psgc-v1",
-    pre_submit_validators=(MechanismSpec.make("pre_submit_grounding_check_freshpath"),),
-    max_rejections=2,
-    min_retry_headroom_s=150.0,
-    method_scaffolds=(MechanismSpec.make("briefing_method_recipe"),),
-)
-assert config_hash(SCAFFOLD_PSGC_V1) == (
-    "1270f449285ba0034d8e9738618b48d5987d16588e04889f1c90f8ea68337d15"
-)
+# Round 5 (plan D15): ONE shared definition, import-time hash-asserted at its home.
+from lab.harness_frame import SCAFFOLD_PSGC_V1  # noqa: E402
 
 
 def _arm(adapter_path=None, adapter_id=None):

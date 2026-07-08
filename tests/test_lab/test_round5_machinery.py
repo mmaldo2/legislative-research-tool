@@ -1,0 +1,103 @@
+"""Round-5 Phase-B machinery (plan D5/D10/D12/D15): twin-inclusive cell draws, the adapter
+registry, the shared scaffold definition, and the exporter's generating-policy label.
+Hermetic — no SDK, no DB, no network."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from lab.experiments.arm_registry import _CELL_TAG_SAFE, ADAPTERS, adapter
+
+
+def _inst(kind=None, refusal=False):
+    params = {} if kind is None else {"kind": kind}
+    return SimpleNamespace(params=params, is_refusal=refusal)
+
+
+class TestDrawCells:
+    def test_default_is_answerable_only_byte_compatible(self):
+        from lab.ablation import _draw_cells
+
+        cells = _draw_cells([_inst(), _inst(), _inst(refusal=True)], include_twins=False)
+        assert set(cells) == {"all"} and len(cells["all"]) == 2
+
+    def test_twins_form_their_own_cell(self):
+        from lab.ablation import _draw_cells
+
+        cells = _draw_cells(
+            [_inst("switcher"), _inst("control"), _inst(refusal=True), _inst(refusal=True)],
+            include_twins=True,
+        )
+        assert set(cells) == {"switcher", "control", "twin"}
+        assert len(cells["twin"]) == 2
+        assert all(i.is_refusal for i in cells["twin"])
+
+    def test_no_twins_no_empty_cell(self):
+        from lab.ablation import _draw_cells
+
+        cells = _draw_cells([_inst("all")], include_twins=True)
+        assert "twin" not in cells
+
+    def test_reserved_kind_collision_is_loud(self):
+        from lab.ablation import _draw_cells
+
+        with pytest.raises(AssertionError, match="twin"):
+            _draw_cells([_inst("twin"), _inst(refusal=True)], include_twins=True)
+
+
+class TestArmRegistry:
+    def test_r4sft0_ep2_is_registered_with_full_provenance(self):
+        rec = adapter("r4sft0-ep2")
+        assert rec["tinker_path"].startswith("tinker://38b42e5c")
+        assert rec["base_model"] == "Qwen/Qwen3.5-4B"
+        assert "REV 4.10" in rec["provenance"]
+
+    def test_unknown_id_names_the_known_ones(self):
+        with pytest.raises(KeyError, match="r4sft0-ep2"):
+            adapter("no-such-adapter")
+
+    def test_ids_satisfy_cell_tag_charset_and_paths_unique(self):
+        paths = [a["tinker_path"] for a in ADAPTERS.values()]
+        assert len(set(paths)) == len(paths)
+        for aid in ADAPTERS:
+            assert _CELL_TAG_SAFE.match(aid), aid
+
+
+class TestSharedScaffold:
+    def test_one_definition_hash_asserted(self):
+        from lab.harness_frame import SCAFFOLD_PSGC_V1, SCAFFOLD_PSGC_V1_HASH, config_hash
+
+        assert config_hash(SCAFFOLD_PSGC_V1) == SCAFFOLD_PSGC_V1_HASH
+        assert SCAFFOLD_PSGC_V1.config_id == "scaffold-psgc-v1"
+
+    def test_consumers_import_the_shared_object(self):
+        import lab.experiments.gate_run as gate_run
+        import lab.experiments.teacher_corpus_run as teacher
+        import lab.harness_frame as hf
+
+        # identity, not copies
+        assert gate_run.SCAFFOLD_PSGC_V1 is hf.SCAFFOLD_PSGC_V1
+        assert teacher.SCAFFOLD_PSGC_V1 is hf.SCAFFOLD_PSGC_V1
+
+
+class TestGeneratingPolicy:
+    def test_export_refuses_unlabeled(self):
+        from lab.experiments.sft_corpus import export_corpus
+
+        with pytest.raises(TypeError):  # keyword-only, REQUIRED: unlabeled corpora cannot exist
+            export_corpus("r5x0")  # type: ignore[call-arg]
+
+    def test_bad_kind_rejected_before_any_io(self):
+        from lab.experiments.sft_corpus import export_corpus
+
+        with pytest.raises(ValueError, match="kind"):
+            export_corpus("r5x0", generating_policy={"model": "x"})
+        with pytest.raises(ValueError, match="unknown generating_policy"):
+            export_corpus("r5x0", generating_policy={"kind": "mystery"})
+
+    def test_self_distill_requires_registered_adapter(self):
+        from lab.experiments.sft_corpus import export_corpus
+
+        with pytest.raises(KeyError, match="unknown adapter_id"):
+            export_corpus("r5x0", generating_policy={"kind": "self-distill",
+                                                     "adapter_id": "ghost"})

@@ -305,3 +305,20 @@ def intercept_submit(
             continue
         return feedback, events
     return None, events
+
+
+# --- named promoted configs (round 5, plan D15) ---------------------------------------------------
+# THE round-3-promoted default harness (PR #56; loop journal scaffold-psgc-v1). ONE definition —
+# gate_run / teacher_corpus_run / sft_corpus previously each constructed it inline, and the
+# sft_corpus copy carried NO config_hash assertion (the one real drift hazard against the
+# matched-pair student-context invariant). The import-time assertion is the loud tripwire: any
+# semantic drift in the constituents moves config_hash and fails at import, everywhere at once.
+SCAFFOLD_PSGC_V1_HASH = "1270f449285ba0034d8e9738618b48d5987d16588e04889f1c90f8ea68337d15"
+SCAFFOLD_PSGC_V1 = HarnessConfig(
+    config_id="scaffold-psgc-v1",
+    pre_submit_validators=(MechanismSpec.make("pre_submit_grounding_check_freshpath"),),
+    max_rejections=2,
+    min_retry_headroom_s=150.0,
+    method_scaffolds=(MechanismSpec.make("briefing_method_recipe"),),
+)
+assert config_hash(SCAFFOLD_PSGC_V1) == SCAFFOLD_PSGC_V1_HASH

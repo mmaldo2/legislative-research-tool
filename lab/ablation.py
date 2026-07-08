@@ -152,6 +152,22 @@ def _partition_by_kind(instances) -> dict[str, list]:
     return by_kind
 
 
+def _draw_cells(all_instances, include_twins: bool) -> dict[str, list]:
+    """Round 5 (plan D12): the cell draw, twin-inclusive on request. Round 4's gap: the draw
+    was answerable-only, so gate arms measured refusal behavior NOWHERE and twins had to be
+    supplemented post-hoc (a documented machinery deviation). include_twins=True adds the
+    refusal twins as their own 'twin' pseudo-kind cell (distinct resume prefix; the analysis
+    keys refusal-correctness off is_refusal rows). Default False = byte-compatible resume for
+    every pre-round-5 manifest."""
+    by_kind = _partition_by_kind([i for i in all_instances if not i.is_refusal])
+    if include_twins:
+        assert "twin" not in by_kind, "params kind 'twin' collides with the reserved twin cell"
+        twins = [i for i in all_instances if i.is_refusal]
+        if twins:
+            by_kind["twin"] = twins
+    return by_kind
+
+
 def _cell_tag(model: str, surface: str, kind: str, harness_config=None, adapter_id=None) -> str:
     """The cell-file name/RESUME-prefix core. Round 3: a harness-config'd cell appends
     `{config_id}-{hash8}` (hash8 disambiguates same-id param tweaks) so a paired baseline-vs-
@@ -325,6 +341,7 @@ def run_ablation(
     max_spend_usd=None,
     adapter_path=None,
     adapter_id=None,
+    include_twins=False,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -367,14 +384,14 @@ def run_ablation(
             template, "train_split", None
         )
         manifest.stamp_hashes(ctx, RUNS_DIR)
-    answerable = [i for i in all_instances if not i.is_refusal]  # answerable arm only (B1)
-    by_kind = _partition_by_kind(answerable)
+    by_kind = _draw_cells(all_instances, include_twins)  # D12: twin-inclusive on request
     kinds = sorted(by_kind)  # e.g. ["control", "switcher"], or ["all"] for vote_lookup
+    n_drawn = sum(len(v) for v in by_kind.values())
     split = ", ".join(f"{k}={len(by_kind[k])}" for k in kinds)
     n_cells = len(models) * len(surfaces) * len(kinds) * repeats
-    n_rollouts = len(models) * len(surfaces) * len(answerable) * repeats
+    n_rollouts = len(models) * len(surfaces) * n_drawn * repeats
     print(
-        f"ABLATION pass 2 [{template.template_id}]: {len(answerable)} answerable ({split}) "
+        f"ABLATION pass 2 [{template.template_id}]: {n_drawn} drawn ({split}) "
         f"(seed={seed}); models={models} surfaces={surfaces} repeats={repeats}\n"
         f"  caps: max_turns={_MAX_TURNS}(ours)/{_MAX_TURNS_WEB}(web) "
         f"max_budget_usd=${_MAX_BUDGET_USD} timeout={_TIMEOUT_S}s | backend=agent-sdk\n"
@@ -454,6 +471,7 @@ def run_matrix(
     max_spend_usd=None,
     adapter_path=None,
     adapter_id=None,
+    include_twins=False,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -478,6 +496,7 @@ def run_matrix(
                 "surfaces": surfaces,
                 "n": n,
                 "repeats": repeats,
+                "include_twins": include_twins,
                 "max_turns": _MAX_TURNS,
                 "max_turns_web": _MAX_TURNS_WEB,
                 "max_budget_usd": _MAX_BUDGET_USD,
@@ -519,6 +538,7 @@ def run_matrix(
             max_spend_usd=max_spend_usd,
             adapter_path=adapter_path,
             adapter_id=adapter_id,
+            include_twins=include_twins,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "

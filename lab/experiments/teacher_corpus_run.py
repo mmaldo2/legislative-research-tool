@@ -25,7 +25,6 @@ from pathlib import Path
 from lab.ablation import _bind_split
 from lab.experiments.lift_instances import LIFT_TEMPLATES
 from lab.harness import RUNS_DIR, prepare_run, solve_grade_write
-from lab.harness_frame import HarnessConfig, MechanismSpec, config_hash
 from lab.manifest import RunManifest
 from lab.solvers import AgentSolver
 from src.ingestion.vote_parsers import OPTION_BUCKETS
@@ -50,15 +49,8 @@ _TEACHER_STEER = (
     "results). NEVER paste retrieved data into your code as a literal — keep scripts short and "
     "load from that file."
 )
-SCAFFOLD_PSGC_V1 = HarnessConfig(
-    config_id="scaffold-psgc-v1",
-    pre_submit_validators=(MechanismSpec.make("pre_submit_grounding_check_freshpath"),),
-    max_rejections=2,
-    min_retry_headroom_s=150.0,
-    method_scaffolds=(MechanismSpec.make("briefing_method_recipe"),),
-)
-_PROMOTED = "1270f449285ba0034d8e9738618b48d5987d16588e04889f1c90f8ea68337d15"
-assert config_hash(SCAFFOLD_PSGC_V1) == _PROMOTED
+# Round 5 (plan D15): ONE shared definition, import-time hash-asserted at its home.
+from lab.harness_frame import SCAFFOLD_PSGC_V1, SCAFFOLD_PSGC_V1_HASH  # noqa: E402
 
 # (template_key, n_answerable, reps) — ratified: corpus = BOTH families, briefing-weighted.
 PLAN = [("lift_briefing", 180, 2), ("lift_member_summary", 100, 2)]
@@ -103,7 +95,7 @@ def main() -> None:
                 "timeout_s": 600.0,
                 "max_turns": 20,
                 "harness_configs": [
-                    {"config_id": SCAFFOLD_PSGC_V1.config_id, "config_hash": _PROMOTED}
+                    {"config_id": SCAFFOLD_PSGC_V1.config_id, "config_hash": SCAFFOLD_PSGC_V1_HASH}
                 ],
             },
             rollout_seed=SEED,

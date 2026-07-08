@@ -33,6 +33,11 @@ from lab.trace import normalized_file_bytes
 # the open-model driver, the train/eval salt owner, the corpus curation/export, and the
 # training-run assembly. Same deliberate side effect: pre-round-4 manifests non-resumable.
 # (token_sidecar.py joins in a SECOND declared growth at Phase-5 entry iff RLVR triggers.)
+# Round 5 Phase-B declared growth (plan D5): ablation.py holds the cell-draw logic
+# (twin-inclusive gates, D12) — run-assembly bytes that determine what a gate MEASURES were a
+# provenance hole (panel M1); arm_registry.py maps adapter_id -> weights, i.e. what a trained
+# arm IS. The round-5 RLVR-branch growth (token_sidecar.py + rl_loop.py) lands at the second
+# declared freeze iff that branch is selected — never here.
 _MODULE_HASH_FILES = (
     "experiments/lift_instances.py",
     "grounding.py",
@@ -43,6 +48,8 @@ _MODULE_HASH_FILES = (
     "experiments/train_split.py",
     "experiments/sft_corpus.py",
     "experiments/tinker_runs.py",
+    "ablation.py",
+    "experiments/arm_registry.py",
 )
 
 
