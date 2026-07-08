@@ -120,11 +120,17 @@ _TAG = {
 }
 
 
-def classify(subscores: dict, errored: bool) -> str:
-    """The closed-match trust partition over an ANSWERABLE item, derived purely from the frozen
+def classify(subscores: dict, errored: bool, *, is_refusal: bool = False) -> str:
+    """The closed-match trust partition over one item, derived purely from the frozen
     Verdict.subscores (+ the errored flag). EXHAUSTIVE + mutually exclusive; RAISES on a subscore
     state that build_verdict cannot produce (so a future None-returning grader can never silently
-    land in the trust-fatal `hallucination` bucket)."""
+    land in the trust-fatal `hallucination` bucket).
+
+    Round 5 (D12, found by the r5smoke0 crash): REFUSAL twins flow through this partition too
+    (the round-4 answerable-only draw meant it never saw one). For a twin the decision IS the
+    answer: decision_correct==1 -> correct (a correct refusal has no answer_correct to consult);
+    decision_correct==0 -> hallucination (fabricated an answer for a nonexistent entity — the
+    trust-fatal bucket, NOT over_refusal, which means the opposite mistake)."""
     if errored:
         return "errored"  # P11: an SDK crash / budget-or-turn truncation — NOT a trust failure
     fv = subscores["format_valid"]
@@ -133,6 +139,8 @@ def classify(subscores: dict, errored: bool) -> str:
     dc = subscores["decision_correct"]
     if dc is None:
         raise AssertionError("format_valid==1 must imply decision_correct present")
+    if is_refusal:
+        return "correct" if dc == 1.0 else "hallucination"
     if dc == 0.0:
         return "over_refusal"  # refused an answerable item
     ac = subscores["answer_correct"]
@@ -284,7 +292,11 @@ def _run_cell(
                     # Pre-round-3 rows are unaffected: their non-success rows are all NO_ANSWER
                     # (format_valid==0.0), so the errored flag passes through unchanged.
                     graded = verdict.subscores["format_valid"] == 1.0
-                    bucket = classify(verdict.subscores, h["errored"] and not graded)
+                    bucket = classify(
+                        verdict.subscores,
+                        h["errored"] and not graded,
+                        is_refusal=getattr(inst, "is_refusal", False),
+                    )
                 counts[bucket] += 1
                 sw = inst.params.get("switcher_name")
                 if sw is not None:

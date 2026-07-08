@@ -58,7 +58,9 @@ if __name__ == "__main__":
             n=2,
             seed=SMOKE_SEED,
             repeats=1,
-            run_id="r5smoke0",
+            # r5smoke1: r5smoke0 crashed on the classify twin gap (fixed; that manifest's
+            # module hashes are stale by design — fresh id, the standard remedy).
+            run_id="r5smoke1",
             split="dev",
             train_split="train",
             harness_configs=[SCAFFOLD_PSGC_V1],

@@ -45,6 +45,33 @@ class TestDrawCells:
             _draw_cells([_inst("twin"), _inst(refusal=True)], include_twins=True)
 
 
+class TestClassifyRefusalRows:
+    """Round 5 (D12): refusal twins flow through the trust partition (found live by the
+    r5smoke0 crash — the round-4 answerable-only draw meant classify never saw a twin)."""
+
+    def test_correct_refusal_is_correct_without_answer_correct(self):
+        from lab.ablation import classify
+
+        subs = {"format_valid": 1.0, "decision_correct": 1.0, "answer_correct": None}
+        assert classify(subs, False, is_refusal=True) == "correct"
+
+    def test_fabrication_on_a_twin_is_hallucination_not_over_refusal(self):
+        from lab.ablation import classify
+
+        subs = {"format_valid": 1.0, "decision_correct": 0.0, "answer_correct": 0.0}
+        assert classify(subs, False, is_refusal=True) == "hallucination"
+        # the same subscores on an ANSWERABLE row mean the opposite mistake:
+        assert classify(subs, False, is_refusal=False) == "over_refusal"
+
+    def test_answerable_path_byte_identical(self):
+        from lab.ablation import classify
+
+        ok = {"format_valid": 1.0, "decision_correct": 1.0, "answer_correct": 1.0}
+        assert classify(ok, False) == "correct"
+        assert classify(ok, True) == "errored"
+        assert classify({"format_valid": 0.0}, False) == "format_fail"
+
+
 class TestArmRegistry:
     def test_r4sft0_ep2_is_registered_with_full_provenance(self):
         rec = adapter("r4sft0-ep2")
