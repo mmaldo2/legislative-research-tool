@@ -1,7 +1,7 @@
 ---
 title: "feat(lab): Round 4 — SFT-gated RLVR pipeline (train an open model inside the evolved harness)"
 type: feat
-status: active
+status: completed
 date: 2026-07-05
 origin: docs/scopes/2026-07-05-round4-rlvr-sft-pipeline-scope.md
 ---
@@ -387,9 +387,25 @@ Branch feat/lab-round4 through `1a8129b`; 466 tests; contract moved exactly once
 - [ ] Gate: pass → RLVR trigger decision (user); fail → round closes with the
       pipeline-validated negative result + diagnosis (still a completed round per scope).
 
+#### Phase 4 Results (2026-07-07) — GATE PASSED, ~6x over the bar (REV 4.10 §8)
+
+Corpus 693 rows (yield 100%, both scans ZERO-HIT); SFT $31.70 (user-raised cap, documented);
+checkpoint arc 92%→100%→42%→0% (ep2 selected by the frozen rule; ep4 = refusal collapse).
+**briefing5 dev-EVAL majority 0.050→1.000 (Δ+0.950, p=3.6e-12, discordant 38/40); ms secondary
+0.000→1.000 (no-scaffold family); guardrails all improved (twins 8/10→10/10 via documented
+supplement); grounding coverage 100% (236/236 gate answers); HEADLINE: trained 4B (1.000)
+EXCEEDS haiku+harness (0.80).** Round spend ≈$85/$250. Live findings fixed along the way:
+teacher paste-mode steering, stamp-hash mid-run edit kill (fresh-run_id remedy), resume-prefix
+template collision, scan-scope twin refinement — each documented + tested.
+
 #### Phase 5 — RLVR (CONTINGENT: SFT gate pass + guardrails + budget headroom + user go; sub-cap ~$150)
 
-- [ ] **Task 1: `token_sidecar.py`** per decision 3's pinned spec (write-ahead ordering,
+**DECLINED BY USER 2026-07-07 (analyst rec accepted): post-SFT the policy is at 1.000 majority
+on both portfolio families — no gradient for online RL to climb. RLVR moves to round 5's
+widened suite, where the trained model has real headroom. The token sidecar + REV 4.11 specs
+in this plan carry forward as round-5 inputs.**
+
+- [ ] *(carried to round 5)* **Task 1: `token_sidecar.py`** per decision 3's pinned spec (write-ahead ordering,
       single-writer, orphan tolerance, schema header) + the second declared
       `_MODULE_HASH_FILES` growth.
 - [ ] **REV 4.11 prereg**: loss (`importance_sampling`; `cispo` pre-registered off-policy
