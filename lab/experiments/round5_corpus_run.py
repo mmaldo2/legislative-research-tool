@@ -45,12 +45,32 @@ _TEACHER_STEER = (
     "/sandbox/inputs/observations.json (a JSON list of your prior tool calls with their full "
     "results). NEVER paste retrieved data into your code as a literal — keep scripts short and "
     "load from that file."
+    # Round-5 extension (documented deviation, REV 5.2-SFT execution record): columnar-legend
+    # DECODE guidance — the r5teach1 smoke showed the teacher comparing raw option indices
+    # ACROSS two compact payloads whose legends order options differently. Method-of-reading-
+    # the-tool steering, same legality class as the observations.json line (teacher-only; the
+    # student sees only the resulting correct demonstrations; no gold, no answer values).
+    " When a tool result is columnar (a `legend` plus `rows` of indices), DECODE it in your "
+    "code before any cross-payload comparison: rebuild each record's full id by prepending "
+    "that payload's legend.id_prefix to the row's suffix, and map each option_idx through "
+    "THAT payload's own legend.options list — index orders differ between payloads. Never "
+    "compare raw indices or row positions across two payloads; join records by their decoded "
+    "full ids."
 )
 
 MODES = {
     "sonnet": {
         "run_id": "r5teach0",
         "plan": [("lift_covoting", 150, 2), ("lift_pairwise2", 150, 2)],
+        "policy": {"kind": "teacher", "model": TEACHER_MODEL},
+    },
+    # r5teach1: pairwise2 re-run after the r5teach0 pool-poisoning wedge (find_people 100%
+    # apparatus failure -> sonnet correctly refused 50/50 -> the 0.00 D10 verdict was
+    # APPARATUS-INVALID, not a teacher failure). Fresh run_id; r5teach0's 50 poisoned rows
+    # stay in its record (excluded by selection) and its covoting rows export as-is.
+    "sonnet-pairwise2": {
+        "run_id": "r5teach1",
+        "plan": [("lift_pairwise2", 150, 2)],
         "policy": {"kind": "teacher", "model": TEACHER_MODEL},
     },
     "distill": {
@@ -151,44 +171,56 @@ def main() -> None:
                 continue
             print(f"[{key} rep{rep}] {len(todo)}/{len(instances)} to run", flush=True)
             solver = _solver(mode)
-            with (
-                open(cell_path, "a", encoding="utf-8") as fh,
-                open(sidecar, "a", encoding="utf-8") as sfh,
-            ):
-                for _s, inst, verdict in solve_grade_write(todo, [solver], ctx, SEED, fh):
-                    x = solver.trace_extras or {}
-                    sfh.write(json.dumps({
+            try:
+                with (
+                    open(cell_path, "a", encoding="utf-8") as fh,
+                    open(sidecar, "a", encoding="utf-8") as sfh,
+                ):
+                    for _s, inst, verdict in solve_grade_write(todo, [solver], ctx, SEED, fh):
+                        x = solver.trace_extras or {}
+                        sfh.write(json.dumps({
                         "run_id": run_id,
-                        "template_id": inst.template_id,
-                        "instance_id": inst.instance_id,
-                        "rep": rep,
-                        "result_subtype": x.get("result_subtype"),
-                        "passed": verdict.passed,
-                        "message_stream": x.get("message_stream") or [],
-                    }) + "\n")
-                    sfh.flush()
-                    # D10 keep-rate bookkeeping via the EXPORTER'S OWN predicate.
-                    row = {"is_refusal": inst.is_refusal, "result_subtype": x.get("result_subtype"),
-                           "trajectory": x.get("trajectory") or [],
-                           "verdict": {"passed": verdict.passed, "subscores": verdict.subscores}}
-                    if x.get("result_subtype") not in ("sandbox_infra", "agent_infra"):
-                        eligible += 1
-                        if (inst.is_refusal and verdict.passed) or (
-                            not inst.is_refusal and training_reward_for_row(row) == 1
-                        ):
-                            kept += 1
-                    if eligible == KEEP_RATE_CHECKPOINT and not checkpointed:
-                        checkpointed = True
-                        rate = kept / eligible
-                        print(f"D10 CHECKPOINT [{key}]: keep-rate {kept}/{eligible} = "
-                              f"{rate:.2f} (floor {KEEP_RATE_FLOOR})", flush=True)
-                        if rate < KEEP_RATE_FLOOR:
-                            print("D10 FLOOR BREACH — STOP; apply the pinned fallback "
-                                  "(REV 5.2-SFT §2), never silently.", flush=True)
-                            raise SystemExit(3)
-                    print(f"  {inst.instance_id.split(':')[-1]} rep{rep} "
-                          f"{x.get('result_subtype')} passed={verdict.passed} "
-                          f"[{(time.monotonic() - t0) / 60:.0f}m]", flush=True)
+                            "template_id": inst.template_id,
+                            "instance_id": inst.instance_id,
+                            "rep": rep,
+                            "result_subtype": x.get("result_subtype"),
+                            "passed": verdict.passed,
+                            "message_stream": x.get("message_stream") or [],
+                        }) + "\n")
+                        sfh.flush()
+                        # D10 keep-rate bookkeeping via the EXPORTER'S OWN predicate.
+                        row = {"is_refusal": inst.is_refusal,
+                               "result_subtype": x.get("result_subtype"),
+                               "trajectory": x.get("trajectory") or [],
+                               "verdict": {"passed": verdict.passed,
+                                           "subscores": verdict.subscores}}
+                        if x.get("result_subtype") not in ("sandbox_infra", "agent_infra"):
+                            eligible += 1
+                            if (inst.is_refusal and verdict.passed) or (
+                                not inst.is_refusal and training_reward_for_row(row) == 1
+                            ):
+                                kept += 1
+                        if eligible == KEEP_RATE_CHECKPOINT and not checkpointed:
+                            checkpointed = True
+                            rate = kept / eligible
+                            print(f"D10 CHECKPOINT [{key}]: keep-rate {kept}/{eligible} = "
+                                  f"{rate:.2f} (floor {KEEP_RATE_FLOOR})", flush=True)
+                            if rate < KEEP_RATE_FLOOR:
+                                print("D10 FLOOR BREACH — STOP; apply the pinned fallback "
+                                      "(REV 5.2-SFT §2), never silently.", flush=True)
+                                raise SystemExit(3)
+                        print(f"  {inst.instance_id.split(':')[-1]} rep{rep} "
+                              f"{x.get('result_subtype')} passed={verdict.passed} "
+                              f"[{(time.monotonic() - t0) / 60:.0f}m]", flush=True)
+            finally:
+                # DISPOSE the shared engine pool on the solver's own loop (AgentSolver.close's
+                # whole purpose). Skipping this orphans asyncpg connections on the dead loop and
+                # progressively poisons the pool — the r5teach0 wedge: by the 4th solver
+                # instance every find_people checkout drew a dead-loop connection and sonnet
+                # (correctly, on its evidence) refused 50/50.
+                close = getattr(solver, "close", None)
+                if close:
+                    close()
         print(f"[{key}] family done: keep {kept}/{eligible} eligible", flush=True)
     print(f"{run_id} COMPLETE in {(time.monotonic() - t0) / 60:.0f}m", flush=True)
 

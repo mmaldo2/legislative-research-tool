@@ -128,3 +128,47 @@ class TestGeneratingPolicy:
         with pytest.raises(KeyError, match="unknown adapter_id"):
             export_corpus("r5x0", generating_policy={"kind": "self-distill",
                                                      "adapter_id": "ghost"})
+
+
+class TestPairScopes:
+    """Round 5 (user-ratified 2026-07-08): _candidate_scopes forms PAIR scopes so the pair
+    recomputers can evaluate — the round-3 builder was single-member-only and the verify-retry
+    was silently inert on two-member families (found live in the r5teach1 smoke)."""
+
+    def _records(self):
+        recs = []
+        for pid, opts in (("A1", ["yea", "nay", "yea"]), ("B1", ["yea", "yea", "nay"])):
+            recs += [
+                {"vote_event_id": f"us-house-118-2023-000{i}", "person_id": pid,
+                 "congress": "118", "chamber": "house", "option": o}
+                for i, o in enumerate(opts)
+            ]
+        return recs
+
+    def test_pair_scopes_enumerated_window_coherent(self):
+        from lab.harness_mechanisms import _candidate_scopes
+
+        scopes = _candidate_scopes(self._records())
+        pairs = [s for s in scopes if "person_a" in s]
+        assert {(s["person_a"], s["person_b"]) for s in pairs} == {("A1", "B1"), ("B1", "A1")}
+        assert all(s["congress"] == "118" and s["chamber"] == "house" for s in pairs)
+
+    def test_pairwise_wrong_zip_now_rejected(self):
+        from lab.harness_mechanisms import recompute_mismatch
+
+        recs = self._records()
+        # true: shared 3 (all yea/nay both), agreements 1 (event 0)
+        assert recompute_mismatch(
+            "lift.pairwise2_118house", {"agreements": 1, "shared_events": 3}, recs
+        ) == []  # correct answer reconciles
+        m = recompute_mismatch(
+            "lift.pairwise2_118house", {"agreements": 3, "shared_events": 2}, recs
+        )
+        assert m == ["agreements", "shared_events"]  # the positional-zip class now REJECTS
+
+    def test_single_member_scopes_unchanged(self):
+        from lab.harness_mechanisms import _candidate_scopes
+
+        scopes = _candidate_scopes(self._records()[:3])  # one member only
+        assert all("person_a" not in s for s in scopes)
+        assert scopes[0]["person_id"] == "A1"
