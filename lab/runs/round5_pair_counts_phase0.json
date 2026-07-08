@@ -1,0 +1,16 @@
+{
+  "artifact": "round5_pair_counts",
+  "tag": "phase0",
+  "plan": "docs/plans/2026-07-07-feat-lab-round5-transfer-widening-plan.md (D13)",
+  "members": {
+    "universe_118house": 451,
+    "dev": 369,
+    "dev_train": 263,
+    "dev_eval": 106
+  },
+  "pairs_within_dev": {
+    "train": 34453,
+    "eval": 5565,
+    "mixed_excluded": 27878
+  }
+}
