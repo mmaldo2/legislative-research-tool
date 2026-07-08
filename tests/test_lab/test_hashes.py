@@ -48,12 +48,18 @@ class TestGoldenValues:
     hashing. v3 (REV 4.9, Round 4, docs/plans/2026-07-05-rev4.9-round4-contract-bump.md): the
     contract pin moves ONCE for the declared `scoring.training_reward` addition — the
     training-facing reward predicate joins the hashed surface; score_verdict/passed semantics
-    unchanged; the content pin DOES NOT MOVE. Changing either value below without a declared
+    unchanged; the content pin DOES NOT MOVE (v3 contract: 097f30f3...). v4 (REV 5.0, Round 5,
+    docs/plans/2026-07-07-rev5.0-round5-contract-bump.md, prereg blob ed4e5207 @ 38ad461): the
+    contract pin moves ONCE for the declared grounding widening — set-shaped reconciliation
+    (_SET_SHAPED / _claimed_set / Jaccard), two parser entries (get_member_vote_positions,
+    get_vote_event) and three _RECOMPUTERS entries for the round-5 families; the fields path
+    is byte-identical, pinned by the round-4 replay regression (test_rev50_grounding.py); the
+    content pin again DOES NOT MOVE. Changing either value below without a declared
     contract/content event is the exact cheat this file exists to catch."""
 
     def test_grading_contract_hash_golden(self):
         assert trace.grading_contract_hash() == (
-            "097f30f3882e2ce5ee80219fe979b99865525601ace72f22d1b4c0d457320d17"
+            "3eef3a7e3d40e413ab53658b61e9d42da4108f8d5d1862d312ed47084f716a40"
         )
 
     def test_content_hash_golden(self):
