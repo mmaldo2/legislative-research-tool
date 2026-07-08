@@ -58,40 +58,44 @@ _TEACHER_STEER = (
     "full ids."
 )
 
+# Each mode names its SOLVER explicitly — the r5teach1 incident: _solver() keyed on
+# `mode == "sonnet"`, so "sonnet-pairwise2" fell through to the distill branch and the
+# TRAINED QWEN ran as the "teacher" under a manifest labeled sonnet (a generating-policy
+# lie caught only by the crash). r5teach1 is BURNED: never export it.
 MODES = {
     "sonnet": {
         "run_id": "r5teach0",
+        "solver": "claude",
         "plan": [("lift_covoting", 150, 2), ("lift_pairwise2", 150, 2)],
         "policy": {"kind": "teacher", "model": TEACHER_MODEL},
     },
-    # r5teach1: pairwise2 re-run after the r5teach0 pool-poisoning wedge (find_people 100%
-    # apparatus failure -> sonnet correctly refused 50/50 -> the 0.00 D10 verdict was
-    # APPARATUS-INVALID, not a teacher failure). Fresh run_id; r5teach0's 50 poisoned rows
-    # stay in its record (excluded by selection) and its covoting rows export as-is.
+    # pairwise2 re-run: r5teach0's pairwise2 was pool-wedge apparatus; r5teach1 (the first
+    # re-run id) is burned per above. r5teach3 is the clean pairwise2 corpus run.
     "sonnet-pairwise2": {
-        "run_id": "r5teach1",
+        "run_id": "r5teach3",
+        "solver": "claude",
         "plan": [("lift_pairwise2", 150, 2)],
         "policy": {"kind": "teacher", "model": TEACHER_MODEL},
     },
-    # r5teach2: covoting TOP-UP — r5teach0's rep1 (150 answerable) was entirely
-    # apparatus-dead (the pool wedge set in DURING covoting rep1, not at the pairwise2
-    # boundary as first believed); this single rep under the fixed runner restores the
-    # prereg's 150x2 volume. Launch AFTER r5teach1 (agent-sdk stays sequential).
+    # covoting TOP-UP — r5teach0's rep1 (150 answerable) was pool-wedge apparatus; this
+    # single rep restores the prereg's 150x2 volume. AFTER pairwise2 (agent-sdk sequential).
     "sonnet-covoting-topup": {
         "run_id": "r5teach2",
+        "solver": "claude",
         "plan": [("lift_covoting", 150, 1)],
         "policy": {"kind": "teacher", "model": TEACHER_MODEL},
     },
     "distill": {
         "run_id": "r5dist0",
+        "solver": "qwen-adapter",
         "plan": [("lift_party_at_vote", 200, 1)],
         "policy": {"kind": "self-distill", "adapter_id": ADAPTER_ID},
     },
 }
 
 
-def _solver(mode: str):
-    if mode == "sonnet":
+def _solver(solver_kind: str):
+    if solver_kind == "claude":
         from lab.solvers import _AGENT_SYSTEM_PROMPT, AgentSolver
 
         return AgentSolver(
@@ -179,7 +183,12 @@ def main() -> None:
             if not todo:
                 continue
             print(f"[{key} rep{rep}] {len(todo)}/{len(instances)} to run", flush=True)
-            solver = _solver(mode)
+            solver = _solver(cfg["solver"])
+            # LOUD identity line: the manifest's generating_policy must describe THIS solver.
+            print(f"  solver = {type(solver).__name__} (mode {mode!r}, policy "
+                  f"{cfg['policy']['kind']!r})", flush=True)
+            expect = "AgentSolver" if cfg["solver"] == "claude" else "OpenModelSolver"
+            assert type(solver).__name__ == expect, "solver/policy mismatch — refusing to run"
             try:
                 with (
                     open(cell_path, "a", encoding="utf-8") as fh,
