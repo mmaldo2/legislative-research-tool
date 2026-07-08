@@ -248,6 +248,39 @@ RESEARCH_TOOLS = [
         },
     },
     {
+        "name": "get_member_vote_positions",
+        "description": (
+            "Get one member's recorded option on each roll call they voted on in a (congress, "
+            "chamber) window, in a MINIMAL compact form — positions only, no event context. "
+            "Use this instead of get_member_voting_record when comparing TWO or more members "
+            "(pairwise agreement, shared votes, disagreements): two full records fit in "
+            "context. The response is compact columnar: `legend` holds `id_prefix`, the "
+            "`options` lookup list, and `columns` naming each position; `rows` is a list of "
+            "[vote_event_id_suffix, option_idx] — reconstruct each record by prepending "
+            "legend.id_prefix to the suffix and indexing legend.options. Members do not vote "
+            "on every roll call, so use `count`. Use the person_id from find_people. An error "
+            "means no such member voted in that window."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "person_id": {
+                    "type": "string",
+                    "description": "The member's person id (from find_people).",
+                },
+                "congress": {
+                    "type": "string",
+                    "description": "The Congress number (e.g. '118').",
+                },
+                "chamber": {
+                    "type": "string",
+                    "description": "The chamber: 'house' or 'senate'.",
+                },
+            },
+            "required": ["person_id", "congress", "chamber"],
+        },
+    },
+    {
         "name": "list_jurisdictions",
         "description": (
             "List all available jurisdictions (states, territories, and federal) with their "

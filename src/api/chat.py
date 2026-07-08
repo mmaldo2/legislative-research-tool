@@ -591,6 +591,75 @@ def _encode_detailed_records(
     )
 
 
+def _encode_position_records(
+    person_id: str, congress: str, chamber: str, rows: list[tuple]
+) -> str:
+    """MINIMAL columnar encoding of a member's voting record: positions only, no event context.
+
+    The two-column sibling of `_encode_detailed_records`, built so TWO members' full records fit
+    a 64K trainee window with headroom (round-5 D6: measured 12,172 tokens/full-attendance
+    118-House member under the Qwen3.5-4B tokenizer vs 36.4k for the per-record-object tool —
+    lab/runs/round5_pairwise_payload_budget.json; the format is FROZEN against that
+    measurement). Pure function (no DB). Row tuples: (vote_event_id, option).
+    """
+    options = sorted({r[1] for r in rows})
+    o_idx = {v: i for i, v in enumerate(options)}
+    ids = [r[0] for r in rows]
+    prefix = os.path.commonprefix(ids) if len(ids) > 1 else ""
+    return json.dumps(
+        {
+            "person_id": person_id,
+            "congress": congress,
+            "chamber": chamber,
+            "count": len(rows),
+            "legend": {
+                "id_prefix": prefix,
+                "options": options,
+                "columns": ["vote_event_id_suffix", "option_idx"],
+            },
+            "rows": [[r[0][len(prefix) :], o_idx[r[1]]] for r in rows],
+        },
+        separators=(",", ":"),
+    )
+
+
+async def _tool_get_member_vote_positions(
+    arguments: dict[str, Any], db: AsyncSession, harness: LLMHarness
+) -> str:
+    """One member's option per roll call in a (congress, chamber) window, MINIMAL columnar —
+    the compact sibling of get_member_voting_record for multi-member comparisons (pairwise
+    agreement, covoting) where two full records must share one context window. Distinct tool
+    NAME (the round-2R precedent) so the grounding parser's name-keyed allowlist sees exactly
+    one payload shape per name. Guarded."""
+    person_id = arguments.get("person_id", "")
+    congress = arguments.get("congress", "")
+    chamber = arguments.get("chamber", "")
+    try:
+        stmt = (
+            select(VoteRecord.vote_event_id, VoteRecord.option)
+            .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+            .join(Bill, Bill.id == VoteEvent.bill_id)
+            .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+            .where(
+                VoteRecord.person_id == person_id,
+                LegislativeSession.identifier == congress,
+                VoteEvent.chamber == chamber,
+            )
+            .order_by(VoteRecord.vote_event_id)
+        )
+        rows = (await db.execute(stmt)).all()
+        if not rows:
+            return json.dumps(
+                {"error": f"Member '{person_id}' not found in {chamber} Congress {congress}."}
+            )
+        return _encode_position_records(person_id, congress, chamber, [tuple(r) for r in rows])
+    except Exception:
+        logger.exception(
+            "get_member_vote_positions failed for person=%r congress=%r", person_id, congress
+        )
+        return json.dumps({"error": "Failed to retrieve the member vote positions."})
+
+
 async def _tool_get_member_voting_record_detailed(
     arguments: dict[str, Any], db: AsyncSession, harness: LLMHarness
 ) -> str:
@@ -874,6 +943,7 @@ _TOOL_HANDLERS: dict[str, _ToolHandler] = {
     "find_people": _tool_find_people,
     "get_member_voting_record": _tool_get_member_voting_record,
     "get_member_voting_record_detailed": _tool_get_member_voting_record_detailed,
+    "get_member_vote_positions": _tool_get_member_vote_positions,
     "list_jurisdictions": _tool_list_jurisdictions,
     "find_similar_bills": _tool_find_similar_bills,
     "analyze_version_diff": _tool_analyze_version_diff,
