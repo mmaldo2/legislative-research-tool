@@ -318,3 +318,45 @@ def test_extras_are_per_episode_not_cumulative():
     assert second["output_tokens"] == first["output_tokens"] == 3  # per-episode, not 6
     assert second["cost"] == pytest.approx(first["cost"])
     assert s.meter.sampled_tokens == 6  # while the CAP still sees the cumulative truth
+
+
+def test_message_stream_capture_matches_exporter_contract(monkeypatch):
+    """Round 5 (plan D10): the driver's message_stream must satisfy the exporter's
+    stream_to_messages contract — the SELF-DISTILLATION input shape. Published via _extras
+    (every exit path), assistant turns as typed parts, tool results in experienced order."""
+
+    async def ok(self, name, args, obs, files):
+        obs.append({"tool": name, "arguments": args, "result": "ok"})
+        return "ok"
+
+    monkeypatch.setattr(OpenModelSolver, "_dispatch_tool", ok)
+    tool = ParsedTurn(text="let me look", tool_calls=[("find_people", {"name": "X"})])
+    s, _ = _solver([tool, _PROSE, _SUBMIT])
+    assert s.solve(_Inst()) == _ANSWER
+
+    stream = s.trace_extras["message_stream"]
+    from lab.experiments.sft_corpus import stream_to_messages
+
+    turns, flags = stream_to_messages(stream)
+    assert flags == {"paste_mode": False, "think_tag": False, "n_assistant": 3}
+    # experienced order: tool turn, its result, prose, nudge, submit, ack.
+    assert [m["role"] for m in stream] == [
+        "assistant", "tool", "assistant", "tool", "assistant", "tool",
+    ]
+    first = stream[0]["content"]
+    assert first[0] == {"type": "text", "text": "let me look"}
+    assert first[1]["type"] == "tool_call" and first[1]["name"] == "find_people"
+    assert isinstance(first[1]["arguments"], dict) and first[1]["id"]
+    # the exporter-side reconstruction carries the OpenAI-shaped calls with JSON-string args
+    assert turns[0]["tool_calls"][0]["function"]["name"] == "find_people"
+
+
+def test_message_stream_present_on_error_paths():
+    """The round-4 SDK bug (clean-exit extras missing the key) must be structurally
+    unreachable here: every exit subtype publishes the stream."""
+    s, _ = _solver([_PROSE, _PROSE, _PROSE])
+    s.solve(_Inst())
+    assert s.trace_extras["result_subtype"] == "error_no_submit"
+    assert [m["role"] for m in s.trace_extras["message_stream"]] == [
+        "assistant", "tool", "assistant", "tool", "assistant",
+    ]

@@ -33,6 +33,11 @@ from lab.trace import normalized_file_bytes
 # the open-model driver, the train/eval salt owner, the corpus curation/export, and the
 # training-run assembly. Same deliberate side effect: pre-round-4 manifests non-resumable.
 # (token_sidecar.py joins in a SECOND declared growth at Phase-5 entry iff RLVR triggers.)
+# Round 5 Phase-B declared growth (plan D5): ablation.py holds the cell-draw logic
+# (twin-inclusive gates, D12) — run-assembly bytes that determine what a gate MEASURES were a
+# provenance hole (panel M1); arm_registry.py maps adapter_id -> weights, i.e. what a trained
+# arm IS. The round-5 RLVR-branch growth (token_sidecar.py + rl_loop.py) lands at the second
+# declared freeze iff that branch is selected — never here.
 _MODULE_HASH_FILES = (
     "experiments/lift_instances.py",
     "grounding.py",
@@ -43,7 +48,25 @@ _MODULE_HASH_FILES = (
     "experiments/train_split.py",
     "experiments/sft_corpus.py",
     "experiments/tinker_runs.py",
+    "ablation.py",
+    "experiments/arm_registry.py",
 )
+
+
+# Round 5 (plan D9): the data-state marker. The person_party_spans rebuild moves DB state that
+# frozen gold SQL reads with NEITHER contract nor content hash moving — every round-5 manifest
+# therefore carries the rebuild artifact's identity so instance sets generated pre/post rebuild
+# are distinguishable. ONE committed artifact + THIS one helper (never bespoke per-manifest
+# plumbing); absent artifact -> None (pre-round-5 state, recorded as such).
+_DATA_STATE_ARTIFACT = "round5_rebuild_state.json"
+
+
+def data_state_marker(runs_dir: Path) -> dict | None:
+    p = Path(runs_dir) / _DATA_STATE_ARTIFACT
+    if not p.exists():
+        return None
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    return {k: doc[k] for k in ("rebuild_ts", "person_party_spans_rows", "overrides_applied")}
 
 
 def module_hashes() -> dict[str, str]:
@@ -95,6 +118,7 @@ class RunManifest(BaseModel):
         self.content_hash = new["content_hash"]
         self.dataset_fingerprint = new["dataset_fingerprint"]
         self.module_hashes = new["module_hashes"]
+        self.params.setdefault("data_state", data_state_marker(runs_dir))  # plan D9
         self.save(runs_dir)
 
     @staticmethod

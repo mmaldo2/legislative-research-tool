@@ -1,0 +1,30 @@
+{
+  "artifact": "round5_pairwise_payload_budget",
+  "plan": "docs/plans/2026-07-07-feat-lab-round5-transfer-widening-plan.md (D6)",
+  "format": "positions-2col: legend{id_prefix,options,columns}+[suffix,option_idx] rows",
+  "members": {
+    "B001278": {
+      "records": 1210,
+      "chars": 15947,
+      "tokens_qwen35_4b": 12174
+    },
+    "A000148": {
+      "records": 1210,
+      "chars": 15937,
+      "tokens_qwen35_4b": 12172
+    },
+    "A000055": {
+      "records": 1210,
+      "chars": 15937,
+      "tokens_qwen35_4b": 12172
+    }
+  },
+  "p_max_tokens": 12174,
+  "formula": {
+    "two_p_plus_ctx_plus_reserve": 27666,
+    "window": 65536,
+    "budget_with_10pct_headroom": 58982,
+    "PASS": true,
+    "target_14k_per_member": true
+  }
+}

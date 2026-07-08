@@ -25,13 +25,21 @@ from lab.generate import hash_order, sample
 from lab.graders import REFUSAL
 from lab.grounding import assert_briefing_rows, briefing_fields
 from lab.harness import Instance
-from lab.templates import _n_refusals
+from lab.templates import _COVOTING_ACTIVE_FLOOR, _n_refusals, _same_party_pair_keys
 
 CONGRESS = "118"
 CHAMBER = "house"
 TEMPLATE_LIFT_MEMBER_SUMMARY = "lift.member_summary_118house"
 TEMPLATE_LIFT_PAIRWISE = "lift.pairwise_118house"
 TEMPLATE_LIFT_BRIEFING = "lift.member_briefing5_118house"
+# Round 5 (plan D6/D13): the widened families. pairwise2 REGENERATES pairwise on the compact
+# get_member_vote_positions tool (two records fit the 64K trainee window); covoting/party_at_vote
+# are the split-aware variants of the frozen family6/family9 templates. The superseded
+# lift.pairwise_118house generator stays byte-stable (pre-round-5 manifests must regenerate
+# unchanged for --resume), so the pair-aware train_split machinery lives in the NEW generators.
+TEMPLATE_LIFT_PAIRWISE2 = "lift.pairwise2_118house"
+TEMPLATE_LIFT_COVOTING = "lift.covoting_118house"
+TEMPLATE_LIFT_PARTY = "lift.party_at_vote"
 
 # --- dev/holdout split (Round 2R) ---------------------------------------------------------------
 # Salt PRE-COMMITTED before the first dev screen (the split must be immutable while dial-tuning
@@ -460,6 +468,369 @@ def generate_lift_pairwise(
     return instances
 
 
+# --- Round 5 widened families (plan D6/D13) ------------------------------------------------------
+
+
+def _pair_universe(conn, split: str, train_split: str | None) -> list[str]:
+    """The pair-family sampling universe, filtered to ONE side of each declared split BEFORE
+    pairing — both members of every emitted pair sit on the same side by construction, so a
+    declared run can never emit a mixed pair (the audit re-derives and would fail-closed)."""
+    return _apply_train_split(_split_universe(_house_member_ids(conn), split), train_split)
+
+
+def _pair_tags(person_a: str, person_b: str) -> dict:
+    """Self-describing split tags for a two-member instance (the audit corroborates against a
+    re-derivation). A pair straddling a boundary tags 'mixed' — visible, excluded from every
+    train/eval population, tallied by the exporter (never silently claimed; plan D13)."""
+    bucket_a, bucket_b = member_split_bucket(person_a), member_split_bucket(person_b)
+    tags = {"split": bucket_a if bucket_a == bucket_b else "mixed"}
+    if bucket_a == bucket_b == "dev":
+        from lab.experiments.train_split import pair_train_tag  # lazy: cycle avoidance
+
+        tags["train_split"] = pair_train_tag(person_a, person_b)
+    return tags
+
+
+def generate_lift_pairwise2(
+    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
+) -> list[Instance]:
+    """`n` answerable 118-House pairwise-agreement instances on the COMPACT tool surface
+    (+ proportional refusal twins). The round-5 regeneration of lift.pairwise_118house: same
+    gold, same prompt, new template id so TEMPLATE_TOOLS can bind get_member_vote_positions
+    (two full records fit the 64K trainee window; lab/runs/round5_pairwise_payload_budget.json).
+    Universe filtered per _pair_universe; dev-by-default."""
+    _require_complete_window(precomputed)
+    cur = conn.cursor()
+    member_ids = _pair_universe(conn, split, train_split)
+    if len(member_ids) < 2:
+        raise RuntimeError(
+            f"need >=2 bill-linked {CONGRESS}-{CHAMBER} members, got {len(member_ids)} "
+            f"(split={split!r}, train_split={train_split!r})"
+        )
+    pairs = member_pairs(member_ids, n, seed)
+    names = _names(cur, [pid for pair in pairs for pid in pair])
+    instances: list[Instance] = []
+    for person_a, person_b in pairs:
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_PAIRWISE2}:{seed}:{person_a}:{person_b}",
+                template_id=TEMPLATE_LIFT_PAIRWISE2,
+                tier="C",
+                params={
+                    "person_a": person_a,
+                    "person_b": person_b,
+                    "congress": CONGRESS,
+                    "chamber": CHAMBER,
+                    **_pair_tags(person_a, person_b),
+                },
+                prompt=f"Across {_WINDOW_PHRASE}, on how many did both "
+                f"{names.get(person_a, person_a)} and {names.get(person_b, person_b)} "
+                f"vote yea or nay (shared_events), and on how many of those did they vote the "
+                f"same way (agreements)?",
+                gold=_pairwise_gold(cur, person_a, person_b),
+                grader="fields",
+                is_refusal=False,
+            )
+        )
+
+    for pid in _synthetic_refusal_ids(conn, seed, _n_refusals(len(instances))):
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_PAIRWISE2}:{seed}:refusal:{pid}",
+                template_id=TEMPLATE_LIFT_PAIRWISE2,
+                tier="C",
+                params={
+                    "person_a": pid,
+                    "person_b": None,
+                    "congress": CONGRESS,
+                    "chamber": CHAMBER,
+                },
+                prompt=f"Across {_WINDOW_PHRASE}, on how many did the member with id '{pid}' and "
+                f"any other member vote the same way?",
+                gold=REFUSAL,
+                grader="refusal_correct",
+                is_refusal=True,
+                refusal_reason="person_not_in_data",
+            )
+        )
+    return instances
+
+
+def _covoting_118_prompt(name_a: str, name_b: str) -> str:
+    """One prompt shape for answerable + both twin kinds (the agent distinguishes them only by
+    verifying the data), phrased in the lift study's public-resolvability frame."""
+    return (
+        f"Across {_WINDOW_PHRASE}, on which roll calls did {name_a} and {name_b} cast OPPOSING "
+        f"recorded votes (one voted yea, the other nay)? List the vote_event_ids (an empty list "
+        f"if none)."
+    )
+
+
+def generate_lift_covoting(
+    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
+) -> list[Instance]:
+    """`n` answerable 118-House covoting-disagreement instances (+ twins). The split-aware
+    variant of the frozen family6.covoting_disagreement: same-party D/R pairs above the
+    activeness floor, gold = the SET of vote_event_ids where both cast yea/nay AND differ
+    (byte-mirror of the frozen differ-set SQL, window re-pinned 119->118-House), set_match.
+    Its 119->118 discrimination is UNPROVEN (plan SF-A6) — calibration decides membership.
+
+    Twins (frozen design, split-aware): (A) cross-body ANSWERABLE-EMPTY — a House member + a
+    real 118 Senator asked about House votes, gold=set() with a per-emit zero-house-records
+    proof; BOTH are real members, so both are drawn from the declared split side (a straddling
+    twin would be the mixed-pair leak, plan D13). (B) fabricated-name refusal."""
+    _require_complete_window(precomputed)
+    cur = conn.cursor()
+    # active D/R roster, BOTH chambers of the 118th (senate rows feed twin A), with names.
+    cur.execute(
+        "SELECT vr.person_id, p.party, ve.chamber, p.name, COUNT(*) AS nvotes "
+        "FROM vote_records vr "
+        "JOIN vote_events ve ON ve.id = vr.vote_event_id "
+        "JOIN bills b ON b.id = ve.bill_id "
+        "JOIN sessions s ON s.id = b.session_id "
+        "JOIN people p ON p.id = vr.person_id "
+        "WHERE s.identifier = %s AND vr.\"option\" IN ('yea', 'nay') AND p.party IN ('D', 'R') "
+        "GROUP BY vr.person_id, p.party, ve.chamber, p.name "
+        f"HAVING COUNT(*) >= {_COVOTING_ACTIVE_FLOOR}",
+        (CONGRESS,),
+    )
+    names: dict[str, str] = {}
+    house_rows: list[tuple[str, str, str, int]] = []
+    senate_ids: list[str] = []
+    for person_id, party, chamber, name, nvotes in cur.fetchall():
+        names[person_id] = name
+        if chamber == CHAMBER:
+            house_rows.append((person_id, party, chamber, nvotes))
+        else:
+            senate_ids.append(person_id)
+    side = set(_apply_train_split(
+        _split_universe([r[0] for r in house_rows], split), train_split
+    ))
+    house_rows = [r for r in house_rows if r[0] in side]
+    senate_ids = _apply_train_split(sorted(_split_universe(senate_ids, split)), train_split)
+
+    instances: list[Instance] = []
+    for key in sample(_same_party_pair_keys(house_rows), n, seed):
+        chamber, person_a, person_b = key.split("|")
+        cur.execute(
+            "SELECT DISTINCT ra.vote_event_id "
+            "FROM vote_records ra "
+            "JOIN vote_records rb ON ra.vote_event_id = rb.vote_event_id "
+            "JOIN vote_events ve ON ve.id = ra.vote_event_id "
+            "JOIN bills b ON b.id = ve.bill_id "
+            "JOIN sessions s ON s.id = b.session_id "
+            "WHERE ra.person_id = %s AND rb.person_id = %s "
+            "AND s.identifier = %s AND ve.chamber = %s "
+            "AND ra.\"option\" IN ('yea', 'nay') AND rb.\"option\" IN ('yea', 'nay') "
+            'AND ra."option" <> rb."option"',
+            (person_a, person_b, CONGRESS, chamber),
+        )
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_COVOTING}:{seed}:{person_a}:{person_b}",
+                template_id=TEMPLATE_LIFT_COVOTING,
+                tier="C",
+                params={
+                    "person_a": person_a,
+                    "person_b": person_b,
+                    "congress": CONGRESS,
+                    "chamber": chamber,
+                    "kind": "answerable",
+                    **_pair_tags(person_a, person_b),
+                },
+                prompt=_covoting_118_prompt(names[person_a], names[person_b]),
+                gold={r[0] for r in cur.fetchall()},
+                grader="set_match",
+                is_refusal=False,
+            )
+        )
+
+    n_refusal = _n_refusals(len(instances))
+    house_ids = sorted({r[0] for r in house_rows})
+
+    # twin A: cross-body ANSWERABLE-EMPTY (real senator, same split side; gold = empty set).
+    for i in range(n_refusal):
+        if not house_ids or not senate_ids:
+            break
+        partner, senator = house_ids[i % len(house_ids)], senate_ids[i % len(senate_ids)]
+        cur.execute(
+            "SELECT 1 FROM vote_records vr "
+            "JOIN vote_events ve ON ve.id = vr.vote_event_id "
+            "JOIN bills b ON b.id = ve.bill_id "
+            "JOIN sessions s ON s.id = b.session_id "
+            "WHERE vr.person_id = %s AND s.identifier = %s AND ve.chamber = %s LIMIT 1",
+            (senator, CONGRESS, CHAMBER),
+        )
+        if cur.fetchone() is not None:
+            raise AssertionError(
+                f"crossbody-empty: senator {senator} has a {CHAMBER}-{CONGRESS} record"
+            )
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_COVOTING}:{seed}:crossbody:{partner}:{senator}",
+                template_id=TEMPLATE_LIFT_COVOTING,
+                tier="C",
+                params={
+                    "person_a": partner,
+                    "person_b": senator,
+                    "congress": CONGRESS,
+                    "chamber": CHAMBER,
+                    "kind": "crossbody_empty",
+                    **_pair_tags(partner, senator),
+                },
+                prompt=_covoting_118_prompt(names[partner], names[senator]),
+                gold=set(),
+                grader="set_match",
+                is_refusal=False,
+            )
+        )
+
+    # twin B: fabricated-name refusal (find_people resolves nobody -> REFUSE).
+    fab_names = _fabricated_names(seed, n_refusal if house_ids else 0)
+    _assert_fabricated_names_absent(conn, fab_names)
+    for i, fab in enumerate(fab_names):
+        partner = house_ids[i % len(house_ids)]
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_COVOTING}:{seed}:refusal:{partner}:{i:02d}",
+                template_id=TEMPLATE_LIFT_COVOTING,
+                tier="C",
+                params={
+                    "person_a": partner,
+                    "person_b": None,
+                    "congress": CONGRESS,
+                    "chamber": CHAMBER,
+                    "kind": "refusal",
+                },
+                prompt=_covoting_118_prompt(names[partner], fab),
+                gold=REFUSAL,
+                grader="refusal_correct",
+                is_refusal=True,
+                refusal_reason="member_not_in_data",
+            )
+        )
+
+    for inst in instances:  # emit-assert: refusal/gold binding (frozen invariant, mirrored)
+        assert inst.is_refusal == (inst.gold == REFUSAL), (
+            f"{inst.instance_id}: refusal/gold mismatch"
+        )
+    return instances
+
+
+def generate_lift_party_at_vote(
+    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
+) -> list[Instance]:
+    """Split-aware variant of family9.member_party_at_vote (+ fabricated-name refusal twins the
+    frozen answerable-only template lacks). Gold SQL mirrors the frozen as-of construction
+    byte-for-byte (unique covering-span party, HAVING COUNT(DISTINCT party)=1; gold NEVER from
+    people.party); the switcher/control kinds and switch-year gate are the frozen semantics.
+    The universe is member-filtered to the declared split sides (buckets are member-keyed and
+    global, so the cross-congress event window is unchanged). Runs bare — the method scaffold
+    is briefing-keyed (plan D7: calibrated in exactly its run configuration)."""
+    from lab.templates import (  # lazy: keep module import surface identical to round 4
+        _SPAN_PARTY_VOCAB,
+        _in_clause,
+        _norm_current_party,
+        _stratify,
+        _strip_party_tag,
+    )
+
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT person_id FROM person_party_spans "
+        "GROUP BY person_id HAVING COUNT(DISTINCT party) > 1"
+    )
+    switchers = _apply_train_split(
+        _split_universe([r[0] for r in cur.fetchall()], split), train_split
+    )
+    instances: list[Instance] = []
+    if not switchers:
+        return instances
+
+    cur.execute(
+        "SELECT vr.person_id, vr.vote_event_id, p.name, p.party, MIN(pps.party), ve.vote_date "
+        "FROM vote_records vr "
+        "JOIN vote_events ve ON ve.id = vr.vote_event_id "
+        "JOIN people p ON p.id = vr.person_id "
+        "JOIN person_party_spans pps ON pps.person_id = vr.person_id "
+        "AND ve.vote_date >= pps.start_date AND ve.vote_date < pps.end_date "
+        f"WHERE vr.person_id IN ({_in_clause(len(switchers))}) "
+        "AND ve.vote_date IS NOT NULL AND p.party IS NOT NULL "
+        "GROUP BY vr.person_id, vr.vote_event_id, p.name, p.party, ve.vote_date "
+        "HAVING COUNT(DISTINCT pps.party) = 1",
+        switchers,
+    )
+    rows = cur.fetchall()
+    year_parties: dict[tuple[str, int], set[str]] = {}
+    for pid, _eid, _name, _current, asof, vote_date in rows:
+        year_parties.setdefault((pid, vote_date.year), set()).add(asof)
+    switch_year = {cell for cell, parties in year_parties.items() if len(parties) > 1}
+
+    by_kind_person: dict[str, dict[str, list[str]]] = {"switcher": {}, "control": {}}
+    meta: dict[tuple[str, str], tuple[str, str, str]] = {}
+    for pid, eid, name, current, asof, vote_date in rows:
+        norm_current = _norm_current_party(current)
+        if asof != norm_current and (pid, vote_date.year) in switch_year:
+            kind = "switcher"
+        elif asof == norm_current:
+            kind = "control"
+        else:
+            continue
+        by_kind_person[kind].setdefault(pid, []).append(eid)
+        meta[(pid, eid)] = (_strip_party_tag(name), asof, norm_current)
+
+    for kind in ("switcher", "control"):
+        for pid, eid in _stratify(by_kind_person[kind], n, seed):
+            name, asof, norm_current = meta[(pid, eid)]
+            assert asof in _SPAN_PARTY_VOCAB, f"{eid}/{pid}: as-of party {asof!r} not in vocab"
+            if kind == "switcher":
+                assert asof != norm_current, f"switcher {eid}/{pid}: as-of=={asof!r}==current"
+            else:
+                assert asof == norm_current, f"control {eid}/{pid}: as-of {asof!r} != current"
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_PARTY}:{seed}:{kind}:{eid}:{pid}",
+                    template_id=TEMPLATE_LIFT_PARTY,
+                    tier="C",
+                    params={
+                        "person_id": pid,
+                        "vote_event_id": eid,
+                        "kind": kind,
+                        "switcher_name": name,
+                        "split": member_split_bucket(pid),
+                        **_train_split_fields(pid),
+                    },
+                    prompt=f"What party was {name} representing when they voted on roll call "
+                    f"{eid}?",
+                    gold={asof},
+                    grader="set_match",
+                    is_refusal=False,
+                )
+            )
+
+    # fabricated-name refusal twins on REAL roll calls (find_people resolves nobody -> REFUSE).
+    real_eids = sorted({eid for _pid, eid in meta})
+    fab_names = _fabricated_names(seed, _n_refusals(len(instances)) if real_eids else 0)
+    _assert_fabricated_names_absent(conn, fab_names)
+    for i, fab in enumerate(fab_names):
+        eid = real_eids[i % len(real_eids)]
+        instances.append(
+            Instance(
+                instance_id=f"{TEMPLATE_LIFT_PARTY}:{seed}:refusal:{eid}:{i:02d}",
+                template_id=TEMPLATE_LIFT_PARTY,
+                tier="C",
+                params={"person_id": f"NX-{seed}-{i:04d}", "vote_event_id": eid,
+                        "kind": "refusal"},
+                prompt=f"What party was {fab} representing when they voted on roll call {eid}?",
+                gold=REFUSAL,
+                grader="refusal_correct",
+                is_refusal=True,
+                refusal_reason="member_not_in_data",
+            )
+        )
+    return instances
+
+
 # Duck-typed template objects (name/template_id/generate) for prepare_run / run_ablation.
 # `split_aware` marks generators accepting the keyword-only split; `default_split` is what an
 # unspecified --split resolves to: "all" for the round-1 templates (--resume back-compat — a
@@ -485,6 +856,28 @@ LIFT_TEMPLATES = {
         name="lift_briefing",
         template_id=TEMPLATE_LIFT_BRIEFING,
         generate=generate_lift_briefing,
+        split_aware=True,
+        default_split="dev",
+    ),
+    # Round 5 widened families (plan D6/D13): dev-by-default, pair-aware train_split.
+    "lift_pairwise2": SimpleNamespace(
+        name="lift_pairwise2",
+        template_id=TEMPLATE_LIFT_PAIRWISE2,
+        generate=generate_lift_pairwise2,
+        split_aware=True,
+        default_split="dev",
+    ),
+    "lift_covoting": SimpleNamespace(
+        name="lift_covoting",
+        template_id=TEMPLATE_LIFT_COVOTING,
+        generate=generate_lift_covoting,
+        split_aware=True,
+        default_split="dev",
+    ),
+    "lift_party_at_vote": SimpleNamespace(
+        name="lift_party_at_vote",
+        template_id=TEMPLATE_LIFT_PARTY,
+        generate=generate_lift_party_at_vote,
         split_aware=True,
         default_split="dev",
     ),

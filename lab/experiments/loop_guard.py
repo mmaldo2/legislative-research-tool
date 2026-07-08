@@ -31,8 +31,10 @@ COMMIT_ALLOWLIST_PREFIXES = ("lab/harness_mechanisms.py", "docs/loops/")
 
 # The pinned contract hash (normalized; test_hashes.py::TestGoldenValues is the same
 # constant's other home — both must move together, deliberately, or not at all). Moved once
-# at REV 4.9 (Round 4, declared: scoring.training_reward joins the hashed surface).
-CONTRACT_HASH_PIN = "097f30f3882e2ce5ee80219fe979b99865525601ace72f22d1b4c0d457320d17"
+# at REV 4.9 (Round 4, declared: scoring.training_reward joins the hashed surface) and once
+# at REV 5.0 (Round 5, declared: set-shaped grounding + the widened families' parsers and
+# recomputers; docs/plans/2026-07-07-rev5.0-round5-contract-bump.md).
+CONTRACT_HASH_PIN = "3eef3a7e3d40e413ab53658b61e9d42da4108f8d5d1862d312ed47084f716a40"
 
 
 def _now() -> str:

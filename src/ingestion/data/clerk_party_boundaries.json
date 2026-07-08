@@ -1,0 +1,47 @@
+{
+  "artifact": "clerk_party_boundaries",
+  "generated_by": "scripts/clerk_party_sweep.py (machine-generated; never hand-edit)",
+  "rule": "recorded-party precedence (src/ingestion/clerk_boundaries.py)",
+  "overrides": [
+    {
+      "person_id": "A000367",
+      "yaml_boundary": "2020-05-01",
+      "corrected": "2020-10-03",
+      "rule": "recorded_after_yaml",
+      "n_old_evidence": 307,
+      "n_new_evidence": 0
+    },
+    {
+      "person_id": "K000401",
+      "yaml_boundary": "2026-03-09",
+      "corrected": "2026-03-19",
+      "rule": "recorded_after_yaml",
+      "n_old_evidence": 211,
+      "n_new_evidence": 72
+    },
+    {
+      "person_id": "M001183",
+      "yaml_boundary": "2024-05-31",
+      "corrected": "2024-06-06",
+      "rule": "recorded_after_yaml",
+      "n_old_evidence": 69,
+      "n_new_evidence": 14
+    },
+    {
+      "person_id": "S001191",
+      "yaml_boundary": "2022-12-09",
+      "corrected": "2022-12-23",
+      "rule": "recorded_after_yaml",
+      "n_old_evidence": 52,
+      "n_new_evidence": 31
+    },
+    {
+      "person_id": "V000133",
+      "yaml_boundary": "2019-12-19",
+      "corrected": "2019-12-20",
+      "rule": "recorded_after_yaml",
+      "n_old_evidence": 301,
+      "n_new_evidence": 113
+    }
+  ]
+}

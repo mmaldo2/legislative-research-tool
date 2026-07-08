@@ -21,8 +21,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lab.experiments.lift_instances import (
+    TEMPLATE_LIFT_COVOTING,
     TEMPLATE_LIFT_MEMBER_SUMMARY,
     TEMPLATE_LIFT_PAIRWISE,
+    TEMPLATE_LIFT_PAIRWISE2,
+    TEMPLATE_LIFT_PARTY,
 )
 from lab.graders import REFUSAL
 from lab.harness import Instance
@@ -357,6 +360,25 @@ TEMPLATE_TOOLS[_LIFT_BRIEFING] = [
     "get_member_voting_record_detailed",
 ]
 
+# Round 5 (plan D6/D13) — the widened families. pairwise2 reuses the frozen pairwise ANSWER
+# contract verbatim but binds the COMPACT member tool (distinct tool name -> the grounding
+# parser's name-keyed allowlist sees one payload shape; two records fit the 64K trainee window).
+# covoting/party_at_vote alias their frozen set_match contracts; the covoting variant also moves
+# to the compact tool (same two-record window pressure). party_at_vote keeps the frozen
+# event-keyed surface.
+GOLD_KEYS[TEMPLATE_LIFT_PAIRWISE2] = GOLD_KEYS["family1.pairwise_agreement"]
+NUMERIC_FIELDS[TEMPLATE_LIFT_PAIRWISE2] = NUMERIC_FIELDS["family1.pairwise_agreement"]
+SUBMIT_SCHEMAS[TEMPLATE_LIFT_PAIRWISE2] = SUBMIT_SCHEMAS["family1.pairwise_agreement"]
+TEMPLATE_TOOLS[TEMPLATE_LIFT_PAIRWISE2] = ["find_people", "get_member_vote_positions"]
+
+SET_MATCH_FIELD[TEMPLATE_LIFT_COVOTING] = SET_MATCH_FIELD["family6.covoting_disagreement"]
+SUBMIT_SCHEMAS[TEMPLATE_LIFT_COVOTING] = SUBMIT_SCHEMAS["family6.covoting_disagreement"]
+TEMPLATE_TOOLS[TEMPLATE_LIFT_COVOTING] = ["find_people", "get_member_vote_positions"]
+
+SET_MATCH_FIELD[TEMPLATE_LIFT_PARTY] = SET_MATCH_FIELD["family9.member_party_at_vote"]
+SUBMIT_SCHEMAS[TEMPLATE_LIFT_PARTY] = SUBMIT_SCHEMAS["family9.member_party_at_vote"]
+TEMPLATE_TOOLS[TEMPLATE_LIFT_PARTY] = TEMPLATE_TOOLS["family9.member_party_at_vote"]
+
 
 def research_tool_for(name: str) -> dict:
     """The product RESEARCH_TOOLS def for a tool name (lazy import keeps product code off the
@@ -519,6 +541,8 @@ def _fold_party(answer: str) -> str:
 # existing list-gate + identity fold (byte-identical behavior, tests stay green). One registry, not
 # two parallel maps: scalar-acceptance and the party-fold are co-extensive for this template.
 SET_MATCH_SCALAR_FOLD = {"family9.member_party_at_vote": _fold_party}
+# Round 5: the split-aware family9 variant inherits the scalar-accept + party fold verbatim.
+SET_MATCH_SCALAR_FOLD[TEMPLATE_LIFT_PARTY] = SET_MATCH_SCALAR_FOLD["family9.member_party_at_vote"]
 
 
 def coerce(grader: str, template_id: str, payload: dict):

@@ -27,7 +27,7 @@ import json
 from statistics import mean
 from typing import Any
 
-from lab.graders import _match_field
+from lab.graders import _match_field, _norm
 
 # Apparatus-failure subtypes (mirrors lift_analysis._INFRA_SUBTYPES): an infra row is excluded
 # from grounding at the gate, making "infra rows never reach grounding" an enforced invariant
@@ -98,12 +98,57 @@ def _parse_member_record_detailed(payload: dict) -> list[dict]:
     return recs
 
 
+def _parse_member_positions(payload: dict) -> list[dict]:
+    """Compact 2-col shape (get_member_vote_positions, REV 5.0): legend {id_prefix, options,
+    columns} + rows of [vote_event_id_suffix, option_idx] — positions only, no event context."""
+    pid = payload["person_id"]
+    congress, chamber = _window(payload)
+    legend = payload["legend"]
+    prefix, options = legend["id_prefix"], legend["options"]
+    return [
+        {
+            "vote_event_id": prefix + suffix,
+            "person_id": pid,
+            "congress": congress,
+            "chamber": chamber,
+            "option": options[o_idx],
+        }
+        for suffix, o_idx in payload["rows"]
+    ]
+
+
+def _parse_vote_event(payload: dict) -> list[dict]:
+    """Event shape (get_vote_event, REV 5.0 — the family9 evidence channel): official event
+    context + per-member rows carrying the VOTE-TIME (as-of) ``party``, which joins the
+    normalized record shape as an optional key. The event payload names no congress; the
+    window-tolerant ``_scoped`` treats a None window field as consistent."""
+    eid = payload["vote_event_id"]
+    return [
+        {
+            "vote_event_id": eid,
+            "person_id": r["person_id"],
+            "congress": None,
+            "chamber": payload.get("chamber"),
+            "option": r.get("option"),
+            "party": r.get("party"),
+            "result": payload.get("result"),
+            "yes_count": payload.get("yes_count"),
+            "no_count": payload.get("no_count"),
+            "motion_text": payload.get("motion_text"),
+        }
+        for r in payload["records"]
+    ]
+
+
 # EXPLICIT ALLOWLIST — ours-surface domain tools only. Web tools are never provisioned here, so a
 # web trajectory parses to zero records -> grounded=None (the allowlist, not a result:None shape,
 # is the invariant; the real-web-fixture test pins it against a non-None fetch_url body).
 _OURS_TOOL_PARSERS = {
     "get_member_voting_record": _parse_member_record,
     "get_member_voting_record_detailed": _parse_member_record_detailed,
+    # REV 5.0 (the single round-5 movement): the compact pair tool + the family9 event tool.
+    "get_member_vote_positions": _parse_member_positions,
+    "get_vote_event": _parse_vote_event,
 }
 
 
@@ -328,6 +373,45 @@ def _recompute_briefing(params: dict, records: list[dict]) -> dict | None:
     return briefing_fields(ctx_rows)
 
 
+def _recompute_covoting(params: dict, records: list[dict]) -> set | None:
+    """REV 5.0: the covoting disagreement SET over both members' scoped records — events where
+    both cast a yea/nay AND the options differ. BOTH scopes required (the pairwise precedent):
+    an empty partner scope is "cannot reconcile", never "verified empty" — treating it as empty
+    would credit a blind [] answer with grounded=1.0 (the lazy-empty exploit). Consequence,
+    pinned in REV 5.0 §2: the crossbody-empty twin grounds to None BY DESIGN; probe/calibration
+    verdicts read kind=answerable cells only."""
+    ra = {
+        r["vote_event_id"]: r.get("option")
+        for r in _scoped(records, params, params.get("person_a"))
+    }
+    rb = {
+        r["vote_event_id"]: r.get("option")
+        for r in _scoped(records, params, params.get("person_b"))
+    }
+    if not ra or not rb:
+        return None
+    return {
+        ev
+        for ev, a_opt in ra.items()
+        if a_opt in ("yea", "nay") and rb.get(ev) in ("yea", "nay") and a_opt != rb.get(ev)
+    }
+
+
+def _recompute_party(params: dict, records: list[dict]) -> set | None:
+    """REV 5.0: the named (event, member)'s VOTE-TIME party from retrieved get_vote_event
+    evidence — a singleton set (set_match's shape). No evidence, or self-contradictory
+    evidence (>1 distinct party across retrieved rows), reconciles to None, never a guess."""
+    eid, pid = params.get("vote_event_id"), params.get("person_id")
+    parties = {
+        r.get("party")
+        for r in records
+        if r.get("vote_event_id") == eid and r.get("person_id") == pid and r.get("party")
+    }
+    if len(parties) != 1:
+        return None
+    return parties
+
+
 # Template-id dispatch is a SECOND frozen axis beside grader-name (once this file is hashed).
 # Pure table + hard ``None`` default + the GROUNDING_EXEMPT coverage test keep it growing only
 # deliberately.
@@ -335,22 +419,65 @@ _RECOMPUTERS = {
     "lift.member_summary_118house": _recompute_member_summary,
     "lift.pairwise_118house": _recompute_pairwise,
     "lift.member_briefing5_118house": _recompute_briefing,
+    # REV 5.0 (the single round-5 movement): the widened families.
+    "lift.pairwise2_118house": _recompute_pairwise,  # payload-agnostic; new tool, same fold
+    "lift.covoting_118house": _recompute_covoting,
+    "lift.party_at_vote": _recompute_party,
 }
+
+# REV 5.0: templates whose answers reconcile as SETS (Jaccard over _norm'd elements) rather
+# than per-field dicts. Membership here is contract semantics — the dict path stays
+# byte-identical for every template NOT listed.
+_SET_SHAPED = frozenset({"lift.covoting_118house", "lift.party_at_vote"})
 
 # Registered lift templates with NO recomputer must be listed here with a reason (the coverage
 # test walks solvers' lift registrations and requires membership in exactly one of the two).
 GROUNDING_EXEMPT: dict[str, str] = {}
 
 
+def _claimed_set(answer: Any) -> set | None:
+    """REV 5.0: normalize a set-shaped answer to its ``_norm``'d element set. A scalar string
+    is a singleton claim; an EMPTY list is a legitimate claim (the crossbody-empty answer);
+    anything else (dicts, None, non-scalar elements) is unreconcilable."""
+    if isinstance(answer, str):
+        return {_norm(answer)}
+    if isinstance(answer, (list, tuple, set, frozenset)):
+        out = set()
+        for x in answer:
+            if not isinstance(x, (str, int, float, bool)):
+                return None
+            out.add(_norm(x) if isinstance(x, str) else x)
+        return out
+    return None
+
+
 def ground_answer(template_id: str, params: dict, answer: Any, records: list[dict]) -> float | None:
-    """Fraction of the answer's fields that re-derive from the scoped retrieved records.
+    """Fraction of the answer that re-derives from the scoped retrieved records.
 
     Hard default ``None``: an unknown template never raises and never scores 0.0. ``None`` when
     the recomputer cannot reconcile (empty scope / missing member); a float in [0,1] otherwise —
-    0.0 means every field is contradicted by the agent's own retrieval."""
+    0.0 means the answer is wholly contradicted by the agent's own retrieval.
+
+    Two shapes (REV 5.0): templates in ``_SET_SHAPED`` reconcile as sets — grounded is the
+    Jaccard overlap |claimed ∩ derived| / |claimed ∪ derived| over ``_norm``'d elements
+    (both-empty = 1.0: an empty claim matching an empty derivation IS full reconciliation).
+    Every other template takes the round-2R fields path, byte-identical to REV 4.9 (the
+    round-4 replay regression pins this, not this comment)."""
     recompute = _RECOMPUTERS.get(template_id)
     if recompute is None:
         return None
+    if template_id in _SET_SHAPED:
+        claimed = _claimed_set(answer)
+        if claimed is None:
+            return None
+        derived = recompute(params or {}, records)
+        if derived is None:
+            return None
+        derived = {_norm(x) if isinstance(x, str) else x for x in derived}
+        union = claimed | derived
+        if not union:
+            return 1.0
+        return float(len(claimed & derived) / len(union))
     if not isinstance(answer, dict) or not answer:
         return None  # fields-shaped templates only in round 2R; non-dict answers unreconcilable
     derived = recompute(params or {}, records)

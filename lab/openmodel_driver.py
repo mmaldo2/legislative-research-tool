@@ -295,6 +295,13 @@ class OpenModelSolver:
         observations: list[dict] = []
         submit_box: list[dict] = []
         rejected_submits: list[dict] = []
+        # Round 5 (plan D10): full-fidelity message stream for SELF-DISTILLATION — the same
+        # sidecar shape solvers._asolve_sdk records (assistant turns as typed content parts +
+        # tool results in order), consumed by sft_corpus.stream_to_messages. Published via
+        # _extras, the single exit choke point (the round-4 clean-exit-missing-key bug is
+        # structurally unreachable here). Arguments are the POLICY'S OWN (pre-coercion) —
+        # demonstrations teach what the policy emitted, not what dispatch repaired.
+        message_stream: list[dict] = []
         self._episode_tokens = []
         deadline = None if self.timeout_s is None else time.monotonic() + self.timeout_s
 
@@ -328,6 +335,7 @@ class OpenModelSolver:
         def _extras(subtype: str) -> dict:
             return {
                 "trajectory": observations,
+                "message_stream": message_stream,
                 "raw": "\n".join(text_parts),
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "input_tokens": self.meter.prefill_tokens - ep_prefill0,
@@ -378,6 +386,19 @@ class OpenModelSolver:
             if turn.text:
                 text_parts.append(turn.text)
             messages.append(renderer.assistant_message(turn))
+            _content: list[dict] = []
+            if turn.text:
+                _content.append({"type": "text", "text": turn.text})
+            for _i, (_name, _args) in enumerate(turn.tool_calls):
+                _content.append(
+                    {
+                        "type": "tool_call",
+                        "id": f"t{len(self._episode_tokens)}-{_i}",
+                        "name": _name,
+                        "arguments": dict(_args),
+                    }
+                )
+            message_stream.append({"role": "assistant", "content": _content})
 
             if not turn.tool_calls:
                 # an ACTIONLESS turn (malformed tool-call syntax, prose-only, or empty): nudge
@@ -392,6 +413,7 @@ class OpenModelSolver:
                         "error_malformed_exhaustion" if streak_malformed else "error_no_submit"
                     )
                 messages.append(renderer.tool_result_message("parse_error", _MALFORMED_FEEDBACK))
+                message_stream.append({"role": "tool", "content": _MALFORMED_FEEDBACK})
                 continue
             consecutive_malformed = 0
             streak_malformed = False
@@ -414,6 +436,7 @@ class OpenModelSolver:
                             {"tool": "submit_answer", "arguments": dict(args), "result": feedback}
                         )
                         messages.append(renderer.tool_result_message(name, feedback))
+                        message_stream.append({"role": "tool", "content": feedback})
                         continue
                     observations.extend(events)
                     submit_box.append(dict(args))
@@ -421,10 +444,12 @@ class OpenModelSolver:
                     observations.append(
                         {"tool": "submit_answer", "arguments": dict(args), "result": ack}
                     )
+                    message_stream.append({"role": "tool", "content": ack})
                     return _salvaged("success")  # accepted submit — the pinned literal
                 coerced = coerce_args_to_schema(args, tool_schemas.get(name, {}))
                 result = await self._dispatch_tool(name, coerced, observations, sandbox_files)
                 messages.append(renderer.tool_result_message(name, result))
+                message_stream.append({"role": "tool", "content": result})
         return _salvaged("error_max_turns")
 
     async def _dispatch_tool(

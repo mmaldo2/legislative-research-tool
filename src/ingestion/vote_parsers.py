@@ -111,6 +111,10 @@ class ParsedVote:
     vote_date: date | None
     official: dict[str, int] = field(default_factory=dict)  # canonical-bucket -> count
     casts: list[tuple[str, str]] = field(default_factory=list)  # (bioguide name-id, raw vote)
+    # Clerk-RECORDED party per member key (house: bioguide; senate: LIS id) — the authoritative
+    # "party they were recorded under" for THIS vote (round-5 D7 recorded-party precedence).
+    # Additive field: casts' tuple shape is consumed elsewhere and stays untouched.
+    cast_parties: dict[str, str] = field(default_factory=dict)
 
 
 def parse_house_roll_xml(xml_text: str) -> ParsedVote | None:
@@ -144,6 +148,7 @@ def parse_house_roll_xml(xml_text: str) -> ParsedVote | None:
         }
 
     casts: list[tuple[str, str]] = []
+    cast_parties: dict[str, str] = {}
     for rv in root.findall(".//recorded-vote"):
         leg = rv.find("legislator")
         if leg is None:
@@ -152,6 +157,9 @@ def parse_house_roll_xml(xml_text: str) -> ParsedVote | None:
         vote = (rv.findtext("vote") or "").strip()
         if name_id and vote:
             casts.append((name_id, vote))
+            party = (leg.get("party") or "").strip()
+            if party:
+                cast_parties[name_id] = party
 
     return ParsedVote(
         chamber=CHAMBER_HOUSE,
@@ -165,6 +173,7 @@ def parse_house_roll_xml(xml_text: str) -> ParsedVote | None:
         vote_date=parse_house_action_date(_txt("action-date")),
         official=official,
         casts=casts,
+        cast_parties=cast_parties,
     )
 
 
@@ -284,11 +293,15 @@ def parse_senate_vote_xml(xml_text: str) -> ParsedVote | None:
         }
 
     casts: list[tuple[str, str]] = []
+    cast_parties: dict[str, str] = {}
     for m in root.findall(".//member"):
         lis = (m.findtext("lis_member_id") or "").strip()
         vc = (m.findtext("vote_cast") or "").strip()
         if lis and vc:
             casts.append((lis, vc))
+            party = (m.findtext("party") or "").strip()
+            if party:
+                cast_parties[lis] = party
 
     def _opt(tag: str) -> str | None:
         v = root.findtext(tag)
@@ -306,4 +319,5 @@ def parse_senate_vote_xml(xml_text: str) -> ParsedVote | None:
         vote_date=parse_senate_date(root.findtext("vote_date")),
         official=official,
         casts=casts,
+        cast_parties=cast_parties,
     )

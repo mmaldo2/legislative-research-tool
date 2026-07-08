@@ -1,0 +1,28 @@
+{
+  "artifact": "round5_rebuild_state",
+  "plan": "docs/plans/2026-07-07-feat-lab-round5-transfer-widening-plan.md (D9 \u2014 the DECLARED gold-provenance event)",
+  "rebuild_ts": "2026-07-07T22:35:15-07:00",
+  "person_party_spans_rows": 7636,
+  "overrides_applied": 5,
+  "gold_motion": {
+    "asof_party_changes": 137,
+    "by_person": {
+      "A000367": 114,
+      "S001191": 11,
+      "K000401": 6,
+      "V000133": 5,
+      "M001183": 1
+    },
+    "party_eligible_events": "UNCHANGED (sha 0befea798c0b9005... pre==post) \u2014 frozen party_breakdown/party_defection gold did NOT move",
+    "snapshots": [
+      "round5_gold_snapshot_prerebuild.json",
+      "round5_gold_snapshot_postrebuild.json"
+    ],
+    "known_cases": {
+      "K000401 us-house-119-2026-0088": "as-of now R == Clerk (bug doc Case 1 FIXED)",
+      "S001177 us-house-111-2009-0022": "as-of I unchanged; the Clerk XML records I \u2014 the bug doc's Case-2 Clerk claim was itself wrong (8 I + 194 D evidence, monotone at the YAML boundary)"
+    }
+  },
+  "sweep_report_sha256": "09ef3660a331e8ca50542d05ad072b01765f6ccdbe4130cbc10028241103d99b",
+  "vocab_decision": "recorded 'ID' normalized to 'I' (named-user decision 2026-07-07; templates._norm_current_party precedent)"
+}

@@ -78,7 +78,7 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
     handed to the export-side scan, never into any rendered text."""
     selected: dict = {}
     tallies = {"answerable_kept": 0, "refusal_kept": 0, "wrong_or_ungrounded": 0,
-               "apparatus_excluded": 0, "refusal_failed": 0}
+               "apparatus_excluded": 0, "refusal_failed": 0, "mixed_pair": 0}
     needles: dict = {}
     seen: dict = {}
     for row in trace_rows:
@@ -86,6 +86,13 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
         ordinal = seen.get(iid, 0)
         seen[iid] = ordinal + 1
         key = (iid, ordinal)
+        # Round 5 (plan D13): a two-member row straddling a split boundary belongs to NEITHER
+        # population — excluded and TALLIED (visible, never silently claimed). Applies to
+        # answerable pairs and the covoting crossbody twin alike (both carry real members).
+        row_params = row.get("params") or {}
+        if "mixed" in (row_params.get("split"), row_params.get("train_split")):
+            tallies["mixed_pair"] += 1
+            continue
         if row.get("is_refusal"):
             if row["verdict"]["passed"]:
                 selected[key] = "refusal_correct"
@@ -180,9 +187,10 @@ def _student_context_parts(template_id: str) -> tuple[str, list[dict]]:
     """The STUDENT's canonical episode birth — byte-identical to what OpenModelSolver builds
     at eval time (the matched-pair invariant, plan decision 7): system prompt + promoted-config
     scaffold text, and the same tool list."""
+    # Round 5 (plan D15): the previously-UNASSERTED inline copy — now the shared, import-time
+    # hash-asserted definition (the matched-pair student-context invariant's weakest link fixed).
     from lab.harness_frame import (
-        HarnessConfig,
-        MechanismSpec,
+        SCAFFOLD_PSGC_V1,
         render_scaffolds,
         resolve_scaffolds,
     )
@@ -194,13 +202,7 @@ def _student_context_parts(template_id: str) -> tuple[str, list[dict]]:
         submit_tool_for,
     )
 
-    cfg = HarnessConfig(
-        config_id="scaffold-psgc-v1",
-        pre_submit_validators=(MechanismSpec.make("pre_submit_grounding_check_freshpath"),),
-        max_rejections=2,
-        min_retry_headroom_s=150.0,
-        method_scaffolds=(MechanismSpec.make("briefing_method_recipe"),),
-    )
+    cfg = SCAFFOLD_PSGC_V1
     scaffold_text, _events = render_scaffolds(resolve_scaffolds(cfg), template_id)
     system_text = (
         _AGENT_SYSTEM_PROMPT + "\n\n" + scaffold_text if scaffold_text else _AGENT_SYSTEM_PROMPT
@@ -268,6 +270,7 @@ def render_corpus_conversation(template_id: str, prompt: str, turns: list[dict],
 def export_corpus(
     run_id: str,
     *,
+    generating_policy: dict,
     model: str = "Qwen/Qwen3.5-4B",
     renderer_name: str = "qwen3_5_disable_thinking",
     out_dir=None,
@@ -278,8 +281,28 @@ def export_corpus(
     `corpus_manifest_{run_id}.json` (counts, exclusion tallies, ZERO-HIT scan result, version
     stamps, module_hashes, Datum-level corpus hash). Gates RAISE on: mixed run signatures,
     split-audit failure, any scan hit, any think-tag row. Excluded-not-fatal (tallied):
-    paste-mode, student-context overflow, missing sidecar (crash-window orphans)."""
+    paste-mode, student-context overflow, missing sidecar (crash-window orphans).
+
+    Round 5 (plan D10): `generating_policy` is REQUIRED — every corpus is labeled with the
+    policy that produced its rows (teacher swap, never filter swap; unlabeled rows cannot
+    exist because the export refuses to run). Shape: {"kind": "teacher", "model": ...} for a
+    Claude-taught corpus, or {"kind": "self-distill", "adapter_id": <registered in
+    lab/experiments/arm_registry.py>} for rejection-sampled rows — the adapter's tinker path
+    + provenance ref are resolved from the registry and recorded (adapter lineage)."""
     import hashlib
+
+    if not isinstance(generating_policy, dict) or "kind" not in generating_policy:
+        raise ValueError("generating_policy must be a dict with a 'kind' (plan D10)")
+    generating_policy = dict(generating_policy)
+    if generating_policy["kind"] == "self-distill":
+        from lab.experiments.arm_registry import adapter as _adapter
+
+        rec = _adapter(generating_policy["adapter_id"])  # KeyError = unregistered lineage
+        generating_policy.setdefault("tinker_path", rec["tinker_path"])
+        generating_policy.setdefault("base_model", rec["base_model"])
+        generating_policy.setdefault("provenance", rec["provenance"])
+    elif generating_policy["kind"] != "teacher":
+        raise ValueError(f"unknown generating_policy kind {generating_policy['kind']!r}")
 
     from tinker_cookbook import renderers as cb_renderers
     from tinker_cookbook import tokenizer_utils
@@ -330,7 +353,6 @@ def export_corpus(
         paste_mode=0,
         think_tag=0,
         overflow_student_context=0,
-        mixed_pair=0,
         kept=0,
     )
     scan_hits: list[str] = []
@@ -393,6 +415,7 @@ def export_corpus(
         "source_run_id": run_id,
         "source_manifest_params": manifest.params,
         "grading_contract_hash": rows[0]["grading_contract_hash"],
+        "generating_policy": generating_policy,
         "tallies": tallies,
         "scan": "ZERO-HIT",
         "corpus_hash_datum_level": datum_hash.hexdigest(),
