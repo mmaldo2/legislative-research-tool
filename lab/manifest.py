@@ -53,6 +53,22 @@ _MODULE_HASH_FILES = (
 )
 
 
+# Round 5 (plan D9): the data-state marker. The person_party_spans rebuild moves DB state that
+# frozen gold SQL reads with NEITHER contract nor content hash moving — every round-5 manifest
+# therefore carries the rebuild artifact's identity so instance sets generated pre/post rebuild
+# are distinguishable. ONE committed artifact + THIS one helper (never bespoke per-manifest
+# plumbing); absent artifact -> None (pre-round-5 state, recorded as such).
+_DATA_STATE_ARTIFACT = "round5_rebuild_state.json"
+
+
+def data_state_marker(runs_dir: Path) -> dict | None:
+    p = Path(runs_dir) / _DATA_STATE_ARTIFACT
+    if not p.exists():
+        return None
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    return {k: doc[k] for k in ("rebuild_ts", "person_party_spans_rows", "overrides_applied")}
+
+
 def module_hashes() -> dict[str, str]:
     # content-normalized (CRLF->LF) like the frozen hashes: a Windows autocrlf re-smudge on
     # checkout must never read as "the module moved mid-run" (see trace.normalized_file_bytes).
@@ -102,6 +118,7 @@ class RunManifest(BaseModel):
         self.content_hash = new["content_hash"]
         self.dataset_fingerprint = new["dataset_fingerprint"]
         self.module_hashes = new["module_hashes"]
+        self.params.setdefault("data_state", data_state_marker(runs_dir))  # plan D9
         self.save(runs_dir)
 
     @staticmethod

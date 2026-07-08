@@ -54,6 +54,17 @@ DEFAULT_DB = "postgresql://legis:legis_dev@localhost:5432/legis"
 _HOUSE_ID = re.compile(r"^us-house-(\d+)-(\d+)-(\d+)$")
 _SENATE_ID = re.compile(r"^us-senate-(\d+)-(\d+)-(\d+)$")
 
+# Recorded-party synonym normalization (NAMED-USER DECISION 2026-07-07, first sweep's
+# surface-and-stop): the Senate LIS records Lieberman as "ID" (Independent Democrat) — the
+# codebase's established equivalence is templates._norm_current_party (ID -> I; "ID lives only
+# in current people.party, never in the spans"). Applied to CLERK-recorded values before any
+# comparison; the span side is already canonical {D,I,L,R}.
+_NORM_RECORDED = {"ID": "I"}
+
+
+def _norm_recorded(party: str) -> str:
+    return _NORM_RECORDED.get(party, party)
+
 
 def _connect():
     return psycopg2.connect(re.sub(r"\+asyncpg", "", os.environ.get("DATABASE_URL", DEFAULT_DB)))
@@ -109,12 +120,12 @@ def _recorded_party(xml_text: str, event_id: str, bio_to_lis: dict[str, str], bi
     """The recorded party for ONE member in one roll XML, or None if absent."""
     if event_id.startswith("us-house-"):
         parsed = parse_house_roll_xml(xml_text)
-        return parsed.cast_parties.get(bioguide) if parsed else None
-    parsed = parse_senate_vote_xml(xml_text)
-    if not parsed:
-        return None
-    lis = bio_to_lis.get(bioguide)
-    return parsed.cast_parties.get(lis) if lis else None
+        party = parsed.cast_parties.get(bioguide) if parsed else None
+    else:
+        parsed = parse_senate_vote_xml(xml_text)
+        lis = bio_to_lis.get(bioguide) if parsed else None
+        party = parsed.cast_parties.get(lis) if lis else None
+    return _norm_recorded(party) if party else None
 
 
 def _boundaries(cur) -> list[dict]:
@@ -246,6 +257,7 @@ def stage_b(cur, client, bio_to_lis, per_stratum: int, tallies) -> dict:
         for person_id, bioguide, asof in cur.fetchall():
             key = bioguide if event_id.startswith("us-house-") else bio_to_lis.get(bioguide)
             recorded = parsed.cast_parties.get(key) if key else None
+            recorded = _norm_recorded(recorded) if recorded else None
             if recorded is None or asof is None:
                 unmatched_members += 1
                 continue

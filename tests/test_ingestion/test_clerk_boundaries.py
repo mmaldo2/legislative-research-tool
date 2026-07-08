@@ -81,6 +81,8 @@ class TestDeriveCorrectedBoundary:
 
 class TestApplyBoundaryOverrides:
     def _kiley_spans(self):
+        # Kevin Kiley's real bioguide is K000401 (the sweep's live override corrected his
+        # boundary to 2026-03-19); this synthetic shape uses his span GEOMETRY.
         return [
             PartySpan("R", D(2023, 1, 3), D(2025, 1, 3)),
             PartySpan("R", D(2025, 1, 3), D(2026, 3, 9)),
@@ -90,10 +92,10 @@ class TestApplyBoundaryOverrides:
     def test_boundary_shift_moves_both_edges_and_stays_disjoint(self):
         anomalies: list = []
         out = _apply_boundary_overrides(
-            "K000389", self._kiley_spans(), {("K000389", "2026-03-09"): "2026-03-18"}, anomalies
+            "K000401", self._kiley_spans(), {("K000401", "2026-03-09"): "2026-03-18"}, anomalies
         )
         assert anomalies == []
-        _assert_disjoint("K000389", out)
+        _assert_disjoint("K000401", out)
         assert out[1] == PartySpan("R", D(2025, 1, 3), D(2026, 3, 18))
         assert out[2] == PartySpan("I", D(2026, 3, 18), D(2027, 1, 4))
 
@@ -114,19 +116,19 @@ class TestApplyBoundaryOverrides:
         spans = self._kiley_spans()
         anomalies: list = []
         out = _apply_boundary_overrides(
-            "K000389", spans, {("K000389", "2026-03-09"): "2028-01-01"}, anomalies
+            "K000401", spans, {("K000401", "2026-03-09"): "2028-01-01"}, anomalies
         )
         assert out == spans
         assert len(anomalies) == 1 and "outside" in anomalies[0][1]
 
     def test_no_overrides_is_identity(self):
         spans = self._kiley_spans()
-        assert _apply_boundary_overrides("K000389", spans, {}, []) is spans
+        assert _apply_boundary_overrides("K000401", spans, {}, []) is spans
 
     def test_unrelated_member_untouched(self):
         spans = self._kiley_spans()
         out = _apply_boundary_overrides(
-            "OTHER", spans, {("K000389", "2026-03-09"): "2026-03-18"}, []
+            "OTHER", spans, {("K000401", "2026-03-09"): "2026-03-18"}, []
         )
         assert out == spans
 
