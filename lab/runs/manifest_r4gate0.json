@@ -70,6 +70,12 @@
     "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-06_234723_424478.jsonl",
     "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_003856_399666.jsonl",
     "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_010445_399792.jsonl",
-    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_012952_612577.jsonl"
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_012952_612577.jsonl",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_131812_576547.jsonl",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_133900_707507.jsonl",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_135910_281406.jsonl",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_141850_857686.jsonl",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_142919_326599.jsonl",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_143914_236467.jsonl"
   ]
 }
