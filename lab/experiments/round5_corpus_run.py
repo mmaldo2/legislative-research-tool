@@ -73,6 +73,15 @@ MODES = {
         "plan": [("lift_pairwise2", 150, 2)],
         "policy": {"kind": "teacher", "model": TEACHER_MODEL},
     },
+    # r5teach2: covoting TOP-UP — r5teach0's rep1 (150 answerable) was entirely
+    # apparatus-dead (the pool wedge set in DURING covoting rep1, not at the pairwise2
+    # boundary as first believed); this single rep under the fixed runner restores the
+    # prereg's 150x2 volume. Launch AFTER r5teach1 (agent-sdk stays sequential).
+    "sonnet-covoting-topup": {
+        "run_id": "r5teach2",
+        "plan": [("lift_covoting", 150, 1)],
+        "policy": {"kind": "teacher", "model": TEACHER_MODEL},
+    },
     "distill": {
         "run_id": "r5dist0",
         "plan": [("lift_party_at_vote", 200, 1)],
