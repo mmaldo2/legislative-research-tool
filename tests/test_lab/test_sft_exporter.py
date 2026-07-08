@@ -64,6 +64,7 @@ class TestSelection:
             "wrong_or_ungrounded": 2,
             "apparatus_excluded": 2,
             "refusal_failed": 1,
+            "mixed_pair": 0,  # round-5 D13: two-member straddle exclusion (none in this set)
         }
         assert selected[("lift.t:1", 0)] == "training_reward"
         assert selected[("lift.t:r1", 0)] == "refusal_correct"

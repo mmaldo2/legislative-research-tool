@@ -78,7 +78,7 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
     handed to the export-side scan, never into any rendered text."""
     selected: dict = {}
     tallies = {"answerable_kept": 0, "refusal_kept": 0, "wrong_or_ungrounded": 0,
-               "apparatus_excluded": 0, "refusal_failed": 0}
+               "apparatus_excluded": 0, "refusal_failed": 0, "mixed_pair": 0}
     needles: dict = {}
     seen: dict = {}
     for row in trace_rows:
@@ -86,6 +86,13 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
         ordinal = seen.get(iid, 0)
         seen[iid] = ordinal + 1
         key = (iid, ordinal)
+        # Round 5 (plan D13): a two-member row straddling a split boundary belongs to NEITHER
+        # population — excluded and TALLIED (visible, never silently claimed). Applies to
+        # answerable pairs and the covoting crossbody twin alike (both carry real members).
+        row_params = row.get("params") or {}
+        if "mixed" in (row_params.get("split"), row_params.get("train_split")):
+            tallies["mixed_pair"] += 1
+            continue
         if row.get("is_refusal"):
             if row["verdict"]["passed"]:
                 selected[key] = "refusal_correct"
@@ -330,7 +337,6 @@ def export_corpus(
         paste_mode=0,
         think_tag=0,
         overflow_student_context=0,
-        mixed_pair=0,
         kept=0,
     )
     scan_hits: list[str] = []
