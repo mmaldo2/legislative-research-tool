@@ -13,7 +13,11 @@ from lab.ablation import run_matrix
 from lab.experiments.arm_registry import adapter
 from lab.harness_frame import SCAFFOLD_PSGC_V1
 
-RUN_ID = "r5brief0"
+RUN_ID = "r5brief0"  # v1/v2ep1 arms (historical). The r5sft1 arms run under r5brief1:
+# the tinker_runs save_state edit moved module_hashes after r5brief0 was stamped, and the
+# stamp guard correctly refuses to resume it — fresh id, the standard remedy. Instance
+# identity across run ids is guaranteed by the seed (pairing unaffected).
+RUN_ID_B = "r5brief1"
 GATE_SEED = 4530  # MUST equal r5gate_run.GATE_SEED — instance identity is the whole point
 _R5SFT1 = "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/sampler_weights"
 ARMS = {
@@ -36,7 +40,7 @@ if __name__ == "__main__":
         n=30,
         seed=GATE_SEED,
         repeats=3,
-        run_id=RUN_ID,
+        run_id=RUN_ID_B if sys.argv[1].startswith("v2b") else RUN_ID,
         split="dev",
         train_split="eval",
         harness_configs=[SCAFFOLD_PSGC_V1],
