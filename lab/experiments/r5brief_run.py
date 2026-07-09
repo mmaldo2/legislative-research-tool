@@ -15,12 +15,16 @@ from lab.harness_frame import SCAFFOLD_PSGC_V1
 
 RUN_ID = "r5brief0"
 GATE_SEED = 4530  # MUST equal r5gate_run.GATE_SEED — instance identity is the whole point
+_R5SFT1 = "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/sampler_weights"
 ARMS = {
     "v1": (adapter("r4sft0-ep2")["tinker_path"], "r4sft0-ep2"),
     "v2ep1": (
         "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/sampler_weights/r5sft0-ep1",
         "r5sft0-ep1",
     ),
+    # r5sft1 lineage (the user-ratified fresh 3-epoch retrain, 2026-07-09)
+    "v2b-ep2": (f"{_R5SFT1}/r5sft1-ep2", "r5sft1-ep2"),
+    "v2b-ep3": (f"{_R5SFT1}/r5sft1-ep3", "r5sft1-ep3"),
 }
 
 if __name__ == "__main__":
