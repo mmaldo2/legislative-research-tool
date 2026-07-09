@@ -128,6 +128,17 @@ def run_sft(
     training = service.create_lora_training_client(
         base_model=meta["model"], rank=lora_rank
     )
+    # CAPABILITY PREFLIGHT (round-5 lesson, user-directed 2026-07-09): validate every
+    # external assumption the run's FUTURE depends on BEFORE the paid loop, at ~$0. The
+    # r5sft0 lineage saved sampler weights only, and the continuation plan (epoch
+    # extension / RLVR-from-adapter) died on "sampler weights cannot be loaded for
+    # training" — discovered only AFTER $50 of training. Here: save training state at
+    # step 0 and LOAD it back, proving the save->continue cycle end-to-end for THIS
+    # lineage before any token is paid.
+    pre_path = training.save_state(name=f"{run_name}-preflight").result().path
+    service.create_training_client_from_state(str(pre_path))
+    print(f"[{run_name}] PREFLIGHT OK: save_state -> from_state round-trip ({pre_path})",
+          flush=True)
     checkpoints = []
     n_batches = math.ceil(len(datums) / batch_size)
     print(
@@ -147,8 +158,12 @@ def run_sft(
                 losses.append(loss)
         mean_loss = sum(losses) / len(losses) if losses else None
         path = training.save_weights_for_sampler(name=f"{run_name}-ep{epoch + 1}").result().path
-        checkpoints.append((epoch + 1, str(path), mean_loss))
-        print(f"[{run_name}] epoch {epoch + 1}: loss={mean_loss} -> {path}", flush=True)
+        # Round 5 (user-ratified): ALSO save training state per epoch — sampler weights
+        # cannot seed continued training (epoch extensions, RLVR-from-adapter); these can.
+        state = training.save_state(name=f"{run_name}-state-ep{epoch + 1}").result().path
+        checkpoints.append((epoch + 1, str(path), mean_loss, str(state)))
+        print(f"[{run_name}] epoch {epoch + 1}: loss={mean_loss} -> {path} "
+              f"(state: {state})", flush=True)
     out = {
         "checkpoints": checkpoints,
         "meta": {k: v for k, v in meta.items() if k != "source_manifest"},

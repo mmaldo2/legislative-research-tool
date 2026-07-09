@@ -16,17 +16,27 @@ MANIFESTS = [
 ]
 
 if __name__ == "__main__":
+    import sys
+
+    # r5sft0 (2 epochs, $60 cap) was the original invocation; r5sft1 is the user-ratified
+    # 2026-07-09 fresh 3-epoch retrain WITH save_state per epoch (the warm-start from
+    # sampler weights is impossible by design — capability preflight now built into
+    # run_sft itself).
+    run_name = sys.argv[1] if len(sys.argv) > 1 else "r5sft0"
+    epochs = int(sys.argv[2]) if len(sys.argv) > 2 else 2
+    cap = float(sys.argv[3]) if len(sys.argv) > 3 else 60.0
     result = run_sft(
         MANIFESTS,
-        epochs=2,  # user-ratified deviation from the pinned 4 (REV 5.2 §7)
+        epochs=epochs,
         batch_size=16,
         lora_rank=32,
-        cap_usd=60.0,
-        run_name="r5sft0",
+        cap_usd=cap,
+        run_name=run_name,
     )
-    out = Path("lab/runs/sft_r5sft0.json")
+    out = Path(f"lab/runs/sft_{run_name}.json")
     out.write_text(json.dumps(result, indent=2, default=str) + "\n", encoding="utf-8")
     print(f"WROTE {out}", flush=True)
-    for ep, path, loss in result["checkpoints"]:
-        print(f"  ep{ep}: {path} loss={loss}", flush=True)
-    print("R5SFT0 TRAINING COMPLETE", flush=True)
+    for ckpt in result["checkpoints"]:
+        print(f"  ep{ckpt[0]}: {ckpt[1]} loss={ckpt[2]}"
+              + (f" state={ckpt[3]}" if len(ckpt) > 3 else ""), flush=True)
+    print(f"{run_name.upper()} TRAINING COMPLETE", flush=True)
