@@ -48,6 +48,31 @@ def _arm(run_id, seed, n, repeats, max_spend, *, trained: bool, prereg=None):
     )
 
 
+def _checkpoint_probe(adapter_path: str, adapter_id: str) -> None:
+    """REV 5.2-SFT §3 checkpoint-selection probe (the frozen round-4 rule): dev-TRAIN,
+    seed 4531, n=4 per family x 3 families = 12 answerable, k=1; select the epoch maximizing
+    probe all-pass; ties -> earlier epoch. Twins ride (a refusal collapse shows here first).
+    Selection must NEVER touch dev-eval."""
+    run_matrix(
+        TEMPLATES,
+        models=["qwen35-4b"],
+        surfaces=["ours"],
+        n=4,
+        seed=4531,
+        repeats=1,
+        run_id=f"r5probe-{adapter_id}",
+        split="dev",
+        train_split="train",
+        harness_configs=[SCAFFOLD_PSGC_V1],
+        timeout_s=600.0,
+        max_spend_usd=4.0,
+        adapter_path=adapter_path,
+        adapter_id=adapter_id,
+        include_twins=True,
+        resume=True,
+    )
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "base"
     if mode == "smoke":
@@ -73,5 +98,7 @@ if __name__ == "__main__":
         _arm(RUN_ID, SEED, 20, 3, 15.0, trained=False, prereg=PREREG_SHA)
     elif mode == "trained":
         _arm(RUN_ID, SEED, 20, 3, 15.0, trained=True, prereg=PREREG_SHA)
+    elif mode == "checkpoint-probe":
+        _checkpoint_probe(sys.argv[2], sys.argv[3])  # <tinker_path> <adapter_id e.g. r5sft0-ep1>
     else:
-        raise SystemExit(f"unknown mode {mode!r} (smoke|base|trained)")
+        raise SystemExit(f"unknown mode {mode!r} (smoke|base|trained|checkpoint-probe)")
