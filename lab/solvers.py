@@ -31,6 +31,7 @@ from lab.graders import REFUSAL
 from lab.harness import Instance
 from lab.harness_frame import (
     BASELINE,
+    MISSING,
     HarnessConfig,
     canonical_dict,
     config_hash,
@@ -642,7 +643,7 @@ def _map_submit_args(args: dict, *, grader: str, template_id: str):
     substantive fields it grades as the attempted answer (the round-3 salvage principle — a
     mapper may never destroy an answer that existed); with none it is NO_ANSWER (a visible
     model format failure, in the denominators)."""
-    refused = parse_refused(args.get("refused"))
+    refused = parse_refused(args.get("refused", MISSING))
     present = _answer_present(grader, template_id, args)
     if refused is None:  # malformed flag: the answer fields decide
         return coerce(grader, template_id, args) if present else NO_ANSWER
@@ -663,13 +664,13 @@ def validate_submit_args(template_id: str, grader: str, args: dict) -> str | Non
     model sees the format failure and may retry; exhaustion ends as a VISIBLE model format
     failure (answerable-wrong / twin-miss), never apparatus. 'Apparatus' is reserved for
     evaluator inconsistency, not model output shape."""
-    refused = parse_refused(args.get("refused"))
+    refused = parse_refused(args.get("refused", MISSING))
     present = _answer_present(grader, template_id, args)
     if refused is None:
         return (
             "Submission not recorded: `refused` must be a JSON boolean (true or false), "
-            "not a string or number. Re-submit with `refused` as a JSON boolean, or omit "
-            "it entirely and fill the answer fields."
+            "not null, a string, or a number. Re-submit with `refused` as a JSON boolean, "
+            "or omit the key entirely and fill the answer fields."
         )
     if refused and present:
         return (
@@ -703,21 +704,40 @@ def _is_recorded_ack(result) -> bool:
     return isinstance(payload, dict) and payload.get("status") == "recorded"
 
 
-def assert_submit_persistence(trajectory, answer, *, instance_id: str) -> None:
+def assert_submit_persistence(
+    trajectory,
+    answer,
+    *,
+    instance_id: str,
+    grader: str | None = None,
+    template_id: str | None = None,
+) -> None:
     """The one-to-one ack↔persistence invariant (REV 5.3 S3): if the trajectory carries an
     acknowledged submit_answer, the persisted answer must be a graded value (an answer or the
-    refusal sentinel), never NO_ANSWER. Called at the solve_grade_write chokepoint; raises —
-    the caller does NOT catch."""
-    acks = sum(
-        1
-        for o in trajectory or []
-        if o.get("tool") == "submit_answer" and _is_recorded_ack(o.get("result"))
-    )
-    if acks and answer == NO_ANSWER:
+    refusal sentinel), never NO_ANSWER — and, when grader/template_id are supplied, must equal
+    the deterministic recomputation of the LAST acknowledged arguments (REV 5.3 review
+    follow-up P3: catches wrong-but-nonempty seam corruption, not just vaporization). Called
+    at the solve_grade_write chokepoint; raises — the caller does NOT catch."""
+    acks = 0
+    last_acked = None
+    for o in trajectory or []:
+        if o.get("tool") == "submit_answer" and _is_recorded_ack(o.get("result")):
+            acks += 1
+            last_acked = o.get("arguments") or {}
+    if not acks:
+        return
+    if answer == NO_ANSWER:
         raise SubmitPersistenceError(
             f"{instance_id}: {acks} acknowledged submit(s) persisted as NO_ANSWER "
             "(evaluator inconsistency — aborting the run)"
         )
+    if grader is not None and template_id is not None:
+        recomputed = _map_submit_args(dict(last_acked), grader=grader, template_id=template_id)
+        if recomputed != answer:
+            raise SubmitPersistenceError(
+                f"{instance_id}: persisted answer {answer!r} != deterministic recomputation "
+                f"{recomputed!r} of the acknowledged submission (seam corruption — aborting)"
+            )
 
 
 def _salvage_answer(submit_box: list, rejected_submits: list, *, grader: str, template_id: str):

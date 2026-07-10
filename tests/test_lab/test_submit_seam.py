@@ -15,7 +15,7 @@ value matrix, the validator/mapper coupling property, and the run-abort invarian
 import pytest
 
 from lab.graders import REFUSAL
-from lab.harness_frame import parse_refused
+from lab.harness_frame import MISSING, parse_refused
 from lab.solvers import (
     NO_ANSWER,
     SubmitPersistenceError,
@@ -43,14 +43,16 @@ class TestParseRefused:
             ("True", True),
             ("False", False),  # THE r5gate0 killer: bool("False") was True
             (" TRUE ", True),
-            (None, False),  # absent/null: the answer fields decide
+            (MISSING, False),  # absent key: the answer fields decide
         ],
     )
     def test_permitted_vocabulary(self, value, expected):
         assert parse_refused(value) is expected
 
-    @pytest.mark.parametrize("value", [0, 1, "", "maybe", "no", "yes", [], {}, 0.0, "0", "1"])
+    @pytest.mark.parametrize("value", [None, 0, 1, "", "maybe", "no", "yes", [], {}, 0.0, "0", "1"])
     def test_everything_else_is_malformed(self, value):
+        # Explicit JSON null is MALFORMED (P3 review follow-up): only a genuinely ABSENT
+        # key (the MISSING sentinel) defers to the answer fields.
         assert parse_refused(value) is None
 
 
@@ -233,3 +235,25 @@ class TestPersistenceInvariant:
     def test_empty_trajectory_passes(self):
         assert_submit_persistence(None, NO_ANSWER, instance_id="t:6")
         assert_submit_persistence([], NO_ANSWER, instance_id="t:7")
+
+    def test_reconciliation_catches_wrong_but_nonempty_corruption(self):
+        """P3 review follow-up: the persisted answer must EQUAL the deterministic
+        recomputation of the acknowledged args — not merely be non-NO_ANSWER."""
+        traj = [{"tool": "submit_answer", "arguments": {"party": "R"}, "result": ACK}]
+        # correct persistence passes
+        assert_submit_persistence(
+            traj, ["R"], instance_id="t:8", grader="set_match", template_id=PARTY
+        )
+        # a wrong-but-nonempty persisted answer aborts
+        with pytest.raises(SubmitPersistenceError, match="recomputation"):
+            assert_submit_persistence(
+                traj, ["D"], instance_id="t:9", grader="set_match", template_id=PARTY
+            )
+
+    def test_explicit_null_refused_maps_and_validates_consistently(self):
+        """Null is malformed: answer-preserving in the mapper, rejected pre-ack by the
+        validator — never a silent 'not refused'."""
+        args = {"party": "R", "refused": None}
+        assert _map_submit_args(dict(args), grader="set_match", template_id=PARTY) == ["R"]
+        feedback = validate_submit_args(PARTY, "set_match", dict(args))
+        assert feedback is not None and "null" in feedback

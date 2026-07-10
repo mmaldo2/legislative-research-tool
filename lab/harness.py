@@ -112,7 +112,11 @@ def solve_grade_write(instances, solvers, ctx, seed: int, fh):
                 from lab.solvers import assert_submit_persistence
 
                 assert_submit_persistence(
-                    extras.get("trajectory"), answer, instance_id=inst.instance_id
+                    extras.get("trajectory"),
+                    answer,
+                    instance_id=inst.instance_id,
+                    grader=inst.grader,
+                    template_id=inst.template_id,
                 )
             verdict = grade(inst.grader, inst.gold, answer, is_refusal=inst.is_refusal)
             # v2 (REV 4.7): post-verdict grounding — OUTSIDE grade() (graders stay pure and

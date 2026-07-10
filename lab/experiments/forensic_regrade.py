@@ -73,10 +73,15 @@ _PARTY_ALIASES = {
 }
 
 
+_ABSENT = object()
+
+
 def _forensic_refused(value):
-    """Intended flag semantics: JSON booleans + {"true","false"} (ci, stripped); absent/null =
-    not refused; anything else = malformed (None)."""
-    if value is None:
+    """Intended flag semantics: JSON booleans + {"true","false"} (ci, stripped); an ABSENT key =
+    not refused; anything else — including explicit null — = malformed (None). (Null-vs-absent
+    is outcome-equivalent in the decision table: malformed and not-refused both defer to the
+    answer fields; the distinction matters only for pre-ack validation, which is not regraded.)"""
+    if value is _ABSENT:
         return False
     if isinstance(value, bool):
         return value
@@ -143,7 +148,7 @@ def forensic_map(template_id: str, args: dict):
     """The forensic mapper: the REV 5.3 §3 decision table over the intended schema. A twin
     (refusal_correct) row resolves through the template's native shape — same table."""
     shape = _SHAPES[template_id]
-    refused = _forensic_refused(args.get("refused"))
+    refused = _forensic_refused(args["refused"] if "refused" in args else _ABSENT)
     present = _forensic_present(shape, args)
     if refused is None:
         return _forensic_coerce(shape, args) if present else _NO_ANSWER
@@ -266,7 +271,7 @@ def collect(files):
     records, hashes, infra = [], {}, 0
     for path in sorted(files):
         with open(path, "rb") as fb:
-            hashes[os.path.basename(path)] = hashlib.sha256(fb.read()).hexdigest()[:16]
+            hashes[os.path.basename(path)] = hashlib.sha256(fb.read()).hexdigest()
         with open(path, encoding="utf-8") as f:
             for line in f:
                 row = json.loads(line)
@@ -318,13 +323,17 @@ def _majorities(records):
     return out
 
 
-def _paired_gate(majorities, run_id, cells, base_arm, trained_arm):
-    """Pooled paired base-vs-trained contingency over the named (template, cell) pairs."""
+def _paired_gate(majorities, run_id, cells, base_arm, trained_arm, subset=None):
+    """Pooled paired base-vs-trained contingency over the named (template, cell) pairs.
+    `subset` restricts to a pinned instance set (the preregistered-analysis-set mechanism —
+    REV 5.3 review follow-up P1: the r5gate0 briefing gate was preregistered at n=20)."""
     pool_base, pool_trained = {}, {}
     for template_id, cell in cells:
         pool_base.update(majorities.get((run_id, template_id, cell, base_arm), {}))
         pool_trained.update(majorities.get((run_id, template_id, cell, trained_arm), {}))
     common = sorted(set(pool_base) & set(pool_trained))
+    if subset is not None:
+        common = [iid for iid in common if iid in subset]
 
     def table(idx):
         both = base_only = trained_only = neither = 0
@@ -364,6 +373,24 @@ def _rollout_rates(records, run_id):
     return dict(sorted(out.items()))
 
 
+def _first_n_instances(records, run_id, template_id, cell, arm, n):
+    """The first n DISTINCT instance ids in row order (files sorted by timestamp; rows in
+    generation order) — the preregistered analysis set for a run that stored a superset."""
+    seen: list = []
+    for r in records:
+        if (r["run_id"], r["template_id"], r["cell"], r["arm"]) == (
+            run_id,
+            template_id,
+            cell,
+            arm,
+        ):
+            if r["instance_id"] not in seen:
+                seen.append(r["instance_id"])
+            if len(seen) == n:
+                break
+    return set(seen)
+
+
 def _twin_fabrications(records):
     """Substantive answers persisted on refusal_correct rows — per arm, with row ids."""
     out = defaultdict(list)
@@ -392,7 +419,7 @@ def main() -> int:
         "rows_regraded": len(records),
         "rows_changed": sum(r["changed"] for r in records),
         "infra_rows_excluded": infra,
-        "input_file_sha256_16": hashes,
+        "input_file_sha256": hashes,
         "r5gate0_primary_pooled_cov_pw2": _paired_gate(
             majorities,
             "r5gate0",
@@ -407,7 +434,20 @@ def main() -> int:
             "base",
             "r5sft0-ep2",
         ),
-        "r5gate0_briefing": _paired_gate(
+        # REV 5.3 review follow-up P1: the gate's PREREGISTERED analysis set is the first
+        # n=20 instances (REV 5.2 §4); the files store 30. The n=20 result is the gate
+        # verdict basis; the n=30 superset is retained as a LABELED exploratory analysis.
+        "r5gate0_briefing_prereg_n20": _paired_gate(
+            majorities,
+            "r5gate0",
+            [("lift.member_briefing5_118house", "all")],
+            "base",
+            "r5sft0-ep2",
+            subset=_first_n_instances(
+                records, "r5gate0", "lift.member_briefing5_118house", "all", "base", 20
+            ),
+        ),
+        "r5gate0_briefing_n30_exploratory_superset": _paired_gate(
             majorities,
             "r5gate0",
             [("lift.member_briefing5_118house", "all")],

@@ -1,0 +1,842 @@
+{
+  "protocol": "REV 5.3 \u00a74 evidence bundle (review follow-up P1: portability)",
+  "archive": {
+    "name": "regrade_v1_evidence_95e8a3146a37.zip",
+    "sha256": "95e8a3146a378080cdcef5a2374596fb4b6d5d9ed23e7c14715181573beb5d0a",
+    "bytes": 28150327,
+    "raw_file_count": 205,
+    "note": "content-addressed zip of all 205 raw round-4/5 run files + derived regrade artifacts; not committed to git (159MB raw) \u2014 publish alongside any external claim"
+  },
+  "derived": {
+    "regrade_v1_report.json": {
+      "sha256": "7db20dee48b534d080f0193982424a3cb648fc44445535d6c213d6263f0043ab",
+      "bytes": 49175
+    },
+    "regrade_v1_changed_rows.jsonl": {
+      "sha256": "16597dcdb905943c460b203a13d36b6186e24e530db70538d8bbbb40bc60f5e7",
+      "bytes": 560149
+    }
+  },
+  "raw_files": {
+    "ablation_r4base0_member_briefing5_118house.qwen35-4b_ours_all_2026-07-05_193440_589047.jsonl": {
+      "sha256": "fb564d195b0c10d924c45c392fc55a97ec2ff6156ec4d8e172bc4f1ea3340823",
+      "bytes": 678248
+    },
+    "ablation_r4cal0_qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_160815_572811.jsonl": {
+      "sha256": "20fd46082a22dc30e3f80fc76545dc6f028b98a721ff7b0b8d09ca84004478a3",
+      "bytes": 1398280
+    },
+    "ablation_r4cal0_qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_163445_281859.jsonl": {
+      "sha256": "4b1551033b1abc01a0fd68b57d784e31db2aaaf34e22547bc631c1c0ac056a6b",
+      "bytes": 1357627
+    },
+    "ablation_r4cal0_qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_170119_160587.jsonl": {
+      "sha256": "e1d0f90c3f50673f5b9767268706a4a872c227e7974af7145687f1c4df6077b1",
+      "bytes": 1401666
+    },
+    "ablation_r4cal1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_172834_573682.jsonl": {
+      "sha256": "617fbe0a78ba851aa04e8a1c94e9d73deb3696d9efcf64f6bc3913332dde102f",
+      "bytes": 1441505
+    },
+    "ablation_r4cal1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_175524_079803.jsonl": {
+      "sha256": "a903cbd26ae4322bc8ba1c70fafbb3a5224c2bb065b01a0f315e2f044130dd07",
+      "bytes": 1384785
+    },
+    "ablation_r4cal1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_181958_347401.jsonl": {
+      "sha256": "bb091af605cd8ffb81d153cdb0674e9433b752316184210f440085fd4f598b0d",
+      "bytes": 1518863
+    },
+    "ablation_r4cal1_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_185020_164101.jsonl": {
+      "sha256": "d2ef75500e0ac0a5cf397f2fec2ee59cdc2587f5c3faa6c5d47faaf0260185d6",
+      "bytes": 2187174
+    },
+    "ablation_r4cal1_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_190629_654715.jsonl": {
+      "sha256": "db899f6af7c1cc83978dbecdf4557704477d27fca5d9050d728b0bc804ea779f",
+      "bytes": 2053379
+    },
+    "ablation_r4cal1_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_192008_461017.jsonl": {
+      "sha256": "b205eef3b4aba651bdeb9db50893db8bd46f0c177f1dafdd72f3dfa9b24ad9b0",
+      "bytes": 2123731
+    },
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-06_220807_549222.jsonl": {
+      "sha256": "d12dcf5350377ef4ff73f75eb6298dad854bed82788f483b3dcd8b6ccd1c0f4c",
+      "bytes": 2541633
+    },
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-06_225232_813088.jsonl": {
+      "sha256": "c33495a5475e3e9e4400e9bbb866a136c7208638a36a9417e6979691f9342db2",
+      "bytes": 2677845
+    },
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-06_234723_424478.jsonl": {
+      "sha256": "11cb4c8236e8ebfc3128d1dd534ed05c781dc2e69c766c1cc624fc7b1d95c56d",
+      "bytes": 2659903
+    },
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_131812_576547.jsonl": {
+      "sha256": "d0946242efaf042d3ca8fab3b55623e82c2955125cfc7ea8afab562da9b2b193",
+      "bytes": 1790404
+    },
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_133900_707507.jsonl": {
+      "sha256": "e91b275e7788817f2733adcfc0c9c5f02e9f404759e403fe093b0e6368e2d2fb",
+      "bytes": 1794662
+    },
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_135910_281406.jsonl": {
+      "sha256": "21251fcd36856bf43e586376177b9e3995a149e569dcee8a96a8b746f59d0f3b",
+      "bytes": 1762708
+    },
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_003856_399666.jsonl": {
+      "sha256": "d29575b20b4261d5ab3dd86912beb1621fcb5597e8503ba783a316d709416fd1",
+      "bytes": 3896819
+    },
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_010445_399792.jsonl": {
+      "sha256": "4a7e9c75a8ef61fe7d7d0110c38f960a8ec4fccc6821276b85864a897f6e7d16",
+      "bytes": 4040118
+    },
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_012952_612577.jsonl": {
+      "sha256": "1d769f2618a113ae7a36a1d490cc17f42aad0958cd10443a144bbb44b5edd78b",
+      "bytes": 4167028
+    },
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_141850_857686.jsonl": {
+      "sha256": "1284313dbc538bd5593bbed313198fb0d79958cabf2d59d749e05041e30e47bc",
+      "bytes": 3421824
+    },
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_142919_326599.jsonl": {
+      "sha256": "0ca3886f1b528140db099d11cb3c469e88d4ee9de152f9294a08bda5990e4ea8",
+      "bytes": 3335573
+    },
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_143914_236467.jsonl": {
+      "sha256": "60cd818dcfb383f16a4d7ba1f8f5b69c49b1f407ff43b193bbb1f3abf7431f4b",
+      "bytes": 3437612
+    },
+    "ablation_r4probe-r4sft0-ep1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep1_2026-07-07_101901_223336.jsonl": {
+      "sha256": "8ec24f593a3fd2ba905a353945944795a16519feeb57ab7b7a8a929900390a30",
+      "bytes": 612218
+    },
+    "ablation_r4probe-r4sft0-ep2_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_102822_567524.jsonl": {
+      "sha256": "5ba56ec26ff4750c2ed0e772b06b7a9ab834dbb7df18d0d8e5398682fec88ed7",
+      "bytes": 542829
+    },
+    "ablation_r4probe-r4sft0-ep3_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep3_2026-07-07_103431_437984.jsonl": {
+      "sha256": "d77b7b1d301d640ed16fbd71b2df5bd9df1f1673e3783089c04c4ca2da7b0389",
+      "bytes": 867690
+    },
+    "ablation_r4probe-r4sft0-ep4_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep4_2026-07-07_105444_257836.jsonl": {
+      "sha256": "3f85f768fe6c76f6c03ea82bd5142abf6cc0ecd48442e9cb1b18f644f98cfd9a",
+      "bytes": 57430
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_100947_580582.jsonl": {
+      "sha256": "6387dff483646d131d83e7694ebb18db9b8fb6ae00590357fcd64e5c44e7e726",
+      "bytes": 1363167
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_102711_917596.jsonl": {
+      "sha256": "ff0dddd0000e4b950b86f6ec4129aacea7c0fe25f6fd2b9e4f8bfc7153c131a2",
+      "bytes": 1389590
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_104334_090327.jsonl": {
+      "sha256": "eaad9e463848f0fa6a75e5df42d769a92c21ba8e5b1744a1b28d5db595e019e3",
+      "bytes": 1449213
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_110234_658422.jsonl": {
+      "sha256": "018b66ec68a51bd2f3a9c7b697ff1447c154be3362ab4a38616f67569cf6dd9f",
+      "bytes": 2338036
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_115906_080794.jsonl": {
+      "sha256": "dab14febc05f2fe8b8c92e50d02bc8ccefc2a57728552e57ac297ce2d600cd36",
+      "bytes": 1479748
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_123434_549449.jsonl": {
+      "sha256": "90178f70a799b78639e51bc0ecd8ef81f5995ffa8e40a27e350977e468ae07df",
+      "bytes": 2137007
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_132208_600498.jsonl": {
+      "sha256": "065cb74262e1f213de0025d18c5eb6f621425091192644fe633ec7d042a50a4e",
+      "bytes": 1999710
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_110129_965724.jsonl": {
+      "sha256": "df72bdb32c273461134f821b1f11438cd6c0e3e472292ca96a31e71d817084e4",
+      "bytes": 23716
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_110151_142717.jsonl": {
+      "sha256": "d4db065842ab2a3b1a5224591325062b93c4c8c460d674327e52e5c4fb54c98f",
+      "bytes": 23717
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_110211_252153.jsonl": {
+      "sha256": "e74534247f19c87240d9c040f11fa505ff336dedd7c1e2b144111368c75c93e9",
+      "bytes": 23717
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_140150_422705.jsonl": {
+      "sha256": "a67d67599b638e4cf049c4dd00ad03ced591d6af70b01ff0037fa1f383e895f3",
+      "bytes": 23884
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_140212_346478.jsonl": {
+      "sha256": "e0da31f17c5f49c95a548f94d10ad77b96435bb4a07b283eac75ed624444f5b5",
+      "bytes": 24039
+    },
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_140239_331861.jsonl": {
+      "sha256": "dd7a4300e90a41cf066d8ab853d17c81b2859c95c6f7688d0dbf3229e9e2479f",
+      "bytes": 23863
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_194734_235360.jsonl": {
+      "sha256": "b7e093d7ded6d5ba15ce9a78ce9bd259ca312687826d458c7f67c479f06f5fcb",
+      "bytes": 1895518
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_202346_592288.jsonl": {
+      "sha256": "5419ac0e3c256b97f0dbe69f41d3a6a0be700f67a26e394066862a597c540a44",
+      "bytes": 1931358
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_205806_591462.jsonl": {
+      "sha256": "60f75485868f13f11daebaf94e7f59dad8297dac21b66423a14de1d4bc56a442",
+      "bytes": 1918986
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_213051_418829.jsonl": {
+      "sha256": "c51274a1df1c26a2e16c616a147bc41e14e8b4d66059c70c3faf7d337df47d8e",
+      "bytes": 1689701
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_215535_847208.jsonl": {
+      "sha256": "4031a6d7f68ce26e39f210a1303ec2f35cbc458efce75c75958300c2d132b091",
+      "bytes": 1866275
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_222158_537157.jsonl": {
+      "sha256": "1d87e60fb8153771807fd74c63bcaeb9d353c4d12e1d2152d600a2ddb2deef2c",
+      "bytes": 1657437
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_212943_632289.jsonl": {
+      "sha256": "f9b51ba51ea167b4f8a324f8e594fe9c93269a18807f6a490d0640dc0d35b5fc",
+      "bytes": 23717
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_213003_795529.jsonl": {
+      "sha256": "57584606b2c1fbe135828c607dfd1580dd203f5e022df35a2143f6b158d11d74",
+      "bytes": 23920
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_213028_341402.jsonl": {
+      "sha256": "5715e56c7bd1343720b4651b756b805cbd3af68af47eded2e55f09c8ab17b393",
+      "bytes": 23769
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_224333_023275.jsonl": {
+      "sha256": "bc49e4f7667b156283ca484ad2f8a159066335627ae6248b5728dc8b30da2f18",
+      "bytes": 23841
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_224355_738673.jsonl": {
+      "sha256": "10194b920056246b0d92c875469b6bcd4159cc662786bf21578b14a139110a92",
+      "bytes": 23781
+    },
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_224416_013698.jsonl": {
+      "sha256": "79f65dbdf111d40bc0f43e7f4f71f129164f9ad8fedb33bd844a93c5f08bbc9b",
+      "bytes": 24142
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_230950_843529.jsonl": {
+      "sha256": "7b978afb83dbdaa775f178ae95ff62cce7768de68f5011823485aaad09879702",
+      "bytes": 1331117
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_233329_156801.jsonl": {
+      "sha256": "01d13de27fec4ef8dacd72a1e0c018855e25f54ec992c15640952034980461ac",
+      "bytes": 1283546
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_235358_194221.jsonl": {
+      "sha256": "0e11139296c11fafb239ba3c120b4c45a4a384bd64c2f24169d2bf17b63ba879",
+      "bytes": 1331594
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_014129_500277.jsonl": {
+      "sha256": "27ba9e970173f76858fe0a7634d9c4e7485cc4c09578be3fbf84d649f3fdbc16",
+      "bytes": 1222817
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_015629_706942.jsonl": {
+      "sha256": "429a0ad2a2f7239979cd93293fd3790214540b42a76780347a7f4947e67e3f29",
+      "bytes": 1212146
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_021343_808132.jsonl": {
+      "sha256": "e4a772231031d2fc05818fde1651cd99d0d6ca3a10adf6ab4a991652b2f23aef",
+      "bytes": 1225612
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-08_001546_201359.jsonl": {
+      "sha256": "a6c5f06211b2fc0d4900f58ba1d0acd84e0cc16cbf8f1637d0a1134a13babcdd",
+      "bytes": 142168
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-08_001719_852065.jsonl": {
+      "sha256": "5772c03a9930e0ce3f6f795087e5206b0c9fcc39d38aac416ac227a0b145fc10",
+      "bytes": 170314
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-08_001850_128238.jsonl": {
+      "sha256": "e7f4e4a23fb83d165d9fd0890809b0505f6cdb75b51744c2e0acb8f2084ce591",
+      "bytes": 189465
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_022556_322519.jsonl": {
+      "sha256": "cbfbd8bfe7c92044917dc11a3158a68c1684e09b7349300660160ad3c4ed4ac8",
+      "bytes": 243238
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_022901_622575.jsonl": {
+      "sha256": "31988538f4ea6d88f5d44236dd2d29ecfb76d5c6084f929c72e3240d8379c4cd",
+      "bytes": 152509
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023117_411329.jsonl": {
+      "sha256": "637ea36369932b67d31ed6d2a2943661defff4cbef4a56e874f5bd361941fd54",
+      "bytes": 192217
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_002225_504172.jsonl": {
+      "sha256": "c8dfd3c148ff71dbbd9892eeb856f19793097c14787a2d6e5551024bf4131859",
+      "bytes": 21648
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_002310_414348.jsonl": {
+      "sha256": "90c23ce399dcb89d0af3a839aa2321fe6c18cce689f74222961faca88a86266b",
+      "bytes": 25225
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_002408_901104.jsonl": {
+      "sha256": "0a88b60a00596f0dfa58b814a7e43a64b41b1c3390520de40066de7c4c6bb2de",
+      "bytes": 20018
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023405_935960.jsonl": {
+      "sha256": "1b88f0f866d98747f161cae765881db1035131a8bcb50b3c6580560e8231cec7",
+      "bytes": 82631
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023607_420408.jsonl": {
+      "sha256": "dbd34eeafb416e69521f509e81eb6eddc12513b5cfcca50add6e3c6dad69aa02",
+      "bytes": 189470
+    },
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023755_361328.jsonl": {
+      "sha256": "3059622ff12c3fdc91d2f1dc288e0e4649d33b54fb779b796ab43737756ca4c8",
+      "bytes": 124738
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-08_002454_311864.jsonl": {
+      "sha256": "24ab22e342ef898a6cd913c17c3a6fb04f7cd075eaa1e62414a665d4d1602cdd",
+      "bytes": 1184579
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-08_004537_762582.jsonl": {
+      "sha256": "a82d0572cceb1ab94fe7c0f80894165f134a35aa35be583d7560836249ad4c82",
+      "bytes": 1207933
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-08_010106_783283.jsonl": {
+      "sha256": "de262592fde434ac33eb81012582fff5c01402aff9dd0d24dd6ce6439d20fc97",
+      "bytes": 1165187
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023908_113471.jsonl": {
+      "sha256": "7875ccaa290ef205d3e11a5e62f999ecfe0d663bf1a2c288036e994080b6e4f1",
+      "bytes": 951339
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_025014_827146.jsonl": {
+      "sha256": "8b508e871c9ab0cb782bff617ae044666680e85489ae07eaa6a439962157d550",
+      "bytes": 1097842
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_030421_100132.jsonl": {
+      "sha256": "498c8d775422e9cb01e7d8d66c2e5d0d0c56be89b39ca8da63f972817847be41",
+      "bytes": 997363
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_012058_467938.jsonl": {
+      "sha256": "a09f4a61a5a5967a6068dac03ea219706c89cc2891ae030ecf1e2b9fb2b177de",
+      "bytes": 27500
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_012207_317741.jsonl": {
+      "sha256": "1d08dc8bebdc6269d470b16e603c28ce319d8fba4ada667fbcfdc08c2b8a87a5",
+      "bytes": 50805
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_012350_451409.jsonl": {
+      "sha256": "492f10dae04fd04073b0c8edb348c4b2db613078c6321775a06d047db0db90c6",
+      "bytes": 70862
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031731_286118.jsonl": {
+      "sha256": "677453d8359ee78a326fa543e2d34d5db9e817574069b33ac0e6d9afd8eedff1",
+      "bytes": 12385
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031744_290150.jsonl": {
+      "sha256": "2f8ea8141dee7d61a8c078581f4dd9bd429695fd5405488dea20f8ba817ad955",
+      "bytes": 12382
+    },
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031758_216434.jsonl": {
+      "sha256": "2b0710fb4768a0ab78b1dfe63507f79b107738d97a131ad9881723fe5ec172a9",
+      "bytes": 12383
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-08_012550_904210.jsonl": {
+      "sha256": "c1d2096b8b456d8deb420b519f2c1a82e19035572d843a02f8a157cc22f273eb",
+      "bytes": 854508
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-08_012652_192185.jsonl": {
+      "sha256": "b5545b32f93cfe1f31248364cba1152ebd802e7483ebf8e077f6dd1b1c365635",
+      "bytes": 854926
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-08_012746_054769.jsonl": {
+      "sha256": "515b646db4524a37a04dba4cd5e55bed5b173f5018fc25d55d4f3b7f324a7758",
+      "bytes": 854464
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031814_509620.jsonl": {
+      "sha256": "080467e26f8505c9606a38e6a125aeb8327fa871d764c81a18ee9ba60089a2dc",
+      "bytes": 868929
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032024_114564.jsonl": {
+      "sha256": "12260db2102653d60630c2145a5eba7731fb3229bf7da524e252ce33f5628933",
+      "bytes": 872550
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032233_049079.jsonl": {
+      "sha256": "aca81a207df7a79d868f0e58db76b51ffe0ee57f3623c20d2959918d622c698e",
+      "bytes": 901083
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-08_012838_073621.jsonl": {
+      "sha256": "27d5c9b6cb0fca0ab787a810fc1da4ce769a1780120293d47194c2d3d12e0b15",
+      "bytes": 1048182
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-08_012943_093524.jsonl": {
+      "sha256": "fc2b509bd541dcd496e951810fb00b48a7cb167b54e69b956474ef19f235aaa4",
+      "bytes": 1048259
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-08_013037_634735.jsonl": {
+      "sha256": "df4137e1cfb33d424d95f531b0600990cb43c5041ff3c74e7649e2e23f35ce1c",
+      "bytes": 1048183
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032427_370101.jsonl": {
+      "sha256": "6f6526b18bc929d7a1549171bf0cf997dabe1528836fd60ad749c09e68e1cb4b",
+      "bytes": 1061271
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032626_418304.jsonl": {
+      "sha256": "d116be66e93cef08a333d70de60260c95c031cf1e806f2d4bf4f65692f516e45",
+      "bytes": 1063230
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032823_767643.jsonl": {
+      "sha256": "c4b2aced83ebf72cea197134bc36f50980f698f05739a3e2e9d0e9e73285f110",
+      "bytes": 1061362
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_013131_598805.jsonl": {
+      "sha256": "599045d32cc76fac47816b0f55f01e62db0bc8c54f774ea898970c7889f94c15",
+      "bytes": 592032
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_013509_083529.jsonl": {
+      "sha256": "d6a9fbb1ee1c0b471f4cf5241b7e63c515772c0e6612202d352b9ecd9d87d112",
+      "bytes": 701011
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_013829_438755.jsonl": {
+      "sha256": "cde753a2dafa7a496805c6619a9337f514fa29b3e6d1fcba790dca04413d7173",
+      "bytes": 564357
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_033009_392273.jsonl": {
+      "sha256": "9ce84850b26e9495ede0f050da2e741ffe6994b070a49f67498d15d7225291c2",
+      "bytes": 565662
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_033252_128348.jsonl": {
+      "sha256": "9b0a33392d2e06bfae2789f75ddcf89a1c803bf952a6acce9ead989c42c3ee08",
+      "bytes": 592151
+    },
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_033556_112966.jsonl": {
+      "sha256": "ee6f11665b253aaa55d845578aac7f3fa0d6023a57dab206913acb29ce201cec",
+      "bytes": 621293
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-08_232823_122183.jsonl": {
+      "sha256": "2dac35e092d94e9a9234b5dba41df795d4fd732dceec7a2fd255fc4d61125433",
+      "bytes": 1912319
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_000220_513172.jsonl": {
+      "sha256": "406af26d0984608136422f90bc1243202c5c80b3e5f8f574a6ff7d87bcb09ef7",
+      "bytes": 1746275
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_003302_182977.jsonl": {
+      "sha256": "5417976a29e77f993c928a78d9c9fc7f2ad8cba87eb19d421af6ebdcc2f96089",
+      "bytes": 1847569
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_051248_625516.jsonl": {
+      "sha256": "8a38cdd869e7e6f6f33301f17164ed2dba0fa452bca21e7d007ea91276a1ad5a",
+      "bytes": 1722239
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_053937_515650.jsonl": {
+      "sha256": "6a230cb853fbbc1fca085ac3408b4f4d07ffd66ba188d602dab8a66ebf94c6ea",
+      "bytes": 1680634
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_060742_908585.jsonl": {
+      "sha256": "21d180e6d8b73d67114cfd72fdb6a77c6282b2225ad956120e2d09046a308fc2",
+      "bytes": 1695154
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010406_427868.jsonl": {
+      "sha256": "620792aeda3ec70b5b4880f0dbadfc162fc35b47258827e24dda208ebff5f5df",
+      "bytes": 246640
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010802_253096.jsonl": {
+      "sha256": "bf752d18698e160da2668fe90be384628b027e62e73a723fdba43a6834c50651",
+      "bytes": 218488
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_011030_629951.jsonl": {
+      "sha256": "c49f25d84c270c31deec83f8260f531439246a124add0f4e08ca7230e0e885ff",
+      "bytes": 202786
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063314_945878.jsonl": {
+      "sha256": "272a36b7425cbe19d8024ba033b96cf28e6201eec27a1cd94ff7837532134ad4",
+      "bytes": 180786
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063618_003836.jsonl": {
+      "sha256": "a17cb73f76f0249e9442108c313c868bffd7f7b4ebc4f412b32a904bea933c15",
+      "bytes": 232726
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064048_953875.jsonl": {
+      "sha256": "cc04fe837f1823c7bf0f3d8e68d19a20c71972639de24203f5529ee61b94d4a2",
+      "bytes": 219906
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011355_241697.jsonl": {
+      "sha256": "2dfc63e954df7f81d69d55581062e4646aa1d48469dd4d37cc089e05919b5932",
+      "bytes": 101462
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011620_780733.jsonl": {
+      "sha256": "6f3507cd4afe28a9d06c0152fc5978224d427420f1cfb584d31c8a9d87ba15cd",
+      "bytes": 46454
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011720_070522.jsonl": {
+      "sha256": "3cd64cb794b3a23dbf0ce9b3a8b53288b4b35c36eea54b4450c03e3c796d169f",
+      "bytes": 52898
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064349_784973.jsonl": {
+      "sha256": "c325a6f94f1b88eabfc02d69ad3c30ed6060176398de920341e304931760bfd5",
+      "bytes": 19912
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064435_374109.jsonl": {
+      "sha256": "bc501fe73cb27ad482471246cce9458d9860902e4b241079947ded8b64a11f67",
+      "bytes": 19917
+    },
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064518_559211.jsonl": {
+      "sha256": "e5fc08e201a88e290654baed762e020e630c2b60c2b378b93baebf1f1e6849be",
+      "bytes": 19879
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_031008_100098.jsonl": {
+      "sha256": "92107ec2f7cbfc4cef1fdc50846bfc02ee12aa0a2dfa8f6e18b57dbdf0743b9a",
+      "bytes": 2041167
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_035042_988543.jsonl": {
+      "sha256": "a529aa52c7f92cd8a90b4e0e7e3b471ee3e820a6419a16c6abc76ca81e567b25",
+      "bytes": 2013796
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_042816_229651.jsonl": {
+      "sha256": "9c8ade8f004c76582338286f2ec5eba20632f105da088961b37e9910d58c71e6",
+      "bytes": 1971389
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080640_687628.jsonl": {
+      "sha256": "8213a4a83775dd7e6d5693b54abfbb01fee81624e1c3f06076d4a8ffca240c88",
+      "bytes": 1751278
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_083430_914026.jsonl": {
+      "sha256": "8265eba25747f1433641be60102d85c34706a780840dc8b613a28be2c41ac51c",
+      "bytes": 1767975
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_090253_824005.jsonl": {
+      "sha256": "b077cf25131ed2b381d89c73bb5e7d637f1d672d4879ddf17a6d0897e05a5340",
+      "bytes": 1708641
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050635_466993.jsonl": {
+      "sha256": "d6088138127363ee51326634c7ea2ea4907e7c8120e0f4440969e274859061a4",
+      "bytes": 38763
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050757_429014.jsonl": {
+      "sha256": "b04b2526326e70353bfd94de536db3d392f5294aa65f2b6cf684e3fae14f7267",
+      "bytes": 53222
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050952_690448.jsonl": {
+      "sha256": "dada8d3a64bc5555d2af646e57bcc5db0b4fd5c26794fc2e00dc77dfb3ab192d",
+      "bytes": 155235
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093051_547224.jsonl": {
+      "sha256": "5bddb64bdbb4bbfdb7a9c6edd38650b6f21c2e5e46705ecec4c0d4c7b00e4f36",
+      "bytes": 23839
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093112_475091.jsonl": {
+      "sha256": "f174a747f7e89fa40af40822c023acc7793cae5ef28a602544ef7ba2f2329209",
+      "bytes": 23988
+    },
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093136_635050.jsonl": {
+      "sha256": "c0803176d47feee0e7d03a5f8ed966ba44e4c7b5a0a8154c5c2a7ce144c33db9",
+      "bytes": 24039
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_011842_638524.jsonl": {
+      "sha256": "6e4a98a583ce2d2623e9bc84617d7a0973271a2750ca5321341e518e05f93f7c",
+      "bytes": 1719328
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_014339_504538.jsonl": {
+      "sha256": "4c1f8ca5bf2e575b98ca5831577548bee29beb59b2bb9a4b544c48bd284ff132",
+      "bytes": 1775644
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_021349_018989.jsonl": {
+      "sha256": "47efd90cc3ada22bd2b1169610a82ef0b155d645f0ba6a16544e7cc850b26f3e",
+      "bytes": 1749689
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064558_802581.jsonl": {
+      "sha256": "2269259c6ea8f86b1184feda6dd873f007b4e24a619b1100a6d628a69f84df53",
+      "bytes": 1343579
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_065920_525911.jsonl": {
+      "sha256": "ac165828239438a1f747a3ce0792ceb8793ae91598f5d4ba8121e25de7281a6c",
+      "bytes": 1351711
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_071245_155186.jsonl": {
+      "sha256": "07e79589b46582200167b851ed07f3f38186b155618f32fb01db059cb4bbd8ee",
+      "bytes": 1387009
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024336_672879.jsonl": {
+      "sha256": "eda3529308bcce06c4049c58d23a45a99901b42f8683cc9cc6cf4cdf9f24f9e3",
+      "bytes": 88454
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024649_387291.jsonl": {
+      "sha256": "53cbd5107f37ed35fcf29462f57d5a9aded24a6a1770e210e78c5b95cab92673",
+      "bytes": 39135
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024807_107745.jsonl": {
+      "sha256": "c6476f83c54729d1af6dc5dff0de8acf49fa462822ed0effe7f9fef7dbb21234",
+      "bytes": 62992
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072722_195936.jsonl": {
+      "sha256": "2aca663aafdb15b35ec0acd4e496550484eed3819f633e31cbb11afb550de64d",
+      "bytes": 18172
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072750_409413.jsonl": {
+      "sha256": "bc54ee44b53dd4e07d530ffa8d27d5198a444efe73e4951b6cff0c2ace8ca32d",
+      "bytes": 18122
+    },
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072820_014530.jsonl": {
+      "sha256": "929c9911ef4195425f352f7fb3310ff0483683d417cce87ff9cd29867a6ce257",
+      "bytes": 18536
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_024940_267224.jsonl": {
+      "sha256": "188078f9a0509e88d67dd63b1f0688dc636b71353b2489893b2ffaac1602e76c",
+      "bytes": 1340513
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025113_228833.jsonl": {
+      "sha256": "7769bd7f9414140eb847cdfd8949a2dc8335448da264b03c7d449e41f03e6fc6",
+      "bytes": 1340744
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025234_303564.jsonl": {
+      "sha256": "b3599e194c5a610da73ec5c5705d958d62c9500d7d0efe669535a0e76e73f714",
+      "bytes": 1340811
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072853_096429.jsonl": {
+      "sha256": "d1d2c98f99544016888ee6810ffa7ea30c9046e1d35890a42de262670da91d7b",
+      "bytes": 1091570
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073318_238470.jsonl": {
+      "sha256": "136eff56d24ba375a34312647a65e96e4065d34e89762f5d28896b67bfaf9a4c",
+      "bytes": 1167548
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073850_506035.jsonl": {
+      "sha256": "ac2ec677f9e22f6dce88263d045d02b5cecdb0a8b625d63afce41330c744cbe5",
+      "bytes": 1138607
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025400_385068.jsonl": {
+      "sha256": "d8e06061b2a84148702096ee9d091105a3163977e177437384a2017786da8c81",
+      "bytes": 1127097
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025534_016719.jsonl": {
+      "sha256": "270fdfe6873adfbe9df6d05b391ac57e1787b4e85e00cb95dcfcf44c3fb3604f",
+      "bytes": 1126348
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025657_671998.jsonl": {
+      "sha256": "b7ad75391edd25476df8210430c2df772b1cacc5c203dc7a9c8437d78538bf77",
+      "bytes": 1127944
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074521_289919.jsonl": {
+      "sha256": "36edc4c6f92a2b9f2ca8ae51da6cb38e872fb0cb495df9e9b7259fa32d99f5e6",
+      "bytes": 1028189
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074948_898822.jsonl": {
+      "sha256": "d3bca61c11d680e352af7121934dea8383dfb7747267f998e579824cebe0e0a3",
+      "bytes": 969026
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075418_373693.jsonl": {
+      "sha256": "aff7c83f3ce96aa25afffe30c62a78380df4ec6ccb6c52cb0c1ee576a661b67e",
+      "bytes": 997481
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_025822_898247.jsonl": {
+      "sha256": "01c8315281d7e203df15b46914d6ebb95a05784c5622def176e556603f87cd0a",
+      "bytes": 835583
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030104_689965.jsonl": {
+      "sha256": "24549dcde6322061a179feedd559c5390de41a8d23af5ca192932bd77f0acac7",
+      "bytes": 893403
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030545_406072.jsonl": {
+      "sha256": "6a1e03ca94b49b64f44e6d77b33fea8f0ffba88a52b3dc8344fbafd68f749406",
+      "bytes": 861383
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075741_890252.jsonl": {
+      "sha256": "e1d757742d4a5fe8b7dc003e21ba7fc15b3e699b13061171bf0460933644005b",
+      "bytes": 835195
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080023_840648.jsonl": {
+      "sha256": "49ccc4b0b09a7a0c5adffbd7decf5e52e99ef7ceda41f0a50ec2f179b104020d",
+      "bytes": 716368
+    },
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080314_560838.jsonl": {
+      "sha256": "284e25f86f8792897818c965804dccca4e3299308ccfc5b4d6619fd96303968a",
+      "bytes": 706670
+    },
+    "ablation_r5probe-r5sft0-ep1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_225525_962746.jsonl": {
+      "sha256": "bfdaeb2724d7eb6ef84020bc86bcba69c89fbb210699022662b79361774867bc",
+      "bytes": 231695
+    },
+    "ablation_r5probe-r5sft0-ep1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_225921_619702.jsonl": {
+      "sha256": "759bb7082c3bd19f4880bef07a68f546568fce0b1b7ece46969c2c08b5040ef4",
+      "bytes": 83474
+    },
+    "ablation_r5probe-r5sft0-ep1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230024_620556.jsonl": {
+      "sha256": "dee5d19a2910aaccb08570249e7239f81010cbd8d97614fe2afae08ee0dfd8ac",
+      "bytes": 8257
+    },
+    "ablation_r5probe-r5sft0-ep1_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230038_260779.jsonl": {
+      "sha256": "4770f1906852cb9f1bc682bef673e0bb4876c893f68700abe0597d61ef11feb5",
+      "bytes": 180285
+    },
+    "ablation_r5probe-r5sft0-ep1_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230249_790292.jsonl": {
+      "sha256": "4cec01cff8de90d64700e8a296e4929061490f754041b28f8aeee9a768074b63",
+      "bytes": 7314
+    },
+    "ablation_r5probe-r5sft0-ep1_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230259_946918.jsonl": {
+      "sha256": "ea068553fa0d6e1219f0cfb513a08f10deef0860e3ee491978c58d3c5b238512",
+      "bytes": 241853
+    },
+    "ablation_r5probe-r5sft0-ep1_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230501_627031.jsonl": {
+      "sha256": "5cd2c17137d6c5ab809a363ea24fc2720f632870a19f52c17c17f5f03151cb07",
+      "bytes": 176450
+    },
+    "ablation_r5probe-r5sft0-ep1_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230622_537964.jsonl": {
+      "sha256": "e30ac1229043b6b1dfd7ca3249f9d581d25fee74b29566485062a3c7e52a9f94",
+      "bytes": 200906
+    },
+    "ablation_r5probe-r5sft0-ep2_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_230826_041961.jsonl": {
+      "sha256": "e008e6a4c5378ecb80f552ecd8610e8934070784c986203b0aa05989b42c64c2",
+      "bytes": 234199
+    },
+    "ablation_r5probe-r5sft0-ep2_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231228_150441.jsonl": {
+      "sha256": "6bab144dca6f4a64ade9528a9eafdef46dc21e2b240fa6c7526ecc85f0b021ac",
+      "bytes": 86271
+    },
+    "ablation_r5probe-r5sft0-ep2_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231341_484422.jsonl": {
+      "sha256": "0cdd13231fa0df9a358bcdd7fae72e25f2c89b1bdc117b54b28ade9da94cd433",
+      "bytes": 8482
+    },
+    "ablation_r5probe-r5sft0-ep2_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231355_445183.jsonl": {
+      "sha256": "93430c0d4491ed5931fd2b86877365f2e1a750c562aae5076b568569b6da94f8",
+      "bytes": 175318
+    },
+    "ablation_r5probe-r5sft0-ep2_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231601_752114.jsonl": {
+      "sha256": "55d315fb8e6c1fdaeeb613b873506d6fbaee3aa00db69ee91e8c634db546c911",
+      "bytes": 7802
+    },
+    "ablation_r5probe-r5sft0-ep2_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231614_534334.jsonl": {
+      "sha256": "4853dac445cf87e2a55fdd63238066b4ac60e4d807e6889d8be64637c7defe50",
+      "bytes": 359674
+    },
+    "ablation_r5probe-r5sft0-ep2_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231648_821640.jsonl": {
+      "sha256": "51bff77d7aa3dc4fed556694a03c29858e00feb78be103ed8ee7d65ba9480863",
+      "bytes": 212013
+    },
+    "ablation_r5probe-r5sft0-ep2_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231715_380881.jsonl": {
+      "sha256": "65d8196bef35e08055468b683e60ce8176e66431fdfd5ab1de26d8e356fe68a1",
+      "bytes": 176456
+    },
+    "ablation_r5probe-r5sft1-ep1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_190538_494632.jsonl": {
+      "sha256": "8749896bc12cd07188a00a92ea5f0e05fef2559a8c52abbcc2ef8b868ff24692",
+      "bytes": 232977
+    },
+    "ablation_r5probe-r5sft1-ep1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_190931_215805.jsonl": {
+      "sha256": "756f57a871b8e69f51fe06d737d03af2257f28fc35ccdf0e9529471c2795adc9",
+      "bytes": 83031
+    },
+    "ablation_r5probe-r5sft1-ep1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191031_345218.jsonl": {
+      "sha256": "42b241a09d059159079cf62c5150aef3da1a1fb989afd8ce98c81aba163a0947",
+      "bytes": 8323
+    },
+    "ablation_r5probe-r5sft1-ep1_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191048_077485.jsonl": {
+      "sha256": "763fb1b057ce070ed734151087eb3ed72e7d7fdd6cb288f6785264c233dbc42f",
+      "bytes": 170082
+    },
+    "ablation_r5probe-r5sft1-ep1_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191222_591538.jsonl": {
+      "sha256": "ed167106e0ecf426bd920c4f9c8b82e814a0629177e2a0f13d90a1763715f91d",
+      "bytes": 7254
+    },
+    "ablation_r5probe-r5sft1-ep1_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191233_170941.jsonl": {
+      "sha256": "edc183660b0dc4a09b4e973841c0f6b26775360ca13285da24a8ba4e46a8bd86",
+      "bytes": 223246
+    },
+    "ablation_r5probe-r5sft1-ep1_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191358_849782.jsonl": {
+      "sha256": "3b160db9e3b8438707769027dc38c22f55d92963b31ca36ae70a6e0f3152b55d",
+      "bytes": 246702
+    },
+    "ablation_r5probe-r5sft1-ep1_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191611_559213.jsonl": {
+      "sha256": "358532f0a403dbc648d4e0ea7a4812a5d9dc97171a1078bb9309e80ed56023ff",
+      "bytes": 230882
+    },
+    "ablation_r5probe-r5sft1-ep2_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_191837_840161.jsonl": {
+      "sha256": "c14fefcc206631ca43aa7ab63b3d7b5b61de9a644a9eec59d691b87d2d67cf73",
+      "bytes": 240629
+    },
+    "ablation_r5probe-r5sft1-ep2_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192245_891224.jsonl": {
+      "sha256": "ec4ace090af4223d186fb94bbe681f24590f85e9e774f5c8304e28c22c063a42",
+      "bytes": 92964
+    },
+    "ablation_r5probe-r5sft1-ep2_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192417_954371.jsonl": {
+      "sha256": "ecb48e79e4d2aeebceb9966215bfd53a809c605dbfc8c3ed2cd360f6748509bc",
+      "bytes": 8256
+    },
+    "ablation_r5probe-r5sft1-ep2_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192432_546246.jsonl": {
+      "sha256": "102f466a129cd390eb261f81f189b270dc7d03c879f32d1448f9d7cc0a513e35",
+      "bytes": 187123
+    },
+    "ablation_r5probe-r5sft1-ep2_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192650_671067.jsonl": {
+      "sha256": "97f4937e5192869f83e2d3b0aeb7c3280418a497e530ab053e25a954fb5b4434",
+      "bytes": 7515
+    },
+    "ablation_r5probe-r5sft1-ep2_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192702_821638.jsonl": {
+      "sha256": "91c20977652890fe15332a071d785a945e3ffec3d260ca399454116daadf8472",
+      "bytes": 263940
+    },
+    "ablation_r5probe-r5sft1-ep2_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192915_119502.jsonl": {
+      "sha256": "f3e98cb1cfadeee21eb6352143322ec1842cdb6c1428e3640562636d43a605fb",
+      "bytes": 253111
+    },
+    "ablation_r5probe-r5sft1-ep2_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_193052_591841.jsonl": {
+      "sha256": "ae1ca790eaad352e4f1a1bdd3a3827ec5aebce79f3860e8f6cc8cdf1d8f315b6",
+      "bytes": 184453
+    },
+    "ablation_r5probe-r5sft1-ep3_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193140_996541.jsonl": {
+      "sha256": "b615d7a46da097c347c551a52568cc71b7ecf745e68d110205784994f8af496f",
+      "bytes": 235439
+    },
+    "ablation_r5probe-r5sft1-ep3_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193524_551933.jsonl": {
+      "sha256": "742cbceeec7ba40db877e0b9f1a9084b21009b9d3f1639b0fe09b336b1581321",
+      "bytes": 93428
+    },
+    "ablation_r5probe-r5sft1-ep3_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193714_085881.jsonl": {
+      "sha256": "d931d1ecb12c2ee68e1e84d075a4b882fee59bd52e490d0888692877ac6620a1",
+      "bytes": 8588
+    },
+    "ablation_r5probe-r5sft1-ep3_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193733_305446.jsonl": {
+      "sha256": "a537e57bb04febe7f87041b2243aebb963029af6145cd6665f974a03184745f1",
+      "bytes": 168746
+    },
+    "ablation_r5probe-r5sft1-ep3_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193913_512565.jsonl": {
+      "sha256": "fea4868950b4f903e007c4a941d67fea4e6087e72ec2cd734ef137dcf3d56e7a",
+      "bytes": 7669
+    },
+    "ablation_r5probe-r5sft1-ep3_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193925_734484.jsonl": {
+      "sha256": "009b6a79244774aaa8b364b86d73fcc3010f50f7809b03864a649e3b225bc7b4",
+      "bytes": 209068
+    },
+    "ablation_r5probe-r5sft1-ep3_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193950_190443.jsonl": {
+      "sha256": "f7cd2ba3008356c102256281d2501d40d27fa46368163a6df3bb3283dc5ea4ec",
+      "bytes": 211854
+    },
+    "ablation_r5probe-r5sft1-ep3_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_194014_326699.jsonl": {
+      "sha256": "f36af3e57b67e08a4fdf12858a66bd448f054a96cce9c959deb819a3240b2e31",
+      "bytes": 172158
+    },
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_225810_320678.jsonl": {
+      "sha256": "48ccf46ffe6f819b9ff993e05bd932b58e571fcd45ebd8d224c260c956359f7a",
+      "bytes": 120380
+    },
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-07_230056_239255.jsonl": {
+      "sha256": "2f0be0a7cda44ed73776b71abdcfa8707a9d3b1fa2277831e3440afe6c34f70b",
+      "bytes": 96610
+    },
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-07_230221_152028.jsonl": {
+      "sha256": "aae1c5a373de053cf4a6efc81f74257e08790318f17f58d8a586642c31c6e7e5",
+      "bytes": 5962
+    },
+    "ablation_r5smoke1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_230449_746714.jsonl": {
+      "sha256": "7ec67697c1fcb065ed30386a68f0e006d09a7465a0023023628ef8265b5f6266",
+      "bytes": 116364
+    },
+    "ablation_r5smoke1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-07_230641_094225.jsonl": {
+      "sha256": "ed4dcb11c0c443bde04c0a57617b4f15bd06e5e24529aceb21df374b0a6ecbe7",
+      "bytes": 87877
+    },
+    "ablation_r5smoke1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-07_230732_463126.jsonl": {
+      "sha256": "542de78b856e17a457e09ee4390ed64b8aeeb0202c1260080fd16977e9cf7643",
+      "bytes": 15841
+    }
+  }
+}
