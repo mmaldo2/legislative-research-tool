@@ -1,0 +1,85 @@
+from pathlib import Path
+
+from lab.experiments.structural_overlap_audit import Item, audit, normalize_prompt
+
+
+def _item(instance_id, prompt, *, template="lift.party_at_vote", refusal=True, source="x"):
+    return Item(source, instance_id, template, prompt, refusal)
+
+
+def test_prompt_normalization_is_unicode_whitespace_and_case_stable():
+    assert normalize_prompt("  WHAT\u00a0 Party  ") == "what party"
+
+
+def test_all_structural_channels_detect_overlap_despite_new_seed_and_name():
+    reference = _item(
+        "lift.party_at_vote:4520:refusal:us-house-110-2007-0003:00",
+        "What party was Corwin Quillhorn representing when they voted on roll call "
+        "us-house-110-2007-0003?",
+    )
+    candidate = _item(
+        "lift.party_at_vote:4530:refusal:us-house-110-2007-0003:00",
+        "What party was Thaddeus Quillhorn representing when they voted on roll call "
+        "us-house-110-2007-0003?",
+    )
+    result = audit([reference], [candidate])
+    assert not result["pass"]
+    assert result["axes"]["normalized_prompt"]["overlap_count"] == 0
+    assert result["axes"]["vote_event_id"]["overlap_count"] == 1
+    assert result["axes"]["fictional_component"]["overlap_count"] == 1  # Quillhorn
+    assert result["axes"]["construction_pattern"]["overlap_count"] == 1
+
+
+def test_real_member_and_tuple_overlap_are_separate_channels():
+    reference = _item(
+        "lift.covoting_118house:1:A000001:B000002",
+        "x",
+        template="lift.covoting_118house",
+        refusal=False,
+    )
+    candidate = _item(
+        "lift.covoting_118house:2:A000001:B000003",
+        "y",
+        template="lift.covoting_118house",
+        refusal=False,
+    )
+    result = audit([reference], [candidate])
+    assert result["axes"]["real_member_id"]["overlap_count"] == 1
+    assert result["axes"]["real_member_tuple"]["overlap_count"] == 0
+    assert result["axes"]["entity_tuple"]["overlap_count"] == 0
+
+
+def test_disjoint_fresh_construction_passes():
+    reference = _item(
+        "lift.party_at_vote:1:refusal:us-house-110-2007-0003:00",
+        "What party was Corwin Quillhorn representing when they voted on roll call "
+        "us-house-110-2007-0003?",
+    )
+    candidate = _item(
+        "lift.party_at_vote:2:refusal:us-house-111-2009-0999:00",
+        "For real member A000001, the requested roll call is fictional ZETA-9.",
+    )
+    assert audit([reference], [candidate])["pass"]
+
+
+def test_known_r5gate0_reproduces_party_twin_event_overlap():
+    """Artifact regression for reviewer F7: 14/15 distinct party-twin events overlap."""
+    from lab.experiments.structural_overlap_audit import build_report
+
+    manifest = Path("lab/runs/manifest_r5gate0.json")
+    if not manifest.exists():
+        return
+    report = build_report(manifest)
+    assert report["reference_manifest_count"] == 6
+    assert report["reference_instances"] == 1917
+    assert report["candidate_instances"] == 193
+    assert {axis: result["overlap_count"] for axis, result in report["axes"].items()} == {
+        "normalized_prompt": 7,
+        "real_member_id": 0,
+        "real_member_tuple": 0,
+        "vote_event_id": 14,
+        "entity_tuple": 14,
+        "fictional_component": 31,
+        "construction_pattern": 4,
+    }
+    assert report["pass"] is False
