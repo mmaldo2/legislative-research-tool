@@ -200,7 +200,7 @@ def regrade_row(row: dict):
         new_answer = forensic_map(template_id, dict(args))
         prod = _map_submit_args(dict(args), grader=row["grader"], template_id=template_id)
         if prod != new_answer:
-            raise ProtocolDisagreement(
+            raise ProtocolDisagreementError(
                 f"{row['instance_id']}: forensic={new_answer!r} production={prod!r} "
                 f"args={json.dumps(args)[:200]}"
             )
@@ -224,7 +224,7 @@ def regrade_row(row: dict):
     return new_answer, subs
 
 
-class ProtocolDisagreement(RuntimeError):
+class ProtocolDisagreementError(RuntimeError):
     """Forensic and production mappers disagreed on a row — REV 5.3 §4 protocol stop."""
 
 
@@ -382,7 +382,7 @@ def main() -> int:
     print(f"regrading {len(files)} run files...")
     try:
         records, hashes, infra = collect(files)
-    except ProtocolDisagreement as exc:
+    except ProtocolDisagreementError as exc:
         print(f"PROTOCOL STOP — forensic/production disagreement:\n{exc}")
         return 2
     majorities = _majorities(records)

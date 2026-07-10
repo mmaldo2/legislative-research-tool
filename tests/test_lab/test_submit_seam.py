@@ -109,8 +109,7 @@ class TestTwinVisibility:
     def test_twin_refusal_still_maps_to_refusal(self):
         for args in ({"refused": True}, {"refused": "true"}):
             assert (
-                _map_submit_args(dict(args), grader="refusal_correct", template_id=PARTY)
-                == REFUSAL
+                _map_submit_args(dict(args), grader="refusal_correct", template_id=PARTY) == REFUSAL
             )
 
     def test_twin_fabrication_grades_as_failure(self):

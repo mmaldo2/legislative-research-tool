@@ -31,8 +31,9 @@ ADAPTERS: dict[str, dict] = {
             "paired set); zero transfer to covoting/pairwise2 (REV 5.1)."
         ),
     },
-    # trained-v2: the round-5 GATE-CERTIFIED widened-portfolio adapter (registered on the
-    # r5gate0 PASS + user sign-off 2026-07-09).
+    # trained-v2: PRIMARY-CAPABILITY RESULT UNDER INVALID EVALUATOR; NOT GATE-CERTIFIED
+    # (REV 5.3 certification withdrawal, 2026-07-10). Not a failed adapter — the corrected
+    # primary effect remains large — the invalid conclusion was certification.
     "r5sft0-ep2": {
         "tinker_path": (
             "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/"
@@ -42,10 +43,15 @@ ADAPTERS: dict[str, dict] = {
         "provenance": (
             "lab/runs/sft_r5sft0.json (combined 6-manifest corpus, 1,917 datums; hashes "
             "357da57f/47121613/f5343f17/0ab82eab/2244351f/d81cd861; FAMILY-BLOCKED batch "
-            "order — see the interference finding) + REV 5.2 §7 r5gate0 PRIMARY PASS "
-            "(pooled cov+pw2 0.017->0.800, p=7.1e-15; pairwise2 30/30; party 0.850; "
-            "briefing 0.700 SURFACED vs v1's 1.000, accepted; twins clean). Sampler "
-            "weights ONLY — cannot seed continued training."
+            "order — see the interference finding). REV 5.3 CORRECTION (2026-07-10, "
+            "external review + regrade_v1): r5gate0 ran under a defective evaluator "
+            "(submit-seam S1/S2/S3); corrected primary pooled cov+pw2 0.167->0.800 "
+            "(38/0, p=3.6e-12) — still decisive vs the +0.15 floor — but certification is "
+            "WITHDRAWN: briefing guard FAIL (0.767 vs 0.90 corrected-n30), twin component "
+            "FAIL (one accepted fabrication), party secondary 0.85 vs corrected base 1.00 "
+            "(trained<base, surfaced). Re-certification requires a fresh confirmatory "
+            "gate under the repaired evaluator (REV 5.3 §5). Sampler weights ONLY — "
+            "cannot seed continued training."
         ),
     },
     # trained-v2b: probe-equivalent sibling from the fresh save_state lineage — NOT

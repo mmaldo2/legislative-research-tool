@@ -12,6 +12,15 @@ author_disclosure: >
 
 # Red-Team Dossier: The Legislative-Agent Harness & Training Program
 
+> **POSTSCRIPT (2026-07-10)**: the review this dossier commissioned found three
+> INVALIDATING defects (submit-seam evaluator bugs) plus weakening findings — see
+> `docs/reviews/Redteam reviewer findings.md`. All verified first-hand; corrections,
+> withdrawn claims, and the retrospective regrade live in
+> `docs/plans/2026-07-10-rev5.3-evaluator-seam-correction.md` and
+> `lab/runs/regrade_v1_report.json`. Headline numbers in §1–§2 below are AS-RUN values
+> superseded by the corrected table; C2/C3/C4/C6/C9/C10 as stated here were REFUTED or
+> materially corrected. Kept verbatim as the review's input record.
+
 ## 0. How to use this document
 
 You are being asked to **stress-test, not summarize**. This dossier gives you the claims,

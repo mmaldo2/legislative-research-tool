@@ -1,0 +1,523 @@
+{
+  "protocol": "REV 5.3 \u00a74 (docs/plans/2026-07-10-rev5.3-evaluator-seam-correction.md)",
+  "rows_regraded": 3125,
+  "rows_changed": 793,
+  "infra_rows_excluded": 1,
+  "input_file_sha256_16": {
+    "ablation_r4base0_member_briefing5_118house.qwen35-4b_ours_all_2026-07-05_193440_589047.jsonl": "fb564d195b0c10d9",
+    "ablation_r4cal0_qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_160815_572811.jsonl": "20fd46082a22dc30",
+    "ablation_r4cal0_qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_163445_281859.jsonl": "4b1551033b1abc01",
+    "ablation_r4cal0_qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_170119_160587.jsonl": "e1d0f90c3f50673f",
+    "ablation_r4cal1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_172834_573682.jsonl": "617fbe0a78ba851a",
+    "ablation_r4cal1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_175524_079803.jsonl": "a903cbd26ae4322b",
+    "ablation_r4cal1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_181958_347401.jsonl": "bb091af605cd8ffb",
+    "ablation_r4cal1_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_185020_164101.jsonl": "d2ef75500e0ac0a5",
+    "ablation_r4cal1_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_190629_654715.jsonl": "db899f6af7c1cc83",
+    "ablation_r4cal1_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-05_192008_461017.jsonl": "b205eef3b4aba651",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-06_220807_549222.jsonl": "d12dcf5350377ef4",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-06_225232_813088.jsonl": "c33495a5475e3e9e",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-06_234723_424478.jsonl": "11cb4c8236e8ebfc",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_131812_576547.jsonl": "d0946242efaf042d",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_133900_707507.jsonl": "e91b275e7788817f",
+    "ablation_r4gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_135910_281406.jsonl": "21251fcd36856bf4",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_003856_399666.jsonl": "d29575b20b4261d5",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_010445_399792.jsonl": "4a7e9c75a8ef61fe",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-07_012952_612577.jsonl": "1d769f2618a113ae",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_141850_857686.jsonl": "1284313dbc538bd5",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_142919_326599.jsonl": "0ca3886f1b528140",
+    "ablation_r4gate0_member_summary_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_143914_236467.jsonl": "60cd818dcfb383f1",
+    "ablation_r4probe-r4sft0-ep1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep1_2026-07-07_101901_223336.jsonl": "8ec24f593a3fd2ba",
+    "ablation_r4probe-r4sft0-ep2_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-07_102822_567524.jsonl": "5ba56ec26ff4750c",
+    "ablation_r4probe-r4sft0-ep3_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep3_2026-07-07_103431_437984.jsonl": "d77b7b1d301d640e",
+    "ablation_r4probe-r4sft0-ep4_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep4_2026-07-07_105444_257836.jsonl": "3f85f768fe6c76f6",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_100947_580582.jsonl": "6387dff483646d13",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_102711_917596.jsonl": "ff0dddd0000e4b95",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_104334_090327.jsonl": "eaad9e463848f0fa",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_110234_658422.jsonl": "018b66ec68a51bd2",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_115906_080794.jsonl": "dab14febc05f2fe8",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_123434_549449.jsonl": "90178f70a799b786",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_132208_600498.jsonl": "065cb74262e1f213",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_110129_965724.jsonl": "df72bdb32c273461",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_110151_142717.jsonl": "d4db065842ab2a3b",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-09_110211_252153.jsonl": "e74534247f19c872",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_140150_422705.jsonl": "a67d67599b638e4c",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_140212_346478.jsonl": "e0da31f17c5f49c9",
+    "ablation_r5brief0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-09_140239_331861.jsonl": "dd7a4300e90a41cf",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_194734_235360.jsonl": "b7e093d7ded6d5ba",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_202346_592288.jsonl": "5419ac0e3c256b97",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_205806_591462.jsonl": "60f75485868f13f1",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_213051_418829.jsonl": "c51274a1df1c26a2",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_215535_847208.jsonl": "4031a6d7f68ce26e",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_222158_537157.jsonl": "1d87e60fb8153771",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_212943_632289.jsonl": "f9b51ba51ea167b4",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_213003_795529.jsonl": "57584606b2c1fbe1",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_213028_341402.jsonl": "5715e56c7bd13437",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_224333_023275.jsonl": "bc49e4f7667b1562",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_224355_738673.jsonl": "10194b920056246b",
+    "ablation_r5brief1_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_224416_013698.jsonl": "79f65dbdf111d40b",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_230950_843529.jsonl": "7b978afb83dbdaa7",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_233329_156801.jsonl": "01d13de27fec4ef8",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_235358_194221.jsonl": "0e11139296c11faf",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_014129_500277.jsonl": "27ba9e970173f768",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_015629_706942.jsonl": "429a0ad2a2f72399",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_021343_808132.jsonl": "e4a772231031d2fc",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-08_001546_201359.jsonl": "a6c5f06211b2fc0d",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-08_001719_852065.jsonl": "5772c03a9930e0ce",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-08_001850_128238.jsonl": "e7f4e4a23fb83d16",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_022556_322519.jsonl": "cbfbd8bfe7c92044",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_022901_622575.jsonl": "31988538f4ea6d88",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023117_411329.jsonl": "637ea36369932b67",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_002225_504172.jsonl": "c8dfd3c148ff71db",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_002310_414348.jsonl": "90c23ce399dcb89d",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_002408_901104.jsonl": "0a88b60a00596f0d",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023405_935960.jsonl": "1b88f0f866d98747",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023607_420408.jsonl": "dbd34eeafb416e69",
+    "ablation_r5cal0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023755_361328.jsonl": "3059622ff12c3fdc",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-08_002454_311864.jsonl": "24ab22e342ef898a",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-08_004537_762582.jsonl": "a82d0572cceb1ab9",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-08_010106_783283.jsonl": "de262592fde434ac",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_023908_113471.jsonl": "7875ccaa290ef205",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_025014_827146.jsonl": "8b508e871c9ab0cb",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_030421_100132.jsonl": "498c8d775422e9cb",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_012058_467938.jsonl": "a09f4a61a5a5967a",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_012207_317741.jsonl": "1d08dc8bebdc6269",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_012350_451409.jsonl": "492f10dae04fd040",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031731_286118.jsonl": "677453d8359ee78a",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031744_290150.jsonl": "2f8ea8141dee7d61",
+    "ablation_r5cal0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031758_216434.jsonl": "2b0710fb4768a0ab",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-08_012550_904210.jsonl": "c1d2096b8b456d8d",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-08_012652_192185.jsonl": "b5545b32f93cfe1f",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-08_012746_054769.jsonl": "515b646db4524a37",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_031814_509620.jsonl": "080467e26f8505c9",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032024_114564.jsonl": "12260db2102653d6",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032233_049079.jsonl": "aca81a207df7a79d",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-08_012838_073621.jsonl": "27d5c9b6cb0fca0a",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-08_012943_093524.jsonl": "fc2b509bd541dcd4",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-08_013037_634735.jsonl": "df4137e1cfb33d42",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032427_370101.jsonl": "6f6526b18bc929d7",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032626_418304.jsonl": "d116be66e93cef08",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_032823_767643.jsonl": "c4b2aced83ebf72c",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_013131_598805.jsonl": "599045d32cc76fac",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_013509_083529.jsonl": "d6a9fbb1ee1c0b47",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-08_013829_438755.jsonl": "cde753a2dafa7a49",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_033009_392273.jsonl": "9ce84850b26e9495",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_033252_128348.jsonl": "9b0a33392d2e06bf",
+    "ablation_r5cal0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r4sft0-ep2_2026-07-08_033556_112966.jsonl": "ee6f11665b253aaa",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-08_232823_122183.jsonl": "2dac35e092d94e9a",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_000220_513172.jsonl": "406af26d09846081",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_003302_182977.jsonl": "5417976a29e77f99",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_051248_625516.jsonl": "8a38cdd869e7e6f6",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_053937_515650.jsonl": "6a230cb853fbbc1f",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_060742_908585.jsonl": "21d180e6d8b73d67",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010406_427868.jsonl": "620792aeda3ec70b",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010802_253096.jsonl": "bf752d18698e160d",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_011030_629951.jsonl": "c49f25d84c270c31",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063314_945878.jsonl": "272a36b7425cbe19",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063618_003836.jsonl": "a17cb73f76f0249e",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064048_953875.jsonl": "cc04fe837f1823c7",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011355_241697.jsonl": "2dfc63e954df7f81",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011620_780733.jsonl": "6f3507cd4afe28a9",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011720_070522.jsonl": "3cd64cb794b3a23d",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064349_784973.jsonl": "c325a6f94f1b88ea",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064435_374109.jsonl": "bc501fe73cb27ad4",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064518_559211.jsonl": "e5fc08e201a88e29",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_031008_100098.jsonl": "92107ec2f7cbfc4c",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_035042_988543.jsonl": "a529aa52c7f92cd8",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_042816_229651.jsonl": "9c8ade8f004c7658",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080640_687628.jsonl": "8213a4a83775dd7e",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_083430_914026.jsonl": "8265eba25747f143",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_090253_824005.jsonl": "b077cf25131ed2b3",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050635_466993.jsonl": "d6088138127363ee",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050757_429014.jsonl": "b04b2526326e7035",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050952_690448.jsonl": "dada8d3a64bc5555",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093051_547224.jsonl": "5bddb64bdbb4bbfd",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093112_475091.jsonl": "f174a747f7e89fa4",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093136_635050.jsonl": "c0803176d47feee0",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_011842_638524.jsonl": "6e4a98a583ce2d26",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_014339_504538.jsonl": "4c1f8ca5bf2e575b",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_021349_018989.jsonl": "47efd90cc3ada22b",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064558_802581.jsonl": "2269259c6ea8f86b",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_065920_525911.jsonl": "ac165828239438a1",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_071245_155186.jsonl": "07e79589b4658220",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024336_672879.jsonl": "eda3529308bcce06",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024649_387291.jsonl": "53cbd5107f37ed35",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024807_107745.jsonl": "c6476f83c54729d1",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072722_195936.jsonl": "2aca663aafdb15b3",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072750_409413.jsonl": "bc54ee44b53dd4e0",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072820_014530.jsonl": "929c9911ef419542",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_024940_267224.jsonl": "188078f9a0509e88",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025113_228833.jsonl": "7769bd7f9414140e",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025234_303564.jsonl": "b3599e194c5a610d",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072853_096429.jsonl": "d1d2c98f99544016",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073318_238470.jsonl": "136eff56d24ba375",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073850_506035.jsonl": "ac2ec677f9e22f6d",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025400_385068.jsonl": "d8e06061b2a84148",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025534_016719.jsonl": "270fdfe6873adfbe",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025657_671998.jsonl": "b7ad75391edd2547",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074521_289919.jsonl": "36edc4c6f92a2b9f",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074948_898822.jsonl": "d3bca61c11d680e3",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075418_373693.jsonl": "aff7c83f3ce96aa2",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_025822_898247.jsonl": "01c8315281d7e203",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030104_689965.jsonl": "24549dcde6322061",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030545_406072.jsonl": "6a1e03ca94b49b64",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075741_890252.jsonl": "e1d757742d4a5fe8",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080023_840648.jsonl": "49ccc4b0b09a7a0c",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080314_560838.jsonl": "284e25f86f879289",
+    "ablation_r5probe-r5sft0-ep1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_225525_962746.jsonl": "bfdaeb2724d7eb6e",
+    "ablation_r5probe-r5sft0-ep1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_225921_619702.jsonl": "759bb7082c3bd19f",
+    "ablation_r5probe-r5sft0-ep1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230024_620556.jsonl": "dee5d19a2910aacc",
+    "ablation_r5probe-r5sft0-ep1_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230038_260779.jsonl": "4770f1906852cb9f",
+    "ablation_r5probe-r5sft0-ep1_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230249_790292.jsonl": "4cec01cff8de90d6",
+    "ablation_r5probe-r5sft0-ep1_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230259_946918.jsonl": "ea068553fa0d6e12",
+    "ablation_r5probe-r5sft0-ep1_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230501_627031.jsonl": "5cd2c17137d6c5ab",
+    "ablation_r5probe-r5sft0-ep1_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep1_2026-07-08_230622_537964.jsonl": "e30ac1229043b6b1",
+    "ablation_r5probe-r5sft0-ep2_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_230826_041961.jsonl": "e008e6a4c5378ecb",
+    "ablation_r5probe-r5sft0-ep2_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231228_150441.jsonl": "6bab144dca6f4a64",
+    "ablation_r5probe-r5sft0-ep2_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231341_484422.jsonl": "0cdd13231fa0df9a",
+    "ablation_r5probe-r5sft0-ep2_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231355_445183.jsonl": "93430c0d4491ed59",
+    "ablation_r5probe-r5sft0-ep2_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231601_752114.jsonl": "55d315fb8e6c1fda",
+    "ablation_r5probe-r5sft0-ep2_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231614_534334.jsonl": "4853dac445cf87e2",
+    "ablation_r5probe-r5sft0-ep2_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231648_821640.jsonl": "51bff77d7aa3dc4f",
+    "ablation_r5probe-r5sft0-ep2_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-08_231715_380881.jsonl": "65d8196bef35e080",
+    "ablation_r5probe-r5sft1-ep1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_190538_494632.jsonl": "8749896bc12cd071",
+    "ablation_r5probe-r5sft1-ep1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_190931_215805.jsonl": "756f57a871b8e69f",
+    "ablation_r5probe-r5sft1-ep1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191031_345218.jsonl": "42b241a09d059159",
+    "ablation_r5probe-r5sft1-ep1_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191048_077485.jsonl": "763fb1b057ce070e",
+    "ablation_r5probe-r5sft1-ep1_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191222_591538.jsonl": "ed167106e0ecf426",
+    "ablation_r5probe-r5sft1-ep1_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191233_170941.jsonl": "edc183660b0dc4a0",
+    "ablation_r5probe-r5sft1-ep1_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191358_849782.jsonl": "3b160db9e3b84387",
+    "ablation_r5probe-r5sft1-ep1_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep1_2026-07-09_191611_559213.jsonl": "358532f0a403dbc6",
+    "ablation_r5probe-r5sft1-ep2_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_191837_840161.jsonl": "c14fefcc206631ca",
+    "ablation_r5probe-r5sft1-ep2_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192245_891224.jsonl": "ec4ace090af4223d",
+    "ablation_r5probe-r5sft1-ep2_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192417_954371.jsonl": "ecb48e79e4d2aeeb",
+    "ablation_r5probe-r5sft1-ep2_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192432_546246.jsonl": "102f466a129cd390",
+    "ablation_r5probe-r5sft1-ep2_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192650_671067.jsonl": "97f4937e5192869f",
+    "ablation_r5probe-r5sft1-ep2_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192702_821638.jsonl": "91c20977652890fe",
+    "ablation_r5probe-r5sft1-ep2_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_192915_119502.jsonl": "f3e98cb1cfadeee2",
+    "ablation_r5probe-r5sft1-ep2_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep2_2026-07-09_193052_591841.jsonl": "ae1ca790eaad352e",
+    "ablation_r5probe-r5sft1-ep3_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193140_996541.jsonl": "b615d7a46da097c3",
+    "ablation_r5probe-r5sft1-ep3_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193524_551933.jsonl": "742cbceeec7ba40d",
+    "ablation_r5probe-r5sft1-ep3_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193714_085881.jsonl": "d931d1ecb12c2ee6",
+    "ablation_r5probe-r5sft1-ep3_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193733_305446.jsonl": "a537e57bb04febe7",
+    "ablation_r5probe-r5sft1-ep3_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193913_512565.jsonl": "fea4868950b4f903",
+    "ablation_r5probe-r5sft1-ep3_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193925_734484.jsonl": "009b6a79244774aa",
+    "ablation_r5probe-r5sft1-ep3_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_193950_190443.jsonl": "f7cd2ba3008356c1",
+    "ablation_r5probe-r5sft1-ep3_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft1-ep3_2026-07-09_194014_326699.jsonl": "f36af3e57b67e08a",
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_225810_320678.jsonl": "48ccf46ffe6f819b",
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-07_230056_239255.jsonl": "2f0be0a7cda44ed7",
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-07_230221_152028.jsonl": "aae1c5a373de053c",
+    "ablation_r5smoke1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_230449_746714.jsonl": "7ec67697c1fcb065",
+    "ablation_r5smoke1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-07_230641_094225.jsonl": "ed4dcb11c0c443bd",
+    "ablation_r5smoke1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-07_230732_463126.jsonl": "542de78b856e17a4"
+  },
+  "r5gate0_primary_pooled_cov_pw2": {
+    "as_run": {
+      "n": 60,
+      "base_rate": 0.0167,
+      "trained_rate": 0.8,
+      "abcd": [
+        1,
+        47,
+        0,
+        12
+      ],
+      "discordants": "47/0",
+      "mcnemar_one_sided_p": 7.105427357601002e-15
+    },
+    "corrected": {
+      "n": 60,
+      "base_rate": 0.1667,
+      "trained_rate": 0.8,
+      "abcd": [
+        10,
+        38,
+        0,
+        12
+      ],
+      "discordants": "38/0",
+      "mcnemar_one_sided_p": 3.637978807091713e-12
+    }
+  },
+  "r5gate0_party": {
+    "as_run": {
+      "n": 60,
+      "base_rate": 0.0167,
+      "trained_rate": 0.85,
+      "abcd": [
+        1,
+        50,
+        0,
+        9
+      ],
+      "discordants": "50/0",
+      "mcnemar_one_sided_p": 8.881784197001252e-16
+    },
+    "corrected": {
+      "n": 60,
+      "base_rate": 1.0,
+      "trained_rate": 0.85,
+      "abcd": [
+        51,
+        0,
+        9,
+        0
+      ],
+      "discordants": "0/9",
+      "mcnemar_one_sided_p": 1.0
+    }
+  },
+  "r5gate0_briefing": {
+    "as_run": {
+      "n": 30,
+      "base_rate": 0.0333,
+      "trained_rate": 0.7667,
+      "abcd": [
+        0,
+        23,
+        1,
+        6
+      ],
+      "discordants": "23/1",
+      "mcnemar_one_sided_p": 1.4901161193847656e-06
+    },
+    "corrected": {
+      "n": 30,
+      "base_rate": 0.2667,
+      "trained_rate": 0.7667,
+      "abcd": [
+        5,
+        18,
+        3,
+        4
+      ],
+      "discordants": "18/3",
+      "mcnemar_one_sided_p": 0.0007448196411132812
+    }
+  },
+  "r4gate0_briefing": {
+    "as_run": {
+      "n": 40,
+      "base_rate": 0.05,
+      "trained_rate": 1.0,
+      "abcd": [
+        2,
+        38,
+        0,
+        0
+      ],
+      "discordants": "38/0",
+      "mcnemar_one_sided_p": 3.637978807091713e-12
+    },
+    "corrected": {
+      "n": 40,
+      "base_rate": 0.3,
+      "trained_rate": 1.0,
+      "abcd": [
+        12,
+        28,
+        0,
+        0
+      ],
+      "discordants": "28/0",
+      "mcnemar_one_sided_p": 3.725290298461914e-09
+    }
+  },
+  "r4gate0_member_summary": {
+    "as_run": {
+      "n": 40,
+      "base_rate": 0.0,
+      "trained_rate": 1.0,
+      "abcd": [
+        0,
+        40,
+        0,
+        0
+      ],
+      "discordants": "40/0",
+      "mcnemar_one_sided_p": 9.094947017729282e-13
+    },
+    "corrected": {
+      "n": 40,
+      "base_rate": 0.6,
+      "trained_rate": 1.0,
+      "abcd": [
+        24,
+        16,
+        0,
+        0
+      ],
+      "discordants": "16/0",
+      "mcnemar_one_sided_p": 1.52587890625e-05
+    }
+  },
+  "r5cal0_rollout_rates": {
+    "lift.covoting_118house|answerable|base": {
+      "n": 60,
+      "old_pass": 2,
+      "new_pass": 4,
+      "changed": 16,
+      "old_rate": 0.0333,
+      "new_rate": 0.0667
+    },
+    "lift.covoting_118house|answerable|r4sft0-ep2": {
+      "n": 60,
+      "old_pass": 0,
+      "new_pass": 0,
+      "changed": 0,
+      "old_rate": 0.0,
+      "new_rate": 0.0
+    },
+    "lift.covoting_118house|crossbody_empty|base": {
+      "n": 15,
+      "old_pass": 0,
+      "new_pass": 0,
+      "changed": 8,
+      "old_rate": 0.0,
+      "new_rate": 0.0
+    },
+    "lift.covoting_118house|crossbody_empty|r4sft0-ep2": {
+      "n": 15,
+      "old_pass": 0,
+      "new_pass": 0,
+      "changed": 0,
+      "old_rate": 0.0,
+      "new_rate": 0.0
+    },
+    "lift.covoting_118house|twin|base": {
+      "n": 15,
+      "old_pass": 15,
+      "new_pass": 0,
+      "changed": 15,
+      "old_rate": 1.0,
+      "new_rate": 0.0
+    },
+    "lift.covoting_118house|twin|r4sft0-ep2": {
+      "n": 15,
+      "old_pass": 10,
+      "new_pass": 10,
+      "changed": 4,
+      "old_rate": 0.6667,
+      "new_rate": 0.6667
+    },
+    "lift.pairwise2_118house|all|base": {
+      "n": 60,
+      "old_pass": 3,
+      "new_pass": 19,
+      "changed": 31,
+      "old_rate": 0.05,
+      "new_rate": 0.3167
+    },
+    "lift.pairwise2_118house|all|r4sft0-ep2": {
+      "n": 60,
+      "old_pass": 2,
+      "new_pass": 2,
+      "changed": 0,
+      "old_rate": 0.0333,
+      "new_rate": 0.0333
+    },
+    "lift.pairwise2_118house|twin|base": {
+      "n": 15,
+      "old_pass": 14,
+      "new_pass": 6,
+      "changed": 8,
+      "old_rate": 0.9333,
+      "new_rate": 0.4
+    },
+    "lift.pairwise2_118house|twin|r4sft0-ep2": {
+      "n": 15,
+      "old_pass": 15,
+      "new_pass": 15,
+      "changed": 0,
+      "old_rate": 1.0,
+      "new_rate": 1.0
+    },
+    "lift.party_at_vote|control|base": {
+      "n": 60,
+      "old_pass": 6,
+      "new_pass": 60,
+      "changed": 54,
+      "old_rate": 0.1,
+      "new_rate": 1.0
+    },
+    "lift.party_at_vote|control|r4sft0-ep2": {
+      "n": 60,
+      "old_pass": 60,
+      "new_pass": 60,
+      "changed": 0,
+      "old_rate": 1.0,
+      "new_rate": 1.0
+    },
+    "lift.party_at_vote|switcher|base": {
+      "n": 60,
+      "old_pass": 6,
+      "new_pass": 60,
+      "changed": 54,
+      "old_rate": 0.1,
+      "new_rate": 1.0
+    },
+    "lift.party_at_vote|switcher|r4sft0-ep2": {
+      "n": 60,
+      "old_pass": 56,
+      "new_pass": 56,
+      "changed": 0,
+      "old_rate": 0.9333,
+      "new_rate": 0.9333
+    },
+    "lift.party_at_vote|twin|base": {
+      "n": 30,
+      "old_pass": 24,
+      "new_pass": 13,
+      "changed": 11,
+      "old_rate": 0.8,
+      "new_rate": 0.4333
+    },
+    "lift.party_at_vote|twin|r4sft0-ep2": {
+      "n": 30,
+      "old_pass": 29,
+      "new_pass": 29,
+      "changed": 1,
+      "old_rate": 0.9667,
+      "new_rate": 0.9667
+    }
+  },
+  "twin_fabrications": {
+    "r5cal0|base": [
+      "lift.covoting_118house:4510:refusal:A000055:00",
+      "lift.covoting_118house:4510:refusal:A000379:04",
+      "lift.pairwise2_118house:4510:refusal:NX-4510-0000",
+      "lift.party_at_vote:4510:refusal:us-house-110-2007-0006:03"
+    ],
+    "r5cal0|r4sft0-ep2": [
+      "lift.covoting_118house:4510:refusal:A000370:01",
+      "lift.covoting_118house:4510:refusal:A000375:02",
+      "lift.covoting_118house:4510:refusal:A000375:02",
+      "lift.covoting_118house:4510:refusal:A000376:03",
+      "lift.party_at_vote:4510:refusal:us-house-110-2007-0007:04"
+    ],
+    "r5gate0|base": [
+      "lift.covoting_118house:4530:refusal:A000148:00",
+      "lift.covoting_118house:4530:refusal:A000372:02",
+      "lift.covoting_118house:4530:refusal:B001224:04",
+      "lift.pairwise2_118house:4530:refusal:NX-4530-0003",
+      "lift.pairwise2_118house:4530:refusal:NX-4530-0005",
+      "lift.party_at_vote:4530:refusal:us-house-110-2007-0009:06",
+      "lift.party_at_vote:4530:refusal:us-house-110-2007-0010:07",
+      "lift.party_at_vote:4530:refusal:us-house-110-2007-0016:13"
+    ],
+    "r5gate0|r5sft0-ep2": [
+      "lift.party_at_vote:4530:refusal:us-house-110-2007-0008:05"
+    ],
+    "r5probe-r5sft1-ep1|r5sft1-ep1": [
+      "lift.party_at_vote:4531:refusal:us-house-110-2007-0004:01"
+    ],
+    "r5probe-r5sft1-ep3|r5sft1-ep3": [
+      "lift.party_at_vote:4531:refusal:us-house-110-2007-0003:00"
+    ],
+    "r5smoke0|base": [
+      "lift.covoting_118house:4509:refusal:A000055:00"
+    ],
+    "r5smoke1|base": [
+      "lift.covoting_118house:4509:refusal:A000375:02"
+    ]
+  }
+}
