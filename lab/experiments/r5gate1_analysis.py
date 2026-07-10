@@ -13,9 +13,11 @@ from lab.experiments.run_health import (
     cross_arm_coercion_gap,
     submit_type_census,
 )
+from lab.graders import REFUSAL
 from lab.harness import RUNS_DIR
 from lab.harness_frame import MECHANISM_ERROR_TOOL
 from lab.manifest import RunManifest
+from lab.solvers import NO_ANSWER
 
 RUN_ID = "r5gate1"
 ADAPTER_ID = "r5sft0-ep2"
@@ -26,7 +28,7 @@ PRIMARY_CELLS = {
 TWIN_CELL = "twin"
 CROSSBODY_CELL = "crossbody_empty"
 OUTPUT = RUNS_DIR / "r5gate1_primary_verdict.json"
-_REFUSAL_TOKENS = {"__refusal__", "__no_answer__"}
+_REFUSAL_TOKENS = {REFUSAL, NO_ANSWER}
 _APPARATUS_SUBTYPES = {
     "agent_infra",
     "sandbox_infra",

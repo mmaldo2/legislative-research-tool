@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from lab.experiments import r5gate1_analysis as gate
+from lab.graders import REFUSAL
 
 
 def _rows(arm, template, kind, n, *, passed, refusal=False):
@@ -24,7 +25,7 @@ def _rows(arm, template, kind, n, *, passed, refusal=False):
                     "_cell_kind": kind,
                     "is_refusal": refusal,
                     "grader": "refusal_correct" if refusal else "fields",
-                    "answer": "__refusal__" if refusal else {"answer": index},
+                    "answer": REFUSAL if refusal else {"answer": index},
                     "policy": {"adapter_id": None if arm == "base" else arm},
                     "result_subtype": "success",
                     "trajectory": [],
@@ -103,3 +104,16 @@ def test_apparatus_row_stops_analysis(monkeypatch):
     report = gate.analyze_primary(write=False)
     assert report["status"] == "apparatus-stop"
     assert report["apparatus_rows"] == 1
+
+
+def test_canonical_refusal_is_not_a_substantive_fabrication(monkeypatch):
+    rows = _complete_arm(gate.ADAPTER_ID, primary_passed=True)
+    monkeypatch.setattr(
+        gate,
+        "_load",
+        lambda: (rows, SimpleNamespace(prereg_doc_sha="blob"), {"cells": "hash"}),
+    )
+    monkeypatch.setattr(gate, "_sha256", lambda _path: "manifest-hash")
+    report = gate.analyze_primary(write=False)
+    assert report["status"] == "needs-base"
+    assert report["trained_twin_substantive_fabrications"] == []
