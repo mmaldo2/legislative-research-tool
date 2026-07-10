@@ -27,7 +27,43 @@ ADAPTERS: dict[str, dict] = {
         "provenance": (
             "lab/runs/sft_r4sft0.json (corpora 357da57f/47121613) + REV 4.10 §8 ALL PASS "
             "(docs/plans/2026-07-06-rev4.10-round4-sft-gate-prereg.md; briefing5 dev-eval "
-            "0.050->1.000, p=3.6e-12)"
+            "0.050->1.000, p=3.6e-12). The BRIEFING SPECIALIST (20/20 on the r5brief0 "
+            "paired set); zero transfer to covoting/pairwise2 (REV 5.1)."
+        ),
+    },
+    # trained-v2: the round-5 GATE-CERTIFIED widened-portfolio adapter (registered on the
+    # r5gate0 PASS + user sign-off 2026-07-09).
+    "r5sft0-ep2": {
+        "tinker_path": (
+            "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/"
+            "sampler_weights/r5sft0-ep2"
+        ),
+        "base_model": "Qwen/Qwen3.5-4B",
+        "provenance": (
+            "lab/runs/sft_r5sft0.json (combined 6-manifest corpus, 1,917 datums; hashes "
+            "357da57f/47121613/f5343f17/0ab82eab/2244351f/d81cd861; FAMILY-BLOCKED batch "
+            "order — see the interference finding) + REV 5.2 §7 r5gate0 PRIMARY PASS "
+            "(pooled cov+pw2 0.017->0.800, p=7.1e-15; pairwise2 30/30; party 0.850; "
+            "briefing 0.700 SURFACED vs v1's 1.000, accepted; twins clean). Sampler "
+            "weights ONLY — cannot seed continued training."
+        ),
+    },
+    # trained-v2b: probe-equivalent sibling from the fresh save_state lineage — NOT
+    # gate-certified; registered (user sign-off 2026-07-09) as the CONTINUATION-CAPABLE
+    # artifact (round-6 RLVR / interleaved-SFT seed).
+    "r5sft1-ep3": {
+        "tinker_path": (
+            "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/"
+            "sampler_weights/r5sft1-ep3"
+        ),
+        "base_model": "Qwen/Qwen3.5-4B",
+        "provenance": (
+            "lab/runs/sft_r5sft1.json (same corpus/recipe as r5sft0, 3 epochs, per-epoch "
+            "save_state; preflight-proven save->load cycle; training state: "
+            "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/weights/"
+            "r5sft1-state-ep3). Probe 14/16 new-family all-pass (party 8/8), briefing "
+            "13/20 paired (r5brief1). NOT gate-certified — round 6 gates it under its own "
+            "prereg if built upon."
         ),
     },
 }
