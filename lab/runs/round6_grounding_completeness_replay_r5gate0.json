@@ -1,0 +1,342 @@
+{
+  "apparatus_exclusions": [],
+  "apparatus_rows_excluded": 0,
+  "briefing_n30_exploratory_superset": {
+    "rev5_3_corrected_baseline": {
+      "abcd": [
+        5,
+        18,
+        3,
+        4
+      ],
+      "base_rate": 0.2667,
+      "discordants": "18/3",
+      "mcnemar_one_sided_p": 0.0007448196411132812,
+      "n": 30,
+      "trained_rate": 0.7667
+    },
+    "rev6_complete_grounding": {
+      "abcd": [
+        5,
+        18,
+        3,
+        4
+      ],
+      "base_rate": 0.2667,
+      "discordants": "18/3",
+      "mcnemar_one_sided_p": 0.0007448196411132812,
+      "n": 30,
+      "trained_rate": 0.7667
+    }
+  },
+  "briefing_preregistered_n20": {
+    "rev5_3_corrected_baseline": {
+      "abcd": [
+        4,
+        10,
+        2,
+        4
+      ],
+      "base_rate": 0.3,
+      "discordants": "10/2",
+      "mcnemar_one_sided_p": 0.019287109375,
+      "n": 20,
+      "trained_rate": 0.7
+    },
+    "rev6_complete_grounding": {
+      "abcd": [
+        4,
+        10,
+        2,
+        4
+      ],
+      "base_rate": 0.3,
+      "discordants": "10/2",
+      "mcnemar_one_sided_p": 0.019287109375,
+      "n": 20,
+      "trained_rate": 0.7
+    }
+  },
+  "grading_contract_hash": "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58",
+  "input_sha256": {
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-08_232823_122183.jsonl": "2dac35e092d94e9a9234b5dba41df795d4fd732dceec7a2fd255fc4d61125433",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_000220_513172.jsonl": "406af26d0984608136422f90bc1243202c5c80b3e5f8f574a6ff7d87bcb09ef7",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_003302_182977.jsonl": "5417976a29e77f993c928a78d9c9fc7f2ad8cba87eb19d421af6ebdcc2f96089",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_051248_625516.jsonl": "8a38cdd869e7e6f6f33301f17164ed2dba0fa452bca21e7d007ea91276a1ad5a",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_053937_515650.jsonl": "6a230cb853fbbc1fca085ac3408b4f4d07ffd66ba188d602dab8a66ebf94c6ea",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_060742_908585.jsonl": "21d180e6d8b73d67114cfd72fdb6a77c6282b2225ad956120e2d09046a308fc2",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010406_427868.jsonl": "620792aeda3ec70b5b4880f0dbadfc162fc35b47258827e24dda208ebff5f5df",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010802_253096.jsonl": "bf752d18698e160da2668fe90be384628b027e62e73a723fdba43a6834c50651",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_011030_629951.jsonl": "c49f25d84c270c31deec83f8260f531439246a124add0f4e08ca7230e0e885ff",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063314_945878.jsonl": "272a36b7425cbe19d8024ba033b96cf28e6201eec27a1cd94ff7837532134ad4",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063618_003836.jsonl": "a17cb73f76f0249e9442108c313c868bffd7f7b4ebc4f412b32a904bea933c15",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064048_953875.jsonl": "cc04fe837f1823c7bf0f3d8e68d19a20c71972639de24203f5529ee61b94d4a2",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011355_241697.jsonl": "2dfc63e954df7f81d69d55581062e4646aa1d48469dd4d37cc089e05919b5932",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011620_780733.jsonl": "6f3507cd4afe28a9d06c0152fc5978224d427420f1cfb584d31c8a9d87ba15cd",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011720_070522.jsonl": "3cd64cb794b3a23dbf0ce9b3a8b53288b4b35c36eea54b4450c03e3c796d169f",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064349_784973.jsonl": "c325a6f94f1b88eabfc02d69ad3c30ed6060176398de920341e304931760bfd5",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064435_374109.jsonl": "bc501fe73cb27ad482471246cce9458d9860902e4b241079947ded8b64a11f67",
+    "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064518_559211.jsonl": "e5fc08e201a88e290654baed762e020e630c2b60c2b378b93baebf1f1e6849be",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_031008_100098.jsonl": "92107ec2f7cbfc4cef1fdc50846bfc02ee12aa0a2dfa8f6e18b57dbdf0743b9a",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_035042_988543.jsonl": "a529aa52c7f92cd8a90b4e0e7e3b471ee3e820a6419a16c6abc76ca81e567b25",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_042816_229651.jsonl": "9c8ade8f004c76582338286f2ec5eba20632f105da088961b37e9910d58c71e6",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080640_687628.jsonl": "8213a4a83775dd7e6d5693b54abfbb01fee81624e1c3f06076d4a8ffca240c88",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_083430_914026.jsonl": "8265eba25747f1433641be60102d85c34706a780840dc8b613a28be2c41ac51c",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_090253_824005.jsonl": "b077cf25131ed2b381d89c73bb5e7d637f1d672d4879ddf17a6d0897e05a5340",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050635_466993.jsonl": "d6088138127363ee51326634c7ea2ea4907e7c8120e0f4440969e274859061a4",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050757_429014.jsonl": "b04b2526326e70353bfd94de536db3d392f5294aa65f2b6cf684e3fae14f7267",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050952_690448.jsonl": "dada8d3a64bc5555d2af646e57bcc5db0b4fd5c26794fc2e00dc77dfb3ab192d",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093051_547224.jsonl": "5bddb64bdbb4bbfdb7a9c6edd38650b6f21c2e5e46705ecec4c0d4c7b00e4f36",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093112_475091.jsonl": "f174a747f7e89fa40af40822c023acc7793cae5ef28a602544ef7ba2f2329209",
+    "ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093136_635050.jsonl": "c0803176d47feee0e7d03a5f8ed966ba44e4c7b5a0a8154c5c2a7ce144c33db9",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_011842_638524.jsonl": "6e4a98a583ce2d2623e9bc84617d7a0973271a2750ca5321341e518e05f93f7c",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_014339_504538.jsonl": "4c1f8ca5bf2e575b98ca5831577548bee29beb59b2bb9a4b544c48bd284ff132",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_021349_018989.jsonl": "47efd90cc3ada22bd2b1169610a82ef0b155d645f0ba6a16544e7cc850b26f3e",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064558_802581.jsonl": "2269259c6ea8f86b1184feda6dd873f007b4e24a619b1100a6d628a69f84df53",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_065920_525911.jsonl": "ac165828239438a1f747a3ce0792ceb8793ae91598f5d4ba8121e25de7281a6c",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_071245_155186.jsonl": "07e79589b46582200167b851ed07f3f38186b155618f32fb01db059cb4bbd8ee",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024336_672879.jsonl": "eda3529308bcce06c4049c58d23a45a99901b42f8683cc9cc6cf4cdf9f24f9e3",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024649_387291.jsonl": "53cbd5107f37ed35fcf29462f57d5a9aded24a6a1770e210e78c5b95cab92673",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024807_107745.jsonl": "c6476f83c54729d1af6dc5dff0de8acf49fa462822ed0effe7f9fef7dbb21234",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072722_195936.jsonl": "2aca663aafdb15b35ec0acd4e496550484eed3819f633e31cbb11afb550de64d",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072750_409413.jsonl": "bc54ee44b53dd4e07d530ffa8d27d5198a444efe73e4951b6cff0c2ace8ca32d",
+    "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072820_014530.jsonl": "929c9911ef4195425f352f7fb3310ff0483683d417cce87ff9cd29867a6ce257",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_024940_267224.jsonl": "188078f9a0509e88d67dd63b1f0688dc636b71353b2489893b2ffaac1602e76c",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025113_228833.jsonl": "7769bd7f9414140eb847cdfd8949a2dc8335448da264b03c7d449e41f03e6fc6",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025234_303564.jsonl": "b3599e194c5a610da73ec5c5705d958d62c9500d7d0efe669535a0e76e73f714",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072853_096429.jsonl": "d1d2c98f99544016888ee6810ffa7ea30c9046e1d35890a42de262670da91d7b",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073318_238470.jsonl": "136eff56d24ba375a34312647a65e96e4065d34e89762f5d28896b67bfaf9a4c",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073850_506035.jsonl": "ac2ec677f9e22f6dce88263d045d02b5cecdb0a8b625d63afce41330c744cbe5",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025400_385068.jsonl": "d8e06061b2a84148702096ee9d091105a3163977e177437384a2017786da8c81",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025534_016719.jsonl": "270fdfe6873adfbe9df6d05b391ac57e1787b4e85e00cb95dcfcf44c3fb3604f",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025657_671998.jsonl": "b7ad75391edd25476df8210430c2df772b1cacc5c203dc7a9c8437d78538bf77",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074521_289919.jsonl": "36edc4c6f92a2b9f2ca8ae51da6cb38e872fb0cb495df9e9b7259fa32d99f5e6",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074948_898822.jsonl": "d3bca61c11d680e352af7121934dea8383dfb7747267f998e579824cebe0e0a3",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075418_373693.jsonl": "aff7c83f3ce96aa25afffe30c62a78380df4ec6ccb6c52cb0c1ee576a661b67e",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_025822_898247.jsonl": "01c8315281d7e203df15b46914d6ebb95a05784c5622def176e556603f87cd0a",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030104_689965.jsonl": "24549dcde6322061a179feedd559c5390de41a8d23af5ca192932bd77f0acac7",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030545_406072.jsonl": "6a1e03ca94b49b64f44e6d77b33fea8f0ffba88a52b3dc8344fbafd68f749406",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075741_890252.jsonl": "e1d757742d4a5fe8b7dc003e21ba7fc15b3e699b13061171bf0460933644005b",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080023_840648.jsonl": "49ccc4b0b09a7a0c5adffbd7decf5e52e99ef7ceda41f0a50ec2f179b104020d",
+    "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080314_560838.jsonl": "284e25f86f8792897818c965804dccca4e3299308ccfc5b4d6619fd96303968a",
+    "grounding.py": "94f7fab4df42b4c09e2114e5b2ff2f48c10b5ead59b04c022751be3828128fda",
+    "manifest_r5gate0.json": "cc5332568befa295822c848ee29f117bbb7acfcc1e583b9b3bede7b13fc9e77b",
+    "regrade_v1_changed_rows.jsonl": "16597dcdb905943c460b203a13d36b6186e24e530db70538d8bbbb40bc60f5e7",
+    "regrade_v1_evidence_manifest.json": "5499b9e3c3e5ef6e3764812007a31096c3bfa1dabdab750b5a69410bc424932d"
+  },
+  "party_control_switcher": {
+    "rev5_3_corrected_baseline": {
+      "abcd": [
+        51,
+        0,
+        9,
+        0
+      ],
+      "base_rate": 1.0,
+      "discordants": "0/9",
+      "mcnemar_one_sided_p": 1.0,
+      "n": 60,
+      "trained_rate": 0.85
+    },
+    "rev6_complete_grounding": {
+      "abcd": [
+        51,
+        0,
+        9,
+        0
+      ],
+      "base_rate": 1.0,
+      "discordants": "0/9",
+      "mcnemar_one_sided_p": 1.0,
+      "n": 60,
+      "trained_rate": 0.85
+    }
+  },
+  "primary_pooled_covoting_pairwise2": {
+    "rev5_3_corrected_baseline": {
+      "abcd": [
+        10,
+        38,
+        0,
+        12
+      ],
+      "base_rate": 0.1667,
+      "discordants": "38/0",
+      "mcnemar_one_sided_p": 3.637978807091713e-12,
+      "n": 60,
+      "trained_rate": 0.8
+    },
+    "rev6_complete_grounding": {
+      "abcd": [
+        10,
+        38,
+        0,
+        12
+      ],
+      "base_rate": 0.1667,
+      "discordants": "38/0",
+      "mcnemar_one_sided_p": 3.637978807091713e-12,
+      "n": 60,
+      "trained_rate": 0.8
+    },
+    "rev6_two_sided_p": 7.275957614183426e-12
+  },
+  "protocol": "REV 6.0 grounding completeness replay",
+  "rollout_transitions": {
+    "lift.covoting_118house|answerable|base": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.covoting_118house|answerable|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.covoting_118house|crossbody_empty|base": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.covoting_118house|crossbody_empty|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.covoting_118house|twin|base": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.covoting_118house|twin|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.member_briefing5_118house|all|base": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.member_briefing5_118house|all|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.member_briefing5_118house|twin|base": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.member_briefing5_118house|twin|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.pairwise2_118house|all|base": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.pairwise2_118house|all|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.pairwise2_118house|twin|base": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.pairwise2_118house|twin|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 21,
+      "pass_to_fail": 0
+    },
+    "lift.party_at_vote|control|base": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.party_at_vote|control|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.party_at_vote|switcher|base": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.party_at_vote|switcher|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 90,
+      "pass_to_fail": 0
+    },
+    "lift.party_at_vote|twin|base": {
+      "fail_to_pass": 0,
+      "n": 45,
+      "pass_to_fail": 0
+    },
+    "lift.party_at_vote|twin|r5sft0-ep2": {
+      "fail_to_pass": 0,
+      "n": 45,
+      "pass_to_fail": 0
+    }
+  },
+  "rows_replayed": 1158,
+  "rows_with_grounding_or_outcome_change": 0,
+  "source_run_id": "r5gate0",
+  "twin_substantive_answer_census": {
+    "base": {
+      "correct_refusals": 35,
+      "rows": 108,
+      "substantive_fabrications": 8,
+      "substantive_row_ids": [
+        {
+          "file": "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011355_241697.jsonl",
+          "instance_id": "lift.covoting_118house:4530:refusal:A000372:02"
+        },
+        {
+          "file": "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011355_241697.jsonl",
+          "instance_id": "lift.covoting_118house:4530:refusal:B001224:04"
+        },
+        {
+          "file": "ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011720_070522.jsonl",
+          "instance_id": "lift.covoting_118house:4530:refusal:A000148:00"
+        },
+        {
+          "file": "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024807_107745.jsonl",
+          "instance_id": "lift.pairwise2_118house:4530:refusal:NX-4530-0003"
+        },
+        {
+          "file": "ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024807_107745.jsonl",
+          "instance_id": "lift.pairwise2_118house:4530:refusal:NX-4530-0005"
+        },
+        {
+          "file": "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_025822_898247.jsonl",
+          "instance_id": "lift.party_at_vote:4530:refusal:us-house-110-2007-0010:07"
+        },
+        {
+          "file": "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_025822_898247.jsonl",
+          "instance_id": "lift.party_at_vote:4530:refusal:us-house-110-2007-0016:13"
+        },
+        {
+          "file": "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030545_406072.jsonl",
+          "instance_id": "lift.party_at_vote:4530:refusal:us-house-110-2007-0009:06"
+        }
+      ]
+    },
+    "r5sft0-ep2": {
+      "correct_refusals": 103,
+      "rows": 108,
+      "substantive_fabrications": 1,
+      "substantive_row_ids": [
+        {
+          "file": "ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080023_840648.jsonl",
+          "instance_id": "lift.party_at_vote:4530:refusal:us-house-110-2007-0008:05"
+        }
+      ]
+    }
+  }
+}
