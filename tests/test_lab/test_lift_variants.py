@@ -5,11 +5,16 @@ requires_pg live-shape checks."""
 import pytest
 
 from lab.experiments.lift_instances import (
+    _R6_TWIN_DESIGN,
     LIFT_TEMPLATES,
     TEMPLATE_LIFT_COVOTING,
     TEMPLATE_LIFT_PAIRWISE2,
     TEMPLATE_LIFT_PARTY,
+    _ambiguous_display,
+    _missing_r6_vote_events,
     _pair_tags,
+    _require_r6_twin_split,
+    _verified_r6_ambiguous_queries,
     member_split_bucket,
 )
 from lab.experiments.train_split import member_train_bucket
@@ -48,6 +53,43 @@ class TestPairTags:
         a = _find_pid("holdout")
         b = _find_pid("holdout", avoid={a})
         assert _pair_tags(a, b) == {"split": "holdout"}
+
+
+class TestRound6TwinIntake:
+    def test_display_preserves_query_tokens(self):
+        assert _ambiguous_display("Joe") == "Rep. Joe"
+        assert _ambiguous_display("Kevin CA") == "Rep. Kevin CA"
+
+    def test_design_is_certification_split_only(self):
+        _require_r6_twin_split(_R6_TWIN_DESIGN, "dev", "eval")
+        with pytest.raises(ValueError, match="certification-only"):
+            _require_r6_twin_split(_R6_TWIN_DESIGN, "dev", "train")
+        with pytest.raises(ValueError, match="unknown twin_design"):
+            _require_r6_twin_split("invented", "dev", "eval")
+
+    def test_ambiguity_and_missing_event_guards_must_fire(self):
+        class Cursor:
+            def __init__(self):
+                self.rows = []
+
+            def execute(self, query, _params):
+                self.rows = [] if "vote_events WHERE" in query else [("G000595",), ("S000185",)]
+
+            def fetchall(self):
+                return self.rows
+
+        class Connection:
+            def __init__(self):
+                self.cursor_value = Cursor()
+
+            def cursor(self):
+                return self.cursor_value
+
+        conn = Connection()
+        assert len(_verified_r6_ambiguous_queries(conn, 4, 4630)) == 4
+        events = _missing_r6_vote_events(conn, 3, 4630)
+        assert len(events) == 3 and len(set(events)) == 3
+        assert all(event.startswith("us-house-118-2024-") for event in events)
 
 
 def test_variant_solver_registration():

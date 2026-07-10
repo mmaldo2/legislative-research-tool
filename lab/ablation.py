@@ -63,7 +63,12 @@ def _resolve_template(name):
     )
 
 
-def _bind_split(template, split: str | None, train_split: str | None = None):
+def _bind_split(
+    template,
+    split: str | None,
+    train_split: str | None = None,
+    twin_design: str | None = None,
+):
     """Bind the dev/holdout split at RESOLVE time (Round 2R): a functools.partial on the
     duck-typed template object, so the frozen `prepare_run(template, n, seed, ...)` call
     signature never changes. An unspecified split resolves to the template's `default_split`
@@ -72,19 +77,22 @@ def _bind_split(template, split: str | None, train_split: str | None = None):
     aware = getattr(template, "split_aware", False)
     effective = split if split is not None else getattr(template, "default_split", None)
     if effective is None:
-        if train_split is not None:
-            raise SystemExit(f"--train-split on non-split-aware template {template.name!r}")
+        if train_split is not None or twin_design is not None:
+            raise SystemExit(f"split/twin design on non-split-aware template {template.name!r}")
         return template  # frozen template, no split requested: untouched
     if not aware:
         raise SystemExit(
             f"--split {effective!r} requested but template {template.name!r} is not split-aware "
             f"(only lift-study generators accept a split)"
         )
-    gen = (
-        functools.partial(template.generate, split=effective, train_split=train_split)
-        if train_split is not None  # a generator without the kwarg fails LOUDLY at generate time
-        else functools.partial(template.generate, split=effective)
-    )
+    kwargs = {"split": effective}
+    if train_split is not None:
+        kwargs["train_split"] = train_split
+    if twin_design is not None:
+        if not getattr(template, "twin_design_aware", False):
+            raise SystemExit(f"twin_design on unsupported template {template.name!r}")
+        kwargs["twin_design"] = twin_design
+    gen = functools.partial(template.generate, **kwargs)
     return SimpleNamespace(
         name=template.name,
         template_id=template.template_id,
@@ -92,6 +100,7 @@ def _bind_split(template, split: str | None, train_split: str | None = None):
         split_aware=True,
         default_split=effective,
         train_split=train_split,
+        twin_design=twin_design,
     )
 
 
@@ -407,6 +416,7 @@ def run_ablation(
     adapter_id=None,
     include_twins=False,
     structural_overlap_gate=False,
+    twin_design=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -427,7 +437,7 @@ def run_ablation(
     exclude = exclude or set()
     # Generate the answerable set ONCE and reuse across ALL cells + repeats (P10): so ours-vs-web
     # compares the SAME questions, and the repeats measure model variance, not sample variance.
-    template = _bind_split(_resolve_template(template_name), split, train_split)
+    template = _bind_split(_resolve_template(template_name), split, train_split, twin_design)
     all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
     if manifest is not None:  # stamp the run's hashes before any cell (crash-safe provenance)
         # record the RESOLVED per-template split (a None CLI value can resolve to a template's
@@ -546,6 +556,7 @@ def run_matrix(
     adapter_id=None,
     include_twins=False,
     structural_overlap_gate=False,
+    twin_design=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -586,6 +597,11 @@ def run_matrix(
                 f"run {run_id!r}: structural_overlap_gate changed across resume "
                 f"({stored_overlap_gate} -> {bool(structural_overlap_gate)}); start a fresh run_id"
             )
+        if manifest.params.get("twin_design") != twin_design:
+            raise RuntimeError(
+                f"run {run_id!r}: twin_design changed across resume "
+                f"({manifest.params.get('twin_design')!r} -> {twin_design!r}); start a fresh run_id"
+            )
     if manifest is None:
         manifest = RunManifest(
             run_id=run_id,
@@ -610,6 +626,7 @@ def run_matrix(
                 "adapter_path": adapter_path,  # seam-audit H2: the weights, in provenance
                 # Round 6: a must-fire, pre-sampling audit over generated instance structure.
                 "structural_overlap_gate": bool(structural_overlap_gate),
+                "twin_design": twin_design,
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
                 "harness_configs": [
@@ -642,6 +659,7 @@ def run_matrix(
             adapter_id=adapter_id,
             include_twins=include_twins,
             structural_overlap_gate=structural_overlap_gate,
+            twin_design=twin_design,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "

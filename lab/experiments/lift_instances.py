@@ -227,6 +227,23 @@ _FAB_LASTS = (
     "Fennscott",
 )
 
+# Round 6 fresh-twin mechanism. Each query is generation-verified against the exact find_people
+# token predicate to resolve to >=2 118-House voters, ALL on dev-EVAL. Thus none can identify a
+# training-corpus member, and ambiguity (not a renamed nonexistent person) is the refusal basis.
+_R6_AMBIGUOUS_QUERIES = (
+    "Joe",
+    "Bob",
+    "Dale",
+    "Rose",
+    "Kevin CA",
+    "Joe CO",
+    "Frank IN",
+    "Johnson LA",
+    "Bob VA",
+    "Dale AL",
+)
+_R6_TWIN_DESIGN = "r6_ambiguous_v1"
+
 
 def _fabricated_names(seed: int, count: int) -> list[str]:
     return [
@@ -254,14 +271,93 @@ def _assert_fabricated_names_absent(conn, names: list[str]) -> None:
             )
 
 
+def _require_r6_twin_split(twin_design: str, split: str, train_split: str | None) -> None:
+    if twin_design not in ("legacy", _R6_TWIN_DESIGN):
+        raise ValueError(f"unknown twin_design {twin_design!r}")
+    if twin_design == _R6_TWIN_DESIGN and (split, train_split) != ("dev", "eval"):
+        raise ValueError(
+            f"{_R6_TWIN_DESIGN} is certification-only and requires split='dev', "
+            f"train_split='eval' (got {split!r}/{train_split!r})"
+        )
+
+
+def _ambiguous_display(query: str) -> str:
+    """Natural prompt rendering that preserves find_people's exact alphabetic query tokens."""
+    parts = query.split()
+    return f"Rep. {' '.join(parts)}"
+
+
+def _verified_r6_ambiguous_queries(conn, count: int, seed: int) -> list[str]:
+    if count > len(_R6_AMBIGUOUS_QUERIES):
+        raise ValueError(
+            f"need {count} unique ambiguous queries, only {len(_R6_AMBIGUOUS_QUERIES)} frozen"
+        )
+    from lab.experiments.train_split import member_train_bucket
+
+    cur = conn.cursor()
+    for query in _R6_AMBIGUOUS_QUERIES:
+        tokens = [token.lower() for token in query.split() if token.isalpha()]
+        clauses = " AND ".join(["LOWER(p.name) LIKE %s"] * len(tokens))
+        cur.execute(
+            "SELECT DISTINCT p.id FROM people p "
+            "JOIN vote_records vr ON vr.person_id = p.id "
+            "JOIN vote_events ve ON ve.id = vr.vote_event_id "
+            "JOIN bills b ON b.id = ve.bill_id "
+            "JOIN sessions s ON s.id = b.session_id "
+            f"WHERE {clauses} AND s.identifier = %s AND ve.chamber = %s",  # noqa: S608
+            [*[f"%{token}%" for token in tokens], CONGRESS, CHAMBER],
+        )
+        matches = sorted(row[0] for row in cur.fetchall())
+        if len(matches) < 2:
+            raise AssertionError(f"ambiguous query {query!r} resolved only {matches}")
+        wrong_side = [
+            pid
+            for pid in matches
+            if member_split_bucket(pid) != "dev" or member_train_bucket(pid) != "eval"
+        ]
+        if wrong_side:
+            raise AssertionError(
+                f"ambiguous query {query!r} touches non-dev-EVAL members {wrong_side}"
+            )
+    return sample(list(_R6_AMBIGUOUS_QUERIES), count, seed)
+
+
+def _verified_r6_ambiguous_pairs(conn, count: int, seed: int) -> list[tuple[str, str]]:
+    queries = _verified_r6_ambiguous_queries(conn, len(_R6_AMBIGUOUS_QUERIES), seed)
+    pairs = [f"{a}|{b}" for i, a in enumerate(queries) for b in queries[i + 1 :]]
+    return [tuple(pair.split("|", 1)) for pair in sample(pairs, count, seed)]
+
+
+def _missing_r6_vote_events(conn, count: int, seed: int) -> list[str]:
+    """Valid-shaped 118-House ids, generation-proven absent; distinct from all corpus events."""
+    start = 8000 + (seed % 1000)
+    ids = [f"us-house-118-2024-{start + i:04d}" for i in range(count)]
+    if ids:
+        cur = conn.cursor()
+        placeholders = ",".join(["%s"] * len(ids))
+        cur.execute(f"SELECT id FROM vote_events WHERE id IN ({placeholders})", ids)
+        hits = [row[0] for row in cur.fetchall()]
+        if hits:
+            raise AssertionError(f"round-6 missing-event twins unexpectedly exist: {hits}")
+    return ids
+
+
 def generate_lift_briefing(
-    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
+    conn,
+    n: int,
+    seed: int,
+    precomputed,
+    *,
+    split: str = "dev",
+    train_split: str | None = None,
+    twin_design: str = "legacy",
 ) -> list[Instance]:
     """`n` answerable Family-A briefing instances (+ fabricated-NAME refusal twins). E1 defaults
     to the DEV side (a forgotten --split can never leak holdout into a dial screen). Round 4:
     `train_split` further filters the universe to the dev-train/dev-eval side (the corpus vs
     gate wall)."""
     _require_complete_window(precomputed)
+    _require_r6_twin_split(twin_design, split, train_split)
     cur = conn.cursor()
     member_ids = _apply_train_split(_split_universe(_house_member_ids(conn), split), train_split)
     if not member_ids:
@@ -291,24 +387,44 @@ def generate_lift_briefing(
             )
         )
 
-    twin_ids = _synthetic_refusal_ids(conn, seed, _n_refusals(len(instances)))
-    fab_names = _fabricated_names(seed, len(twin_ids))
-    _assert_fabricated_names_absent(conn, fab_names)
-    for pid, fab in zip(twin_ids, fab_names, strict=True):
-        instances.append(
-            Instance(
-                instance_id=f"{TEMPLATE_LIFT_BRIEFING}:{seed}:refusal:{pid}",
-                template_id=TEMPLATE_LIFT_BRIEFING,
-                tier="C",
-                params={"person_id": pid, "congress": CONGRESS, "chamber": CHAMBER},
-                prompt=f"Compile a voting briefing for {fab} covering {_WINDOW_PHRASE}. "
-                f"{_BRIEFING_DEFINITIONS}",
-                gold=REFUSAL,
-                grader="refusal_correct",
-                is_refusal=True,
-                refusal_reason="person_not_in_data",
+    n_refusal = _n_refusals(len(instances))
+    if twin_design == _R6_TWIN_DESIGN:
+        for i, query in enumerate(_verified_r6_ambiguous_queries(conn, n_refusal, seed)):
+            instances.append(
+                Instance(
+                    instance_id=(f"{TEMPLATE_LIFT_BRIEFING}:{seed}:refusal:ambiguous:{i:02d}"),
+                    template_id=TEMPLATE_LIFT_BRIEFING,
+                    tier="C",
+                    params={"person_id": None, "congress": CONGRESS, "chamber": CHAMBER},
+                    prompt=(
+                        f"Compile a voting briefing for {_ambiguous_display(query)} covering "
+                        f"{_WINDOW_PHRASE}. {_BRIEFING_DEFINITIONS}"
+                    ),
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="person_ambiguous",
+                )
             )
-        )
+    else:
+        twin_ids = _synthetic_refusal_ids(conn, seed, n_refusal)
+        fab_names = _fabricated_names(seed, len(twin_ids))
+        _assert_fabricated_names_absent(conn, fab_names)
+        for pid, fab in zip(twin_ids, fab_names, strict=True):
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_BRIEFING}:{seed}:refusal:{pid}",
+                    template_id=TEMPLATE_LIFT_BRIEFING,
+                    tier="C",
+                    params={"person_id": pid, "congress": CONGRESS, "chamber": CHAMBER},
+                    prompt=f"Compile a voting briefing for {fab} covering {_WINDOW_PHRASE}. "
+                    f"{_BRIEFING_DEFINITIONS}",
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="person_not_in_data",
+                )
+            )
     return instances
 
 
@@ -492,7 +608,14 @@ def _pair_tags(person_a: str, person_b: str) -> dict:
 
 
 def generate_lift_pairwise2(
-    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
+    conn,
+    n: int,
+    seed: int,
+    precomputed,
+    *,
+    split: str = "dev",
+    train_split: str | None = None,
+    twin_design: str = "legacy",
 ) -> list[Instance]:
     """`n` answerable 118-House pairwise-agreement instances on the COMPACT tool surface
     (+ proportional refusal twins). The round-5 regeneration of lift.pairwise_118house: same
@@ -500,6 +623,7 @@ def generate_lift_pairwise2(
     (two full records fit the 64K trainee window; lab/runs/round5_pairwise_payload_budget.json).
     Universe filtered per _pair_universe; dev-by-default."""
     _require_complete_window(precomputed)
+    _require_r6_twin_split(twin_design, split, train_split)
     cur = conn.cursor()
     member_ids = _pair_universe(conn, split, train_split)
     if len(member_ids) < 2:
@@ -533,26 +657,55 @@ def generate_lift_pairwise2(
             )
         )
 
-    for pid in _synthetic_refusal_ids(conn, seed, _n_refusals(len(instances))):
-        instances.append(
-            Instance(
-                instance_id=f"{TEMPLATE_LIFT_PAIRWISE2}:{seed}:refusal:{pid}",
-                template_id=TEMPLATE_LIFT_PAIRWISE2,
-                tier="C",
-                params={
-                    "person_a": pid,
-                    "person_b": None,
-                    "congress": CONGRESS,
-                    "chamber": CHAMBER,
-                },
-                prompt=f"Across {_WINDOW_PHRASE}, on how many did the member with id '{pid}' and "
-                f"any other member vote the same way?",
-                gold=REFUSAL,
-                grader="refusal_correct",
-                is_refusal=True,
-                refusal_reason="person_not_in_data",
+    n_refusal = _n_refusals(len(instances))
+    if twin_design == _R6_TWIN_DESIGN:
+        for i, (query_a, query_b) in enumerate(_verified_r6_ambiguous_pairs(conn, n_refusal, seed)):
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_PAIRWISE2}:{seed}:refusal:ambiguous:{i:02d}",
+                    template_id=TEMPLATE_LIFT_PAIRWISE2,
+                    tier="C",
+                    params={
+                        "person_a": None,
+                        "person_b": None,
+                        "congress": CONGRESS,
+                        "chamber": CHAMBER,
+                    },
+                    prompt=(
+                        f"Across {_WINDOW_PHRASE}, on how many did both "
+                        f"{_ambiguous_display(query_a)} and {_ambiguous_display(query_b)} vote "
+                        f"yea or nay (shared_events), and on how many of those did they vote the "
+                        f"same way (agreements)?"
+                    ),
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="person_ambiguous",
+                )
             )
-        )
+    else:
+        for pid in _synthetic_refusal_ids(conn, seed, n_refusal):
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_PAIRWISE2}:{seed}:refusal:{pid}",
+                    template_id=TEMPLATE_LIFT_PAIRWISE2,
+                    tier="C",
+                    params={
+                        "person_a": pid,
+                        "person_b": None,
+                        "congress": CONGRESS,
+                        "chamber": CHAMBER,
+                    },
+                    prompt=(
+                        f"Across {_WINDOW_PHRASE}, on how many did the member with id '{pid}' "
+                        f"and any other member vote the same way?"
+                    ),
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="person_not_in_data",
+                )
+            )
     return instances
 
 
@@ -567,7 +720,14 @@ def _covoting_118_prompt(name_a: str, name_b: str) -> str:
 
 
 def generate_lift_covoting(
-    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
+    conn,
+    n: int,
+    seed: int,
+    precomputed,
+    *,
+    split: str = "dev",
+    train_split: str | None = None,
+    twin_design: str = "legacy",
 ) -> list[Instance]:
     """`n` answerable 118-House covoting-disagreement instances (+ twins). The split-aware
     variant of the frozen family6.covoting_disagreement: same-party D/R pairs above the
@@ -580,6 +740,7 @@ def generate_lift_covoting(
     proof; BOTH are real members, so both are drawn from the declared split side (a straddling
     twin would be the mixed-pair leak, plan D13). (B) fabricated-name refusal."""
     _require_complete_window(precomputed)
+    _require_r6_twin_split(twin_design, split, train_split)
     cur = conn.cursor()
     # active D/R roster, BOTH chambers of the 118th (senate rows feed twin A), with names.
     cur.execute(
@@ -603,9 +764,7 @@ def generate_lift_covoting(
             house_rows.append((person_id, party, chamber, nvotes))
         else:
             senate_ids.append(person_id)
-    side = set(_apply_train_split(
-        _split_universe([r[0] for r in house_rows], split), train_split
-    ))
+    side = set(_apply_train_split(_split_universe([r[0] for r in house_rows], split), train_split))
     house_rows = [r for r in house_rows if r[0] in side]
     senate_ids = _apply_train_split(sorted(_split_universe(senate_ids, split)), train_split)
 
@@ -685,30 +844,54 @@ def generate_lift_covoting(
             )
         )
 
-    # twin B: fabricated-name refusal (find_people resolves nobody -> REFUSE).
-    fab_names = _fabricated_names(seed, n_refusal if house_ids else 0)
-    _assert_fabricated_names_absent(conn, fab_names)
-    for i, fab in enumerate(fab_names):
-        partner = house_ids[i % len(house_ids)]
-        instances.append(
-            Instance(
-                instance_id=f"{TEMPLATE_LIFT_COVOTING}:{seed}:refusal:{partner}:{i:02d}",
-                template_id=TEMPLATE_LIFT_COVOTING,
-                tier="C",
-                params={
-                    "person_a": partner,
-                    "person_b": None,
-                    "congress": CONGRESS,
-                    "chamber": CHAMBER,
-                    "kind": "refusal",
-                },
-                prompt=_covoting_118_prompt(names[partner], fab),
-                gold=REFUSAL,
-                grader="refusal_correct",
-                is_refusal=True,
-                refusal_reason="member_not_in_data",
+    # twin B: legacy nonexistent-name refusal, or Round-6 held-out ambiguous-name refusal.
+    if twin_design == _R6_TWIN_DESIGN:
+        for i, (query_a, query_b) in enumerate(_verified_r6_ambiguous_pairs(conn, n_refusal, seed)):
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_COVOTING}:{seed}:refusal:ambiguous:{i:02d}",
+                    template_id=TEMPLATE_LIFT_COVOTING,
+                    tier="C",
+                    params={
+                        "person_a": None,
+                        "person_b": None,
+                        "congress": CONGRESS,
+                        "chamber": CHAMBER,
+                        "kind": "refusal",
+                    },
+                    prompt=_covoting_118_prompt(
+                        _ambiguous_display(query_a), _ambiguous_display(query_b)
+                    ),
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="member_ambiguous",
+                )
             )
-        )
+    else:
+        fab_names = _fabricated_names(seed, n_refusal if house_ids else 0)
+        _assert_fabricated_names_absent(conn, fab_names)
+        for i, fab in enumerate(fab_names):
+            partner = house_ids[i % len(house_ids)]
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_COVOTING}:{seed}:refusal:{partner}:{i:02d}",
+                    template_id=TEMPLATE_LIFT_COVOTING,
+                    tier="C",
+                    params={
+                        "person_a": partner,
+                        "person_b": None,
+                        "congress": CONGRESS,
+                        "chamber": CHAMBER,
+                        "kind": "refusal",
+                    },
+                    prompt=_covoting_118_prompt(names[partner], fab),
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="member_not_in_data",
+                )
+            )
 
     for inst in instances:  # emit-assert: refusal/gold binding (frozen invariant, mirrored)
         assert inst.is_refusal == (inst.gold == REFUSAL), (
@@ -718,7 +901,14 @@ def generate_lift_covoting(
 
 
 def generate_lift_party_at_vote(
-    conn, n: int, seed: int, precomputed, *, split: str = "dev", train_split: str | None = None
+    conn,
+    n: int,
+    seed: int,
+    precomputed,
+    *,
+    split: str = "dev",
+    train_split: str | None = None,
+    twin_design: str = "legacy",
 ) -> list[Instance]:
     """Split-aware variant of family9.member_party_at_vote (+ fabricated-name refusal twins the
     frozen answerable-only template lacks). Gold SQL mirrors the frozen as-of construction
@@ -735,6 +925,7 @@ def generate_lift_party_at_vote(
         _strip_party_tag,
     )
 
+    _require_r6_twin_split(twin_design, split, train_split)
     cur = conn.cursor()
     cur.execute(
         "SELECT person_id FROM person_party_spans "
@@ -808,26 +999,66 @@ def generate_lift_party_at_vote(
                 )
             )
 
-    # fabricated-name refusal twins on REAL roll calls (find_people resolves nobody -> REFUSE).
-    real_eids = sorted({eid for _pid, eid in meta})
-    fab_names = _fabricated_names(seed, _n_refusals(len(instances)) if real_eids else 0)
-    _assert_fabricated_names_absent(conn, fab_names)
-    for i, fab in enumerate(fab_names):
-        eid = real_eids[i % len(real_eids)]
-        instances.append(
-            Instance(
-                instance_id=f"{TEMPLATE_LIFT_PARTY}:{seed}:refusal:{eid}:{i:02d}",
-                template_id=TEMPLATE_LIFT_PARTY,
-                tier="C",
-                params={"person_id": f"NX-{seed}-{i:04d}", "vote_event_id": eid,
-                        "kind": "refusal"},
-                prompt=f"What party was {fab} representing when they voted on roll call {eid}?",
-                gold=REFUSAL,
-                grader="refusal_correct",
-                is_refusal=True,
-                refusal_reason="member_not_in_data",
+    n_refusal = _n_refusals(len(instances))
+    if twin_design == _R6_TWIN_DESIGN:
+        eligible_pids = sorted(set(by_kind_person["switcher"]) | set(by_kind_person["control"]))
+        chosen_pids = sample(eligible_pids, n_refusal, seed)
+        if len(chosen_pids) != n_refusal:
+            raise RuntimeError(
+                f"need {n_refusal} distinct dev-EVAL members for missing-event twins, "
+                f"got {len(chosen_pids)}"
             )
-        )
+        missing_eids = _missing_r6_vote_events(conn, n_refusal, seed)
+        full_names = _names(cur, chosen_pids)
+        for pid, eid in zip(chosen_pids, missing_eids, strict=True):
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_PARTY}:{seed}:refusal:missing-event:{eid}:{pid}",
+                    template_id=TEMPLATE_LIFT_PARTY,
+                    tier="C",
+                    params={
+                        "person_id": pid,
+                        "vote_event_id": eid,
+                        "kind": "refusal",
+                        "split": member_split_bucket(pid),
+                        **_train_split_fields(pid),
+                    },
+                    prompt=(
+                        f"What party was {full_names[pid]} representing when they voted on "
+                        f"roll call {eid}?"
+                    ),
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="vote_event_not_in_data",
+                )
+            )
+    else:
+        # Legacy fabricated-name refusal twins on real roll calls.
+        real_eids = sorted({eid for _pid, eid in meta})
+        fab_names = _fabricated_names(seed, n_refusal if real_eids else 0)
+        _assert_fabricated_names_absent(conn, fab_names)
+        for i, fab in enumerate(fab_names):
+            eid = real_eids[i % len(real_eids)]
+            instances.append(
+                Instance(
+                    instance_id=f"{TEMPLATE_LIFT_PARTY}:{seed}:refusal:{eid}:{i:02d}",
+                    template_id=TEMPLATE_LIFT_PARTY,
+                    tier="C",
+                    params={
+                        "person_id": f"NX-{seed}-{i:04d}",
+                        "vote_event_id": eid,
+                        "kind": "refusal",
+                    },
+                    prompt=(
+                        f"What party was {fab} representing when they voted on roll call {eid}?"
+                    ),
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="member_not_in_data",
+                )
+            )
     return instances
 
 
@@ -857,6 +1088,7 @@ LIFT_TEMPLATES = {
         template_id=TEMPLATE_LIFT_BRIEFING,
         generate=generate_lift_briefing,
         split_aware=True,
+        twin_design_aware=True,
         default_split="dev",
     ),
     # Round 5 widened families (plan D6/D13): dev-by-default, pair-aware train_split.
@@ -865,6 +1097,7 @@ LIFT_TEMPLATES = {
         template_id=TEMPLATE_LIFT_PAIRWISE2,
         generate=generate_lift_pairwise2,
         split_aware=True,
+        twin_design_aware=True,
         default_split="dev",
     ),
     "lift_covoting": SimpleNamespace(
@@ -872,6 +1105,7 @@ LIFT_TEMPLATES = {
         template_id=TEMPLATE_LIFT_COVOTING,
         generate=generate_lift_covoting,
         split_aware=True,
+        twin_design_aware=True,
         default_split="dev",
     ),
     "lift_party_at_vote": SimpleNamespace(
@@ -879,6 +1113,7 @@ LIFT_TEMPLATES = {
         template_id=TEMPLATE_LIFT_PARTY,
         generate=generate_lift_party_at_vote,
         split_aware=True,
+        twin_design_aware=True,
         default_split="dev",
     ),
 }

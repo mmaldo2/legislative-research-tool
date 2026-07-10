@@ -67,6 +67,37 @@ def test_disjoint_fresh_construction_passes():
     assert audit([reference], [candidate])["pass"]
 
 
+def test_ambiguous_marker_is_not_misclassified_as_fictional_name():
+    reference = _item(
+        "lift.party_at_vote:1:refusal:us-house-110-2007-0003:00",
+        "What party was Corwin Quillhorn representing when they voted on roll call "
+        "us-house-110-2007-0003?",
+    )
+    candidate = _item(
+        "lift.party_at_vote:2:refusal:ambiguous:00",
+        "What party was Rep. Joe representing when they voted on roll call us-house-118-2024-8630?",
+    )
+    result = audit([reference], [candidate])
+    assert result["axes"]["fictional_component"]["overlap_count"] == 0
+    assert result["axes"]["construction_pattern"]["overlap_count"] == 0
+
+
+def test_real_member_missing_event_is_not_misclassified_as_fictional_name():
+    reference = _item(
+        "lift.party_at_vote:1:refusal:us-house-110-2007-0003:00",
+        "What party was Corwin Quillhorn representing when they voted on roll call "
+        "us-house-110-2007-0003?",
+    )
+    candidate = _item(
+        "lift.party_at_vote:2:refusal:missing-event:us-house-118-2024-8630:S000510",
+        "What party was Rep. Smith, Adam [D-WA-9] representing when they voted on roll call "
+        "us-house-118-2024-8630?",
+    )
+    result = audit([reference], [candidate])
+    assert result["axes"]["fictional_component"]["overlap_count"] == 0
+    assert result["axes"]["construction_pattern"]["overlap_count"] == 0
+
+
 def test_pre_sampling_gate_writes_evidence_before_stopping(tmp_path, monkeypatch):
     reference = [_item("t:1:refusal:NX-old", "Old fictional prompt")]
     monkeypatch.setattr(soa, "load_corpus_items", lambda: (reference, {"corpus": "abc"}))

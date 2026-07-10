@@ -202,3 +202,22 @@ def test_bind_split_hard_errors_on_non_split_aware():
     assert _bind_split(frozen, None) is frozen  # untouched without a request
     with _pytest.raises(SystemExit, match="not split-aware"):
         _bind_split(frozen, "dev")
+
+
+def test_bind_split_pins_round6_twin_design():
+    from types import SimpleNamespace
+
+    from lab.ablation import _bind_split
+
+    calls = []
+    template = SimpleNamespace(
+        name="fresh",
+        template_id="lift.fresh",
+        split_aware=True,
+        twin_design_aware=True,
+        default_split="dev",
+        generate=lambda *args, **kwargs: calls.append(kwargs),
+    )
+    bound = _bind_split(template, "dev", "eval", "r6_ambiguous_v1")
+    bound.generate(None, 1, 1, None)
+    assert calls == [{"split": "dev", "train_split": "eval", "twin_design": "r6_ambiguous_v1"}]

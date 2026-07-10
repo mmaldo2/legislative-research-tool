@@ -72,6 +72,8 @@ def _fictional_names(item: Item) -> tuple[str, ...]:
     """Extract model-visible fictional names independently of the generator's name pools."""
     if not item.is_refusal:
         return ()
+    if ":refusal:ambiguous:" in item.instance_id.casefold():
+        return ()  # real-name ambiguity, not a renamed fictional entity
     prompt = _SPACE_RE.sub(" ", item.prompt.strip())
     patterns = {
         "lift.member_briefing5_118house": r"briefing for (.*?) covering",
@@ -80,7 +82,10 @@ def _fictional_names(item: Item) -> tuple[str, ...]:
     pattern = patterns.get(item.template_id)
     if pattern:
         match = re.search(pattern, prompt, re.IGNORECASE)
-        return (match.group(1),) if match else ()
+        if not match:
+            return ()
+        name = match.group(1)
+        return () if _MEMBER_LABEL_RE.fullmatch(name) else (name,)
     if item.template_id == "lift.covoting_118house":
         match = re.search(r"did (.*?) and (.*?) cast opposing", prompt, re.IGNORECASE)
         if not match:
