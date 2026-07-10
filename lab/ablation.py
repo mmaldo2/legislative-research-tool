@@ -587,6 +587,16 @@ def _pre_sampling_candidate_gate(
         )
 
 
+def _paid_run_sandbox_gate(manifest) -> None:
+    """Require the pinned compute sandbox before even a one-token paid model probe."""
+    infra = asyncio.run(ensure_sandbox_image())
+    entry = {"status": "fail" if infra else "pass", "detail": infra}
+    manifest.params["paid_run_sandbox_preflight"] = entry
+    manifest.save(RUNS_DIR)
+    if infra:
+        raise RuntimeError(f"PAID RUN SANDBOX STOP before model sampling: {infra}")
+
+
 def run_ablation(
     template_name,
     models,
@@ -903,6 +913,7 @@ def run_matrix(
             expected_candidate_signatures=expected_candidate_signatures,
             run_id=run_id,
         )
+        _paid_run_sandbox_gate(manifest)
     spend_meters = _arm_spend_meters(manifest, models, adapter_id, max_spend_usd)
     arm_caps = manifest.params.setdefault("arm_spend_caps_usd", {})
     for model in spend_meters:

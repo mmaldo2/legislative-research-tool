@@ -484,6 +484,28 @@ class TestSeamAuditFixes:
             )
         assert manifest.cell_files == [partial.name]
 
+    def test_paid_sandbox_gate_stops_before_sampling(self, monkeypatch, tmp_path):
+        import lab.ablation as ablation
+
+        class Manifest:
+            def __init__(self):
+                self.params = {}
+                self.saves = 0
+
+            def save(self, _runs_dir):
+                self.saves += 1
+
+        async def unavailable():
+            return "docker unavailable"
+
+        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
+        monkeypatch.setattr(ablation, "ensure_sandbox_image", unavailable)
+        manifest = Manifest()
+        with pytest.raises(RuntimeError, match="before model sampling"):
+            ablation._paid_run_sandbox_gate(manifest)
+        assert manifest.params["paid_run_sandbox_preflight"]["status"] == "fail"
+        assert manifest.saves == 1
+
     def test_m2_analysis_twin_classification(self):
         from lab.experiments.lift_analysis import _classify_row
 
