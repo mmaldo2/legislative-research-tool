@@ -440,32 +440,33 @@ Close:   registry entries + provenance chains → results addenda → PR → mem
       invariance green, full suite 768 passed (D4, D5, D16)
 - [ ] Phase-B PR to main; module-hash set frozen + recorded (PR opened 2026-07-07)
 
-### Phase A — Merged transfer probe + calibration (REV 5.1)
-- [ ] REV 5.1 prereg (D1 verdict table + margin formula; instance seeds; twin set; D8
-      disposition rule; cluster-CI reporting) committed before any sampling
-- [ ] Base arms (all widened families, n=20 k=3, dev-train, twins riding)
-- [ ] Margin addendum (mechanical formula evaluation; commit SHA stamped into the
-      calibration manifest) before trained arms
-- [ ] Trained arms (r4sft0-ep2)
-- [ ] Verdict per family (D1 table, with cluster-aware CIs) + disposition table (D8)
-      committed in the calibration manifest; branch selected per D3; results addendum to
-      REV 5.1
+### Phase A — Merged transfer probe + calibration (REV 5.1) — **COMPLETE 2026-07-08**
+- [x] REV 5.1 prereg committed before any sampling (blob 18d6db7a @ 66a683e); smoke caught
+      + fixed the classify twin gap (4803f19, no run live)
+- [x] Base arms: 24 cells / 311 rollouts / $7.41 / zero apparatus; b = 0.033 / 0.050 / 0.100
+- [x] Margin addendum fc372c8 (all margins floor 0.25), SHA-stamped pre-trained-arms
+- [x] Trained arms (r4sft0-ep2 via registry): 24 cells / 315 rollouts / $11.28
+- [x] **RESULTS (REV 5.1 §8, ca74d51)**: party_at_vote 0.100→0.967 TRANSFER-STRONG;
+      covoting 0.033→0.000 + pairwise2 0.050→0.033 TRANSFER-WEAK (trained arm withholds,
+      never fabricates — method+grounding transfer, family computation doesn't). Twin halt
+      CLEAR. Audits GREEN. **BRANCH = SFT-V2-FIRST**; teachers: sonnet/sonnet/self-distill.
+      $18.69 of $30
 
-### Phase C — Branch-selected training (REV 5.2)
-- [ ] REV 5.2 prereg(s) before first training spend — SFT-v2 branch: REV 5.2-SFT; RLVR
-      branch: **BOTH REV 5.2-RL and sealed REV 5.2-SFT fallback** (comparators per
-      Statistical design; gate n from flip-rates; min_delta + floor scoping; NUMERIC abort
-      thresholds; sub-cap)
-- [ ] **SFT-v2 branch:** hybrid corpus per D10 (teacher checkpoints as runbook rules;
-      identical exporter gates; mixed-pair tallies), widened train/eval sets, LoRA per
-      round-4 recipe, probe-selected checkpoint (frozen selection rule), paired dev-eval
-      gate (D12)
-- [ ] **RLVR branch:** second declared freeze (token_sidecar + rl_loop per D5/D11) →
-      completeness-audit gate → RL run with numeric abort criteria + twin-inclusive
-      periodic eval + group-retention logging → laundering audit → paired dev-eval gate;
-      abort → sealed REV 5.2-SFT executes
-- [ ] trained-v2 provenance chain (corpus hashes + adapter lineage; chains INTO
-      r4sft0-ep2's record if RLVR-from-adapter)
+### Phase C — Branch-selected training (REV 5.2) — **COMPLETE 2026-07-09**
+- [x] REV 5.2-SFT prereg (blob f30f6c96) before any training spend (SFT branch per REV 5.1)
+- [x] **SFT-v2 executed**: hybrid corpus (1,917 datums / 37.5M tok; D10 checkpoints 1.00/
+      1.00/1.00/0.96; two apparatus incidents recovered — pool wedge → r5teach1 burned →
+      r5teach3 perfect 326/326); r5sft0 2-epoch train ($50.21, user-ratified 4→2);
+      probe-selected ep2 (frozen rule); **r5gate0 PRIMARY PASS: pooled cov+pw2 0.017→0.800,
+      Δ+0.783, p=7.1e-15, pairwise2 30/30; party 0.850 ✓; twins all bounds ✓; briefing
+      0.700 SURFACED → investigated to ground truth (paired v1 20/20; epoch-3 recovery
+      hypothesis = clean negative via r5sft1 $75.31 w/ save_state+preflight; re-attributed
+      to FAMILY-BLOCKED batching, hypothesis for round-6 interleaved SFT-v3)**
+- [x] RLVR branch: not selected (REV 5.1 branch rule); second freeze never opened;
+      token_sidecar/rl_loop specs carry to round 6 (now with a continuation-capable seed)
+- [x] Provenance chains complete: trained-v2 = r5sft0-ep2 REGISTERED (gate-certified);
+      trained-v2b = r5sft1-ep3 REGISTERED (continuation-capable, probe-equivalent, not
+      gate-certified); r4sft0-ep2 = briefing specialist. Round spend ≈ $222 of $250
 
 ### Round close
 - [ ] Registry entries (r4sft0-ep2, trained-v2) live as standing baselines
