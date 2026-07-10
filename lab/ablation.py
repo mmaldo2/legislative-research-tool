@@ -17,6 +17,7 @@ pop/restore in _asolve_sdk is a process-global race; never parallelize cells in-
 import argparse
 import asyncio
 import functools
+import hashlib
 import re
 from collections import Counter
 from datetime import datetime
@@ -167,7 +168,8 @@ def _count_done(cell_files, prefix: str) -> int:
     skip pre-registered paid reps (seam audit H1, 2026-07-09). Adapter/config tags start
     with letters; timestamps with the year digit — the discriminator is total."""
     return sum(
-        1 for f in cell_files
+        1
+        for f in cell_files
         if f.startswith(prefix) and len(f) > len(prefix) and f[len(prefix)].isdigit()
     )
 
@@ -347,6 +349,44 @@ def _fmt_pct(x: float) -> str:
     return f"{100 * x:4.0f}%"
 
 
+def _structural_overlap_preflight(all_instances, *, run_id, template_id, manifest):
+    """Persist pass/fail evidence before any model cell can start."""
+    if not run_id or manifest is None:
+        raise RuntimeError("structural_overlap_gate requires a run_id and persisted manifest")
+    from lab.experiments.structural_overlap_audit import enforce_instance_overlap_gate
+
+    slug = template_id.replace(".", "-")
+    report_path = RUNS_DIR / f"structural_overlap_{run_id}_{slug}.json"
+    reports = manifest.params.setdefault("structural_overlap_reports", {})
+    entry = reports.setdefault(template_id, {})
+    entry.update({"path": report_path.name, "status": "pending"})
+    manifest.save(RUNS_DIR)
+    try:
+        report = enforce_instance_overlap_gate(
+            all_instances,
+            source=f"{run_id}:{template_id}",
+            report_path=report_path,
+        )
+    except RuntimeError:
+        entry.update(
+            {
+                "status": "fail",
+                "report_sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+            }
+        )
+        manifest.save(RUNS_DIR)
+        raise
+    entry.update(
+        {
+            "status": "pass",
+            "report_sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+            "candidate_signature_sha256": report["candidate_signature_sha256"],
+        }
+    )
+    manifest.save(RUNS_DIR)
+    return report
+
+
 def run_ablation(
     template_name,
     models,
@@ -366,6 +406,7 @@ def run_ablation(
     adapter_path=None,
     adapter_id=None,
     include_twins=False,
+    structural_overlap_gate=False,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -386,15 +427,6 @@ def run_ablation(
     exclude = exclude or set()
     # Generate the answerable set ONCE and reuse across ALL cells + repeats (P10): so ours-vs-web
     # compares the SAME questions, and the repeats measure model variance, not sample variance.
-    # SANDBOX PRE-FLIGHT: ensure the pinned run_python image is present (pull if missing) BEFORE any
-    # rollout -- a lazy in-rollout pull would time out + pollute cell 1. A failure here means
-    # run_python calls will be excluded (sandbox_infra); the digest stamp ties the run to an image.
-    infra = asyncio.run(ensure_sandbox_image())
-    if infra:
-        print(f"  SANDBOX PRE-FLIGHT WARNING: {infra} -> run_python excluded (sandbox_infra)")
-    else:
-        print(f"  sandbox image ready: {_SANDBOX_IMAGE}")
-
     template = _bind_split(_resolve_template(template_name), split, train_split)
     all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
     if manifest is not None:  # stamp the run's hashes before any cell (crash-safe provenance)
@@ -408,6 +440,23 @@ def run_ablation(
             template, "train_split", None
         )
         manifest.stamp_hashes(ctx, RUNS_DIR)
+    if structural_overlap_gate:
+        _structural_overlap_preflight(
+            all_instances,
+            run_id=run_id,
+            template_id=template.template_id,
+            manifest=manifest,
+        )
+
+    # SANDBOX PRE-FLIGHT: only after the zero-cost instance overlap gate, ensure the pinned
+    # run_python image is present before any rollout. A lazy in-rollout pull would time out and
+    # pollute cell 1; a failure here marks run_python calls as sandbox_infra.
+    infra = asyncio.run(ensure_sandbox_image())
+    if infra:
+        print(f"  SANDBOX PRE-FLIGHT WARNING: {infra} -> run_python excluded (sandbox_infra)")
+    else:
+        print(f"  sandbox image ready: {_SANDBOX_IMAGE}")
+
     by_kind = _draw_cells(all_instances, include_twins)  # D12: twin-inclusive on request
     kinds = sorted(by_kind)  # e.g. ["control", "switcher"], or ["all"] for vote_lookup
     n_drawn = sum(len(v) for v in by_kind.values())
@@ -496,6 +545,7 @@ def run_matrix(
     adapter_path=None,
     adapter_id=None,
     include_twins=False,
+    structural_overlap_gate=False,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -529,6 +579,13 @@ def run_matrix(
             print(f"  RESUME run {run_id!r}: {len(manifest.cell_files)} cells already done")
         except FileNotFoundError:
             print(f"  RESUME requested but no manifest for {run_id!r}; starting fresh")
+    if manifest is not None:
+        stored_overlap_gate = bool(manifest.params.get("structural_overlap_gate", False))
+        if stored_overlap_gate != bool(structural_overlap_gate):
+            raise RuntimeError(
+                f"run {run_id!r}: structural_overlap_gate changed across resume "
+                f"({stored_overlap_gate} -> {bool(structural_overlap_gate)}); start a fresh run_id"
+            )
     if manifest is None:
         manifest = RunManifest(
             run_id=run_id,
@@ -551,6 +608,8 @@ def run_matrix(
                 "max_spend_usd": max_spend_usd,
                 "adapter_id": adapter_id,  # per-arm value recorded per invocation (gate arms)
                 "adapter_path": adapter_path,  # seam-audit H2: the weights, in provenance
+                # Round 6: a must-fire, pre-sampling audit over generated instance structure.
+                "structural_overlap_gate": bool(structural_overlap_gate),
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
                 "harness_configs": [
@@ -582,6 +641,7 @@ def run_matrix(
             adapter_path=adapter_path,
             adapter_id=adapter_id,
             include_twins=include_twins,
+            structural_overlap_gate=structural_overlap_gate,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "

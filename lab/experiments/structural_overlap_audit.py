@@ -236,6 +236,69 @@ def audit(reference: list[Item], candidate: list[Item], *, examples: int = 10) -
     }
 
 
+def items_from_instances(instances: list, *, source: str) -> list[Item]:
+    """Project generated Instance objects before sampling; fail on inconsistent duplicates."""
+    by_key: dict[tuple[str, str], Item] = {}
+    for instance in instances:
+        item = Item(
+            source=source,
+            instance_id=instance.instance_id,
+            template_id=instance.template_id,
+            prompt=instance.prompt,
+            is_refusal=bool(instance.is_refusal),
+        )
+        key = (item.template_id, item.instance_id)
+        prior = by_key.get(key)
+        if prior is not None and prior != item:
+            raise ValueError(f"inconsistent duplicate generated instance: {key}")
+        by_key[key] = item
+    return list(by_key.values())
+
+
+def build_instance_report(instances: list, *, source: str) -> dict:
+    reference, reference_hashes = load_corpus_items()
+    candidate = items_from_instances(instances, source=source)
+    canonical = [
+        {
+            "instance_id": item.instance_id,
+            "is_refusal": item.is_refusal,
+            "prompt": item.prompt,
+            "template_id": item.template_id,
+        }
+        for item in sorted(candidate, key=lambda x: (x.template_id, x.instance_id))
+    ]
+    candidate_hash = hashlib.sha256(
+        json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    report = audit(reference, candidate)
+    report.update(
+        {
+            "protocol": "REV 6.0 structural overlap pre-sampling launch gate",
+            "candidate_source": source,
+            "candidate_signature_sha256": candidate_hash,
+            "reference_manifest_count": len(_corpus_manifests()),
+            "input_sha256": reference_hashes,
+        }
+    )
+    return report
+
+
+def enforce_instance_overlap_gate(instances: list, *, source: str, report_path: Path) -> dict:
+    """Write evidence on both outcomes and stop before sampling if any channel overlaps."""
+    report = build_instance_report(instances, source=source)
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if not report["pass"]:
+        counts = {
+            axis: result["overlap_count"]
+            for axis, result in report["axes"].items()
+            if result["overlap_count"]
+        }
+        raise RuntimeError(
+            f"STRUCTURAL OVERLAP STOP for {source}: {counts}; evidence={report_path}"
+        )
+    return report
+
+
 def build_report(candidate_manifest: Path) -> dict:
     reference, reference_hashes = load_corpus_items()
     candidate, candidate_hashes = load_candidate_items(candidate_manifest)

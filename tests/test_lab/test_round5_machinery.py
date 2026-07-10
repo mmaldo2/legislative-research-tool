@@ -126,8 +126,7 @@ class TestGeneratingPolicy:
         from lab.experiments.sft_corpus import export_corpus
 
         with pytest.raises(KeyError, match="unknown adapter_id"):
-            export_corpus("r5x0", generating_policy={"kind": "self-distill",
-                                                     "adapter_id": "ghost"})
+            export_corpus("r5x0", generating_policy={"kind": "self-distill", "adapter_id": "ghost"})
 
 
 class TestPairScopes:
@@ -139,8 +138,13 @@ class TestPairScopes:
         recs = []
         for pid, opts in (("A1", ["yea", "nay", "yea"]), ("B1", ["yea", "yea", "nay"])):
             recs += [
-                {"vote_event_id": f"us-house-118-2023-000{i}", "person_id": pid,
-                 "congress": "118", "chamber": "house", "option": o}
+                {
+                    "vote_event_id": f"us-house-118-2023-000{i}",
+                    "person_id": pid,
+                    "congress": "118",
+                    "chamber": "house",
+                    "option": o,
+                }
                 for i, o in enumerate(opts)
             ]
         return recs
@@ -158,9 +162,12 @@ class TestPairScopes:
 
         recs = self._records()
         # true: shared 3 (all yea/nay both), agreements 1 (event 0)
-        assert recompute_mismatch(
-            "lift.pairwise2_118house", {"agreements": 1, "shared_events": 3}, recs
-        ) == []  # correct answer reconciles
+        assert (
+            recompute_mismatch(
+                "lift.pairwise2_118house", {"agreements": 1, "shared_events": 3}, recs
+            )
+            == []
+        )  # correct answer reconciles
         m = recompute_mismatch(
             "lift.pairwise2_118house", {"agreements": 3, "shared_events": 2}, recs
         )
@@ -182,9 +189,9 @@ class TestSeamAuditFixes:
 
         prefix = "ablation_r5gate0_covoting.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_"
         files = [
-            prefix + "2026-07-09_010101_000001.jsonl",           # base rep (counts)
+            prefix + "2026-07-09_010101_000001.jsonl",  # base rep (counts)
             prefix + "r5sft0-ep2_2026-07-09_020202_000002.jsonl",  # sibling arm (must NOT)
-            prefix + "2026-07-09_030303_000003.jsonl",           # base rep (counts)
+            prefix + "2026-07-09_030303_000003.jsonl",  # base rep (counts)
         ]
         assert _count_done(files, prefix) == 2
         assert _count_done(files, prefix + "r5sft0-ep2_") == 1  # trained arm counts its own
@@ -198,7 +205,7 @@ class TestSeamAuditFixes:
         qwen_row = {"model": "Qwen/Qwen3.5-4B", "adapter_id": "r4sft0-ep2", "backend": "tinker"}
         assert _policy_consistent(sonnet_row, teacher)
         assert _policy_consistent(qwen_row, distill)
-        assert not _policy_consistent(qwen_row, teacher)   # the r5teach1 lie, refused
+        assert not _policy_consistent(qwen_row, teacher)  # the r5teach1 lie, refused
         assert not _policy_consistent(sonnet_row, distill)
 
     def test_h2_registered_adapter_path_mismatch_refused(self):
@@ -207,21 +214,99 @@ class TestSeamAuditFixes:
         from lab.ablation import run_matrix
 
         with _pytest.raises(RuntimeError, match="registered"):
-            run_matrix(["lift_covoting"], ["qwen35-4b"], ["ours"], 1, 1, 1,
-                       run_id="x", adapter_id="r4sft0-ep2", adapter_path="tinker://wrong")
+            run_matrix(
+                ["lift_covoting"],
+                ["qwen35-4b"],
+                ["ours"],
+                1,
+                1,
+                1,
+                run_id="x",
+                adapter_id="r4sft0-ep2",
+                adapter_path="tinker://wrong",
+            )
         with _pytest.raises(RuntimeError, match="transposed|path tail"):
-            run_matrix(["lift_covoting"], ["qwen35-4b"], ["ours"], 1, 1, 1,
-                       run_id="x", adapter_id="ghost-ep9", adapter_path="tinker://also/wrong")
+            run_matrix(
+                ["lift_covoting"],
+                ["qwen35-4b"],
+                ["ours"],
+                1,
+                1,
+                1,
+                run_id="x",
+                adapter_id="ghost-ep9",
+                adapter_path="tinker://also/wrong",
+            )
+
+    def test_structural_overlap_preflight_persists_failure_before_raise(
+        self, tmp_path, monkeypatch
+    ):
+        import lab.ablation as ablation
+        from lab.experiments import structural_overlap_audit as overlap
+
+        class Manifest:
+            def __init__(self):
+                self.params = {}
+                self.saves = 0
+
+            def save(self, _runs_dir):
+                self.saves += 1
+
+        def stop(_instances, *, source, report_path):
+            assert source == "r6:test.template"
+            report_path.write_text('{"pass": false}\n', encoding="utf-8")
+            raise RuntimeError("STRUCTURAL OVERLAP STOP")
+
+        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
+        monkeypatch.setattr(overlap, "enforce_instance_overlap_gate", stop)
+        manifest = Manifest()
+        with pytest.raises(RuntimeError, match="STRUCTURAL OVERLAP STOP"):
+            ablation._structural_overlap_preflight(
+                [], run_id="r6", template_id="test.template", manifest=manifest
+            )
+        entry = manifest.params["structural_overlap_reports"]["test.template"]
+        assert entry["status"] == "fail"
+        assert entry["report_sha256"]
+        assert manifest.saves == 2
+
+    def test_structural_overlap_gate_cannot_be_disabled_on_resume(self, monkeypatch):
+        import lab.ablation as ablation
+
+        old = SimpleNamespace(
+            params={"structural_overlap_gate": True},
+            cell_files=[],
+        )
+        monkeypatch.setattr(ablation.RunManifest, "load", lambda *_args: old)
+        with pytest.raises(RuntimeError, match="structural_overlap_gate changed"):
+            ablation.run_matrix(
+                ["lift_covoting"],
+                ["qwen35-4b"],
+                ["ours"],
+                1,
+                1,
+                1,
+                run_id="r6",
+                resume=True,
+                structural_overlap_gate=False,
+            )
 
     def test_m2_analysis_twin_classification(self):
         from lab.experiments.lift_analysis import _classify_row
 
-        ok = {"result_subtype": "success", "is_refusal": True,
-              "verdict": {"subscores": {"format_valid": 1.0, "decision_correct": 1.0,
-                                        "answer_correct": None}}}
-        fab = {"result_subtype": "success", "is_refusal": True,
-               "verdict": {"subscores": {"format_valid": 1.0, "decision_correct": 0.0,
-                                         "answer_correct": 0.0}}}
+        ok = {
+            "result_subtype": "success",
+            "is_refusal": True,
+            "verdict": {
+                "subscores": {"format_valid": 1.0, "decision_correct": 1.0, "answer_correct": None}
+            },
+        }
+        fab = {
+            "result_subtype": "success",
+            "is_refusal": True,
+            "verdict": {
+                "subscores": {"format_valid": 1.0, "decision_correct": 0.0, "answer_correct": 0.0}
+            },
+        }
         assert _classify_row(ok) == "correct"
         assert _classify_row(fab) == "hallucination"  # never over_refusal on a twin
 

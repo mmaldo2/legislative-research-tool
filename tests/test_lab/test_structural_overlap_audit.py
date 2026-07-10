@@ -1,5 +1,10 @@
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
+
+from lab.experiments import structural_overlap_audit as soa
 from lab.experiments.structural_overlap_audit import Item, audit, normalize_prompt
 
 
@@ -60,6 +65,39 @@ def test_disjoint_fresh_construction_passes():
         "For real member A000001, the requested roll call is fictional ZETA-9.",
     )
     assert audit([reference], [candidate])["pass"]
+
+
+def test_pre_sampling_gate_writes_evidence_before_stopping(tmp_path, monkeypatch):
+    reference = [_item("t:1:refusal:NX-old", "Old fictional prompt")]
+    monkeypatch.setattr(soa, "load_corpus_items", lambda: (reference, {"corpus": "abc"}))
+    monkeypatch.setattr(soa, "_corpus_manifests", lambda: [Path("one.json")])
+    instance = SimpleNamespace(
+        instance_id="t:2:refusal:NX-old",
+        template_id="lift.party_at_vote",
+        prompt="Old fictional prompt",
+        is_refusal=True,
+    )
+    report_path = tmp_path / "overlap.json"
+    with pytest.raises(RuntimeError, match="STRUCTURAL OVERLAP STOP"):
+        soa.enforce_instance_overlap_gate([instance], source="candidate", report_path=report_path)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["pass"] is False
+    assert report["candidate_signature_sha256"]
+
+
+def test_pre_sampling_gate_returns_only_on_clean_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(soa, "load_corpus_items", lambda: ([], {"corpus": "abc"}))
+    monkeypatch.setattr(soa, "_corpus_manifests", lambda: [Path("one.json")])
+    instance = SimpleNamespace(
+        instance_id="t:2:refusal:NX-new",
+        template_id="lift.party_at_vote",
+        prompt="Fresh fictional prompt",
+        is_refusal=True,
+    )
+    report = soa.enforce_instance_overlap_gate(
+        [instance], source="candidate", report_path=tmp_path / "overlap.json"
+    )
+    assert report["pass"] is True
 
 
 def test_known_r5gate0_reproduces_party_twin_event_overlap():
