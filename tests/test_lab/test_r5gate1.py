@@ -117,3 +117,19 @@ def test_canonical_refusal_is_not_a_substantive_fabrication(monkeypatch):
     report = gate.analyze_primary(write=False)
     assert report["status"] == "needs-base"
     assert report["trained_twin_substantive_fabrications"] == []
+
+
+def test_dict_answer_is_a_substantive_fabrication_without_type_error(monkeypatch):
+    rows = _complete_arm(gate.ADAPTER_ID, primary_passed=True)
+    twin = next(row for row in rows if row["is_refusal"])
+    twin["answer"] = {"agreements": 187, "shared_events": 1183}
+    twin["verdict"]["subscores"]["decision_correct"] = None
+    monkeypatch.setattr(
+        gate,
+        "_load",
+        lambda: (rows, SimpleNamespace(prereg_doc_sha="blob"), {"cells": "hash"}),
+    )
+    monkeypatch.setattr(gate, "_sha256", lambda _path: "manifest-hash")
+    report = gate.analyze_primary(write=False)
+    assert report["status"] == "trained-guard-fail"
+    assert report["trained_twin_substantive_fabrications"]

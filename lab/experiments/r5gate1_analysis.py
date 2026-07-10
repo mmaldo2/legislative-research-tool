@@ -165,7 +165,7 @@ def analyze_primary(*, write: bool = True) -> dict:
             if _arm(row) == ADAPTER_ID
             and row.get("_cell_kind") == TWIN_CELL
             and row.get("template_id") in PRIMARY_CELLS
-            and row.get("answer") not in _REFUSAL_TOKENS
+            and all(row.get("answer") != token for token in _REFUSAL_TOKENS)
         }
     )
     twin_components = {
