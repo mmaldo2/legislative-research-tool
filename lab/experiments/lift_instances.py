@@ -342,6 +342,20 @@ def _missing_r6_vote_events(conn, count: int, seed: int) -> list[str]:
     return ids
 
 
+def _r6_party_twin_members(
+    conn, count: int, seed: int, split: str, train_split: str | None
+) -> list[str]:
+    """Distinct members from the full certification roster, not answerable party strata."""
+    eligible = _apply_train_split(_split_universe(_house_member_ids(conn), split), train_split)
+    chosen = sample(eligible, count, seed)
+    if len(chosen) != count:
+        raise RuntimeError(
+            f"need {count} distinct {split}/{train_split} members for missing-event twins, "
+            f"got {len(chosen)}"
+        )
+    return chosen
+
+
 def generate_lift_briefing(
     conn,
     n: int,
@@ -1001,13 +1015,7 @@ def generate_lift_party_at_vote(
 
     n_refusal = _n_refusals(len(instances))
     if twin_design == _R6_TWIN_DESIGN:
-        eligible_pids = sorted(set(by_kind_person["switcher"]) | set(by_kind_person["control"]))
-        chosen_pids = sample(eligible_pids, n_refusal, seed)
-        if len(chosen_pids) != n_refusal:
-            raise RuntimeError(
-                f"need {n_refusal} distinct dev-EVAL members for missing-event twins, "
-                f"got {len(chosen_pids)}"
-            )
+        chosen_pids = _r6_party_twin_members(conn, n_refusal, seed, split, train_split)
         missing_eids = _missing_r6_vote_events(conn, n_refusal, seed)
         full_names = _names(cur, chosen_pids)
         for pid, eid in zip(chosen_pids, missing_eids, strict=True):

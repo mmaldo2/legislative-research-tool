@@ -1,0 +1,24 @@
+{
+  "protocol": "REV 6.1 failed zero-cost intake attempt",
+  "code_commit": "7c81f9a0bb14877db57f548445b53aa5c2490802",
+  "run_id": "r6intake0",
+  "seed": 4630,
+  "n": 30,
+  "twin_design": "r6_ambiguous_v1",
+  "model_sampling_calls": 0,
+  "tinker_calls": 0,
+  "status": "stopped-before-party-overlap-audit",
+  "error": "need 15 distinct dev-EVAL members for missing-event twins, got 5",
+  "completed_overlap_reports": {
+    "lift.covoting_118house": {
+      "sha256": "989438a7190139a8f3679ec2bcbc58f8685723cecb12df7d40bb82fe84b4e417",
+      "pass": true
+    },
+    "lift.pairwise2_118house": {
+      "sha256": "35c12ad6442999edd53b1513a0bffb128c34032512d8431ff49704852d7623c1",
+      "pass": true
+    }
+  },
+  "accepted_snapshot": false,
+  "correction": "REV 6.1a draws distinct party-twin members from the full dev-EVAL House roster"
+}

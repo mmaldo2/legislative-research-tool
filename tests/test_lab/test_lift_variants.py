@@ -4,6 +4,7 @@ requires_pg live-shape checks."""
 
 import pytest
 
+from lab.experiments import lift_instances as lift
 from lab.experiments.lift_instances import (
     _R6_TWIN_DESIGN,
     LIFT_TEMPLATES,
@@ -13,6 +14,7 @@ from lab.experiments.lift_instances import (
     _ambiguous_display,
     _missing_r6_vote_events,
     _pair_tags,
+    _r6_party_twin_members,
     _require_r6_twin_split,
     _verified_r6_ambiguous_queries,
     member_split_bucket,
@@ -90,6 +92,14 @@ class TestRound6TwinIntake:
         events = _missing_r6_vote_events(conn, 3, 4630)
         assert len(events) == 3 and len(set(events)) == 3
         assert all(event.startswith("us-house-118-2024-") for event in events)
+
+    def test_party_twins_draw_from_full_eval_roster_not_answerable_strata(self, monkeypatch):
+        roster = [f"P{i:02d}" for i in range(20)]
+        monkeypatch.setattr(lift, "_house_member_ids", lambda _conn: roster)
+        monkeypatch.setattr(lift, "_split_universe", lambda ids, _split: ids)
+        monkeypatch.setattr(lift, "_apply_train_split", lambda ids, _split: ids)
+        chosen = _r6_party_twin_members(object(), 15, 4630, "dev", "eval")
+        assert len(chosen) == 15 and len(set(chosen)) == 15
 
 
 def test_variant_solver_registration():
