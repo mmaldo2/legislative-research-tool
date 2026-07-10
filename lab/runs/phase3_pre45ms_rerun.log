@@ -1,0 +1,6 @@
+  RESUME run 'pre45ms': 3 cells already done
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_summary_118house]: 40 answerable (all=40) (seed=42); models=['haiku', 'sonnet', 'opus'] surfaces=['ours', 'web'] repeats=3
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=300.0s | backend=agent-sdk
+  envelope: ~18 cells / ~720 rollouts (<= $2520 hard cap; watch for a runaway web cell)
+

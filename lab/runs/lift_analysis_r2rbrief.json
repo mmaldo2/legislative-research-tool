@@ -1,0 +1,219 @@
+{
+  "run_id": "r2rbrief",
+  "prereg_doc_sha": "ae445115cba2f6ccca8ce7970004b374a639e60b",
+  "grading_contract_hash": "d5f081af744b827f0511d12d7bab0ef8861eb079e4901aa390e1aaf9892d41bd",
+  "content_hash": "aa61268f046eb13a303543d74c5c195c26f41c4356879845768f5d4bad27bbf3",
+  "dataset_fingerprint": {
+    "vote_events": 13848,
+    "vote_records": 5399568,
+    "people": 1541,
+    "sessions": 10,
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_vote_date": "2026-06-24",
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00"
+  },
+  "rollout_seed": 42,
+  "bootstrap_seed": 0,
+  "delta": 0.1,
+  "templates": {
+    "lift.member_briefing5_118house": {
+      "arms": {
+        "claude-haiku-4-5|ours": {
+          "n_instances": 20,
+          "rollouts": 60,
+          "completion": 0.9166666666666666,
+          "completion_ci": [
+            0.8193083153188752,
+            0.9638800759495141
+          ],
+          "flip_rate": 0.65,
+          "buckets": {
+            "hallucination": 32,
+            "correct": 23,
+            "errored": 5
+          },
+          "cost_sources": {
+            "real": 55,
+            "missing": 5
+          }
+        },
+        "claude-haiku-4-5|web": {
+          "n_instances": 20,
+          "rollouts": 60,
+          "completion": 0.08333333333333333,
+          "completion_ci": [
+            0.03611992405048589,
+            0.18069168468112481
+          ],
+          "flip_rate": 0.0,
+          "buckets": {
+            "errored": 55,
+            "over_refusal": 4,
+            "hallucination": 1
+          },
+          "cost_sources": {
+            "missing": 55,
+            "real": 5
+          }
+        },
+        "claude-sonnet-4-6|ours": {
+          "n_instances": 20,
+          "rollouts": 60,
+          "completion": 0.9833333333333333,
+          "completion_ci": [
+            0.9114466177322051,
+            0.9970519161391262
+          ],
+          "flip_rate": 0.05,
+          "buckets": {
+            "hallucination": 4,
+            "correct": 55,
+            "errored": 1
+          },
+          "cost_sources": {
+            "real": 59,
+            "missing": 1
+          }
+        },
+        "claude-sonnet-4-6|web": {
+          "n_instances": 20,
+          "rollouts": 60,
+          "completion": 1.0,
+          "completion_ci": [
+            0.9398260695220669,
+            0.9999999999999999
+          ],
+          "flip_rate": 0.0,
+          "buckets": {
+            "hallucination": 57,
+            "correct": 3
+          },
+          "cost_sources": {
+            "real": 60
+          }
+        }
+      },
+      "comparisons": [
+        {
+          "kind": "lift_SH_vs_ST",
+          "arm_a": [
+            "claude-haiku-4-5",
+            "ours"
+          ],
+          "arm_b": [
+            "claude-haiku-4-5",
+            "web"
+          ],
+          "singletons": {
+            "only_a": [],
+            "only_b": []
+          },
+          "conditional": {
+            "table_abcd": [
+              0,
+              1,
+              0,
+              4
+            ],
+            "mcnemar_p": [
+              1.0,
+              "ok"
+            ],
+            "diff_ci_A_minus_B": [
+              -0.2643336214561959,
+              0.6244717358814613
+            ],
+            "parity_within_delta": false
+          },
+          "itt": {
+            "table_abcd": [
+              0,
+              6,
+              0,
+              14
+            ],
+            "mcnemar_p": [
+              0.03125,
+              "ok"
+            ],
+            "diff_ci_A_minus_B": [
+              0.07674944950354448,
+              0.5189767762289793
+            ]
+          },
+          "cost_ratio_B_over_A": {
+            "bootstrap_ci_median": [
+              1.157630532751936,
+              1.9764973615485684,
+              1.4896506831803433
+            ],
+            "per_instance_median": 1.3055322936455904,
+            "pairwise_coverage": 0.25,
+            "n_paired": 5
+          },
+          "delta": 0.1
+        },
+        {
+          "kind": "lift_SH_vs_ST",
+          "arm_a": [
+            "claude-sonnet-4-6",
+            "ours"
+          ],
+          "arm_b": [
+            "claude-sonnet-4-6",
+            "web"
+          ],
+          "singletons": {
+            "only_a": [],
+            "only_b": []
+          },
+          "conditional": {
+            "table_abcd": [
+              1,
+              18,
+              0,
+              1
+            ],
+            "mcnemar_p": [
+              7.62939453125e-06,
+              "ok"
+            ],
+            "diff_ci_A_minus_B": [
+              0.6437849843409704,
+              0.9565997713180199
+            ],
+            "parity_within_delta": false
+          },
+          "itt": {
+            "table_abcd": [
+              1,
+              18,
+              0,
+              1
+            ],
+            "mcnemar_p": [
+              7.62939453125e-06,
+              "ok"
+            ],
+            "diff_ci_A_minus_B": [
+              0.6437849843409704,
+              0.9565997713180199
+            ]
+          },
+          "cost_ratio_B_over_A": {
+            "bootstrap_ci_median": [
+              0.8606681527963498,
+              1.0815137256332357,
+              0.9563534933649438
+            ],
+            "per_instance_median": 0.8640576095914233,
+            "pairwise_coverage": 1.0,
+            "n_paired": 20
+          },
+          "delta": 0.1
+        }
+      ]
+    }
+  }
+}

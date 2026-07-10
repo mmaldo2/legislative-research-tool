@@ -1,0 +1,120 @@
+{
+  "run_id": "smoke0",
+  "prereg_doc_sha": null,
+  "grading_contract_hash": "e5a1df2b4dc9b067bd63051f64d3b4606de983b4523891afbef917424f0f85b7",
+  "content_hash": "aa61268f046eb13a303543d74c5c195c26f41c4356879845768f5d4bad27bbf3",
+  "dataset_fingerprint": {
+    "vote_events": 13848,
+    "vote_records": 5399568,
+    "people": 1541,
+    "sessions": 10,
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_vote_date": "2026-06-24",
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00"
+  },
+  "rollout_seed": 42,
+  "bootstrap_seed": 0,
+  "delta": 0.1,
+  "templates": {
+    "lift.member_summary_118house": {
+      "arms": {
+        "claude-haiku-4-5|ours": {
+          "n_instances": 2,
+          "rollouts": 2,
+          "completion": 1.0,
+          "completion_ci": [
+            0.34237195288961925,
+            1.0
+          ],
+          "flip_rate": 0.0,
+          "buckets": {
+            "correct": 2
+          },
+          "cost_sources": {
+            "real": 2
+          }
+        },
+        "claude-haiku-4-5|web": {
+          "n_instances": 2,
+          "rollouts": 2,
+          "completion": 0.5,
+          "completion_ci": [
+            0.09452865480086614,
+            0.9054713451991339
+          ],
+          "flip_rate": 0.0,
+          "buckets": {
+            "hallucination": 1,
+            "errored": 1
+          },
+          "cost_sources": {
+            "real": 1,
+            "missing": 1
+          }
+        }
+      },
+      "comparisons": [
+        {
+          "kind": "lift_SH_vs_ST",
+          "arm_a": [
+            "claude-haiku-4-5",
+            "ours"
+          ],
+          "arm_b": [
+            "claude-haiku-4-5",
+            "web"
+          ],
+          "singletons": {
+            "only_a": [],
+            "only_b": []
+          },
+          "conditional": {
+            "table_abcd": [
+              0,
+              1,
+              0,
+              0
+            ],
+            "mcnemar_p": [
+              1.0,
+              "ok"
+            ],
+            "diff_ci_A_minus_B": [
+              -0.1221172383535365,
+              1.0
+            ],
+            "parity_within_delta": false
+          },
+          "itt": {
+            "table_abcd": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "mcnemar_p": [
+              0.5,
+              "ok"
+            ],
+            "diff_ci_A_minus_B": [
+              0.06997349677956688,
+              1.0
+            ]
+          },
+          "cost_ratio_B_over_A": {
+            "bootstrap_ci_median": [
+              1.0946898186736789,
+              1.0946898186736789,
+              1.0946898186736789
+            ],
+            "per_instance_median": 1.0946898186736789,
+            "pairwise_coverage": 0.5,
+            "n_paired": 1
+          },
+          "delta": 0.1
+        }
+      ]
+    }
+  }
+}

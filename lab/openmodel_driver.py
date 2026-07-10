@@ -249,6 +249,10 @@ class OpenModelSolver:
             "surface": "ours",
             "model": self.model,
             "adapter_id": self.adapter_id,
+            # seam-audit H2: the WEIGHTS actually sampled, bound into every row — an
+            # id/path mismatch is detectable from artifacts, not just from the invoking
+            # script's argv (the r5teach1 label class, one artifact downstream).
+            "adapter_path": self.adapter_path,
             "system_prompt_id": "lab_family1_v1",
             "think_policy": "disabled",
             "decoding": f"T={self.temperature},top_p={self.top_p}",

@@ -1,0 +1,62 @@
+{
+  "run_id": "r3screen5",
+  "params": {
+    "templates": [
+      "lift_briefing"
+    ],
+    "models": [
+      "haiku"
+    ],
+    "surfaces": [
+      "ours"
+    ],
+    "n": 20,
+    "repeats": 1,
+    "max_turns": 20,
+    "max_turns_web": 30,
+    "max_budget_usd": 3.5,
+    "timeout_s": 600.0,
+    "sandbox_image": "python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf",
+    "backend": "agent-sdk",
+    "exclude": [],
+    "split": null,
+    "harness_configs": [
+      {
+        "config_id": "baseline",
+        "config_hash": "a8aa15947cafbea322ab55b31e423e2606c1a2a191f2280ae76af882dc32759d"
+      },
+      {
+        "config_id": "scaffold-psgc-v1",
+        "config_hash": "1270f449285ba0034d8e9738618b48d5987d16588e04889f1c90f8ea68337d15"
+      }
+    ],
+    "split_resolved": {
+      "lift.member_briefing5_118house": "dev"
+    }
+  },
+  "rollout_seed": 4305,
+  "prereg_doc_sha": "INTENT-5-journal",
+  "grading_contract_hash": "094ee8c420106b2ab51500b76ae24ddd9bf700cf68d2e1c9ce922f244162da56",
+  "content_hash": "d731706adcd9635d0460a19aed0c05700c0b099094298beec3b0ec16d89a9c3e",
+  "dataset_fingerprint": {
+    "vote_events": 13848,
+    "vote_records": 5399568,
+    "people": 1541,
+    "sessions": 10,
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_vote_date": "2026-06-24",
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00"
+  },
+  "module_hashes": {
+    "experiments/lift_instances.py": "b3ad41e37aa5727b3474a433a269ebb0ddec9cfb6ce4bb3d4458174bf87c3a09",
+    "grounding.py": "77ac214c0e048cb43bd95a3e416598d81ed688a66eb775b216b19c2919d4164c",
+    "solvers.py": "cce7e2cafd59d1b0530518a35b9ac36e9c920416dd8bf4488643589ced7f992e",
+    "harness_frame.py": "97f0662b2cbf7b8f521bb3abf5b470540c47a765f19dfe738f97de5f79dc515b",
+    "harness_mechanisms.py": "a0595b7c17b9bcaa04375ba5ab6c6177a2ab99c81af6a3f923f35cdaeb343a82"
+  },
+  "cell_files": [
+    "ablation_r3screen5_haiku_ours_all_baseline-a8aa1594_2026-07-04_044317_116864.jsonl",
+    "ablation_r3screen5_haiku_ours_all_scaffold-psgc-v1-1270f449_2026-07-04_061704_898004.jsonl"
+  ]
+}

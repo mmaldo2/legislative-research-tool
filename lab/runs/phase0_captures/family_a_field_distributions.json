@@ -1,0 +1,3612 @@
+{
+ "per_member": [
+  {
+   "person_id": "M001211",
+   "votes_cast": 1190,
+   "losing_side": 365,
+   "suspension_yea": 183,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "J000308",
+   "votes_cast": 1180,
+   "losing_side": 523,
+   "suspension_yea": 220,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "K000385",
+   "votes_cast": 1157,
+   "losing_side": 574,
+   "suspension_yea": 217,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000617",
+   "votes_cast": 1147,
+   "losing_side": 626,
+   "suspension_yea": 181,
+   "narrow_wins": 16,
+   "pivotal": 10
+  },
+  {
+   "person_id": "K000375",
+   "votes_cast": 1176,
+   "losing_side": 562,
+   "suspension_yea": 216,
+   "narrow_wins": 19,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001127",
+   "votes_cast": 1175,
+   "losing_side": 572,
+   "suspension_yea": 224,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "G000590",
+   "votes_cast": 1122,
+   "losing_side": 301,
+   "suspension_yea": 209,
+   "narrow_wins": 96,
+   "pivotal": 14
+  },
+  {
+   "person_id": "A000369",
+   "votes_cast": 1199,
+   "losing_side": 184,
+   "suspension_yea": 240,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "D000399",
+   "votes_cast": 1172,
+   "losing_side": 598,
+   "suspension_yea": 205,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "T000460",
+   "votes_cast": 1203,
+   "losing_side": 570,
+   "suspension_yea": 222,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "F000480",
+   "votes_cast": 281,
+   "losing_side": 41,
+   "suspension_yea": 62,
+   "narrow_wins": 24,
+   "pivotal": 4
+  },
+  {
+   "person_id": "L000585",
+   "votes_cast": 1169,
+   "losing_side": 224,
+   "suspension_yea": 219,
+   "narrow_wins": 100,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001199",
+   "votes_cast": 1175,
+   "losing_side": 301,
+   "suspension_yea": 205,
+   "narrow_wins": 90,
+   "pivotal": 16
+  },
+  {
+   "person_id": "G000553",
+   "votes_cast": 1175,
+   "losing_side": 586,
+   "suspension_yea": 210,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "E000246",
+   "votes_cast": 1186,
+   "losing_side": 150,
+   "suspension_yea": 221,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "D000632",
+   "votes_cast": 1145,
+   "losing_side": 86,
+   "suspension_yea": 219,
+   "narrow_wins": 96,
+   "pivotal": 19
+  },
+  {
+   "person_id": "S001159",
+   "votes_cast": 1188,
+   "losing_side": 561,
+   "suspension_yea": 224,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000613",
+   "votes_cast": 1205,
+   "losing_side": 534,
+   "suspension_yea": 227,
+   "narrow_wins": 18,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B001299",
+   "votes_cast": 1167,
+   "losing_side": 319,
+   "suspension_yea": 199,
+   "narrow_wins": 91,
+   "pivotal": 17
+  },
+  {
+   "person_id": "C001117",
+   "votes_cast": 1195,
+   "losing_side": 584,
+   "suspension_yea": 220,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "G000585",
+   "votes_cast": 1153,
+   "losing_side": 595,
+   "suspension_yea": 194,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "R000612",
+   "votes_cast": 1179,
+   "losing_side": 300,
+   "suspension_yea": 212,
+   "narrow_wins": 95,
+   "pivotal": 17
+  },
+  {
+   "person_id": "F000471",
+   "votes_cast": 1201,
+   "losing_side": 315,
+   "suspension_yea": 224,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "G000599",
+   "votes_cast": 1136,
+   "losing_side": 551,
+   "suspension_yea": 202,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001130",
+   "votes_cast": 1160,
+   "losing_side": 588,
+   "suspension_yea": 218,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "D000623",
+   "votes_cast": 1185,
+   "losing_side": 603,
+   "suspension_yea": 217,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "L000605",
+   "votes_cast": 61,
+   "losing_side": 29,
+   "suspension_yea": 27,
+   "narrow_wins": 0,
+   "pivotal": 0
+  },
+  {
+   "person_id": "H000874",
+   "votes_cast": 1135,
+   "losing_side": 521,
+   "suspension_yea": 217,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "A000376",
+   "votes_cast": 1197,
+   "losing_side": 513,
+   "suspension_yea": 229,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "N000190",
+   "votes_cast": 1182,
+   "losing_side": 429,
+   "suspension_yea": 139,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001184",
+   "votes_cast": 1101,
+   "losing_side": 497,
+   "suspension_yea": 85,
+   "narrow_wins": 80,
+   "pivotal": 16
+  },
+  {
+   "person_id": "C001066",
+   "votes_cast": 1192,
+   "losing_side": 573,
+   "suspension_yea": 228,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "M001157",
+   "votes_cast": 1168,
+   "losing_side": 177,
+   "suspension_yea": 224,
+   "narrow_wins": 92,
+   "pivotal": 16
+  },
+  {
+   "person_id": "T000467",
+   "votes_cast": 1201,
+   "losing_side": 165,
+   "suspension_yea": 234,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001215",
+   "votes_cast": 1208,
+   "losing_side": 572,
+   "suspension_yea": 229,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "T000165",
+   "votes_cast": 1182,
+   "losing_side": 382,
+   "suspension_yea": 177,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "B001282",
+   "votes_cast": 1147,
+   "losing_side": 219,
+   "suspension_yea": 219,
+   "narrow_wins": 94,
+   "pivotal": 16
+  },
+  {
+   "person_id": "W000826",
+   "votes_cast": 1150,
+   "losing_side": 504,
+   "suspension_yea": 207,
+   "narrow_wins": 19,
+   "pivotal": 12
+  },
+  {
+   "person_id": "H001058",
+   "votes_cast": 1198,
+   "losing_side": 240,
+   "suspension_yea": 235,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "R000103",
+   "votes_cast": 1202,
+   "losing_side": 476,
+   "suspension_yea": 116,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001224",
+   "votes_cast": 1200,
+   "losing_side": 240,
+   "suspension_yea": 227,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "N000179",
+   "votes_cast": 1146,
+   "losing_side": 584,
+   "suspension_yea": 207,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "S001168",
+   "votes_cast": 1171,
+   "losing_side": 582,
+   "suspension_yea": 212,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "H001082",
+   "votes_cast": 1202,
+   "losing_side": 347,
+   "suspension_yea": 213,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "H001068",
+   "votes_cast": 1169,
+   "losing_side": 590,
+   "suspension_yea": 211,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B001301",
+   "votes_cast": 1196,
+   "losing_side": 223,
+   "suspension_yea": 226,
+   "narrow_wins": 101,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001189",
+   "votes_cast": 1197,
+   "losing_side": 196,
+   "suspension_yea": 228,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "K000388",
+   "votes_cast": 1207,
+   "losing_side": 294,
+   "suspension_yea": 223,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "K000401",
+   "votes_cast": 1202,
+   "losing_side": 94,
+   "suspension_yea": 237,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "B001281",
+   "votes_cast": 1176,
+   "losing_side": 579,
+   "suspension_yea": 225,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "H001093",
+   "votes_cast": 1205,
+   "losing_side": 297,
+   "suspension_yea": 229,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "C001084",
+   "votes_cast": 216,
+   "losing_side": 150,
+   "suspension_yea": 34,
+   "narrow_wins": 0,
+   "pivotal": 3
+  },
+  {
+   "person_id": "K000392",
+   "votes_cast": 1176,
+   "losing_side": 239,
+   "suspension_yea": 217,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "E000297",
+   "votes_cast": 1193,
+   "losing_side": 591,
+   "suspension_yea": 223,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "W000825",
+   "votes_cast": 985,
+   "losing_side": 470,
+   "suspension_yea": 156,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001131",
+   "votes_cast": 1188,
+   "losing_side": 644,
+   "suspension_yea": 194,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000604",
+   "votes_cast": 748,
+   "losing_side": 380,
+   "suspension_yea": 116,
+   "narrow_wins": 10,
+   "pivotal": 8
+  },
+  {
+   "person_id": "L000569",
+   "votes_cast": 1110,
+   "losing_side": 212,
+   "suspension_yea": 191,
+   "narrow_wins": 91,
+   "pivotal": 16
+  },
+  {
+   "person_id": "C001121",
+   "votes_cast": 1156,
+   "losing_side": 564,
+   "suspension_yea": 213,
+   "narrow_wins": 16,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000593",
+   "votes_cast": 1164,
+   "losing_side": 156,
+   "suspension_yea": 229,
+   "narrow_wins": 98,
+   "pivotal": 18
+  },
+  {
+   "person_id": "T000478",
+   "votes_cast": 1198,
+   "losing_side": 268,
+   "suspension_yea": 228,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "D000631",
+   "votes_cast": 1194,
+   "losing_side": 585,
+   "suspension_yea": 222,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "T000481",
+   "votes_cast": 1176,
+   "losing_side": 654,
+   "suspension_yea": 178,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001172",
+   "votes_cast": 1169,
+   "losing_side": 231,
+   "suspension_yea": 219,
+   "narrow_wins": 95,
+   "pivotal": 18
+  },
+  {
+   "person_id": "D000633",
+   "votes_cast": 1195,
+   "losing_side": 187,
+   "suspension_yea": 232,
+   "narrow_wins": 96,
+   "pivotal": 18
+  },
+  {
+   "person_id": "B001317",
+   "votes_cast": 1196,
+   "losing_side": 453,
+   "suspension_yea": 130,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "R000609",
+   "votes_cast": 1194,
+   "losing_side": 228,
+   "suspension_yea": 229,
+   "narrow_wins": 95,
+   "pivotal": 17
+  },
+  {
+   "person_id": "P000034",
+   "votes_cast": 1207,
+   "losing_side": 583,
+   "suspension_yea": 231,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001080",
+   "votes_cast": 1182,
+   "losing_side": 607,
+   "suspension_yea": 205,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001220",
+   "votes_cast": 1197,
+   "losing_side": 272,
+   "suspension_yea": 226,
+   "narrow_wins": 98,
+   "pivotal": 18
+  },
+  {
+   "person_id": "R000576",
+   "votes_cast": 1132,
+   "losing_side": 552,
+   "suspension_yea": 207,
+   "narrow_wins": 15,
+   "pivotal": 12
+  },
+  {
+   "person_id": "K000376",
+   "votes_cast": 1075,
+   "losing_side": 153,
+   "suspension_yea": 210,
+   "narrow_wins": 89,
+   "pivotal": 15
+  },
+  {
+   "person_id": "G000546",
+   "votes_cast": 1179,
+   "losing_side": 237,
+   "suspension_yea": 221,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "T000472",
+   "votes_cast": 1197,
+   "losing_side": 610,
+   "suspension_yea": 214,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001195",
+   "votes_cast": 1171,
+   "losing_side": 273,
+   "suspension_yea": 234,
+   "narrow_wins": 90,
+   "pivotal": 15
+  },
+  {
+   "person_id": "S001148",
+   "votes_cast": 1148,
+   "losing_side": 108,
+   "suspension_yea": 205,
+   "narrow_wins": 94,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S000522",
+   "votes_cast": 1178,
+   "losing_side": 165,
+   "suspension_yea": 218,
+   "narrow_wins": 94,
+   "pivotal": 14
+  },
+  {
+   "person_id": "G000574",
+   "votes_cast": 997,
+   "losing_side": 442,
+   "suspension_yea": 188,
+   "narrow_wins": 13,
+   "pivotal": 9
+  },
+  {
+   "person_id": "T000483",
+   "votes_cast": 1044,
+   "losing_side": 479,
+   "suspension_yea": 177,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "W000823",
+   "votes_cast": 1084,
+   "losing_side": 279,
+   "suspension_yea": 186,
+   "narrow_wins": 91,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001193",
+   "votes_cast": 1078,
+   "losing_side": 524,
+   "suspension_yea": 178,
+   "narrow_wins": 16,
+   "pivotal": 8
+  },
+  {
+   "person_id": "N000189",
+   "votes_cast": 1151,
+   "losing_side": 116,
+   "suspension_yea": 224,
+   "narrow_wins": 94,
+   "pivotal": 15
+  },
+  {
+   "person_id": "M001196",
+   "votes_cast": 1182,
+   "losing_side": 548,
+   "suspension_yea": 211,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "T000488",
+   "votes_cast": 1209,
+   "losing_side": 578,
+   "suspension_yea": 234,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "D000628",
+   "votes_cast": 1167,
+   "losing_side": 227,
+   "suspension_yea": 216,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "D000600",
+   "votes_cast": 1124,
+   "losing_side": 123,
+   "suspension_yea": 206,
+   "narrow_wins": 92,
+   "pivotal": 18
+  },
+  {
+   "person_id": "V000131",
+   "votes_cast": 1193,
+   "losing_side": 541,
+   "suspension_yea": 219,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "J000032",
+   "votes_cast": 637,
+   "losing_side": 326,
+   "suspension_yea": 111,
+   "narrow_wins": 8,
+   "pivotal": 6
+  },
+  {
+   "person_id": "C001116",
+   "votes_cast": 1199,
+   "losing_side": 399,
+   "suspension_yea": 155,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "R000606",
+   "votes_cast": 1194,
+   "losing_side": 594,
+   "suspension_yea": 221,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "B001295",
+   "votes_cast": 1196,
+   "losing_side": 299,
+   "suspension_yea": 225,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "A000370",
+   "votes_cast": 1186,
+   "losing_side": 577,
+   "suspension_yea": 221,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "D000096",
+   "votes_cast": 1152,
+   "losing_side": 576,
+   "suspension_yea": 206,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M001229",
+   "votes_cast": 77,
+   "losing_side": 36,
+   "suspension_yea": 35,
+   "narrow_wins": 0,
+   "pivotal": 0
+  },
+  {
+   "person_id": "E000215",
+   "votes_cast": 1191,
+   "losing_side": 575,
+   "suspension_yea": 216,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000619",
+   "votes_cast": 976,
+   "losing_side": 369,
+   "suspension_yea": 207,
+   "narrow_wins": 14,
+   "pivotal": 9
+  },
+  {
+   "person_id": "V000136",
+   "votes_cast": 1205,
+   "losing_side": 516,
+   "suspension_yea": 230,
+   "narrow_wins": 19,
+   "pivotal": 13
+  },
+  {
+   "person_id": "M001223",
+   "votes_cast": 1091,
+   "losing_side": 502,
+   "suspension_yea": 183,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "G000551",
+   "votes_cast": 726,
+   "losing_side": 383,
+   "suspension_yea": 79,
+   "narrow_wins": 12,
+   "pivotal": 8
+  },
+  {
+   "person_id": "B001307",
+   "votes_cast": 1189,
+   "losing_side": 167,
+   "suspension_yea": 223,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "B001287",
+   "votes_cast": 1202,
+   "losing_side": 565,
+   "suspension_yea": 228,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001055",
+   "votes_cast": 1195,
+   "losing_side": 545,
+   "suspension_yea": 225,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M001212",
+   "votes_cast": 1204,
+   "losing_side": 395,
+   "suspension_yea": 184,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "F000478",
+   "votes_cast": 1204,
+   "losing_side": 338,
+   "suspension_yea": 214,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "C001118",
+   "votes_cast": 1204,
+   "losing_side": 387,
+   "suspension_yea": 191,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "W000828",
+   "votes_cast": 1130,
+   "losing_side": 144,
+   "suspension_yea": 231,
+   "narrow_wins": 93,
+   "pivotal": 14
+  },
+  {
+   "person_id": "J000307",
+   "votes_cast": 1180,
+   "losing_side": 127,
+   "suspension_yea": 234,
+   "narrow_wins": 95,
+   "pivotal": 16
+  },
+  {
+   "person_id": "C001061",
+   "votes_cast": 996,
+   "losing_side": 477,
+   "suspension_yea": 182,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "L000566",
+   "votes_cast": 1210,
+   "losing_side": 229,
+   "suspension_yea": 237,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "B001302",
+   "votes_cast": 1197,
+   "losing_side": 471,
+   "suspension_yea": 119,
+   "narrow_wins": 94,
+   "pivotal": 16
+  },
+  {
+   "person_id": "G000559",
+   "votes_cast": 1067,
+   "losing_side": 520,
+   "suspension_yea": 202,
+   "narrow_wins": 14,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B001296",
+   "votes_cast": 1173,
+   "losing_side": 547,
+   "suspension_yea": 212,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "Y000067",
+   "votes_cast": 1207,
+   "losing_side": 262,
+   "suspension_yea": 233,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "R000617",
+   "votes_cast": 1183,
+   "losing_side": 648,
+   "suspension_yea": 185,
+   "narrow_wins": 16,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000615",
+   "votes_cast": 1091,
+   "losing_side": 171,
+   "suspension_yea": 200,
+   "narrow_wins": 93,
+   "pivotal": 16
+  },
+  {
+   "person_id": "K000382",
+   "votes_cast": 1142,
+   "losing_side": 531,
+   "suspension_yea": 213,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C000059",
+   "votes_cast": 1205,
+   "losing_side": 120,
+   "suspension_yea": 236,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "V000134",
+   "votes_cast": 1200,
+   "losing_side": 322,
+   "suspension_yea": 216,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "A000379",
+   "votes_cast": 1203,
+   "losing_side": 300,
+   "suspension_yea": 225,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "E000235",
+   "votes_cast": 1167,
+   "losing_side": 253,
+   "suspension_yea": 225,
+   "narrow_wins": 98,
+   "pivotal": 18
+  },
+  {
+   "person_id": "M001135",
+   "votes_cast": 1202,
+   "losing_side": 516,
+   "suspension_yea": 231,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "K000398",
+   "votes_cast": 1203,
+   "losing_side": 69,
+   "suspension_yea": 233,
+   "narrow_wins": 99,
+   "pivotal": 15
+  },
+  {
+   "person_id": "B001313",
+   "votes_cast": 1204,
+   "losing_side": 591,
+   "suspension_yea": 228,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001132",
+   "votes_cast": 1200,
+   "losing_side": 449,
+   "suspension_yea": 131,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001163",
+   "votes_cast": 1179,
+   "losing_side": 576,
+   "suspension_yea": 228,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001192",
+   "votes_cast": 351,
+   "losing_side": 35,
+   "suspension_yea": 44,
+   "narrow_wins": 24,
+   "pivotal": 5
+  },
+  {
+   "person_id": "C001133",
+   "votes_cast": 1177,
+   "losing_side": 100,
+   "suspension_yea": 220,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "W000809",
+   "votes_cast": 1210,
+   "losing_side": 126,
+   "suspension_yea": 239,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "W000808",
+   "votes_cast": 1048,
+   "losing_side": 516,
+   "suspension_yea": 164,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000605",
+   "votes_cast": 1175,
+   "losing_side": 422,
+   "suspension_yea": 145,
+   "narrow_wins": 95,
+   "pivotal": 16
+  },
+  {
+   "person_id": "L000589",
+   "votes_cast": 1110,
+   "losing_side": 288,
+   "suspension_yea": 188,
+   "narrow_wins": 93,
+   "pivotal": 14
+  },
+  {
+   "person_id": "B000668",
+   "votes_cast": 1202,
+   "losing_side": 225,
+   "suspension_yea": 233,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001135",
+   "votes_cast": 1194,
+   "losing_side": 174,
+   "suspension_yea": 228,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001159",
+   "votes_cast": 1137,
+   "losing_side": 245,
+   "suspension_yea": 204,
+   "narrow_wins": 94,
+   "pivotal": 17
+  },
+  {
+   "person_id": "R000395",
+   "votes_cast": 1143,
+   "losing_side": 126,
+   "suspension_yea": 212,
+   "narrow_wins": 93,
+   "pivotal": 18
+  },
+  {
+   "person_id": "P000597",
+   "votes_cast": 1151,
+   "losing_side": 591,
+   "suspension_yea": 212,
+   "narrow_wins": 14,
+   "pivotal": 9
+  },
+  {
+   "person_id": "C001125",
+   "votes_cast": 1185,
+   "losing_side": 575,
+   "suspension_yea": 218,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "O000172",
+   "votes_cast": 1173,
+   "losing_side": 635,
+   "suspension_yea": 186,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S000929",
+   "votes_cast": 1122,
+   "losing_side": 334,
+   "suspension_yea": 167,
+   "narrow_wins": 91,
+   "pivotal": 16
+  },
+  {
+   "person_id": "S001199",
+   "votes_cast": 1195,
+   "losing_side": 249,
+   "suspension_yea": 228,
+   "narrow_wins": 100,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001137",
+   "votes_cast": 1181,
+   "losing_side": 577,
+   "suspension_yea": 215,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "M001208",
+   "votes_cast": 1177,
+   "losing_side": 568,
+   "suspension_yea": 222,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "S001177",
+   "votes_cast": 413,
+   "losing_side": 180,
+   "suspension_yea": 0,
+   "narrow_wins": 11,
+   "pivotal": 4
+  },
+  {
+   "person_id": "K000402",
+   "votes_cast": 340,
+   "losing_side": 162,
+   "suspension_yea": 78,
+   "narrow_wins": 5,
+   "pivotal": 3
+  },
+  {
+   "person_id": "J000304",
+   "votes_cast": 1163,
+   "losing_side": 333,
+   "suspension_yea": 205,
+   "narrow_wins": 96,
+   "pivotal": 16
+  },
+  {
+   "person_id": "M001214",
+   "votes_cast": 1195,
+   "losing_side": 526,
+   "suspension_yea": 233,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "L000582",
+   "votes_cast": 1145,
+   "losing_side": 558,
+   "suspension_yea": 206,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000591",
+   "votes_cast": 1190,
+   "losing_side": 275,
+   "suspension_yea": 219,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "L000597",
+   "votes_cast": 1198,
+   "losing_side": 201,
+   "suspension_yea": 237,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "U000040",
+   "votes_cast": 1195,
+   "losing_side": 592,
+   "suspension_yea": 223,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001072",
+   "votes_cast": 1182,
+   "losing_side": 594,
+   "suspension_yea": 209,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000610",
+   "votes_cast": 490,
+   "losing_side": 183,
+   "suspension_yea": 0,
+   "narrow_wins": 13,
+   "pivotal": 4
+  },
+  {
+   "person_id": "C001101",
+   "votes_cast": 1209,
+   "losing_side": 595,
+   "suspension_yea": 227,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "S001216",
+   "votes_cast": 1195,
+   "losing_side": 505,
+   "suspension_yea": 230,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "N000194",
+   "votes_cast": 1173,
+   "losing_side": 503,
+   "suspension_yea": 231,
+   "narrow_wins": 18,
+   "pivotal": 9
+  },
+  {
+   "person_id": "G000568",
+   "votes_cast": 1123,
+   "losing_side": 246,
+   "suspension_yea": 202,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "B001300",
+   "votes_cast": 1182,
+   "losing_side": 594,
+   "suspension_yea": 216,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "S001224",
+   "votes_cast": 1201,
+   "losing_side": 402,
+   "suspension_yea": 159,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "B001223",
+   "votes_cast": 1039,
+   "losing_side": 574,
+   "suspension_yea": 157,
+   "narrow_wins": 15,
+   "pivotal": 10
+  },
+  {
+   "person_id": "G000589",
+   "votes_cast": 1195,
+   "losing_side": 329,
+   "suspension_yea": 217,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "T000480",
+   "votes_cast": 1204,
+   "losing_side": 330,
+   "suspension_yea": 223,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001214",
+   "votes_cast": 1083,
+   "losing_side": 404,
+   "suspension_yea": 152,
+   "narrow_wins": 91,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001145",
+   "votes_cast": 1167,
+   "losing_side": 600,
+   "suspension_yea": 201,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001222",
+   "votes_cast": 612,
+   "losing_side": 205,
+   "suspension_yea": 70,
+   "narrow_wins": 39,
+   "pivotal": 9
+  },
+  {
+   "person_id": "J000305",
+   "votes_cast": 1175,
+   "losing_side": 597,
+   "suspension_yea": 206,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B001260",
+   "votes_cast": 1140,
+   "losing_side": 204,
+   "suspension_yea": 192,
+   "narrow_wins": 98,
+   "pivotal": 18
+  },
+  {
+   "person_id": "D000629",
+   "votes_cast": 1206,
+   "losing_side": 538,
+   "suspension_yea": 230,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001114",
+   "votes_cast": 1141,
+   "losing_side": 206,
+   "suspension_yea": 190,
+   "narrow_wins": 95,
+   "pivotal": 16
+  },
+  {
+   "person_id": "C001129",
+   "votes_cast": 1201,
+   "losing_side": 380,
+   "suspension_yea": 194,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "P000096",
+   "votes_cast": 1014,
+   "losing_side": 488,
+   "suspension_yea": 173,
+   "narrow_wins": 15,
+   "pivotal": 12
+  },
+  {
+   "person_id": "M001188",
+   "votes_cast": 1148,
+   "losing_side": 573,
+   "suspension_yea": 192,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "S000185",
+   "votes_cast": 1207,
+   "losing_side": 601,
+   "suspension_yea": 222,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001078",
+   "votes_cast": 1164,
+   "losing_side": 572,
+   "suspension_yea": 219,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "P000197",
+   "votes_cast": 1084,
+   "losing_side": 547,
+   "suspension_yea": 191,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "P000618",
+   "votes_cast": 1061,
+   "losing_side": 529,
+   "suspension_yea": 170,
+   "narrow_wins": 15,
+   "pivotal": 11
+  },
+  {
+   "person_id": "H001052",
+   "votes_cast": 1189,
+   "losing_side": 385,
+   "suspension_yea": 157,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001213",
+   "votes_cast": 1190,
+   "losing_side": 156,
+   "suspension_yea": 226,
+   "narrow_wins": 101,
+   "pivotal": 18
+  },
+  {
+   "person_id": "F000469",
+   "votes_cast": 1202,
+   "losing_side": 356,
+   "suspension_yea": 197,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "C001091",
+   "votes_cast": 1071,
+   "losing_side": 560,
+   "suspension_yea": 191,
+   "narrow_wins": 14,
+   "pivotal": 10
+  },
+  {
+   "person_id": "S000344",
+   "votes_cast": 1192,
+   "losing_side": 579,
+   "suspension_yea": 224,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "F000459",
+   "votes_cast": 1208,
+   "losing_side": 146,
+   "suspension_yea": 237,
+   "narrow_wins": 99,
+   "pivotal": 16
+  },
+  {
+   "person_id": "F000446",
+   "votes_cast": 1207,
+   "losing_side": 236,
+   "suspension_yea": 234,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "B001316",
+   "votes_cast": 1178,
+   "losing_side": 426,
+   "suspension_yea": 145,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "K000400",
+   "votes_cast": 1164,
+   "losing_side": 610,
+   "suspension_yea": 202,
+   "narrow_wins": 16,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S000250",
+   "votes_cast": 1150,
+   "losing_side": 242,
+   "suspension_yea": 222,
+   "narrow_wins": 92,
+   "pivotal": 16
+  },
+  {
+   "person_id": "H001095",
+   "votes_cast": 1012,
+   "losing_side": 308,
+   "suspension_yea": 175,
+   "narrow_wins": 84,
+   "pivotal": 13
+  },
+  {
+   "person_id": "B001297",
+   "votes_cast": 748,
+   "losing_side": 235,
+   "suspension_yea": 89,
+   "narrow_wins": 48,
+   "pivotal": 8
+  },
+  {
+   "person_id": "A000148",
+   "votes_cast": 1181,
+   "losing_side": 569,
+   "suspension_yea": 212,
+   "narrow_wins": 18,
+   "pivotal": 10
+  },
+  {
+   "person_id": "K000380",
+   "votes_cast": 1164,
+   "losing_side": 548,
+   "suspension_yea": 213,
+   "narrow_wins": 18,
+   "pivotal": 8
+  },
+  {
+   "person_id": "R000614",
+   "votes_cast": 1170,
+   "losing_side": 469,
+   "suspension_yea": 100,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001210",
+   "votes_cast": 1044,
+   "losing_side": 207,
+   "suspension_yea": 203,
+   "narrow_wins": 84,
+   "pivotal": 13
+  },
+  {
+   "person_id": "I000056",
+   "votes_cast": 1174,
+   "losing_side": 224,
+   "suspension_yea": 234,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "M001195",
+   "votes_cast": 1070,
+   "losing_side": 347,
+   "suspension_yea": 135,
+   "narrow_wins": 89,
+   "pivotal": 16
+  },
+  {
+   "person_id": "R000575",
+   "votes_cast": 1179,
+   "losing_side": 194,
+   "suspension_yea": 224,
+   "narrow_wins": 96,
+   "pivotal": 18
+  },
+  {
+   "person_id": "L000564",
+   "votes_cast": 1169,
+   "losing_side": 275,
+   "suspension_yea": 203,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "H001072",
+   "votes_cast": 1198,
+   "losing_side": 202,
+   "suspension_yea": 234,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "T000474",
+   "votes_cast": 1199,
+   "losing_side": 572,
+   "suspension_yea": 226,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "N000193",
+   "votes_cast": 1175,
+   "losing_side": 144,
+   "suspension_yea": 235,
+   "narrow_wins": 92,
+   "pivotal": 13
+  },
+  {
+   "person_id": "B001224",
+   "votes_cast": 976,
+   "losing_side": 585,
+   "suspension_yea": 175,
+   "narrow_wins": 12,
+   "pivotal": 10
+  },
+  {
+   "person_id": "P000607",
+   "votes_cast": 1154,
+   "losing_side": 606,
+   "suspension_yea": 207,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "L000596",
+   "votes_cast": 1013,
+   "losing_side": 301,
+   "suspension_yea": 160,
+   "narrow_wins": 82,
+   "pivotal": 15
+  },
+  {
+   "person_id": "W000788",
+   "votes_cast": 1201,
+   "losing_side": 606,
+   "suspension_yea": 222,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "J000295",
+   "votes_cast": 1113,
+   "losing_side": 86,
+   "suspension_yea": 221,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "K000381",
+   "votes_cast": 1197,
+   "losing_side": 558,
+   "suspension_yea": 228,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "J000302",
+   "votes_cast": 1208,
+   "losing_side": 320,
+   "suspension_yea": 217,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "J000294",
+   "votes_cast": 1202,
+   "losing_side": 579,
+   "suspension_yea": 227,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "H001096",
+   "votes_cast": 1186,
+   "losing_side": 394,
+   "suspension_yea": 177,
+   "narrow_wins": 94,
+   "pivotal": 17
+  },
+  {
+   "person_id": "C001039",
+   "votes_cast": 1158,
+   "losing_side": 350,
+   "suspension_yea": 191,
+   "narrow_wins": 96,
+   "pivotal": 16
+  },
+  {
+   "person_id": "B000825",
+   "votes_cast": 1143,
+   "losing_side": 399,
+   "suspension_yea": 163,
+   "narrow_wins": 93,
+   "pivotal": 16
+  },
+  {
+   "person_id": "L000578",
+   "votes_cast": 1112,
+   "losing_side": 297,
+   "suspension_yea": 202,
+   "narrow_wins": 88,
+   "pivotal": 16
+  },
+  {
+   "person_id": "F000476",
+   "votes_cast": 1198,
+   "losing_side": 628,
+   "suspension_yea": 205,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "D000617",
+   "votes_cast": 1202,
+   "losing_side": 581,
+   "suspension_yea": 224,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "K000397",
+   "votes_cast": 1196,
+   "losing_side": 94,
+   "suspension_yea": 238,
+   "narrow_wins": 98,
+   "pivotal": 18
+  },
+  {
+   "person_id": "H001085",
+   "votes_cast": 1177,
+   "losing_side": 530,
+   "suspension_yea": 222,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001207",
+   "votes_cast": 1128,
+   "losing_side": 512,
+   "suspension_yea": 201,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "H001086",
+   "votes_cast": 1208,
+   "losing_side": 375,
+   "suspension_yea": 196,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "G000578",
+   "votes_cast": 1060,
+   "losing_side": 367,
+   "suspension_yea": 137,
+   "narrow_wins": 85,
+   "pivotal": 14
+  },
+  {
+   "person_id": "G000577",
+   "votes_cast": 1188,
+   "losing_side": 214,
+   "suspension_yea": 223,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "S001150",
+   "votes_cast": 1143,
+   "losing_side": 557,
+   "suspension_yea": 198,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "B001318",
+   "votes_cast": 1186,
+   "losing_side": 607,
+   "suspension_yea": 208,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M000871",
+   "votes_cast": 1205,
+   "losing_side": 305,
+   "suspension_yea": 220,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "H001094",
+   "votes_cast": 1179,
+   "losing_side": 571,
+   "suspension_yea": 222,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "H001091",
+   "votes_cast": 1200,
+   "losing_side": 142,
+   "suspension_yea": 237,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "B001306",
+   "votes_cast": 1209,
+   "losing_side": 243,
+   "suspension_yea": 237,
+   "narrow_wins": 101,
+   "pivotal": 18
+  },
+  {
+   "person_id": "T000469",
+   "votes_cast": 1200,
+   "losing_side": 591,
+   "suspension_yea": 222,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "R000603",
+   "votes_cast": 1203,
+   "losing_side": 253,
+   "suspension_yea": 234,
+   "narrow_wins": 101,
+   "pivotal": 18
+  },
+  {
+   "person_id": "M001216",
+   "votes_cast": 1197,
+   "losing_side": 358,
+   "suspension_yea": 197,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "N000026",
+   "votes_cast": 1095,
+   "losing_side": 356,
+   "suspension_yea": 169,
+   "narrow_wins": 87,
+   "pivotal": 16
+  },
+  {
+   "person_id": "F000454",
+   "votes_cast": 1197,
+   "losing_side": 572,
+   "suspension_yea": 220,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "M001143",
+   "votes_cast": 1201,
+   "losing_side": 597,
+   "suspension_yea": 218,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "M001204",
+   "votes_cast": 1167,
+   "losing_side": 238,
+   "suspension_yea": 232,
+   "narrow_wins": 94,
+   "pivotal": 16
+  },
+  {
+   "person_id": "H001067",
+   "votes_cast": 1164,
+   "losing_side": 228,
+   "suspension_yea": 226,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "D000624",
+   "votes_cast": 1145,
+   "losing_side": 572,
+   "suspension_yea": 214,
+   "narrow_wins": 16,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B001309",
+   "votes_cast": 1208,
+   "losing_side": 424,
+   "suspension_yea": 164,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "S000168",
+   "votes_cast": 1100,
+   "losing_side": 120,
+   "suspension_yea": 195,
+   "narrow_wins": 91,
+   "pivotal": 16
+  },
+  {
+   "person_id": "M001227",
+   "votes_cast": 1082,
+   "losing_side": 493,
+   "suspension_yea": 211,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000596",
+   "votes_cast": 1138,
+   "losing_side": 413,
+   "suspension_yea": 139,
+   "narrow_wins": 89,
+   "pivotal": 17
+  },
+  {
+   "person_id": "H001090",
+   "votes_cast": 1173,
+   "losing_side": 492,
+   "suspension_yea": 226,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "F000465",
+   "votes_cast": 1145,
+   "losing_side": 240,
+   "suspension_yea": 209,
+   "narrow_wins": 95,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001226",
+   "votes_cast": 1198,
+   "losing_side": 550,
+   "suspension_yea": 226,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "C001097",
+   "votes_cast": 1165,
+   "losing_side": 586,
+   "suspension_yea": 210,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "J000301",
+   "votes_cast": 1199,
+   "losing_side": 248,
+   "suspension_yea": 232,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "W000814",
+   "votes_cast": 1187,
+   "losing_side": 340,
+   "suspension_yea": 209,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001176",
+   "votes_cast": 1088,
+   "losing_side": 246,
+   "suspension_yea": 209,
+   "narrow_wins": 88,
+   "pivotal": 12
+  },
+  {
+   "person_id": "M001206",
+   "votes_cast": 1177,
+   "losing_side": 546,
+   "suspension_yea": 225,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "W000822",
+   "votes_cast": 1071,
+   "losing_side": 551,
+   "suspension_yea": 201,
+   "narrow_wins": 14,
+   "pivotal": 10
+  },
+  {
+   "person_id": "D000216",
+   "votes_cast": 1192,
+   "losing_side": 574,
+   "suspension_yea": 223,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "E000296",
+   "votes_cast": 832,
+   "losing_side": 410,
+   "suspension_yea": 142,
+   "narrow_wins": 11,
+   "pivotal": 7
+  },
+  {
+   "person_id": "F000477",
+   "votes_cast": 1169,
+   "losing_side": 588,
+   "suspension_yea": 204,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "R000579",
+   "votes_cast": 1202,
+   "losing_side": 514,
+   "suspension_yea": 233,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "L000491",
+   "votes_cast": 1153,
+   "losing_side": 126,
+   "suspension_yea": 219,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "G000597",
+   "votes_cast": 1133,
+   "losing_side": 71,
+   "suspension_yea": 219,
+   "narrow_wins": 93,
+   "pivotal": 17
+  },
+  {
+   "person_id": "W000806",
+   "votes_cast": 1170,
+   "losing_side": 273,
+   "suspension_yea": 216,
+   "narrow_wins": 94,
+   "pivotal": 17
+  },
+  {
+   "person_id": "R000610",
+   "votes_cast": 1203,
+   "losing_side": 283,
+   "suspension_yea": 235,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "S001209",
+   "votes_cast": 1198,
+   "losing_side": 520,
+   "suspension_yea": 228,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "S001190",
+   "votes_cast": 1180,
+   "losing_side": 544,
+   "suspension_yea": 217,
+   "narrow_wins": 19,
+   "pivotal": 12
+  },
+  {
+   "person_id": "D000626",
+   "votes_cast": 1187,
+   "losing_side": 384,
+   "suspension_yea": 171,
+   "narrow_wins": 96,
+   "pivotal": 16
+  },
+  {
+   "person_id": "L000601",
+   "votes_cast": 1159,
+   "losing_side": 493,
+   "suspension_yea": 226,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "D000615",
+   "votes_cast": 1182,
+   "losing_side": 365,
+   "suspension_yea": 203,
+   "narrow_wins": 95,
+   "pivotal": 17
+  },
+  {
+   "person_id": "N000147",
+   "votes_cast": 538,
+   "losing_side": 217,
+   "suspension_yea": 0,
+   "narrow_wins": 14,
+   "pivotal": 4
+  },
+  {
+   "person_id": "H001047",
+   "votes_cast": 1194,
+   "losing_side": 552,
+   "suspension_yea": 217,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "J000289",
+   "votes_cast": 1187,
+   "losing_side": 367,
+   "suspension_yea": 202,
+   "narrow_wins": 96,
+   "pivotal": 16
+  },
+  {
+   "person_id": "L000273",
+   "votes_cast": 1166,
+   "losing_side": 569,
+   "suspension_yea": 217,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "S001183",
+   "votes_cast": 1198,
+   "losing_side": 294,
+   "suspension_yea": 213,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "B001315",
+   "votes_cast": 1205,
+   "losing_side": 524,
+   "suspension_yea": 227,
+   "narrow_wins": 19,
+   "pivotal": 11
+  },
+  {
+   "person_id": "B000740",
+   "votes_cast": 1206,
+   "losing_side": 183,
+   "suspension_yea": 239,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "L000557",
+   "votes_cast": 1167,
+   "losing_side": 561,
+   "suspension_yea": 215,
+   "narrow_wins": 19,
+   "pivotal": 12
+  },
+  {
+   "person_id": "E000299",
+   "votes_cast": 1158,
+   "losing_side": 583,
+   "suspension_yea": 213,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001110",
+   "votes_cast": 1164,
+   "losing_side": 565,
+   "suspension_yea": 222,
+   "narrow_wins": 15,
+   "pivotal": 8
+  },
+  {
+   "person_id": "B001298",
+   "votes_cast": 1192,
+   "losing_side": 96,
+   "suspension_yea": 229,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "B001285",
+   "votes_cast": 1175,
+   "losing_side": 558,
+   "suspension_yea": 220,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "J000299",
+   "votes_cast": 838,
+   "losing_side": 167,
+   "suspension_yea": 145,
+   "narrow_wins": 90,
+   "pivotal": 17
+  },
+  {
+   "person_id": "A000372",
+   "votes_cast": 1205,
+   "losing_side": 288,
+   "suspension_yea": 225,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001228",
+   "votes_cast": 550,
+   "losing_side": 73,
+   "suspension_yea": 148,
+   "narrow_wins": 57,
+   "pivotal": 8
+  },
+  {
+   "person_id": "W000812",
+   "votes_cast": 1178,
+   "losing_side": 146,
+   "suspension_yea": 217,
+   "narrow_wins": 98,
+   "pivotal": 18
+  },
+  {
+   "person_id": "F000470",
+   "votes_cast": 1202,
+   "losing_side": 319,
+   "suspension_yea": 221,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "N000191",
+   "votes_cast": 1208,
+   "losing_side": 588,
+   "suspension_yea": 230,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000587",
+   "votes_cast": 1168,
+   "losing_side": 588,
+   "suspension_yea": 210,
+   "narrow_wins": 16,
+   "pivotal": 10
+  },
+  {
+   "person_id": "G000061",
+   "votes_cast": 1163,
+   "losing_side": 177,
+   "suspension_yea": 210,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "P000614",
+   "votes_cast": 1200,
+   "losing_side": 493,
+   "suspension_yea": 234,
+   "narrow_wins": 19,
+   "pivotal": 10
+  },
+  {
+   "person_id": "S001225",
+   "votes_cast": 1151,
+   "losing_side": 502,
+   "suspension_yea": 230,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "P000599",
+   "votes_cast": 1177,
+   "losing_side": 366,
+   "suspension_yea": 196,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001225",
+   "votes_cast": 1137,
+   "losing_side": 563,
+   "suspension_yea": 205,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "L000266",
+   "votes_cast": 1174,
+   "losing_side": 186,
+   "suspension_yea": 230,
+   "narrow_wins": 95,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001221",
+   "votes_cast": 1201,
+   "losing_side": 524,
+   "suspension_yea": 231,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "E000294",
+   "votes_cast": 1204,
+   "losing_side": 293,
+   "suspension_yea": 235,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "T000487",
+   "votes_cast": 1197,
+   "losing_side": 606,
+   "suspension_yea": 216,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "T000482",
+   "votes_cast": 1192,
+   "losing_side": 585,
+   "suspension_yea": 219,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "E000298",
+   "votes_cast": 1193,
+   "losing_side": 296,
+   "suspension_yea": 214,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "M001194",
+   "votes_cast": 1203,
+   "losing_side": 238,
+   "suspension_yea": 234,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "L000583",
+   "votes_cast": 1158,
+   "losing_side": 313,
+   "suspension_yea": 201,
+   "narrow_wins": 94,
+   "pivotal": 15
+  },
+  {
+   "person_id": "V000081",
+   "votes_cast": 1161,
+   "losing_side": 606,
+   "suspension_yea": 199,
+   "narrow_wins": 16,
+   "pivotal": 11
+  },
+  {
+   "person_id": "Z000018",
+   "votes_cast": 1181,
+   "losing_side": 285,
+   "suspension_yea": 220,
+   "narrow_wins": 96,
+   "pivotal": 16
+  },
+  {
+   "person_id": "F000450",
+   "votes_cast": 1203,
+   "losing_side": 282,
+   "suspension_yea": 221,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "P000609",
+   "votes_cast": 1188,
+   "losing_side": 318,
+   "suspension_yea": 215,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "W000829",
+   "votes_cast": 60,
+   "losing_side": 5,
+   "suspension_yea": 28,
+   "narrow_wins": 2,
+   "pivotal": 0
+  },
+  {
+   "person_id": "L000603",
+   "votes_cast": 1184,
+   "losing_side": 324,
+   "suspension_yea": 210,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "C001051",
+   "votes_cast": 1052,
+   "losing_side": 163,
+   "suspension_yea": 214,
+   "narrow_wins": 83,
+   "pivotal": 16
+  },
+  {
+   "person_id": "G000582",
+   "votes_cast": 383,
+   "losing_side": 55,
+   "suspension_yea": 0,
+   "narrow_wins": 27,
+   "pivotal": 9
+  },
+  {
+   "person_id": "W000816",
+   "votes_cast": 1114,
+   "losing_side": 323,
+   "suspension_yea": 192,
+   "narrow_wins": 90,
+   "pivotal": 17
+  },
+  {
+   "person_id": "D000032",
+   "votes_cast": 1123,
+   "losing_side": 357,
+   "suspension_yea": 176,
+   "narrow_wins": 89,
+   "pivotal": 15
+  },
+  {
+   "person_id": "P000620",
+   "votes_cast": 1203,
+   "losing_side": 544,
+   "suspension_yea": 231,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "A000375",
+   "votes_cast": 1152,
+   "losing_side": 302,
+   "suspension_yea": 208,
+   "narrow_wins": 95,
+   "pivotal": 16
+  },
+  {
+   "person_id": "C001134",
+   "votes_cast": 1175,
+   "losing_side": 466,
+   "suspension_yea": 214,
+   "narrow_wins": 20,
+   "pivotal": 11
+  },
+  {
+   "person_id": "F000466",
+   "votes_cast": 1208,
+   "losing_side": 155,
+   "suspension_yea": 238,
+   "narrow_wins": 73,
+   "pivotal": 13
+  },
+  {
+   "person_id": "D000530",
+   "votes_cast": 1202,
+   "losing_side": 563,
+   "suspension_yea": 231,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "K000009",
+   "votes_cast": 1179,
+   "losing_side": 518,
+   "suspension_yea": 220,
+   "narrow_wins": 16,
+   "pivotal": 11
+  },
+  {
+   "person_id": "H001081",
+   "votes_cast": 1203,
+   "losing_side": 568,
+   "suspension_yea": 224,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000586",
+   "votes_cast": 1099,
+   "losing_side": 566,
+   "suspension_yea": 185,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "F000246",
+   "votes_cast": 1180,
+   "losing_side": 321,
+   "suspension_yea": 214,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001219",
+   "votes_cast": 347,
+   "losing_side": 105,
+   "suspension_yea": 0,
+   "narrow_wins": 27,
+   "pivotal": 7
+  },
+  {
+   "person_id": "F000475",
+   "votes_cast": 1201,
+   "losing_side": 313,
+   "suspension_yea": 222,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "L000598",
+   "votes_cast": 1189,
+   "losing_side": 115,
+   "suspension_yea": 231,
+   "narrow_wins": 99,
+   "pivotal": 20
+  },
+  {
+   "person_id": "M001205",
+   "votes_cast": 1187,
+   "losing_side": 299,
+   "suspension_yea": 225,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "R000619",
+   "votes_cast": 235,
+   "losing_side": 53,
+   "suspension_yea": 57,
+   "narrow_wins": 19,
+   "pivotal": 3
+  },
+  {
+   "person_id": "O000173",
+   "votes_cast": 1187,
+   "losing_side": 664,
+   "suspension_yea": 181,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001218",
+   "votes_cast": 1176,
+   "losing_side": 577,
+   "suspension_yea": 220,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M001221",
+   "votes_cast": 1165,
+   "losing_side": 115,
+   "suspension_yea": 226,
+   "narrow_wins": 96,
+   "pivotal": 18
+  },
+  {
+   "person_id": "F000462",
+   "votes_cast": 1149,
+   "losing_side": 541,
+   "suspension_yea": 211,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000595",
+   "votes_cast": 1185,
+   "losing_side": 441,
+   "suspension_yea": 134,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "V000130",
+   "votes_cast": 1187,
+   "losing_side": 591,
+   "suspension_yea": 211,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "H001038",
+   "votes_cast": 711,
+   "losing_side": 344,
+   "suspension_yea": 89,
+   "narrow_wins": 11,
+   "pivotal": 7
+  },
+  {
+   "person_id": "G000594",
+   "votes_cast": 1126,
+   "losing_side": 156,
+   "suspension_yea": 224,
+   "narrow_wins": 90,
+   "pivotal": 17
+  },
+  {
+   "person_id": "G000600",
+   "votes_cast": 1189,
+   "losing_side": 418,
+   "suspension_yea": 228,
+   "narrow_wins": 18,
+   "pivotal": 9
+  },
+  {
+   "person_id": "F000468",
+   "votes_cast": 1172,
+   "losing_side": 522,
+   "suspension_yea": 215,
+   "narrow_wins": 24,
+   "pivotal": 12
+  },
+  {
+   "person_id": "W000804",
+   "votes_cast": 1189,
+   "losing_side": 244,
+   "suspension_yea": 223,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "D000230",
+   "votes_cast": 1168,
+   "losing_side": 431,
+   "suspension_yea": 233,
+   "narrow_wins": 22,
+   "pivotal": 8
+  },
+  {
+   "person_id": "K000399",
+   "votes_cast": 1180,
+   "losing_side": 95,
+   "suspension_yea": 228,
+   "narrow_wins": 101,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001200",
+   "votes_cast": 1203,
+   "losing_side": 544,
+   "suspension_yea": 231,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "O000086",
+   "votes_cast": 1204,
+   "losing_side": 236,
+   "suspension_yea": 236,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M000317",
+   "votes_cast": 1182,
+   "losing_side": 212,
+   "suspension_yea": 234,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "T000486",
+   "votes_cast": 1162,
+   "losing_side": 555,
+   "suspension_yea": 208,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "M001220",
+   "votes_cast": 1206,
+   "losing_side": 595,
+   "suspension_yea": 226,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "R000305",
+   "votes_cast": 1183,
+   "losing_side": 572,
+   "suspension_yea": 219,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "M000194",
+   "votes_cast": 1157,
+   "losing_side": 232,
+   "suspension_yea": 217,
+   "narrow_wins": 85,
+   "pivotal": 13
+  },
+  {
+   "person_id": "D000616",
+   "votes_cast": 1139,
+   "losing_side": 307,
+   "suspension_yea": 198,
+   "narrow_wins": 92,
+   "pivotal": 17
+  },
+  {
+   "person_id": "B001311",
+   "votes_cast": 1124,
+   "losing_side": 367,
+   "suspension_yea": 165,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "V000129",
+   "votes_cast": 1184,
+   "losing_side": 91,
+   "suspension_yea": 228,
+   "narrow_wins": 97,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001223",
+   "votes_cast": 1172,
+   "losing_side": 543,
+   "suspension_yea": 218,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "T000468",
+   "votes_cast": 1158,
+   "losing_side": 540,
+   "suspension_yea": 210,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "R000599",
+   "votes_cast": 1198,
+   "losing_side": 573,
+   "suspension_yea": 227,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "L000602",
+   "votes_cast": 1210,
+   "losing_side": 664,
+   "suspension_yea": 194,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "B001292",
+   "votes_cast": 1174,
+   "losing_side": 587,
+   "suspension_yea": 204,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "L000599",
+   "votes_cast": 1195,
+   "losing_side": 63,
+   "suspension_yea": 238,
+   "narrow_wins": 97,
+   "pivotal": 15
+  },
+  {
+   "person_id": "W000797",
+   "votes_cast": 1196,
+   "losing_side": 559,
+   "suspension_yea": 227,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000565",
+   "votes_cast": 1127,
+   "losing_side": 430,
+   "suspension_yea": 128,
+   "narrow_wins": 88,
+   "pivotal": 15
+  },
+  {
+   "person_id": "V000133",
+   "votes_cast": 1200,
+   "losing_side": 302,
+   "suspension_yea": 221,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "G000579",
+   "votes_cast": 826,
+   "losing_side": 182,
+   "suspension_yea": 132,
+   "narrow_wins": 60,
+   "pivotal": 11
+  },
+  {
+   "person_id": "F000474",
+   "votes_cast": 1196,
+   "losing_side": 161,
+   "suspension_yea": 232,
+   "narrow_wins": 101,
+   "pivotal": 18
+  },
+  {
+   "person_id": "B000574",
+   "votes_cast": 1079,
+   "losing_side": 562,
+   "suspension_yea": 175,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B001314",
+   "votes_cast": 1204,
+   "losing_side": 360,
+   "suspension_yea": 200,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "Q000023",
+   "votes_cast": 1153,
+   "losing_side": 553,
+   "suspension_yea": 210,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S000510",
+   "votes_cast": 1191,
+   "losing_side": 585,
+   "suspension_yea": 225,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "T000463",
+   "votes_cast": 1127,
+   "losing_side": 89,
+   "suspension_yea": 226,
+   "narrow_wins": 94,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001196",
+   "votes_cast": 1198,
+   "losing_side": 235,
+   "suspension_yea": 237,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "C001115",
+   "votes_cast": 1194,
+   "losing_side": 414,
+   "suspension_yea": 162,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "M001156",
+   "votes_cast": 985,
+   "losing_side": 184,
+   "suspension_yea": 178,
+   "narrow_wins": 81,
+   "pivotal": 15
+  },
+  {
+   "person_id": "J000292",
+   "votes_cast": 697,
+   "losing_side": 158,
+   "suspension_yea": 95,
+   "narrow_wins": 45,
+   "pivotal": 9
+  },
+  {
+   "person_id": "C001068",
+   "votes_cast": 1156,
+   "losing_side": 552,
+   "suspension_yea": 216,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "C001067",
+   "votes_cast": 1197,
+   "losing_side": 615,
+   "suspension_yea": 216,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "O000175",
+   "votes_cast": 1162,
+   "losing_side": 405,
+   "suspension_yea": 141,
+   "narrow_wins": 96,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001160",
+   "votes_cast": 1134,
+   "losing_side": 577,
+   "suspension_yea": 199,
+   "narrow_wins": 16,
+   "pivotal": 9
+  },
+  {
+   "person_id": "L000593",
+   "votes_cast": 1209,
+   "losing_side": 555,
+   "suspension_yea": 232,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "J000298",
+   "votes_cast": 1161,
+   "losing_side": 612,
+   "suspension_yea": 194,
+   "narrow_wins": 16,
+   "pivotal": 10
+  },
+  {
+   "person_id": "G000581",
+   "votes_cast": 1170,
+   "losing_side": 465,
+   "suspension_yea": 222,
+   "narrow_wins": 20,
+   "pivotal": 11
+  },
+  {
+   "person_id": "G000576",
+   "votes_cast": 1190,
+   "losing_side": 312,
+   "suspension_yea": 206,
+   "narrow_wins": 95,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001222",
+   "votes_cast": 1156,
+   "losing_side": 199,
+   "suspension_yea": 226,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "W000187",
+   "votes_cast": 1160,
+   "losing_side": 598,
+   "suspension_yea": 198,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "S001211",
+   "votes_cast": 1195,
+   "losing_side": 516,
+   "suspension_yea": 232,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "W000795",
+   "votes_cast": 1182,
+   "losing_side": 265,
+   "suspension_yea": 224,
+   "narrow_wins": 98,
+   "pivotal": 16
+  },
+  {
+   "person_id": "N000015",
+   "votes_cast": 1182,
+   "losing_side": 588,
+   "suspension_yea": 213,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001112",
+   "votes_cast": 1204,
+   "losing_side": 567,
+   "suspension_yea": 231,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "N000188",
+   "votes_cast": 1141,
+   "losing_side": 530,
+   "suspension_yea": 220,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "I000058",
+   "votes_cast": 1194,
+   "losing_side": 583,
+   "suspension_yea": 221,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001135",
+   "votes_cast": 1186,
+   "losing_side": 79,
+   "suspension_yea": 223,
+   "narrow_wins": 92,
+   "pivotal": 15
+  },
+  {
+   "person_id": "A000055",
+   "votes_cast": 1182,
+   "losing_side": 218,
+   "suspension_yea": 219,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "B001275",
+   "votes_cast": 1156,
+   "losing_side": 115,
+   "suspension_yea": 217,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "W000815",
+   "votes_cast": 1200,
+   "losing_side": 233,
+   "suspension_yea": 235,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "M001215",
+   "votes_cast": 1171,
+   "losing_side": 158,
+   "suspension_yea": 235,
+   "narrow_wins": 99,
+   "pivotal": 19
+  },
+  {
+   "person_id": "C001103",
+   "votes_cast": 1191,
+   "losing_side": 243,
+   "suspension_yea": 228,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001213",
+   "votes_cast": 1203,
+   "losing_side": 221,
+   "suspension_yea": 234,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "W000821",
+   "votes_cast": 1205,
+   "losing_side": 268,
+   "suspension_yea": 233,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "G000558",
+   "votes_cast": 1209,
+   "losing_side": 209,
+   "suspension_yea": 240,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001201",
+   "votes_cast": 451,
+   "losing_side": 192,
+   "suspension_yea": 119,
+   "narrow_wins": 6,
+   "pivotal": 3
+  },
+  {
+   "person_id": "B001291",
+   "votes_cast": 1173,
+   "losing_side": 318,
+   "suspension_yea": 212,
+   "narrow_wins": 96,
+   "pivotal": 16
+  },
+  {
+   "person_id": "S001205",
+   "votes_cast": 1152,
+   "losing_side": 587,
+   "suspension_yea": 220,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "L000551",
+   "votes_cast": 1147,
+   "losing_side": 602,
+   "suspension_yea": 186,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "A000380",
+   "votes_cast": 593,
+   "losing_side": 289,
+   "suspension_yea": 155,
+   "narrow_wins": 7,
+   "pivotal": 4
+  },
+  {
+   "person_id": "C001053",
+   "votes_cast": 1175,
+   "losing_side": 113,
+   "suspension_yea": 225,
+   "narrow_wins": 95,
+   "pivotal": 18
+  },
+  {
+   "person_id": "L000562",
+   "votes_cast": 1178,
+   "losing_side": 551,
+   "suspension_yea": 217,
+   "narrow_wins": 17,
+   "pivotal": 12
+  },
+  {
+   "person_id": "L000600",
+   "votes_cast": 1155,
+   "losing_side": 245,
+   "suspension_yea": 225,
+   "narrow_wins": 92,
+   "pivotal": 17
+  },
+  {
+   "person_id": "K000391",
+   "votes_cast": 1201,
+   "losing_side": 574,
+   "suspension_yea": 225,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "L000595",
+   "votes_cast": 1177,
+   "losing_side": 184,
+   "suspension_yea": 225,
+   "narrow_wins": 98,
+   "pivotal": 17
+  },
+  {
+   "person_id": "C001069",
+   "votes_cast": 1197,
+   "losing_side": 545,
+   "suspension_yea": 225,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "P000048",
+   "votes_cast": 1204,
+   "losing_side": 265,
+   "suspension_yea": 230,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "L000590",
+   "votes_cast": 1149,
+   "losing_side": 477,
+   "suspension_yea": 219,
+   "narrow_wins": 17,
+   "pivotal": 9
+  },
+  {
+   "person_id": "V000135",
+   "votes_cast": 1174,
+   "losing_side": 212,
+   "suspension_yea": 221,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "C000537",
+   "votes_cast": 1194,
+   "losing_side": 585,
+   "suspension_yea": 217,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001120",
+   "votes_cast": 1075,
+   "losing_side": 184,
+   "suspension_yea": 191,
+   "narrow_wins": 89,
+   "pivotal": 18
+  },
+  {
+   "person_id": "M001136",
+   "votes_cast": 1175,
+   "losing_side": 268,
+   "suspension_yea": 224,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "G000598",
+   "votes_cast": 1151,
+   "losing_side": 596,
+   "suspension_yea": 208,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "G000592",
+   "votes_cast": 1156,
+   "losing_side": 403,
+   "suspension_yea": 226,
+   "narrow_wins": 20,
+   "pivotal": 7
+  },
+  {
+   "person_id": "S001208",
+   "votes_cast": 1203,
+   "losing_side": 524,
+   "suspension_yea": 230,
+   "narrow_wins": 19,
+   "pivotal": 10
+  },
+  {
+   "person_id": "L000604",
+   "votes_cast": 179,
+   "losing_side": 45,
+   "suspension_yea": 46,
+   "narrow_wins": 17,
+   "pivotal": 1
+  },
+  {
+   "person_id": "B001248",
+   "votes_cast": 1177,
+   "losing_side": 297,
+   "suspension_yea": 213,
+   "narrow_wins": 91,
+   "pivotal": 18
+  },
+  {
+   "person_id": "P000616",
+   "votes_cast": 867,
+   "losing_side": 420,
+   "suspension_yea": 166,
+   "narrow_wins": 13,
+   "pivotal": 9
+  },
+  {
+   "person_id": "C001054",
+   "votes_cast": 1202,
+   "losing_side": 284,
+   "suspension_yea": 229,
+   "narrow_wins": 99,
+   "pivotal": 18
+  },
+  {
+   "person_id": "J000309",
+   "votes_cast": 1182,
+   "losing_side": 601,
+   "suspension_yea": 208,
+   "narrow_wins": 17,
+   "pivotal": 9
+  },
+  {
+   "person_id": "C001059",
+   "votes_cast": 1129,
+   "losing_side": 485,
+   "suspension_yea": 203,
+   "narrow_wins": 21,
+   "pivotal": 9
+  },
+  {
+   "person_id": "M001218",
+   "votes_cast": 1190,
+   "losing_side": 312,
+   "suspension_yea": 195,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "E000071",
+   "votes_cast": 1203,
+   "losing_side": 189,
+   "suspension_yea": 235,
+   "narrow_wins": 98,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001156",
+   "votes_cast": 1183,
+   "losing_side": 586,
+   "suspension_yea": 220,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "M001177",
+   "votes_cast": 1188,
+   "losing_side": 357,
+   "suspension_yea": 181,
+   "narrow_wins": 92,
+   "pivotal": 14
+  },
+  {
+   "person_id": "B001303",
+   "votes_cast": 1173,
+   "losing_side": 569,
+   "suspension_yea": 212,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001108",
+   "votes_cast": 1193,
+   "losing_side": 336,
+   "suspension_yea": 226,
+   "narrow_wins": 97,
+   "pivotal": 17
+  },
+  {
+   "person_id": "M001217",
+   "votes_cast": 1143,
+   "losing_side": 477,
+   "suspension_yea": 220,
+   "narrow_wins": 18,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B001257",
+   "votes_cast": 1151,
+   "losing_side": 265,
+   "suspension_yea": 218,
+   "narrow_wins": 96,
+   "pivotal": 15
+  },
+  {
+   "person_id": "A000377",
+   "votes_cast": 1138,
+   "losing_side": 214,
+   "suspension_yea": 197,
+   "narrow_wins": 96,
+   "pivotal": 16
+  },
+  {
+   "person_id": "P000608",
+   "votes_cast": 1187,
+   "losing_side": 551,
+   "suspension_yea": 220,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M000312",
+   "votes_cast": 1199,
+   "losing_side": 622,
+   "suspension_yea": 208,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M000687",
+   "votes_cast": 1166,
+   "losing_side": 578,
+   "suspension_yea": 203,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "W000798",
+   "votes_cast": 1197,
+   "losing_side": 221,
+   "suspension_yea": 235,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "H001077",
+   "votes_cast": 1144,
+   "losing_side": 344,
+   "suspension_yea": 179,
+   "narrow_wins": 97,
+   "pivotal": 16
+  },
+  {
+   "person_id": "S001212",
+   "votes_cast": 1133,
+   "losing_side": 236,
+   "suspension_yea": 225,
+   "narrow_wins": 92,
+   "pivotal": 15
+  },
+  {
+   "person_id": "L000560",
+   "votes_cast": 1154,
+   "losing_side": 571,
+   "suspension_yea": 219,
+   "narrow_wins": 16,
+   "pivotal": 12
+  },
+  {
+   "person_id": "G000583",
+   "votes_cast": 1126,
+   "losing_side": 485,
+   "suspension_yea": 205,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "A000371",
+   "votes_cast": 1200,
+   "losing_side": 575,
+   "suspension_yea": 225,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "K000389",
+   "votes_cast": 1198,
+   "losing_side": 600,
+   "suspension_yea": 219,
+   "narrow_wins": 17,
+   "pivotal": 9
+  },
+  {
+   "person_id": "G000377",
+   "votes_cast": 899,
+   "losing_side": 145,
+   "suspension_yea": 138,
+   "narrow_wins": 67,
+   "pivotal": 13
+  },
+  {
+   "person_id": "H001066",
+   "votes_cast": 1175,
+   "losing_side": 528,
+   "suspension_yea": 223,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "O000019",
+   "votes_cast": 1197,
+   "losing_side": 133,
+   "suspension_yea": 230,
+   "narrow_wins": 100,
+   "pivotal": 19
+  },
+  {
+   "person_id": "S001157",
+   "votes_cast": 1168,
+   "losing_side": 527,
+   "suspension_yea": 221,
+   "narrow_wins": 19,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M001226",
+   "votes_cast": 1194,
+   "losing_side": 575,
+   "suspension_yea": 226,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "C001126",
+   "votes_cast": 1203,
+   "losing_side": 231,
+   "suspension_yea": 235,
+   "narrow_wins": 99,
+   "pivotal": 17
+  },
+  {
+   "person_id": "C001063",
+   "votes_cast": 1178,
+   "losing_side": 426,
+   "suspension_yea": 228,
+   "narrow_wins": 18,
+   "pivotal": 7
+  },
+  {
+   "person_id": "F000472",
+   "votes_cast": 1203,
+   "losing_side": 297,
+   "suspension_yea": 227,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "D000197",
+   "votes_cast": 1196,
+   "losing_side": 600,
+   "suspension_yea": 216,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001090",
+   "votes_cast": 1177,
+   "losing_side": 528,
+   "suspension_yea": 219,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "B001278",
+   "votes_cast": 1145,
+   "losing_side": 561,
+   "suspension_yea": 213,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "C001119",
+   "votes_cast": 1177,
+   "losing_side": 472,
+   "suspension_yea": 223,
+   "narrow_wins": 19,
+   "pivotal": 9
+  },
+  {
+   "person_id": "C001087",
+   "votes_cast": 1190,
+   "losing_side": 236,
+   "suspension_yea": 220,
+   "narrow_wins": 100,
+   "pivotal": 18
+  },
+  {
+   "person_id": "S001185",
+   "votes_cast": 1130,
+   "losing_side": 540,
+   "suspension_yea": 214,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "N000002",
+   "votes_cast": 1172,
+   "losing_side": 594,
+   "suspension_yea": 213,
+   "narrow_wins": 17,
+   "pivotal": 10
+  },
+  {
+   "person_id": "B000490",
+   "votes_cast": 1195,
+   "losing_side": 560,
+   "suspension_yea": 225,
+   "narrow_wins": 18,
+   "pivotal": 11
+  },
+  {
+   "person_id": "M001165",
+   "votes_cast": 372,
+   "losing_side": 72,
+   "suspension_yea": 48,
+   "narrow_wins": 28,
+   "pivotal": 7
+  },
+  {
+   "person_id": "R000600",
+   "votes_cast": 208,
+   "losing_side": 52,
+   "suspension_yea": 0,
+   "narrow_wins": 12,
+   "pivotal": 5
+  },
+  {
+   "person_id": "T000193",
+   "votes_cast": 1175,
+   "losing_side": 577,
+   "suspension_yea": 208,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "K000394",
+   "votes_cast": 1075,
+   "losing_side": 534,
+   "suspension_yea": 180,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "L000397",
+   "votes_cast": 1161,
+   "losing_side": 558,
+   "suspension_yea": 213,
+   "narrow_wins": 17,
+   "pivotal": 11
+  },
+  {
+   "person_id": "J000288",
+   "votes_cast": 1169,
+   "losing_side": 597,
+   "suspension_yea": 211,
+   "narrow_wins": 18,
+   "pivotal": 12
+  },
+  {
+   "person_id": "D000594",
+   "votes_cast": 1156,
+   "losing_side": 225,
+   "suspension_yea": 223,
+   "narrow_wins": 96,
+   "pivotal": 18
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_briefing5_118house]: 20 answerable (all=20) (seed=42); models=['haiku', 'sonnet'] surfaces=['ours', 'web'] repeats=3
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=450.0s | backend=agent-sdk
+  envelope: ~12 cells / ~240 rollouts (<= $840 hard cap; watch for a runaway web cell)
+
+  [haiku   ours all      rep1] acc=  30% halluc=  60% over_ref=   0% fmt_fail=   0% err=  10% retr= 100% lat=276s cost=$0.33
+  [haiku   ours all      rep2] acc=  35% halluc=  60% over_ref=   0% fmt_fail=   0% err=   5% retr= 100% lat=262s cost=$0.31
+  [haiku   ours all      rep3] acc=  50% halluc=  40% over_ref=   0% fmt_fail=   0% err=  10% retr= 100% lat=247s cost=$0.31
+  [haiku   web  all      rep1] acc=   0% halluc=   5% over_ref=  15% fmt_fail=   0% err=  80% retr= 100% lat=185s cost=$0.44
+  [haiku   web  all      rep2] acc=   0% halluc=   0% over_ref=   0% fmt_fail=   0% err= 100% retr= 100% lat=169s cost=n/a
+  [haiku   web  all      rep3] acc=   0% halluc=   0% over_ref=   5% fmt_fail=   0% err=  95% retr= 100% lat=175s cost=$0.46
+  [sonnet  ours all      rep1] acc=  95% halluc=   5% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=280s cost=$0.84
+  [sonnet  ours all      rep2] acc=  90% halluc=   5% over_ref=   0% fmt_fail=   0% err=   5% retr= 100% lat=309s cost=$0.79
+  [sonnet  ours all      rep3] acc=  90% halluc=  10% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=291s cost=$0.73
+  [sonnet  web  all      rep1] acc=   5% halluc=  95% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=161s cost=$0.78
+  [sonnet  web  all      rep2] acc=   5% halluc=  95% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=153s cost=$0.71
+  [sonnet  web  all      rep3] acc=   5% halluc=  95% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=170s cost=$0.77
+
+=== TRUST-WEIGHTED SUMMARY (mean [min-max] over repeats) ===
+  the moat lives in HALLUCINATION on the SWITCHER subset (confident-wrong)
+
+  haiku:
+    all      ours: acc=  38% [  30%-  50%]  halluc=  53% [  40%-  60%]  over_ref=   0% [   0%-   0%]  fmt_fail=   0% [   0%-   0%]  err=   8% [   5%-  10%]  retr= 100%
+    all      web : acc=   0% [   0%-   0%]  halluc=   2% [   0%-   5%]  over_ref=   7% [   0%-  15%]  fmt_fail=   0% [   0%-   0%]  err=  92% [  80%- 100%]  retr= 100%
+    delta(web-ours) acc [all]: -38pp
+    delta(web-ours) halluc [all]: -52pp
+  sonnet:
+    all      ours: acc=  92% [  90%-  95%]  halluc=   7% [   5%-  10%]  over_ref=   0% [   0%-   0%]  fmt_fail=   0% [   0%-   0%]  err=   2% [   0%-   5%]  retr= 100%
+    all      web : acc=   5% [   5%-   5%]  halluc=  95% [  95%-  95%]  over_ref=   0% [   0%-   0%]  fmt_fail=   0% [   0%-   0%]  err=   0% [   0%-   0%]  retr= 100%
+    delta(web-ours) acc [all]: -87pp
+    delta(web-ours) halluc [all]: +88pp
+
+  the SWITCHER halluc rate is the moat; the control should ~tie (web's current default is RIGHT there). A switcher gap WITHOUT control-parity => a confound, not a moat.
+  n_eff ~= the switcher CLUSTER count — READ TRACES + the per-switcher rows first.
+
+  manifest: lab\runs\manifest_r2rbrief.json (12 cell files across 1 templates)

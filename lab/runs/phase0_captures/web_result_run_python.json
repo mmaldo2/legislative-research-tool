@@ -1,0 +1,7 @@
+{
+ "tool": "run_python",
+ "arguments": {
+  "code": "import os, json\nfor root, dirs, files in os.walk('/sandbox/inputs'):\n    for f in files:\n        p = os.path.join(root, f)\n        print(p, os.path.getsize(p))\n"
+ },
+ "result": "(no output)"
+}

@@ -1,0 +1,7 @@
+{
+ "tool": "run_python",
+ "arguments": {
+  "code": "\nimport json\nimport os\n\n# Read the voting record file\nfile_path = r\"C:\\Users\\marcu\\.claude\\projects\\C--Users-marcu-legislative-research-tool\\b4e2acd4-2729-4ce9-8833-6430ae11552b\\tool-results\\mcp-lab-get_member_voting_record-1782787254572.txt\"\n\nwith open(file_path, 'r') as f:\n    data = json.load(f)\n\n# Count votes by type\nyea_count = 0\nnay_count = 0\nother_count = 0\n\nfor record in data.get('votes', []):\n    option = record.get('option', '').lower()\n    if option == 'yea':\n        yea_count += 1\n    elif option == 'nay':\n        nay_count += 1\n    else:  # present, not_voting, or other\n        other_count += 1\n\nprint(f\"YEA: {yea_count}\")\nprint(f\"NAY: {nay_count}\")\nprint(f\"OTHER (present or not voting): {other_count}\")\nprint(f\"Total votes: {yea_count + nay_count + other_count}\")\n"
+ },
+ "result": "[stderr]\nTraceback (most recent call last):\n  File \"/sandbox/code.py\", line 8, in <module>\n    with open(file_path, 'r') as f:\n         ^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\marcu\\\\.claude\\\\projects\\\\C--Users-marcu-legislative-research-tool\\\\b4e2acd4-2729-4ce9-8833-6430ae11552b\\\\tool-results\\\\mcp-lab-get_member_voting_record-1782787254572.txt'"
+}

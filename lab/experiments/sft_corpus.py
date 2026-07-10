@@ -128,6 +128,21 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
     return selected, tallies, needles
 
 
+def _policy_consistent(row_policy: dict, generating_policy: dict) -> bool:
+    """PURE (seam-audit H3): does one row's recorded runtime policy match the declared
+    corpus label? teacher => the declared Claude model, no adapter; self-distill => the
+    declared adapter_id on the tinker backend."""
+    if generating_policy["kind"] == "teacher":
+        return (
+            row_policy.get("model") == generating_policy.get("model")
+            and not row_policy.get("adapter_id")
+        )
+    return (
+        row_policy.get("adapter_id") == generating_policy.get("adapter_id")
+        and row_policy.get("backend") == "tinker"
+    )
+
+
 def _result_text(content) -> str:
     """Normalize an SDK tool-result payload (str | [{'type':'text','text':...}] | None)."""
     if isinstance(content, str):
@@ -329,6 +344,19 @@ def export_corpus(
     if len(sigs) != 1:
         raise RuntimeError(f"corpus source {run_id!r}: mixed run signatures ({len(sigs)})")
     la.audit_split(rows, manifest)  # both salts, fail-closed
+    # seam-audit H3 (the r5teach1 class, enforced structurally instead of by memory): the
+    # DECLARED generating_policy must match every row's RECORDED runtime policy. A run
+    # whose rows were produced by the wrong solver can never be exported under a teacher
+    # label (or vice versa) — the export refuses, whatever anyone remembers.
+    for r in rows:
+        pol = r.get("policy") or {}
+        if not _policy_consistent(pol, generating_policy):
+            raise RuntimeError(
+                f"corpus source {run_id!r}: declared generating_policy "
+                f"{generating_policy!r} contradicts a row's recorded policy "
+                f"(model={pol.get('model')!r}, adapter_id={pol.get('adapter_id')!r}, "
+                f"backend={pol.get('backend')!r}) — refusing a mislabeled corpus"
+            )
 
     sidecars: dict = {}
     for f in sorted(out_dir.glob(f"teacher_stream_{run_id}_*.jsonl")):

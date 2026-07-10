@@ -56,6 +56,8 @@ from lab.harness_frame import SCAFFOLD_PSGC_V1, SCAFFOLD_PSGC_V1_HASH  # noqa: E
 PLAN = [("lift_briefing", 180, 2), ("lift_member_summary", 100, 2)]
 if os.environ.get("TEACH_ONLY"):  # e.g. TEACH_ONLY=lift_member_summary
     PLAN = [x for x in PLAN if x[0] == os.environ["TEACH_ONLY"]]
+    if not PLAN:  # seam-audit L4: a typo'd filter must not "complete" an empty run
+        raise SystemExit(f"TEACH_ONLY={os.environ['TEACH_ONLY']!r} matches no PLAN entry")
 if os.environ.get("TEACH_SMOKE"):
     PLAN = [("lift_briefing", 2, 1)]
 

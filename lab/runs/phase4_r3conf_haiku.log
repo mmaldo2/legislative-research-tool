@@ -1,0 +1,23 @@
+  RESUME run 'r3conf': 6 cells already done
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_briefing5_118house]: 20 answerable (all=20) (seed=4310); models=['haiku'] surfaces=['ours'] repeats=3
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=450.0s | backend=agent-sdk
+  envelope: ~3 cells / ~60 rollouts (<= $210 hard cap; watch for a runaway web cell)
+
+  [haiku   ours all      baseline     rep1] acc=  40% halluc=  55% over_ref=   0% fmt_fail=   0% err=   5% retr= 100% lat=246s cost=$0.32
+  [haiku   ours all      baseline     rep2] acc=  35% halluc=  65% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=237s cost=$0.34
+  [haiku   ours all      baseline     rep3] acc=  30% halluc=  70% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=242s cost=$0.36
+  [haiku   ours all      scaffold-psgc-v1 rep1] acc=  80% halluc=  20% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=340s cost=$0.43
+  [haiku   ours all      scaffold-psgc-v1 rep2] acc=  75% halluc=  20% over_ref=   0% fmt_fail=   0% err=   5% retr= 100% lat=354s cost=$0.44
+  [haiku   ours all      scaffold-psgc-v1 rep3] acc=  85% halluc=  15% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=328s cost=$0.39
+
+=== TRUST-WEIGHTED SUMMARY (mean [min-max] over repeats) ===
+  the moat lives in HALLUCINATION on the SWITCHER subset (confident-wrong)
+
+  haiku:
+    all      ours: acc=  58% [  30%-  85%]  halluc=  41% [  15%-  70%]  over_ref=   0% [   0%-   0%]  fmt_fail=   0% [   0%-   0%]  err=   2% [   0%-   5%]  retr= 100%
+
+  the SWITCHER halluc rate is the moat; the control should ~tie (web's current default is RIGHT there). A switcher gap WITHOUT control-parity => a confound, not a moat.
+  n_eff ~= the switcher CLUSTER count — READ TRACES + the per-switcher rows first.
+
+  manifest: lab\runs\manifest_r3conf.json (12 cell files across 1 templates)

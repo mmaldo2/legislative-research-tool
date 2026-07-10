@@ -66,6 +66,21 @@ def _candidate_scopes(records: list[dict]) -> list[dict]:
     for pid, wins in per_person.items():
         for congress, chamber in sorted(wins, key=str) or [(None, None)]:
             scopes.append({"person_id": pid, "congress": congress, "chamber": chamber})
+    # Round 5 (declared, user-ratified 2026-07-08): PAIR scopes — the round-3 builder only ever
+    # formed single-member scopes, so the pair recomputers (person_a/person_b) always saw empty
+    # scopes and the verify-retry was silently INERT on two-member families (found live:
+    # r5teach1 smoke — a wrong positional-zip pairwise submit sailed through unrejected).
+    # Window-coherent like the singles; both orders enumerated (the current pair recomputers
+    # are symmetric, but scope enumeration must not assume that).
+    pids = sorted(per_person)
+    for i, pa in enumerate(pids):
+        for pb in pids[i + 1:]:
+            shared_wins = (per_person[pa] & per_person[pb]) or {(None, None)}
+            for congress, chamber in sorted(shared_wins, key=str):
+                for a, b in ((pa, pb), (pb, pa)):
+                    scopes.append(
+                        {"person_a": a, "person_b": b, "congress": congress, "chamber": chamber}
+                    )
     return scopes
 
 
@@ -79,6 +94,13 @@ def recompute_mismatch(template_id: str, answer: dict, records: list[dict]) -> l
     themselves — no reimplementation, no drift, no inst.params."""
     recompute = _RECOMPUTERS.get(template_id)
     if recompute is None or not isinstance(answer, dict) or not answer:
+        return None
+    # seam-audit L1: SET-shaped templates are DECLARED un-evaluable by this mechanism
+    # (REV 5.0 §2 / REV 5.2 record) — previously an emergent no-op via key-in-set
+    # accidents; now explicit, pinned, and immune to the latent derived[k]-on-a-set crash.
+    from lab.grounding import _SET_SHAPED  # read-only, same import discipline as above
+
+    if template_id in _SET_SHAPED:
         return None
     coerced = {k: _as_int(v) for k, v in answer.items()}
     best: list[str] | None = None

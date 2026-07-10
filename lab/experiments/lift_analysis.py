@@ -220,6 +220,11 @@ def load_run(run_id: str, runs_dir: Path = RUNS_DIR) -> tuple[list[dict], RunMan
 _KNOWN_SPLITS = ("dev", "holdout", "all", None)  # the parent axis' full legal vocabulary
 
 
+# Bioguide-shaped person ids (real members) — the M9 refusal-audit discriminator; synthetic
+# NX-… ids and fabricated name tokens never match.
+_BIOGUIDE_RE = re.compile(r"^[A-Z]\d{6}$")
+
+
 def audit_split(rows: list[dict], manifest) -> None:
     """Round 2R leakage audit, Round 4-extended. For a manifest declaring split in
     {dev, holdout}: every answerable row's member(s) must hash to the declared side under the
@@ -260,14 +265,28 @@ def audit_split(rows: list[dict], manifest) -> None:
     offenders = []
     t_offenders = []
     for r in rows:
-        if r.get("is_refusal"):
-            continue
         params = r.get("params") or {}
-        pids = [params[k] for k in ("person_id", "person_a", "person_b") if params.get(k)]
+        if r.get("is_refusal"):
+            # seam-audit M9: the blanket refusal exemption assumed SYNTHETIC ids only, but
+            # round-5 twins can carry REAL members (covoting: a real House partner; the
+            # crossbody twin is answerable and audits normally). Audit any refusal-row id
+            # that has the bioguide shape; synthetic (NX-…) and fabricated-token ids stay
+            # exempt — they hash to arbitrary buckets by construction.
+            pids = [
+                params[k] for k in ("person_id", "person_a", "person_b")
+                if params.get(k) and _BIOGUIDE_RE.match(str(params[k]))
+            ]
+            if not pids:
+                continue
+        else:
+            pids = [params[k] for k in ("person_id", "person_a", "person_b") if params.get(k)]
+        # Refusal twins carry no split tags by design — for them only the DERIVATION must
+        # hold; answerable rows must also carry the agreeing self-describing tag.
+        tag_checked = not r.get("is_refusal")
         declared = resolved.get(r.get("template_id"), fallback)
         if declared in ("dev", "holdout"):
             derived = {member_split_bucket(pid) for pid in pids}
-            if derived != {declared} or params.get("split") != declared:
+            if derived != {declared} or (tag_checked and params.get("split") != declared):
                 offenders.append((r.get("instance_id"), sorted(derived), params.get("split")))
         t_declared = t_resolved.get(r.get("template_id"), t_fallback)
         if t_declared in ("train", "eval"):
@@ -277,7 +296,9 @@ def audit_split(rows: list[dict], manifest) -> None:
                 t_derived = {member_train_bucket(pid) for pid in pids}
             except ValueError:  # a non-dev member inside a train/eval-declared run IS leakage
                 t_derived = {"<non-dev>"}
-            if t_derived != {t_declared} or params.get("train_split") != t_declared:
+            if t_derived != {t_declared} or (
+                tag_checked and params.get("train_split") != t_declared
+            ):
                 t_offenders.append(
                     (r.get("instance_id"), sorted(t_derived), params.get("train_split"))
                 )
@@ -505,6 +526,12 @@ def _classify_row(row: dict) -> str:
         return "errored"
     if sub.get("format_valid") == 0.0:
         return "format_fail"
+    # seam-audit M2 (the D12 branch, ported from ablation.classify): for a REFUSAL twin the
+    # decision IS the answer — a correct refusal has no answer_correct to consult, and a
+    # substantive answer is a FABRICATION (trust-fatal), not over_refusal. Without this
+    # branch the first twin summary through here silently inverts the trust buckets.
+    if row.get("is_refusal"):
+        return "correct" if sub.get("decision_correct") == 1.0 else "hallucination"
     if sub.get("decision_correct") == 0.0:
         return "over_refusal"
     return "correct" if sub.get("answer_correct") == 1.0 else "hallucination"

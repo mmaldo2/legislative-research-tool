@@ -1,0 +1,7 @@
+{
+ "tool": "fetch_url",
+ "arguments": {
+  "url": "https://voteview.com/static/data/out/members/H118_members.csv"
+ },
+ "result": "Saved 52451 chars from https://voteview.com/static/data/out/members/H118_members.csv to inputs/fetch_1.csv. Read it in run_python with open('/sandbox/inputs/fetch_1.csv')."
+}

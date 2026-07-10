@@ -1,0 +1,220 @@
+{
+ "run_id": "briefdev0",
+ "grounding_code_hash": "77ac214c0e048cb43bd95a3e416598d81ed688a66eb775b216b19c2919d4164c",
+ "n_rows": 20,
+ "within_arm_2x2": {
+  "lift.member_briefing5_118house|claude-haiku-4-5|ours": {
+   "covered": 6,
+   "g0c0": 5,
+   "g1c1": 1,
+   "coverage": 1.0
+  },
+  "lift.member_briefing5_118house|claude-sonnet-4-6|ours": {
+   "covered": 8,
+   "g1c1": 8,
+   "coverage": 1.0
+  }
+ },
+ "rows": [
+  {
+   "instance_id": "lift.member_briefing5_118house:42:B001278",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 0.0,
+   "grounded": 0.6
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:T000460",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 0.0,
+   "grounded": 0.8
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:V000136",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:J000294",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 0.0,
+   "grounded": 0.8
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:C001087",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "timeout",
+   "answer_correct": null,
+   "grounded": null
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:W000795",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "timeout",
+   "answer_correct": null,
+   "grounded": null
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:A000372",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "timeout",
+   "answer_correct": null,
+   "grounded": null
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:P000610",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "timeout",
+   "answer_correct": null,
+   "grounded": null
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:C001053",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 0.0,
+   "grounded": 0.4
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:M001217",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-haiku-4-5",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 0.0,
+   "grounded": 0.8
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:B001278",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "timeout",
+   "answer_correct": null,
+   "grounded": null
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:T000460",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "timeout",
+   "answer_correct": null,
+   "grounded": null
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:V000136",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:J000294",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:C001087",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:W000795",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:A000372",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:P000610",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:C001053",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  },
+  {
+   "instance_id": "lift.member_briefing5_118house:42:M001217",
+   "template_id": "lift.member_briefing5_118house",
+   "model": "claude-sonnet-4-6",
+   "surface": "ours",
+   "is_refusal": false,
+   "result_subtype": "success",
+   "answer_correct": 1.0,
+   "grounded": 1.0
+  }
+ ]
+}
