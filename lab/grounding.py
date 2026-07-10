@@ -1,12 +1,9 @@
-"""Grounding reconciliation for the lift harness (Round 2R / H1).
+"""Grounding reconciliation for the lift harness (Round 2R onward).
 
-NOT YET CONTRACT-HASHED: this module joins ``_CONTRACT_FILES`` at the REV 4.7 freeze (the single
-deliberate v2 bump). Until then it is exercised only by tests and the dev-screen sidecar
-(lab/experiments/grounding_sidecar.py) over PERSISTED trajectories; it is never wired into
-``solve_grade_write``, and ``subscores.grounded`` stays None on every v1 record
-(tests/test_lab/test_grounding.py pins both).
+This module has been contract-hashed since REV 4.7. REV 5.0 added set-shaped reconciliation;
+REV 6.0 adds full-schema completeness for fields-shaped answers.
 
-Pre-registered semantics (REV 4.7 pins these verbatim):
+Pre-registered semantics:
 
 - Groundedness = RECOMPUTATION over the agent's own retrieved records — never literal-match,
   never vs gold. ``ground_answer`` takes ``(template_id, params, answer, records)``: no gold,
@@ -461,8 +458,9 @@ def ground_answer(template_id: str, params: dict, answer: Any, records: list[dic
     Two shapes (REV 5.0): templates in ``_SET_SHAPED`` reconcile as sets — grounded is the
     Jaccard overlap |claimed ∩ derived| / |claimed ∪ derived| over ``_norm``'d elements
     (both-empty = 1.0: an empty claim matching an empty derivation IS full reconciliation).
-    Every other template takes the round-2R fields path, byte-identical to REV 4.9 (the
-    round-4 replay regression pins this, not this comment)."""
+    Every other template takes the fields path. REV 6 makes that path schema-complete:
+    missing and extra answer fields consume denominator mass, so a partial claim can never
+    receive grounded=1.0 merely because every field it chose to submit was supported."""
     recompute = _RECOMPUTERS.get(template_id)
     if recompute is None:
         return None
@@ -483,12 +481,19 @@ def ground_answer(template_id: str, params: dict, answer: Any, records: list[dic
     derived = recompute(params or {}, records)
     if derived is None:
         return None
-    common = [k for k in answer if k in derived]
-    if not common:
+    # REV 6 completeness channel: score over the UNION of expected (derived) and submitted
+    # keys. Missing expected fields and unsupported extras are explicit zeroes. Before this,
+    # the common-key denominator let {"agreements": correct} ground at 1.0 while omitting
+    # shared_events; that slack was then amplified by the SFT corpus filter.
+    keys = set(derived) | set(answer)
+    if not keys:
         return None
-    # An omitted (None) answer field does not re-derive; _match_field is the grader's own
-    # per-field equality (no second ==).
-    return float(mean(float(_match_field(derived[k], answer[k])) for k in common))
+    return float(
+        mean(
+            float(k in derived and k in answer and _match_field(derived[k], answer[k]))
+            for k in keys
+        )
+    )
 
 
 def grounded_for_row(row: dict) -> float | None:

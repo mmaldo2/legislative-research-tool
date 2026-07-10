@@ -54,12 +54,15 @@ class TestGoldenValues:
     (_SET_SHAPED / _claimed_set / Jaccard), two parser entries (get_member_vote_positions,
     get_vote_event) and three _RECOMPUTERS entries for the round-5 families; the fields path
     is byte-identical, pinned by the round-4 replay regression (test_rev50_grounding.py); the
-    content pin again DOES NOT MOVE. Changing either value below without a declared
-    contract/content event is the exact cheat this file exists to catch."""
+    content pin again DOES NOT MOVE. v5 (REV 6.0, Round 6,
+    docs/plans/2026-07-10-rev6.0-grounding-completeness-replay-prereg.md) moves the contract
+    once for full-schema fields grounding: missing and extra fields now consume denominator
+    mass; set reconciliation and content are unchanged. Changing either value below without a
+    declared contract/content event is the exact cheat this file exists to catch."""
 
     def test_grading_contract_hash_golden(self):
         assert trace.grading_contract_hash() == (
-            "3eef3a7e3d40e413ab53658b61e9d42da4108f8d5d1862d312ed47084f716a40"
+            "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58"
         )
 
     def test_content_hash_golden(self):

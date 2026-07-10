@@ -76,6 +76,31 @@ def test_field_granular_contradiction():
     assert ground_answer(MS_TEMPLATE, MS_PARAMS, omitted, records) == pytest.approx(2 / 3)
 
 
+def test_grounding_completeness_penalizes_missing_and_extra_fields():
+    """REV 6 contract: grounded=1.0 requires the complete expected answer schema.
+
+    The old common-key denominator let a one-field partial claim ground perfectly. Missing,
+    explicit-None, and extra fields must each consume denominator mass instead.
+    """
+    records = records_from_trajectory([_step("real_detailed_result.json")])
+    truth = _true_summary(records)
+
+    missing = {"yea": truth["yea"], "nay": truth["nay"]}
+    assert ground_answer(MS_TEMPLATE, MS_PARAMS, missing, records) == pytest.approx(2 / 3)
+
+    explicit_none = {**truth, "other": None}
+    assert ground_answer(MS_TEMPLATE, MS_PARAMS, explicit_none, records) == pytest.approx(2 / 3)
+
+    extra = {**truth, "invented": 7}
+    assert ground_answer(MS_TEMPLATE, MS_PARAMS, extra, records) == pytest.approx(3 / 4)
+
+    wrong = {**truth, "yea": truth["yea"] + 1}
+    assert ground_answer(MS_TEMPLATE, MS_PARAMS, wrong, records) == pytest.approx(2 / 3)
+
+    wrong_only = {"invented": 7}
+    assert ground_answer(MS_TEMPLATE, MS_PARAMS, wrong_only, records) == 0.0
+
+
 # --- parser: non-evidence containment -----------------------------------------------------------
 
 
@@ -178,6 +203,9 @@ def test_pairwise_requires_both_members():
         PW_TEMPLATE, params, {"agreements": derived_shared, "shared_events": derived_shared}, both
     )
     assert grounded == 1.0  # identical records -> all shared votes agree
+
+    partial = {"agreements": derived_shared}
+    assert ground_answer(PW_TEMPLATE, params, partial, both) == pytest.approx(1 / 2)
 
 
 # --- no-gold-leak + determinism -----------------------------------------------------------------
