@@ -104,6 +104,20 @@ def solve_grade_write(instances, solvers, ctx, seed: int, fh):
             answer = solver.solve(inst)
             # additive agent-telemetry channel; deterministic solvers don't set it (-> None).
             extras = getattr(solver, "trace_extras", None)
+            # REV 5.3 S3 run-abort invariant: an ACKNOWLEDGED submit must persist as a graded
+            # answer. Raises SubmitPersistenceError (apparatus) — deliberately uncaught here:
+            # the run stops BEFORE further spend, never a census note after it. (Function-local
+            # import: solvers.py imports this module — the harness_frame boundary precedent.)
+            if extras is not None:
+                from lab.solvers import assert_submit_persistence
+
+                assert_submit_persistence(
+                    extras.get("trajectory"),
+                    answer,
+                    instance_id=inst.instance_id,
+                    grader=inst.grader,
+                    template_id=inst.template_id,
+                )
             verdict = grade(inst.grader, inst.gold, answer, is_refusal=inst.is_refusal)
             # v2 (REV 4.7): post-verdict grounding — OUTSIDE grade() (graders stay pure and
             # byte-identical). Reconciles the answer against the agent's OWN retrieved records;

@@ -22,3 +22,4 @@ lab/runs/*_summary.*
 !lab/runs/.gitkeep
 lab/adapters/
 lab/runs/clerk_xml_cache/
+lab/runs/regrade_v1_evidence_*.zip

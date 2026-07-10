@@ -251,6 +251,34 @@ def _mechanism_error_event(spec: MechanismSpec, exc: Exception) -> dict:
     }
 
 
+MISSING = object()
+"""Sentinel for an ABSENT `refused` key. Callers pass args.get("refused", MISSING) so an
+explicit JSON null is distinguishable from an omitted key (REV 5.3 review follow-up P3:
+strict vocabulary means null is MALFORMED, only a genuinely absent key defers to the
+answer fields)."""
+
+
+def parse_refused(value) -> bool | None:
+    """Strict interpretation of the model-supplied `refused` flag (REV 5.3 S1). NEVER truthiness:
+    only JSON booleans and the explicit string vocabulary {"true","false"} (case-insensitive,
+    stripped) parse; an ABSENT key (the MISSING sentinel) is 'not refused' (the answer fields
+    decide); everything else — including explicit JSON null — is MALFORMED (None), a model
+    format failure the caller must surface, never a silent coercion. bool("False") is True —
+    that one expression suppressed 278 base-arm answers in r5gate0 before the external review
+    caught it."""
+    if value is MISSING:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v == "true":
+            return True
+        if v == "false":
+            return False
+    return None
+
+
 def intercept_submit(
     validators: tuple[ResolvedValidator, ...],
     max_rejections: int,
@@ -288,7 +316,9 @@ def intercept_submit(
     if remaining_s is not None and min_retry_headroom_s > 0.0:
         if remaining_s < min_retry_headroom_s:
             return None, []  # budget-aware: no time to act on a rejection -> accept, don't gamble
-    if isinstance(args, dict) and args.get("refused"):
+    # REV 5.3 S1: strict parse, never truthiness — the string "False" used to bypass every
+    # validator here (verify-retry silently OFF for string-boolean submitters: arm-asymmetric).
+    if isinstance(args, dict) and parse_refused(args.get("refused", MISSING)) is True:
         return None, []
     events: list[dict] = []
     for spec, fn in validators:

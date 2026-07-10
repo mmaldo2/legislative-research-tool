@@ -39,3 +39,20 @@ Declared open:
 - Set-shaped + event-keyed verify-retry support (mechanism-side) — carried from REV 5.2.
 - Interleaved batching in load_corpus_datums (round-6 opener, user-directed).
 - asyncpg session-per-tool-call product fix (from the InterfaceError races).
+
+## REV 5.3 evaluator-seam correction (2026-07-10, external review) — round-6 intake
+- **r5gate1 confirmatory gate** (the only route back to certification): repaired evaluator
+  + analysis code committed pre-launch; fresh twin entities/events post-corpus-freeze with
+  a structural no-overlap construction rule (reviewer F7: party twins reused training vote
+  events + the Quillhorn construction); audit normalized prompts + entity/event components.
+- **Grounding completeness channel = round-6's declared contract bump** (grounding.py is
+  contract-hashed): full expected answer schema before grounded=1.0; training reward
+  becomes correct ∧ complete ∧ fully grounded; tests for missing/extra fields, None,
+  empty sets, partial-set claims (reviewer C2: a partial wrong answer grounds 1.0 today).
+- **Interference is the norm** (REV 5.3 §6 finding 3): corrected r5cal0/r5gate0 show
+  negative transfer and party trained<base — the interleaving experiment is now the
+  central round-6 question, not a briefing remedy.
+- Briefing n reconciliation: r5gate0 briefing files n=30 vs prereg-pinned n=20 (published
+  0.70 was the n=20 basis; corrected regrade covers all 30).
+- Round-3 docs correction: 0.35→0.90 instance-majority (p=0.0017); 0.35→0.80 is
+  rollout-level only, label accordingly wherever cited.

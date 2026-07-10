@@ -62,6 +62,7 @@ from lab.solvers import (
     lab_execute_tool,
     research_tool_for,
     submit_tool_for,
+    validate_submit_args,
 )
 
 # --- spend metering (pure) -----------------------------------------------------------------------
@@ -423,6 +424,17 @@ class OpenModelSolver:
             streak_malformed = False
             for name, args in turn.tool_calls:
                 if name == "submit_answer":
+                    # REV 5.3 S3: structural validation BEFORE any acknowledgement (the SDK
+                    # handler's twin) — malformed submissions reject back to the policy.
+                    invalid = validate_submit_args(inst.template_id, inst.grader, dict(args))
+                    if invalid is not None:
+                        rejected_submits.append(dict(args))
+                        observations.append(
+                            {"tool": "submit_answer", "arguments": dict(args), "result": invalid}
+                        )
+                        messages.append(renderer.tool_result_message(name, invalid))
+                        message_stream.append({"role": "tool", "content": invalid})
+                        continue
                     feedback, events = intercept_submit(
                         self._validators,
                         self.harness_config.max_rejections,
