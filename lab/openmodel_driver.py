@@ -603,6 +603,36 @@ def _build_tinker_backend(
     return renderer, sample_fn
 
 
+def preflight_tinker_sampling(
+    *, model: str, adapter_path: str | None, meter: SpendMeter
+) -> dict[str, int | float]:
+    """One-token paid loadability probe, charged to the same strict arm meter as the gate."""
+    renderer, sample_fn = _build_tinker_backend(
+        model,
+        adapter_path=adapter_path,
+        max_new_tokens=1,
+        temperature=0.0,
+        top_p=1.0,
+    )
+    messages = renderer.initial_messages("Sampling loadability preflight.", [])
+    prompt_tokens = renderer.prompt_tokens(messages)
+    meter.assert_can_sample(len(prompt_tokens), 1)
+    runner = asyncio.Runner()
+    try:
+        sampled_tokens = list(runner.run(sample_fn(prompt_tokens, 1)))
+    finally:
+        runner.close()
+    if len(sampled_tokens) > 1:
+        raise RuntimeError(f"one-token preflight returned {len(sampled_tokens)} tokens")
+    before = meter.spent_usd
+    meter.charge(len(prompt_tokens), len(sampled_tokens))
+    return {
+        "input_tokens": len(prompt_tokens),
+        "output_tokens": len(sampled_tokens),
+        "cost_usd": meter.spent_usd - before,
+    }
+
+
 # plan decision 6, per-family (cookbook 0.4.3 registry names; extend when a fallback joins).
 _DISABLE_THINKING_RENDERER = {
     "qwen3": "qwen3_disable_thinking",

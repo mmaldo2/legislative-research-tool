@@ -13,7 +13,10 @@ from collections import Counter
 from pathlib import Path
 
 from lab.ablation import _bind_split, _resolve_template
-from lab.experiments.structural_overlap_audit import enforce_instance_overlap_gate
+from lab.experiments.structural_overlap_audit import (
+    build_instance_report,
+    enforce_instance_overlap_gate,
+)
 from lab.harness import RUNS_DIR, prepare_run
 from src.ingestion.vote_parsers import OPTION_BUCKETS
 
@@ -51,6 +54,56 @@ def _snapshot_row(instance) -> dict:
         "is_refusal": instance.is_refusal,
         "refusal_reason": instance.refusal_reason,
     }
+
+
+def verify_committed_intake() -> dict[str, str]:
+    """Regenerate and compare every candidate byte-signature without writing any artifact."""
+    expected = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    if (
+        expected["seed"] != SEED
+        or expected["n"] != N
+        or expected["split"] != "dev"
+        or expected["train_split"] != "eval"
+        or expected["twin_design"] != TWIN_DESIGN
+    ):
+        raise RuntimeError("committed intake knobs disagree with round6_twin_intake.py")
+    rows = []
+    contexts = []
+    signatures = {}
+    for name in TEMPLATES:
+        template = _bind_split(_resolve_template(name), "dev", "eval", TWIN_DESIGN)
+        instances, ctx = prepare_run(template, N, SEED, set(OPTION_BUCKETS))
+        contexts.append(ctx)
+        report = build_instance_report(instances, source=f"verify:{template.template_id}")
+        if not report["pass"]:
+            raise RuntimeError(f"current {template.template_id} no longer passes overlap")
+        actual = report["candidate_signature_sha256"]
+        frozen = expected["templates"][template.template_id]["candidate_signature_sha256"]
+        if actual != frozen:
+            raise RuntimeError(
+                f"candidate signature moved for {template.template_id}: {actual} != {frozen}"
+            )
+        signatures[template.template_id] = actual
+        rows.extend(_snapshot_row(instance) for instance in instances)
+    rows.sort(key=lambda row: (row["template_id"], row["instance_id"]))
+    committed_rows = [
+        json.loads(line) for line in SNAPSHOT.read_text(encoding="utf-8").splitlines()
+    ]
+    if rows != committed_rows:
+        raise RuntimeError("regenerated candidate rows differ from committed snapshot semantics")
+    actual_snapshot = _sha256(SNAPSHOT)
+    if actual_snapshot != expected["snapshot_sha256"]:
+        raise RuntimeError(
+            f"committed snapshot bytes moved: {actual_snapshot} != {expected['snapshot_sha256']}"
+        )
+    for ctx in contexts:
+        if (
+            ctx.grading_contract_hash != expected["grading_contract_hash"]
+            or ctx.content_hash != expected["content_hash"]
+            or ctx.dataset_fingerprint != expected["dataset_fingerprint"]
+        ):
+            raise RuntimeError("current contract/content/dataset differs from committed intake")
+    return signatures
 
 
 def main() -> int:

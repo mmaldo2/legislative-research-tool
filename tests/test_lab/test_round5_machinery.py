@@ -269,6 +269,35 @@ class TestSeamAuditFixes:
         assert entry["report_sha256"]
         assert manifest.saves == 2
 
+    def test_structural_overlap_preflight_rejects_candidate_redraw(self, tmp_path, monkeypatch):
+        import lab.ablation as ablation
+        from lab.experiments import structural_overlap_audit as overlap
+
+        class Manifest:
+            def __init__(self):
+                self.params = {}
+
+            def save(self, _runs_dir):
+                pass
+
+        def clean(_instances, *, source, report_path):
+            report_path.write_text('{"pass": true}\n', encoding="utf-8")
+            return {"pass": True, "candidate_signature_sha256": "actual"}
+
+        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
+        monkeypatch.setattr(overlap, "enforce_instance_overlap_gate", clean)
+        manifest = Manifest()
+        with pytest.raises(RuntimeError, match="CANDIDATE SIGNATURE STOP"):
+            ablation._structural_overlap_preflight(
+                [],
+                run_id="r6",
+                template_id="test.template",
+                manifest=manifest,
+                expected_signature="frozen",
+            )
+        entry = manifest.params["structural_overlap_reports"]["test.template"]
+        assert entry["status"] == "fail-candidate-signature"
+
     def test_structural_overlap_gate_cannot_be_disabled_on_resume(self, monkeypatch):
         import lab.ablation as ablation
 
@@ -320,13 +349,75 @@ class TestSeamAuditFixes:
         path = tmp_path / "cell.jsonl"
         path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
         monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
-        manifest = SimpleNamespace(cell_files=[path.name])
+        manifest = SimpleNamespace(cell_files=[path.name], params={})
         meter = ablation._arm_spend_meters(manifest, ["qwen35-4b"], None, 1.0)["qwen35-4b"]
         assert (meter.prefill_tokens, meter.sampled_tokens) == (100, 10)
 
         manifest.cell_files.append(path.name)
         with pytest.raises(RuntimeError, match="duplicate cell_files"):
             ablation._arm_spend_meters(manifest, ["qwen35-4b"], None, 1.0)
+
+    def test_sampling_preflight_persists_and_is_not_repeated(self, tmp_path, monkeypatch):
+        import lab.ablation as ablation
+        from lab import openmodel_driver
+        from lab.openmodel_driver import SpendMeter
+
+        class Manifest:
+            def __init__(self):
+                self.params = {}
+                self.saves = 0
+
+            def save(self, _runs_dir):
+                self.saves += 1
+
+        calls = []
+
+        def preflight(**_kwargs):
+            calls.append(1)
+            return {"input_tokens": 3, "output_tokens": 1, "cost_usd": 0.1}
+
+        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
+        monkeypatch.setattr(openmodel_driver, "preflight_tinker_sampling", preflight)
+        manifest = Manifest()
+        meter = SpendMeter(0.22, 0.67, 1.0)
+        first = ablation._sampling_preflight(
+            manifest,
+            model="qwen35-4b",
+            adapter_path="tinker://a",
+            adapter_id="a",
+            meter=meter,
+        )
+        second = ablation._sampling_preflight(
+            manifest,
+            model="qwen35-4b",
+            adapter_path="tinker://a",
+            adapter_id="a",
+            meter=meter,
+        )
+        assert first == second and len(calls) == 1 and manifest.saves == 1
+
+    def test_paid_preflight_requires_exact_candidate_map(self):
+        import lab.ablation as ablation
+
+        class Template:
+            template_id = "lift.only"
+
+        manifest = SimpleNamespace(params={})
+        with pytest.raises(RuntimeError, match="exactly cover the matrix"):
+            with pytest.MonkeyPatch.context() as mp:
+                mp.setattr(ablation, "_resolve_template", lambda _name: Template())
+                mp.setattr(ablation, "_bind_split", lambda template, *_args: template)
+                ablation._pre_sampling_candidate_gate(
+                    manifest,
+                    template_names=["only"],
+                    n=1,
+                    seed=1,
+                    split="dev",
+                    train_split="eval",
+                    twin_design="fresh",
+                    expected_candidate_signatures={"lift.wrong": "hash"},
+                    run_id="r6",
+                )
 
     def test_m2_analysis_twin_classification(self):
         from lab.experiments.lift_analysis import _classify_row

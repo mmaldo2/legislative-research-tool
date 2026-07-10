@@ -366,7 +366,9 @@ def _fmt_pct(x: float) -> str:
     return f"{100 * x:4.0f}%"
 
 
-def _structural_overlap_preflight(all_instances, *, run_id, template_id, manifest):
+def _structural_overlap_preflight(
+    all_instances, *, run_id, template_id, manifest, expected_signature=None
+):
     """Persist pass/fail evidence before any model cell can start."""
     if not run_id or manifest is None:
         raise RuntimeError("structural_overlap_gate requires a run_id and persisted manifest")
@@ -400,6 +402,21 @@ def _structural_overlap_preflight(all_instances, *, run_id, template_id, manifes
             "candidate_signature_sha256": report["candidate_signature_sha256"],
         }
     )
+    if (
+        expected_signature is not None
+        and report["candidate_signature_sha256"] != expected_signature
+    ):
+        entry.update(
+            {
+                "status": "fail-candidate-signature",
+                "expected_candidate_signature_sha256": expected_signature,
+            }
+        )
+        manifest.save(RUNS_DIR)
+        raise RuntimeError(
+            f"CANDIDATE SIGNATURE STOP for {template_id}: regenerated "
+            f"{report['candidate_signature_sha256']} != frozen {expected_signature}"
+        )
     manifest.save(RUNS_DIR)
     return report
 
@@ -452,6 +469,13 @@ def _arm_spend_meters(manifest, models, adapter_id, max_spend_usd):
         prefill, sampled = _resume_openmodel_tokens(
             manifest, model_id=model_id, adapter_id=adapter_id
         )
+        arm_key = f"{model}|{adapter_id or 'base'}"
+        prior_preflight = (manifest.params.get("sampling_preflights") or {}).get(arm_key)
+        if prior_preflight is not None:
+            if prior_preflight.get("status") != "pass":
+                raise RuntimeError(f"cannot resume failed sampling preflight {arm_key}")
+            prefill += int(prior_preflight["input_tokens"])
+            sampled += int(prior_preflight["output_tokens"])
         meter = SpendMeter(
             prefill_rate,
             sample_rate,
@@ -466,6 +490,92 @@ def _arm_spend_meters(manifest, models, adapter_id, max_spend_usd):
             )
         meters[model] = meter
     return meters
+
+
+def _sampling_preflight(
+    manifest, *, model: str, adapter_path: str | None, adapter_id: str | None, meter
+):
+    """Run exactly once per model+adapter arm; persist result and charge the arm ledger."""
+    from lab.openmodel_driver import preflight_tinker_sampling
+
+    model_id = _OPENMODEL_IDS[model][0]
+    key = f"{model}|{adapter_id or 'base'}"
+    preflights = manifest.params.setdefault("sampling_preflights", {})
+    prior = preflights.get(key)
+    if prior is not None:
+        if (
+            prior.get("status") != "pass"
+            or prior.get("model") != model_id
+            or prior.get("adapter_path") != adapter_path
+        ):
+            raise RuntimeError(f"sampling preflight provenance mismatch for {key}: {prior}")
+        return prior
+    try:
+        result = preflight_tinker_sampling(
+            model=model_id,
+            adapter_path=adapter_path,
+            meter=meter,
+        )
+    except Exception as exc:
+        preflights[key] = {
+            "status": "fail",
+            "model": model_id,
+            "adapter_id": adapter_id,
+            "adapter_path": adapter_path,
+            "error_type": type(exc).__name__,
+        }
+        manifest.save(RUNS_DIR)
+        raise
+    preflights[key] = {
+        "status": "pass",
+        "model": model_id,
+        "adapter_id": adapter_id,
+        "adapter_path": adapter_path,
+        **result,
+    }
+    manifest.save(RUNS_DIR)
+    return preflights[key]
+
+
+def _pre_sampling_candidate_gate(
+    manifest,
+    *,
+    template_names,
+    n,
+    seed,
+    split,
+    train_split,
+    twin_design,
+    expected_candidate_signatures,
+    run_id,
+):
+    """Regenerate and bind the complete matrix before the first paid sampling call."""
+    templates = [
+        _bind_split(_resolve_template(name), split, train_split, twin_design)
+        for name in template_names
+    ]
+    resolved_ids = {template.template_id for template in templates}
+    if set(expected_candidate_signatures) != resolved_ids:
+        raise RuntimeError(
+            "frozen candidate signature map must exactly cover the matrix: "
+            f"expected {sorted(resolved_ids)}, got {sorted(expected_candidate_signatures)}"
+        )
+    for template in templates:
+        all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
+        manifest.params.setdefault("split_resolved", {})[template.template_id] = getattr(
+            template, "default_split", None
+        )
+        manifest.params.setdefault("train_split_resolved", {})[template.template_id] = getattr(
+            template, "train_split", None
+        )
+        manifest.stamp_hashes(ctx, RUNS_DIR)
+        _structural_overlap_preflight(
+            all_instances,
+            run_id=run_id,
+            template_id=template.template_id,
+            manifest=manifest,
+            expected_signature=expected_candidate_signatures[template.template_id],
+        )
 
 
 def run_ablation(
@@ -490,6 +600,7 @@ def run_ablation(
     structural_overlap_gate=False,
     twin_design=None,
     spend_meters=None,
+    expected_candidate_signatures=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -529,6 +640,7 @@ def run_ablation(
             run_id=run_id,
             template_id=template.template_id,
             manifest=manifest,
+            expected_signature=(expected_candidate_signatures or {}).get(template.template_id),
         )
 
     # SANDBOX PRE-FLIGHT: only after the zero-cost instance overlap gate, ensure the pinned
@@ -631,6 +743,8 @@ def run_matrix(
     include_twins=False,
     structural_overlap_gate=False,
     twin_design=None,
+    expected_candidate_signatures=None,
+    sampling_preflight=False,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -676,6 +790,17 @@ def run_matrix(
                 f"run {run_id!r}: twin_design changed across resume "
                 f"({manifest.params.get('twin_design')!r} -> {twin_design!r}); start a fresh run_id"
             )
+        if manifest.params.get("expected_candidate_signatures") != (
+            expected_candidate_signatures or None
+        ):
+            raise RuntimeError(
+                f"run {run_id!r}: expected candidate signatures changed across resume; "
+                f"start a fresh run_id"
+            )
+        if bool(manifest.params.get("sampling_preflight", False)) != bool(sampling_preflight):
+            raise RuntimeError(
+                f"run {run_id!r}: sampling_preflight changed across resume; start a fresh run_id"
+            )
     if manifest is None:
         manifest = RunManifest(
             run_id=run_id,
@@ -701,6 +826,8 @@ def run_matrix(
                 # Round 6: a must-fire, pre-sampling audit over generated instance structure.
                 "structural_overlap_gate": bool(structural_overlap_gate),
                 "twin_design": twin_design,
+                "expected_candidate_signatures": expected_candidate_signatures or None,
+                "sampling_preflight": bool(sampling_preflight),
                 "spend_scope": "model_adapter_arm_resume_reconstructed",
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
@@ -713,7 +840,43 @@ def run_matrix(
             prereg_doc_sha=prereg_sha,
         )
     manifest.save(RUNS_DIR)  # persist the param block BEFORE any cell runs (crash-safe)
+    if sampling_preflight:
+        if not structural_overlap_gate or not expected_candidate_signatures:
+            raise RuntimeError(
+                "paid sampling_preflight requires the structural overlap gate and frozen "
+                "candidate signatures"
+            )
+        _pre_sampling_candidate_gate(
+            manifest,
+            template_names=template_names,
+            n=n,
+            seed=seed,
+            split=split,
+            train_split=train_split,
+            twin_design=twin_design,
+            expected_candidate_signatures=expected_candidate_signatures,
+            run_id=run_id,
+        )
     spend_meters = _arm_spend_meters(manifest, models, adapter_id, max_spend_usd)
+    arm_caps = manifest.params.setdefault("arm_spend_caps_usd", {})
+    for model in spend_meters:
+        arm_key = f"{model}|{adapter_id or 'base'}"
+        if arm_key in arm_caps and arm_caps[arm_key] != max_spend_usd:
+            raise RuntimeError(
+                f"run {run_id!r}: spend cap for {arm_key} changed "
+                f"({arm_caps[arm_key]!r} -> {max_spend_usd!r})"
+            )
+        arm_caps[arm_key] = max_spend_usd
+    manifest.save(RUNS_DIR)
+    if sampling_preflight:
+        for model, meter in spend_meters.items():
+            _sampling_preflight(
+                manifest,
+                model=model,
+                adapter_path=adapter_path,
+                adapter_id=adapter_id,
+                meter=meter,
+            )
     all_runs: list[dict] = []
     for name in template_names:
         all_runs += run_ablation(
@@ -737,6 +900,7 @@ def run_matrix(
             structural_overlap_gate=structural_overlap_gate,
             twin_design=twin_design,
             spend_meters=spend_meters,
+            expected_candidate_signatures=expected_candidate_signatures,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "

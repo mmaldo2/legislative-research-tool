@@ -34,7 +34,8 @@ COMMIT_ALLOWLIST_PREFIXES = ("lab/harness_mechanisms.py", "docs/loops/")
 # at REV 4.9 (Round 4, declared: scoring.training_reward joins the hashed surface) and once
 # at REV 5.0 (Round 5, declared: set-shaped grounding + the widened families' parsers and
 # recomputers; docs/plans/2026-07-07-rev5.0-round5-contract-bump.md).
-CONTRACT_HASH_PIN = "3eef3a7e3d40e413ab53658b61e9d42da4108f8d5d1862d312ed47084f716a40"
+# REV 6.0 grounding completeness contract, committed before any Round 6 sampling.
+CONTRACT_HASH_PIN = "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58"
 
 
 def _now() -> str:

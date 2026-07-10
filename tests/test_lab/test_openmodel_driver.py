@@ -245,6 +245,28 @@ def test_solver_uses_shared_arm_meter():
     assert s.meter is meter and meter.spent_usd > 0
 
 
+def test_one_token_sampling_preflight_is_charged(monkeypatch):
+    import lab.openmodel_driver as omd
+
+    class Renderer:
+        def initial_messages(self, _system, _tools):
+            return []
+
+        def prompt_tokens(self, _messages):
+            return [1, 2, 3]
+
+    async def sample(_prompt, _maximum):
+        return [9]
+
+    monkeypatch.setattr(
+        omd, "_build_tinker_backend", lambda *_args, **_kwargs: (Renderer(), sample)
+    )
+    meter = SpendMeter(0.22, 0.67, max_spend_usd=0.01)
+    result = omd.preflight_tinker_sampling(model="m", adapter_path="tinker://a", meter=meter)
+    assert result["input_tokens"] == 3 and result["output_tokens"] == 1
+    assert result["cost_usd"] == pytest.approx((3 * 0.22 + 0.67) / 1_000_000)
+
+
 def test_cap_halts_the_solve_loudly():
     s, _ = _solver(
         [_PROSE, _PROSE, _PROSE],
