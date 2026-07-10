@@ -130,11 +130,7 @@ _DRIFT_RE = re.compile(r"<MODEL_DRIFT requested=(\S+) served=(\[[^\]]*\])>")
 def _model_matches(served: str, pinned: str) -> bool:
     """Alias<->dated-snapshot of the SAME model are equivalent (mirrors lab.solvers._model_matches;
     duplicated to avoid importing the SDK-heavy solvers module into the analysis layer)."""
-    return (
-        served == pinned
-        or served.startswith(pinned + "-")
-        or pinned.startswith(served + "-")
-    )
+    return served == pinned or served.startswith(pinned + "-") or pinned.startswith(served + "-")
 
 
 def _benign_drift(row: dict) -> tuple[bool, str | None]:
@@ -174,6 +170,12 @@ def load_run(run_id: str, runs_dir: Path = RUNS_DIR) -> tuple[list[dict], RunMan
     if not rows:
         raise RuntimeError(
             f"run {run_id!r}: manifest lists no rows ({len(manifest.cell_files)} files)"
+        )
+    unclassified = [r for r in rows if r.get("result_subtype") == "agent_error_unclassified"]
+    if unclassified:
+        raise RuntimeError(
+            f"run {run_id!r}: {len(unclassified)} UNCLASSIFIED AGENT ERROR rows; refusing to "
+            f"exclude or score them (first: {unclassified[0].get('instance_id')})"
         )
     # MODEL-DRIFT: a rollout whose SERVED model is a genuinely DIFFERENT model (a silent alias swap,
     # e.g. a fresh Sonnet) corrupts the comparison -> refuse to analyze until investigated + re-run.
@@ -273,7 +275,8 @@ def audit_split(rows: list[dict], manifest) -> None:
             # that has the bioguide shape; synthetic (NX-…) and fabricated-token ids stay
             # exempt — they hash to arbitrary buckets by construction.
             pids = [
-                params[k] for k in ("person_id", "person_a", "person_b")
+                params[k]
+                for k in ("person_id", "person_a", "person_b")
                 if params.get(k) and _BIOGUIDE_RE.match(str(params[k]))
             ]
             if not pids:
@@ -665,9 +668,9 @@ def analyze(
         arms_sorted = sorted(arms, key=lambda a: (a[0], a[1], a[2] or "", a[3] or ""))
         report["templates"][template] = {
             "arms": {
-                (
-                    f"{m}|{s}" + (f"|{c[:8]}" if c else "") + (f"|{ad}" if ad else "")
-                ): arm_summary(cells[(template, m, s, c, ad)])
+                (f"{m}|{s}" + (f"|{c[:8]}" if c else "") + (f"|{ad}" if ad else "")): arm_summary(
+                    cells[(template, m, s, c, ad)]
+                )
                 for m, s, c, ad in arms_sorted
             },
             "comparisons": [

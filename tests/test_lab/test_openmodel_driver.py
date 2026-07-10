@@ -163,8 +163,9 @@ def test_sampler_api_failure_is_agent_infra():
 
 def test_sandbox_infra_overrides_subtype(monkeypatch):
     async def broken_sandbox(code, *, inputs=None, **kw):
-        return SandboxResult("Failed: the sandbox runtime is unavailable.",
-                             infra_error="docker_unavailable")
+        return SandboxResult(
+            "Failed: the sandbox runtime is unavailable.", infra_error="docker_unavailable"
+        )
 
     monkeypatch.setattr(omd, "_exec_sandboxed_python", broken_sandbox)
     run_py = ParsedTurn(text="", tool_calls=[("run_python", {"code": "print(1)"})])
@@ -181,9 +182,13 @@ def test_rejected_submit_salvages_on_exhaustion(monkeypatch):
 
     def reject_once(validators, max_rej, template_id, args, obs, n_rej, **kw):
         calls["n"] += 1
-        return ("the losing_side field does not match your records", []) if calls["n"] == 1 else (
-            None,
-            [],
+        return (
+            ("the losing_side field does not match your records", [])
+            if calls["n"] == 1
+            else (
+                None,
+                [],
+            )
         )
 
     monkeypatch.setattr(omd, "intercept_submit", reject_once)
@@ -221,11 +226,34 @@ def test_spend_meter_math_and_cap():
     with pytest.raises(SpendCapExceededError):
         capped.charge(1_000_000, 1_000_000)
 
+    strict = SpendMeter(0.13, 0.40, max_spend_usd=0.50)
+    with pytest.raises(SpendCapExceededError, match="before the paid call"):
+        strict.assert_can_sample(1_000_000, 1_000_000)
+    assert strict.prefill_tokens == strict.sampled_tokens == 0
+
+
+def test_solver_uses_shared_arm_meter():
+    meter = SpendMeter(0.13, 0.40, max_spend_usd=1.0)
+    s, _ = _solver(
+        [_SUBMIT],
+        prefill_per_mtok=0.13,
+        sample_per_mtok=0.40,
+        max_spend_usd=1.0,
+        spend_meter=meter,
+    )
+    s.solve(_Inst())
+    assert s.meter is meter and meter.spent_usd > 0
+
 
 def test_cap_halts_the_solve_loudly():
-    s, _ = _solver([_PROSE, _PROSE, _PROSE], tokens_per_message=200000,
-                   context_limit=10_000_000, prefill_per_mtok=1.0, sample_per_mtok=1.0,
-                   max_spend_usd=0.000001)
+    s, _ = _solver(
+        [_PROSE, _PROSE, _PROSE],
+        tokens_per_message=200000,
+        context_limit=10_000_000,
+        prefill_per_mtok=1.0,
+        sample_per_mtok=1.0,
+        max_spend_usd=0.000001,
+    )
     with pytest.raises(SpendCapExceededError):
         s.solve(_Inst())
 
@@ -277,9 +305,7 @@ def test_tinker_import_boundary_holds():
         "import sys; sys.modules['tinker'] = None; sys.modules['tinker_cookbook'] = None; "
         "import lab.openmodel_driver; print('boundary-ok')"
     )
-    out = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
-    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and "boundary-ok" in out.stdout, out.stderr[-500:]
 
 
@@ -341,7 +367,12 @@ def test_message_stream_capture_matches_exporter_contract(monkeypatch):
     assert flags == {"paste_mode": False, "think_tag": False, "n_assistant": 3}
     # experienced order: tool turn, its result, prose, nudge, submit, ack.
     assert [m["role"] for m in stream] == [
-        "assistant", "tool", "assistant", "tool", "assistant", "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
     ]
     first = stream[0]["content"]
     assert first[0] == {"type": "text", "text": "let me look"}
@@ -358,5 +389,9 @@ def test_message_stream_present_on_error_paths():
     s.solve(_Inst())
     assert s.trace_extras["result_subtype"] == "error_no_submit"
     assert [m["role"] for m in s.trace_extras["message_stream"]] == [
-        "assistant", "tool", "assistant", "tool", "assistant",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
     ]

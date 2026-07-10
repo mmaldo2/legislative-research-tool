@@ -290,6 +290,44 @@ class TestSeamAuditFixes:
                 structural_overlap_gate=False,
             )
 
+    def test_arm_spend_meter_reconstructs_only_matching_adapter_rows(self, tmp_path, monkeypatch):
+        import json
+
+        import lab.ablation as ablation
+
+        rows = [
+            {
+                "instance_id": "base",
+                "policy": {
+                    "backend": "tinker",
+                    "model": "Qwen/Qwen3.5-4B",
+                    "adapter_id": None,
+                },
+                "input_tokens": 100,
+                "output_tokens": 10,
+            },
+            {
+                "instance_id": "trained",
+                "policy": {
+                    "backend": "tinker",
+                    "model": "Qwen/Qwen3.5-4B",
+                    "adapter_id": "r5sft0-ep2",
+                },
+                "input_tokens": 900,
+                "output_tokens": 90,
+            },
+        ]
+        path = tmp_path / "cell.jsonl"
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
+        manifest = SimpleNamespace(cell_files=[path.name])
+        meter = ablation._arm_spend_meters(manifest, ["qwen35-4b"], None, 1.0)["qwen35-4b"]
+        assert (meter.prefill_tokens, meter.sampled_tokens) == (100, 10)
+
+        manifest.cell_files.append(path.name)
+        with pytest.raises(RuntimeError, match="duplicate cell_files"):
+            ablation._arm_spend_meters(manifest, ["qwen35-4b"], None, 1.0)
+
     def test_m2_analysis_twin_classification(self):
         from lab.experiments.lift_analysis import _classify_row
 

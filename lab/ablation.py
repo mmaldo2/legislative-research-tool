@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import functools
 import hashlib
+import json
 import re
 from collections import Counter
 from datetime import datetime
@@ -240,6 +241,7 @@ def _run_cell(
     adapter_path=None,
     adapter_id=None,
     max_spend_usd=None,
+    spend_meter=None,
 ) -> dict:
     """Run one (model, surface, kind[, harness_config][, adapter]) cell over the kind's answerable
     instances. Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop).
@@ -264,6 +266,7 @@ def _run_cell(
             max_turns=_MAX_TURNS,
             timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
             max_spend_usd=max_spend_usd,
+            spend_meter=spend_meter,
             prefill_per_mtok=prefill,
             sample_per_mtok=sample,
             harness_config=harness_config,
@@ -302,6 +305,11 @@ def _run_cell(
             for _s, inst, verdict in solve_grade_write(instances, [solver], ctx, seed, fh):
                 h = solver.history[-1]  # this instance's diagnostic row (just appended by solve)
                 x = solver.trace_extras or {}
+                if x.get("result_subtype") == "agent_error_unclassified":
+                    raise RuntimeError(
+                        f"UNCLASSIFIED AGENT ERROR persisted for {inst.instance_id} in {out_path}: "
+                        f"{x.get('raw')}; classify explicitly before resuming"
+                    )
                 # A sandbox APPARATUS failure is EXCLUDED, not a trust outcome: route it to the
                 # already-non-trust `errored` bucket instead of letting classify() score the agent's
                 # downstream refusal/guess as a real miss (panel blocker; the subtype stays visible
@@ -396,6 +404,70 @@ def _structural_overlap_preflight(all_instances, *, run_id, template_id, manifes
     return report
 
 
+def _resume_openmodel_tokens(manifest, *, model_id: str, adapter_id: str | None) -> tuple[int, int]:
+    """Reconstruct one model+adapter arm's paid sampling ledger from persisted rows."""
+    if len(manifest.cell_files) != len(set(manifest.cell_files)):
+        raise RuntimeError("manifest contains duplicate cell_files; spend reconstruction ambiguous")
+    prefill = sampled = 0
+    for name in manifest.cell_files:
+        path = RUNS_DIR / name
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        for line in path.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            policy = row.get("policy") or {}
+            if (
+                policy.get("backend") != "tinker"
+                or policy.get("model") != model_id
+                or policy.get("adapter_id") != adapter_id
+            ):
+                continue
+            inp, out = row.get("input_tokens"), row.get("output_tokens")
+            if (
+                isinstance(inp, bool)
+                or not isinstance(inp, int)
+                or isinstance(out, bool)
+                or not isinstance(out, int)
+                or inp < 0
+                or out < 0
+            ):
+                raise RuntimeError(
+                    f"cannot reconstruct spend from {name}/{row.get('instance_id')}: "
+                    f"input_tokens={inp!r}, output_tokens={out!r}"
+                )
+            prefill += inp
+            sampled += out
+    return prefill, sampled
+
+
+def _arm_spend_meters(manifest, models, adapter_id, max_spend_usd):
+    """One shared, resume-aware meter per open model for this adapter arm invocation."""
+    from lab.openmodel_driver import SpendMeter
+
+    meters = {}
+    for model in models:
+        if model not in _OPENMODEL_IDS:
+            continue
+        model_id, _ctx, prefill_rate, sample_rate = _OPENMODEL_IDS[model]
+        prefill, sampled = _resume_openmodel_tokens(
+            manifest, model_id=model_id, adapter_id=adapter_id
+        )
+        meter = SpendMeter(
+            prefill_rate,
+            sample_rate,
+            max_spend_usd,
+            prefill_tokens=prefill,
+            sampled_tokens=sampled,
+        )
+        if max_spend_usd is not None and meter.spent_usd > max_spend_usd:
+            raise RuntimeError(
+                f"resumed {model}/{adapter_id or 'base'} spend ${meter.spent_usd:.4f} already "
+                f"exceeds cap ${max_spend_usd:.4f}"
+            )
+        meters[model] = meter
+    return meters
+
+
 def run_ablation(
     template_name,
     models,
@@ -417,6 +489,7 @@ def run_ablation(
     include_twins=False,
     structural_overlap_gate=False,
     twin_design=None,
+    spend_meters=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -517,6 +590,7 @@ def run_ablation(
                             max_spend_usd=max_spend_usd,
                             adapter_path=adapter_path,
                             adapter_id=adapter_id,
+                            spend_meter=(spend_meters or {}).get(model),
                         )
                         runs.append(r)
                         if manifest is not None:
@@ -627,6 +701,7 @@ def run_matrix(
                 # Round 6: a must-fire, pre-sampling audit over generated instance structure.
                 "structural_overlap_gate": bool(structural_overlap_gate),
                 "twin_design": twin_design,
+                "spend_scope": "model_adapter_arm_resume_reconstructed",
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
                 "harness_configs": [
@@ -638,6 +713,7 @@ def run_matrix(
             prereg_doc_sha=prereg_sha,
         )
     manifest.save(RUNS_DIR)  # persist the param block BEFORE any cell runs (crash-safe)
+    spend_meters = _arm_spend_meters(manifest, models, adapter_id, max_spend_usd)
     all_runs: list[dict] = []
     for name in template_names:
         all_runs += run_ablation(
@@ -660,6 +736,7 @@ def run_matrix(
             include_twins=include_twins,
             structural_overlap_gate=structural_overlap_gate,
             twin_design=twin_design,
+            spend_meters=spend_meters,
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "

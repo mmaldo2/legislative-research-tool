@@ -436,7 +436,27 @@ def _classify_agent_error(reason: str) -> str:
         return "error_max_turns"
     if "budget" in r or "max cost" in r or "cost limit" in r:
         return "error_max_budget"
-    return "agent_infra"
+    apparatus = (
+        "authentication",
+        "unauthorized",
+        "connection reset",
+        "connection refused",
+        "network error",
+        "transport error",
+        "billing",
+        "credit",
+        "rate limit",
+        "overloaded",
+        "service unavailable",
+        "internal server error",
+        "401",
+        "402",
+        "429",
+        "error result: success",  # observed SDK billing-block anomaly
+    )
+    if any(phrase in r for phrase in apparatus):
+        return "agent_infra"
+    return "agent_error_unclassified"
 
 
 def _model_matches(served: str, pinned: str) -> bool:

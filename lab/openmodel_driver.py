@@ -87,8 +87,7 @@ class SpendMeter:
     @property
     def spent_usd(self) -> float:
         return (
-            self.prefill_tokens * self.prefill_per_mtok
-            + self.sampled_tokens * self.sample_per_mtok
+            self.prefill_tokens * self.prefill_per_mtok + self.sampled_tokens * self.sample_per_mtok
         ) / 1_000_000
 
     def charge(self, prefill: int, sampled: int) -> None:
@@ -98,6 +97,21 @@ class SpendMeter:
             raise SpendCapExceededError(
                 f"sampling spend ${self.spent_usd:.2f} exceeds --max-spend "
                 f"${self.max_spend_usd:.2f}; halting (operator decision required)"
+            )
+
+    def assert_can_sample(self, prefill: int, max_sampled: int) -> None:
+        """Conservative pre-call ceiling: reserve the entire possible sampled turn."""
+        if self.max_spend_usd is None:
+            return
+        projected = (
+            self.spent_usd
+            + (prefill * self.prefill_per_mtok + max_sampled * self.sample_per_mtok) / 1_000_000
+        )
+        if projected > self.max_spend_usd:
+            raise SpendCapExceededError(
+                f"next sample could raise arm spend from ${self.spent_usd:.4f} to "
+                f"${projected:.4f}, above --max-spend ${self.max_spend_usd:.4f}; "
+                f"halting before the paid call"
             )
 
 
@@ -211,6 +225,7 @@ class OpenModelSolver:
         max_turns: int = 14,
         timeout_s: float | None = None,
         max_spend_usd: float | None = None,
+        spend_meter: SpendMeter | None = None,
         prefill_per_mtok: float = 0.0,
         sample_per_mtok: float = 0.0,
         system_prompt: str | None = None,
@@ -230,7 +245,18 @@ class OpenModelSolver:
         self._validators = resolve_validators(self.harness_config)
         self._scaffolds = resolve_scaffolds(self.harness_config)
         self._mechanisms_module_hash = mechanisms_module_hash()
-        self.meter = SpendMeter(prefill_per_mtok, sample_per_mtok, max_spend_usd)
+        if spend_meter is not None:
+            expected = (prefill_per_mtok, sample_per_mtok, max_spend_usd)
+            actual = (
+                spend_meter.prefill_per_mtok,
+                spend_meter.sample_per_mtok,
+                spend_meter.max_spend_usd,
+            )
+            if actual != expected:
+                raise ValueError(f"shared spend meter mismatch: {actual!r} != {expected!r}")
+            self.meter = spend_meter
+        else:
+            self.meter = SpendMeter(prefill_per_mtok, sample_per_mtok, max_spend_usd)
         self._renderer = renderer
         self._sample_fn = sample_fn
         self.trace_extras: dict | None = None
@@ -367,6 +393,7 @@ class OpenModelSolver:
                 # terminal, NEVER silent truncation: recorded tokens == experienced tokens.
                 return _salvaged("error_context_overflow")
             try:
+                self.meter.assert_can_sample(len(prompt_tokens), self.max_new_tokens)
                 remaining = None if deadline is None else max(deadline - time.monotonic(), 1.0)
                 if remaining is not None:
                     sampled = await asyncio.wait_for(

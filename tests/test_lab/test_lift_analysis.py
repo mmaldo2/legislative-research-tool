@@ -296,6 +296,29 @@ def test_load_run_missing_manifest(tmp_path):
         la.load_run("nope", runs_dir=tmp_path)
 
 
+def test_load_run_rejects_unclassified_agent_errors(tmp_path):
+    mdl = "claude-sonnet-4-6"
+    _write_run(
+        tmp_path,
+        "unknown",
+        [
+            (
+                "ablation_unknown_a.jsonl",
+                [
+                    _trace_row(
+                        "lift.t:1",
+                        mdl,
+                        "ours",
+                        subtype="agent_error_unclassified",
+                    )
+                ],
+            )
+        ],
+    )
+    with pytest.raises(RuntimeError, match="UNCLASSIFIED AGENT ERROR"):
+        la.load_run("unknown", runs_dir=tmp_path)
+
+
 def test_load_run_rejects_foreign_model_drift(tmp_path):
     """A genuine served-model swap (e.g. a freshly-released Sonnet 5 aliased in) must HARD-ERROR the
     analysis, never be silently averaged into the pre-registered comparison."""

@@ -91,6 +91,7 @@ def test_classify_agent_error_turns_budget_vs_infra():
     assert _classify_agent_error("Claude Code returned an error result: success") == "agent_infra"
     assert _classify_agent_error("Connection reset by peer") == "agent_infra"
     assert _classify_agent_error("401 authentication_error") == "agent_infra"
+    assert _classify_agent_error("brand-new SDK failure wording") == "agent_error_unclassified"
 
 
 def test_model_matches_alias_snapshot_equivalence():
