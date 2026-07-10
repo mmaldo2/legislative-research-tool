@@ -1,0 +1,59 @@
+{
+  "run_id": "pre45ms",
+  "params": {
+    "templates": [
+      "lift_member_summary"
+    ],
+    "models": [
+      "haiku",
+      "sonnet",
+      "opus"
+    ],
+    "surfaces": [
+      "ours",
+      "web"
+    ],
+    "n": 40,
+    "repeats": 3,
+    "max_turns": 20,
+    "max_turns_web": 30,
+    "max_budget_usd": 3.5,
+    "timeout_s": 300.0,
+    "sandbox_image": "python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf",
+    "backend": "agent-sdk",
+    "exclude": [
+      "opus:ours"
+    ]
+  },
+  "rollout_seed": 42,
+  "prereg_doc_sha": "9fe4ffbb2871877592c0f008efaae57caa8d5192",
+  "grading_contract_hash": "e5a1df2b4dc9b067bd63051f64d3b4606de983b4523891afbef917424f0f85b7",
+  "content_hash": "aa61268f046eb13a303543d74c5c195c26f41c4356879845768f5d4bad27bbf3",
+  "dataset_fingerprint": {
+    "vote_events": 13848,
+    "vote_records": 5399568,
+    "people": 1541,
+    "sessions": 10,
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_vote_date": "2026-06-24",
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00"
+  },
+  "cell_files": [
+    "ablation_pre45ms_haiku_ours_all_2026-06-29_224045_305027.jsonl",
+    "ablation_pre45ms_haiku_ours_all_2026-06-29_230725_508931.jsonl",
+    "ablation_pre45ms_haiku_ours_all_2026-06-29_233535_825682.jsonl",
+    "ablation_pre45ms_haiku_web_all_2026-06-30_153335_750113.jsonl",
+    "ablation_pre45ms_haiku_web_all_2026-06-30_173237_745210.jsonl",
+    "ablation_pre45ms_haiku_web_all_2026-06-30_192737_940452.jsonl",
+    "ablation_pre45ms_sonnet_ours_all_2026-06-30_212744_833397.jsonl",
+    "ablation_pre45ms_sonnet_ours_all_2026-06-30_221735_184099.jsonl",
+    "ablation_pre45ms_sonnet_ours_all_2026-06-30_225327_989093.jsonl",
+    "ablation_pre45ms_sonnet_web_all_2026-06-30_232729_253107.jsonl",
+    "ablation_pre45ms_sonnet_web_all_2026-07-01_004851_656460.jsonl",
+    "ablation_pre45ms_sonnet_web_all_2026-07-01_011150_298834.jsonl",
+    "ablation_pre45ms_opus_web_all_2026-07-01_011246_746019.jsonl",
+    "ablation_pre45ms_opus_web_all_2026-07-01_011351_745098.jsonl",
+    "ablation_pre45ms_opus_web_all_2026-07-01_011452_478295.jsonl"
+  ]
+}

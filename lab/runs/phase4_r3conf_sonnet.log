@@ -1,0 +1,22 @@
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_briefing5_118house]: 20 answerable (all=20) (seed=4310); models=['sonnet'] surfaces=['ours'] repeats=3
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=450.0s | backend=agent-sdk
+  envelope: ~3 cells / ~60 rollouts (<= $210 hard cap; watch for a runaway web cell)
+
+  [sonnet  ours all      baseline     rep1] acc=  90% halluc=   5% over_ref=   0% fmt_fail=   0% err=   5% retr= 100% lat=338s cost=$0.85
+  [sonnet  ours all      baseline     rep2] acc=  95% halluc=   5% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=323s cost=$0.85
+  [sonnet  ours all      baseline     rep3] acc= 100% halluc=   0% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=313s cost=$0.85
+  [sonnet  ours all      scaffold-psgc-v1 rep1] acc=  90% halluc=  10% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=322s cost=$0.79
+  [sonnet  ours all      scaffold-psgc-v1 rep2] acc= 100% halluc=   0% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=290s cost=$0.78
+  [sonnet  ours all      scaffold-psgc-v1 rep3] acc= 100% halluc=   0% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=285s cost=$0.79
+
+=== TRUST-WEIGHTED SUMMARY (mean [min-max] over repeats) ===
+  the moat lives in HALLUCINATION on the SWITCHER subset (confident-wrong)
+
+  sonnet:
+    all      ours: acc=  96% [  90%- 100%]  halluc=   3% [   0%-  10%]  over_ref=   0% [   0%-   0%]  fmt_fail=   0% [   0%-   0%]  err=   1% [   0%-   5%]  retr= 100%
+
+  the SWITCHER halluc rate is the moat; the control should ~tie (web's current default is RIGHT there). A switcher gap WITHOUT control-parity => a confound, not a moat.
+  n_eff ~= the switcher CLUSTER count — READ TRACES + the per-switcher rows first.
+
+  manifest: lab\runs\manifest_r3conf.json (6 cell files across 1 templates)

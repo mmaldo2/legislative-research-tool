@@ -1,0 +1,9 @@
+{
+ "tool": "submit_answer",
+ "arguments": {
+  "yea": 400,
+  "nay": 745,
+  "other": 65
+ },
+ "result": "{\"status\": \"recorded\", \"note\": \"Answer recorded. You are finished \\u2014 do not call any more tools; end your turn now.\"}"
+}

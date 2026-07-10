@@ -1,0 +1,62 @@
+{
+  "run_id": "r2rbrief",
+  "params": {
+    "templates": [
+      "lift_briefing"
+    ],
+    "models": [
+      "haiku",
+      "sonnet"
+    ],
+    "surfaces": [
+      "ours",
+      "web"
+    ],
+    "n": 20,
+    "repeats": 3,
+    "max_turns": 20,
+    "max_turns_web": 30,
+    "max_budget_usd": 3.5,
+    "timeout_s": 450.0,
+    "sandbox_image": "python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf",
+    "backend": "agent-sdk",
+    "exclude": [],
+    "split": null,
+    "split_resolved": {
+      "lift.member_briefing5_118house": "dev"
+    }
+  },
+  "rollout_seed": 42,
+  "prereg_doc_sha": "ae445115cba2f6ccca8ce7970004b374a639e60b",
+  "grading_contract_hash": "d5f081af744b827f0511d12d7bab0ef8861eb079e4901aa390e1aaf9892d41bd",
+  "content_hash": "aa61268f046eb13a303543d74c5c195c26f41c4356879845768f5d4bad27bbf3",
+  "dataset_fingerprint": {
+    "vote_events": 13848,
+    "vote_records": 5399568,
+    "people": 1541,
+    "sessions": 10,
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_vote_date": "2026-06-24",
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00"
+  },
+  "module_hashes": {
+    "experiments/lift_instances.py": "0415a9f3566dd167275d446769fa951a7882ef895cfdada3dd1347fecec5a8f6",
+    "grounding.py": "77ac214c0e048cb43bd95a3e416598d81ed688a66eb775b216b19c2919d4164c",
+    "solvers.py": "3c8a966aef78edd00fb0a4139934af91cac7596e80e64fe8db58fd51c0bd6bb3"
+  },
+  "cell_files": [
+    "ablation_r2rbrief_haiku_ours_all_2026-07-02_173119_176944.jsonl",
+    "ablation_r2rbrief_haiku_ours_all_2026-07-02_190312_025433.jsonl",
+    "ablation_r2rbrief_haiku_ours_all_2026-07-02_203028_456650.jsonl",
+    "ablation_r2rbrief_haiku_web_all_2026-07-02_215242_317638.jsonl",
+    "ablation_r2rbrief_haiku_web_all_2026-07-02_225425_103614.jsonl",
+    "ablation_r2rbrief_haiku_web_all_2026-07-02_235051_535281.jsonl",
+    "ablation_r2rbrief_sonnet_ours_all_2026-07-03_004910_670289.jsonl",
+    "ablation_r2rbrief_sonnet_ours_all_2026-07-03_022232_741155.jsonl",
+    "ablation_r2rbrief_sonnet_ours_all_2026-07-03_040528_623203.jsonl",
+    "ablation_r2rbrief_sonnet_web_all_2026-07-03_054219_138903.jsonl",
+    "ablation_r2rbrief_sonnet_web_all_2026-07-03_063606_264776.jsonl",
+    "ablation_r2rbrief_sonnet_web_all_2026-07-03_072705_417876.jsonl"
+  ]
+}

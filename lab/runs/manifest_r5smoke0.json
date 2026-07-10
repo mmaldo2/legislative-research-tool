@@ -1,0 +1,76 @@
+{
+  "run_id": "r5smoke0",
+  "params": {
+    "templates": [
+      "lift_covoting"
+    ],
+    "models": [
+      "qwen35-4b"
+    ],
+    "surfaces": [
+      "ours"
+    ],
+    "n": 2,
+    "repeats": 1,
+    "include_twins": true,
+    "max_turns": 20,
+    "max_turns_web": 30,
+    "max_budget_usd": 3.5,
+    "timeout_s": 600.0,
+    "sandbox_image": "python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf",
+    "backend": "agent-sdk",
+    "exclude": [],
+    "split": "dev",
+    "train_split": "train",
+    "max_spend_usd": 1.0,
+    "adapter_id": null,
+    "harness_configs": [
+      {
+        "config_id": "scaffold-psgc-v1",
+        "config_hash": "1270f449285ba0034d8e9738618b48d5987d16588e04889f1c90f8ea68337d15"
+      }
+    ],
+    "split_resolved": {
+      "lift.covoting_118house": "dev"
+    },
+    "train_split_resolved": {
+      "lift.covoting_118house": "train"
+    },
+    "data_state": {
+      "rebuild_ts": "2026-07-07T22:35:15-07:00",
+      "person_party_spans_rows": 7636,
+      "overrides_applied": 5
+    }
+  },
+  "rollout_seed": 4509,
+  "prereg_doc_sha": null,
+  "grading_contract_hash": "3eef3a7e3d40e413ab53658b61e9d42da4108f8d5d1862d312ed47084f716a40",
+  "content_hash": "d731706adcd9635d0460a19aed0c05700c0b099094298beec3b0ec16d89a9c3e",
+  "dataset_fingerprint": {
+    "vote_events": 13848,
+    "vote_records": 5399568,
+    "people": 1541,
+    "sessions": 10,
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_vote_date": "2026-06-24",
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00"
+  },
+  "module_hashes": {
+    "experiments/lift_instances.py": "b700667195b9e50d8476c3aeefa5bc1e31bee5c315fa55e59b6392f7ef342cf7",
+    "grounding.py": "dea6c3b843865eb32b9a3c4165c879e4bfa3d720e10e491b7a41d3632fe3cfa7",
+    "solvers.py": "655bcd31d1a1d59d04de66153287aa12fe44fa0b2786b925014b9619d7773eb5",
+    "harness_frame.py": "249ad6f550244d918032e737ba82d6070c1c73ea8686d679d95cb20f842ba230",
+    "harness_mechanisms.py": "a0595b7c17b9bcaa04375ba5ab6c6177a2ab99c81af6a3f923f35cdaeb343a82",
+    "openmodel_driver.py": "3bd1ecf951003924c946bccffd1c0c7d52dd630fbe5b8859b2254b162abe3433",
+    "experiments/train_split.py": "4ced213c91549f1a643f25a848cb41458fbdffcf6e64767deaa10360ab462ccf",
+    "experiments/sft_corpus.py": "1446ecda5149e30d9795b4543fd471c6ad4625df8495cd981e2db3ad858a9f16",
+    "experiments/tinker_runs.py": "de83f0a6cf650219148203db029d1dfd645d8a32cdad78a9a738d84527a75c11",
+    "ablation.py": "06be43ed786f57fa369c2d7d7052c9c01e973380da5835e3f0d4f4770f6009bd",
+    "experiments/arm_registry.py": "08552506c627f49960affe140ebe61719fcd744692301180141a7850cb5752a6"
+  },
+  "cell_files": [
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-07_225810_320678.jsonl",
+    "ablation_r5smoke0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-07_230056_239255.jsonl"
+  ]
+}

@@ -16,8 +16,12 @@ RUN_ID = "r5gate0"
 PREREG_SHA = "f30f6c969e87a6d76f3f53cfe894ed434391d7d5"  # REV 5.2-SFT blob
 GATE_SEED = 4530  # REV 5.2 §4: dev-EVAL, identical across arms
 TEMPLATES = ["lift_covoting", "lift_pairwise2", "lift_party_at_vote", "lift_briefing"]
-ADAPTER_PATH = "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/sampler_weights/r5sft0-ep2"
+# seam-audit M8: resolved from the registry now that r5sft0-ep2 is registered (run_matrix
+# also asserts the pair — belt and braces).
+from lab.experiments.arm_registry import adapter as _adapter  # noqa: E402
+
 ADAPTER_ID = "r5sft0-ep2"  # probe-selected (12/16 vs ep1 10/16; twins 9/9) — REV 5.2 §7
+ADAPTER_PATH = _adapter(ADAPTER_ID)["tinker_path"]
 
 
 def _arm(trained: bool) -> None:

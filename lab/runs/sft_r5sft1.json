@@ -1,0 +1,40 @@
+{
+  "checkpoints": [
+    [
+      1,
+      "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/sampler_weights/r5sft1-ep1",
+      null,
+      "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/weights/r5sft1-state-ep1"
+    ],
+    [
+      2,
+      "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/sampler_weights/r5sft1-ep2",
+      null,
+      "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/weights/r5sft1-state-ep2"
+    ],
+    [
+      3,
+      "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/sampler_weights/r5sft1-ep3",
+      null,
+      "tinker://2658f1bb-4f52-5f0f-8219-55805d8a6640:train:0/weights/r5sft1-state-ep3"
+    ]
+  ],
+  "meta": {
+    "model": "Qwen/Qwen3.5-4B",
+    "n_datums": 1917,
+    "n_tokens": 37467844,
+    "corpus_hash": [
+      "357da57fcbc16cb0035b50f3aa75d32ab939c746573e08481c0639f6917f09ad",
+      "47121613a0193c55e2e6881c842f1cecbc17641e5e31045c64d5391c8326bf24",
+      "f5343f175621265f2a36100c60d4e0d6463f6785fb9b0ad78ff691624bb6c0e1",
+      "0ab82eabbc8c3551e535c66538a86d6ad166643e48d1f0023fbc6c964efe7c8b",
+      "2244351fa888ac44217a87fe6cc212392f9531e8dc8debd055caf4c1f2656803",
+      "d81cd861c388aad04f9af63fa87df7ceecd91a76266a6f302c2a632f31a3109c"
+    ]
+  },
+  "lr": 0.0004905250962784578,
+  "epochs": 3,
+  "batch_size": 16,
+  "lora_rank": 32,
+  "projected_usd": 75.31036644
+}

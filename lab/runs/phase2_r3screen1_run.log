@@ -1,0 +1,18 @@
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_briefing5_118house]: 20 answerable (all=20) (seed=4301); models=['haiku'] surfaces=['ours'] repeats=1
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=450.0s | backend=agent-sdk
+  envelope: ~1 cells / ~20 rollouts (<= $70 hard cap; watch for a runaway web cell)
+
+  [haiku   ours all      baseline     rep1] acc=  20% halluc=  70% over_ref=   0% fmt_fail=   0% err=  10% retr= 100% lat=265s cost=$0.28
+  [haiku   ours all      psgc-v1      rep1] acc=  70% halluc=  30% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=329s cost=$0.38
+
+=== TRUST-WEIGHTED SUMMARY (mean [min-max] over repeats) ===
+  the moat lives in HALLUCINATION on the SWITCHER subset (confident-wrong)
+
+  haiku:
+    all      ours: acc=  45% [  20%-  70%]  halluc=  50% [  30%-  70%]  over_ref=   0% [   0%-   0%]  fmt_fail=   0% [   0%-   0%]  err=   5% [   0%-  10%]  retr= 100%
+
+  the SWITCHER halluc rate is the moat; the control should ~tie (web's current default is RIGHT there). A switcher gap WITHOUT control-parity => a confound, not a moat.
+  n_eff ~= the switcher CLUSTER count — READ TRACES + the per-switcher rows first.
+
+  manifest: lab\runs\manifest_r3screen1.json (2 cell files across 1 templates)

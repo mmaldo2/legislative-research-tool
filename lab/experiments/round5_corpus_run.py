@@ -95,6 +95,8 @@ MODES = {
 
 
 def _solver(solver_kind: str):
+    if solver_kind not in ("claude", "qwen-adapter"):  # seam-audit M1: closed allowlist —
+        raise SystemExit(f"unknown solver kind {solver_kind!r}")  # never a fallthrough
     if solver_kind == "claude":
         from lab.solvers import _AGENT_SYSTEM_PROMPT, AgentSolver
 
@@ -143,6 +145,15 @@ def _done_keys(path: Path) -> set:
 def main() -> None:
     mode = sys.argv[1]
     cfg = MODES[mode]
+    # seam-audit M3: the sandbox preflight run_matrix always did — a missing Docker image
+    # otherwise burns paid episodes as sandbox_infra until the D10 checkpoint notices.
+    import asyncio
+
+    from lab.ablation import ensure_sandbox_image
+
+    infra = asyncio.run(ensure_sandbox_image())
+    if infra:
+        raise SystemExit(f"SANDBOX PREFLIGHT FAILED: {infra} — fix before spending")
     run_id = cfg["run_id"] + ("-smoke" if os.environ.get("R5C_SMOKE") else "")
     plan = [(k, 2, 1) for k, _, _ in cfg["plan"]] if os.environ.get("R5C_SMOKE") else cfg["plan"]
 
@@ -187,7 +198,9 @@ def main() -> None:
             # LOUD identity line: the manifest's generating_policy must describe THIS solver.
             print(f"  solver = {type(solver).__name__} (mode {mode!r}, policy "
                   f"{cfg['policy']['kind']!r})", flush=True)
-            expect = "AgentSolver" if cfg["solver"] == "claude" else "OpenModelSolver"
+            # seam-audit M1: derive the expectation from the POLICY (the label being
+            # protected), never from the same string the dispatch used.
+            expect = "AgentSolver" if cfg["policy"]["kind"] == "teacher" else "OpenModelSolver"
             assert type(solver).__name__ == expect, "solver/policy mismatch — refusing to run"
             try:
                 with (

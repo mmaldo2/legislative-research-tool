@@ -95,6 +95,13 @@ def recompute_mismatch(template_id: str, answer: dict, records: list[dict]) -> l
     recompute = _RECOMPUTERS.get(template_id)
     if recompute is None or not isinstance(answer, dict) or not answer:
         return None
+    # seam-audit L1: SET-shaped templates are DECLARED un-evaluable by this mechanism
+    # (REV 5.0 §2 / REV 5.2 record) — previously an emergent no-op via key-in-set
+    # accidents; now explicit, pinned, and immune to the latent derived[k]-on-a-set crash.
+    from lab.grounding import _SET_SHAPED  # read-only, same import discipline as above
+
+    if template_id in _SET_SHAPED:
+        return None
     coerced = {k: _as_int(v) for k, v in answer.items()}
     best: list[str] | None = None
     for params in _candidate_scopes(records):

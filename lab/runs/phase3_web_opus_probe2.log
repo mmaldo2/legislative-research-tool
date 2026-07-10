@@ -1,0 +1,15 @@
+  sandbox image ready: python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+ABLATION pass 2 [lift.member_summary_118house]: 2 answerable (all=2) (seed=42); models=['opus'] surfaces=['web'] repeats=1
+  caps: max_turns=20(ours)/30(web) max_budget_usd=$3.5 timeout=300.0s | backend=agent-sdk
+  envelope: ~1 cells / ~2 rollouts (<= $7 hard cap; watch for a runaway web cell)
+
+  [opus    web  all      rep1] acc= 100% halluc=   0% over_ref=   0% fmt_fail=   0% err=   0% retr= 100% lat=72s cost=$0.60
+
+=== TRUST-WEIGHTED SUMMARY (mean [min-max] over repeats) ===
+  the moat lives in HALLUCINATION on the SWITCHER subset (confident-wrong)
+
+  opus:
+    all      web : acc= 100% [ 100%- 100%]  halluc=   0% [   0%-   0%]  over_ref=   0% [   0%-   0%]  fmt_fail=   0% [   0%-   0%]  err=   0% [   0%-   0%]  retr= 100%
+
+  the SWITCHER halluc rate is the moat; the control should ~tie (web's current default is RIGHT there). A switcher gap WITHOUT control-parity => a confound, not a moat.
+  n_eff ~= the switcher CLUSTER count — READ TRACES + the per-switcher rows first.

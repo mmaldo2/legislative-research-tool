@@ -1,0 +1,9 @@
+AGENT run: template lead_sponsor_outcomes, n=3, seed=42, model=claude-haiku-4-5
+  pass 3/3 (answerable 3/3, refusal 0/0)  mean_score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:P000588  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:T000460  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:C000243  score=1.00
+  diagnostics: format-fail (never-submitted/non-canonical/error) 0/3; agent-errors 0; passes with NO retrieval 0
+  SDK result subtypes: success=3
+  no name-collision ambiguity in this sample
+(measurement — no invariant asserted for a non-deterministic agent)

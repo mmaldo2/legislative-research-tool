@@ -172,3 +172,74 @@ class TestPairScopes:
         scopes = _candidate_scopes(self._records()[:3])  # one member only
         assert all("person_a" not in s for s in scopes)
         assert scopes[0]["person_id"] == "A1"
+
+
+class TestSeamAuditFixes:
+    """Seam-audit close-out (2026-07-09): must-fire tests for the H1/H2/H3/M2/L1/L2 fixes."""
+
+    def test_h1_resume_count_ignores_adapter_tagged_siblings(self):
+        from lab.ablation import _count_done
+
+        prefix = "ablation_r5gate0_covoting.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_"
+        files = [
+            prefix + "2026-07-09_010101_000001.jsonl",           # base rep (counts)
+            prefix + "r5sft0-ep2_2026-07-09_020202_000002.jsonl",  # sibling arm (must NOT)
+            prefix + "2026-07-09_030303_000003.jsonl",           # base rep (counts)
+        ]
+        assert _count_done(files, prefix) == 2
+        assert _count_done(files, prefix + "r5sft0-ep2_") == 1  # trained arm counts its own
+
+    def test_h3_policy_consistency_predicate(self):
+        from lab.experiments.sft_corpus import _policy_consistent
+
+        teacher = {"kind": "teacher", "model": "claude-sonnet-4-6"}
+        distill = {"kind": "self-distill", "adapter_id": "r4sft0-ep2"}
+        sonnet_row = {"model": "claude-sonnet-4-6", "adapter_id": None, "backend": "agent-sdk"}
+        qwen_row = {"model": "Qwen/Qwen3.5-4B", "adapter_id": "r4sft0-ep2", "backend": "tinker"}
+        assert _policy_consistent(sonnet_row, teacher)
+        assert _policy_consistent(qwen_row, distill)
+        assert not _policy_consistent(qwen_row, teacher)   # the r5teach1 lie, refused
+        assert not _policy_consistent(sonnet_row, distill)
+
+    def test_h2_registered_adapter_path_mismatch_refused(self):
+        import pytest as _pytest
+
+        from lab.ablation import run_matrix
+
+        with _pytest.raises(RuntimeError, match="registered"):
+            run_matrix(["lift_covoting"], ["qwen35-4b"], ["ours"], 1, 1, 1,
+                       run_id="x", adapter_id="r4sft0-ep2", adapter_path="tinker://wrong")
+        with _pytest.raises(RuntimeError, match="transposed|path tail"):
+            run_matrix(["lift_covoting"], ["qwen35-4b"], ["ours"], 1, 1, 1,
+                       run_id="x", adapter_id="ghost-ep9", adapter_path="tinker://also/wrong")
+
+    def test_m2_analysis_twin_classification(self):
+        from lab.experiments.lift_analysis import _classify_row
+
+        ok = {"result_subtype": "success", "is_refusal": True,
+              "verdict": {"subscores": {"format_valid": 1.0, "decision_correct": 1.0,
+                                        "answer_correct": None}}}
+        fab = {"result_subtype": "success", "is_refusal": True,
+               "verdict": {"subscores": {"format_valid": 1.0, "decision_correct": 0.0,
+                                         "answer_correct": 0.0}}}
+        assert _classify_row(ok) == "correct"
+        assert _classify_row(fab) == "hallucination"  # never over_refusal on a twin
+
+    def test_l1_set_shaped_mechanism_exemption_is_explicit(self):
+        from lab.harness_mechanisms import recompute_mismatch
+
+        assert recompute_mismatch("lift.covoting_118house", {"vote_event_ids": ["x"]}, []) is None
+        assert recompute_mismatch("lift.party_at_vote", {"party": "R"}, []) is None
+
+    def test_l2_every_nonexempt_lift_template_has_a_parsable_tool(self):
+        from lab.grounding import _OURS_TOOL_PARSERS, _RECOMPUTERS, GROUNDING_EXEMPT
+        from lab.solvers import TEMPLATE_TOOLS
+
+        for tid in _RECOMPUTERS:
+            if tid in GROUNDING_EXEMPT:
+                continue
+            tools = TEMPLATE_TOOLS.get(tid, [])
+            assert any(t in _OURS_TOOL_PARSERS for t in tools), (
+                f"{tid}: no provisioned tool is parser-reachable — grounding would be "
+                f"silently None everywhere (the next compact-tool-swap trap)"
+            )

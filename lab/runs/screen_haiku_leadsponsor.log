@@ -1,0 +1,18 @@
+AGENT run: template lead_sponsor_outcomes, n=12, seed=42, model=claude-haiku-4-5
+  pass 12/12 (answerable 12/12, refusal 0/0)  mean_score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:P000588  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:T000460  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:C000243  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:W000795  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:D000197  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:M001142  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:T000458  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:G000548  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:B001248  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:T000326  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:K000113  score=1.00
+    [PASS] answerable family2.lead_sponsor_outcomes:42:D000191  score=1.00
+  diagnostics: format-fail (never-submitted/non-canonical/error) 0/12; agent-errors 0; passes with NO retrieval 0
+  SDK result subtypes: success=12
+  no name-collision ambiguity in this sample
+(measurement — no invariant asserted for a non-deterministic agent)

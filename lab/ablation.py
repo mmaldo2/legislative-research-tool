@@ -160,6 +160,18 @@ def _partition_by_kind(instances) -> dict[str, list]:
     return by_kind
 
 
+def _count_done(cell_files, prefix: str) -> int:
+    """Resume rep-count for one cell. The char AFTER the prefix must be a timestamp digit —
+    a bare string-prefix count let a BASE arm count its adapter-tagged sibling's files
+    (`…psgc-v1-<hash8>_` is a string prefix of `…psgc-v1-<hash8>_r5sft0-ep2_…`) and silently
+    skip pre-registered paid reps (seam audit H1, 2026-07-09). Adapter/config tags start
+    with letters; timestamps with the year digit — the discriminator is total."""
+    return sum(
+        1 for f in cell_files
+        if f.startswith(prefix) and len(f) > len(prefix) and f[len(prefix)].isdigit()
+    )
+
+
 def _draw_cells(all_instances, include_twins: bool) -> dict[str, list]:
     """Round 5 (plan D12): the cell draw, twin-inclusive on request. Round 4's gap: the draw
     was answerable-only, so gate arms measured refusal behavior NOWHERE and twins had to be
@@ -427,7 +439,7 @@ def run_ablation(
                     slug = template.template_id.split(".")[-1] + "."
                     prefix = f"ablation_{run_id}_{slug}{cell}_" if run_id else None
                     done = (
-                        sum(1 for f in manifest.cell_files if f.startswith(prefix))
+                        _count_done(manifest.cell_files, prefix)
                         if (manifest is not None and prefix)
                         else 0
                     )
@@ -492,6 +504,24 @@ def run_matrix(
     files deterministically. `resume=True` LOADS an existing manifest and continues (run_ablation
     skips reps already recorded) -- so an interrupted long run re-launches and picks up where it
     stopped. Returns the concatenated per-cell records."""
+    # seam-audit H2: a REGISTERED adapter_id must point at its registered weights — the
+    # id names the arm in cell tags, rows, and analyses; the path selects what actually
+    # runs. Unregistered ids (checkpoint probes on fresh lineages) pass with a shape check.
+    if adapter_id is not None:
+        from lab.experiments.arm_registry import ADAPTERS  # lazy: avoid import cycles
+
+        if adapter_id in ADAPTERS:
+            expected = ADAPTERS[adapter_id]["tinker_path"]
+            if adapter_path != expected:
+                raise RuntimeError(
+                    f"adapter_id {adapter_id!r} is registered to {expected!r} but "
+                    f"adapter_path={adapter_path!r} — refusing a mislabeled arm"
+                )
+        elif not (adapter_path or "").endswith(f"/{adapter_id}"):
+            raise RuntimeError(
+                f"unregistered adapter_id {adapter_id!r} does not match its path tail "
+                f"({adapter_path!r}) — transposed argv? Refusing."
+            )
     manifest = None
     if resume:
         try:
@@ -520,6 +550,7 @@ def run_matrix(
                 "train_split": train_split,  # Round 4 orthogonal channel (None pre-round-4)
                 "max_spend_usd": max_spend_usd,
                 "adapter_id": adapter_id,  # per-arm value recorded per invocation (gate arms)
+                "adapter_path": adapter_path,  # seam-audit H2: the weights, in provenance
                 # Round 3 run-level config provenance (per-row lives in policy; this is the
                 # manifest's own record of WHICH arms ran under this run_id).
                 "harness_configs": [
