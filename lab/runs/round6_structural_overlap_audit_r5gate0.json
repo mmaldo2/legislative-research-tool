@@ -1,0 +1,632 @@
+{
+  "axes": {
+    "construction_pattern": {
+      "examples": [
+        {
+          "candidate_instances": [
+            "lift.covoting_118house:4530:refusal:A000148:00",
+            "lift.covoting_118house:4530:refusal:A000369:01",
+            "lift.covoting_118house:4530:refusal:A000372:02",
+            "lift.covoting_118house:4530:refusal:B000825:03",
+            "lift.covoting_118house:4530:refusal:B001224:04",
+            "lift.covoting_118house:4530:refusal:B001282:05",
+            "lift.covoting_118house:4530:refusal:B001291:06"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:A000055:00",
+            "lift.covoting_118house:4520:refusal:A000370:01",
+            "lift.covoting_118house:4520:refusal:A000375:02",
+            "lift.covoting_118house:4520:refusal:A000376:03",
+            "lift.covoting_118house:4520:refusal:A000379:04",
+            "lift.covoting_118house:4520:refusal:A000380:05",
+            "lift.covoting_118house:4520:refusal:B000490:06",
+            "lift.covoting_118house:4520:refusal:B000574:07",
+            "lift.covoting_118house:4520:refusal:B000668:08",
+            "lift.covoting_118house:4520:refusal:B000740:09"
+          ],
+          "value": "lift.covoting_118house|across the roll-call votes on bills and resolutions in the 118th house of representatives (any question type), on which roll calls did <real-member> and <fictional-person> cast opposing recorded votes (one voted yea, the other nay)? list the vote_event_ids (an empty list if none)."
+        },
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0000",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0001",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0002",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0003",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0004",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0005",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0006"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0000",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0001",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0002",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0003",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0004",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0005",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0006",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0007",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0008",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0009"
+          ],
+          "value": "lift.member_briefing5_118house|compile a voting briefing for <fictional-person> covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        },
+        {
+          "candidate_instances": [
+            "lift.pairwise2_118house:4530:refusal:NX-4530-0000",
+            "lift.pairwise2_118house:4530:refusal:NX-4530-0001",
+            "lift.pairwise2_118house:4530:refusal:NX-4530-0002",
+            "lift.pairwise2_118house:4530:refusal:NX-4530-0003",
+            "lift.pairwise2_118house:4530:refusal:NX-4530-0004",
+            "lift.pairwise2_118house:4530:refusal:NX-4530-0005",
+            "lift.pairwise2_118house:4530:refusal:NX-4530-0006"
+          ],
+          "reference_instances": [
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0000",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0001",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0002",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0003",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0004",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0005",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0006",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0007",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0008",
+            "lift.pairwise2_118house:4520:refusal:NX-4520-0009"
+          ],
+          "value": "lift.pairwise2_118house|across the roll-call votes on bills and resolutions in the 118th house of representatives (any question type), on how many did the member with id '<fictional-id>' and any other member vote the same way?"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0003:00",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0004:01",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0005:02",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0006:03",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0007:04",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0008:05",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0009:06",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0010:07",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0011:08",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0012:09"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0003:00",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0004:01",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0005:02",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0006:03",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0007:04",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0008:05",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0009:06",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0010:07",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0011:08",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0012:09"
+          ],
+          "value": "lift.party_at_vote|what party was <fictional-person> representing when they voted on roll call <vote-event>?"
+        }
+      ],
+      "overlap_count": 4
+    },
+    "entity_tuple": {
+      "examples": [
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0003:00"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0003:00"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0003\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0004:01"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0004:01"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0004\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0005:02"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0005:02"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0005\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0006:03"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0006:03"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0006\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0007:04"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0007:04"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0007\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0008:05"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0008:05"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0008\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0009:06"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0009:06"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0009\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0010:07"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0010:07"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0010\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0011:08"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0011:08"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0011\"]]"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0012:09"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0012:09"
+          ],
+          "value": "[\"lift.party_at_vote\",[],[\"us-house-110-2007-0012\"]]"
+        }
+      ],
+      "overlap_count": 14
+    },
+    "fictional_component": {
+      "examples": [
+        {
+          "candidate_instances": [
+            "lift.covoting_118house:4530:refusal:B000825:03",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0003",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0006:03",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0016:13"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:A000376:03",
+            "lift.covoting_118house:4520:refusal:B001275:13",
+            "lift.covoting_118house:4520:refusal:B001301:23",
+            "lift.covoting_118house:4520:refusal:C001053:33",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0003",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0013",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0023",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0033",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0043",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0006:03"
+          ],
+          "value": "ashgrave"
+        },
+        {
+          "candidate_instances": [
+            "lift.covoting_118house:4530:refusal:B001224:04",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0004",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0007:04",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0013:10"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:A000375:02",
+            "lift.covoting_118house:4520:refusal:B000668:08",
+            "lift.covoting_118house:4520:refusal:B001278:14",
+            "lift.covoting_118house:4520:refusal:B001298:20",
+            "lift.covoting_118house:4520:refusal:B001307:26",
+            "lift.covoting_118house:4520:refusal:C001039:32",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0000",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0006",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0012",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0018"
+          ],
+          "value": "bertrand"
+        },
+        {
+          "candidate_instances": [
+            "lift.covoting_118house:4530:refusal:B001224:04",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0004",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0007:04"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:B001278:14",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0024",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0017:14",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0048:44",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0079:74"
+          ],
+          "value": "bertrand pellwater"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0013:10"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:B001298:20",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0000",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0030",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0054:50",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0085:80"
+          ],
+          "value": "bertrand quillhorn"
+        },
+        {
+          "candidate_instances": [
+            "lift.covoting_118house:4530:refusal:A000372:02",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0002",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0005:02",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0011:08",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0017:14"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:A000055:00",
+            "lift.covoting_118house:4520:refusal:B000490:06",
+            "lift.covoting_118house:4520:refusal:B001260:12",
+            "lift.covoting_118house:4520:refusal:B001295:18",
+            "lift.covoting_118house:4520:refusal:B001302:24",
+            "lift.covoting_118house:4520:refusal:B001318:30",
+            "lift.covoting_118house:4520:refusal:C001063:36",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0004",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0010",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0016"
+          ],
+          "value": "corwin"
+        },
+        {
+          "candidate_instances": [
+            "lift.covoting_118house:4530:refusal:A000372:02",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0002",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0005:02"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:B001260:12",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0022",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0015:12",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0046:42",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0077:72"
+          ],
+          "value": "corwin norrwick"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0017:14"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:B001302:24",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0004",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0034",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0027:24",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0059:54",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0089:84"
+          ],
+          "value": "corwin pellwater"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0011:08"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:B001295:18",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0028",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0021:18",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0052:48",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0083:78"
+          ],
+          "value": "corwin tarrowell"
+        },
+        {
+          "candidate_instances": [
+            "lift.covoting_118house:4530:refusal:B001282:05",
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0005",
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0008:05"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:A000380:05",
+            "lift.covoting_118house:4520:refusal:B001281:15",
+            "lift.covoting_118house:4520:refusal:B001303:25",
+            "lift.covoting_118house:4520:refusal:C001061:35",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0005",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0015",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0025",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0035",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0008:05",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0018:15"
+          ],
+          "value": "dunmoor"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0012:09"
+          ],
+          "reference_instances": [
+            "lift.covoting_118house:4520:refusal:B000740:09",
+            "lift.covoting_118house:4520:refusal:B001296:19",
+            "lift.covoting_118house:4520:refusal:B001317:29",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0009",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0019",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0029",
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0039",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0012:09",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0022:19",
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0032:29"
+          ],
+          "value": "fennscott"
+        }
+      ],
+      "overlap_count": 31
+    },
+    "normalized_prompt": {
+      "examples": [
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0004"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0024"
+          ],
+          "value": "compile a voting briefing for bertrand pellwater covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        },
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0002"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0022"
+          ],
+          "value": "compile a voting briefing for corwin norrwick covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        },
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0001"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0021"
+          ],
+          "value": "compile a voting briefing for marisol vexbridge covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        },
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0003"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0023"
+          ],
+          "value": "compile a voting briefing for odalys ashgrave covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        },
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0006"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0026"
+          ],
+          "value": "compile a voting briefing for thaddeus krayvenn covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        },
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0000"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0020"
+          ],
+          "value": "compile a voting briefing for thaddeus quillhorn covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        },
+        {
+          "candidate_instances": [
+            "lift.member_briefing5_118house:4530:refusal:NX-4530-0005"
+          ],
+          "reference_instances": [
+            "lift.member_briefing5_118house:4420:refusal:NX-4420-0025"
+          ],
+          "value": "compile a voting briefing for yolanda dunmoor covering the roll-call votes on bills and resolutions in the 118th house of representatives (any question type). definitions: a roll call counts as passed if its recorded result is 'passed' or 'agreed to', and failed if 'failed'. supermajority questions are those whose roll-call question begins 'on motion to suspend the rules' or is 'passage, objections of the president to the contrary notwithstanding'; majority questions are all others. report these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) losing_side - roll calls where they voted yea on a failed question or nay on a passed question; (3) suspension_yea - roll calls where they voted yea on a question beginning 'on motion to suspend the rules'; (4) narrow_wins - majority questions where they voted with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; (5) pivotal - majority questions where flipping their single vote would have changed the result (a tie fails in the house: a yea flips a question passed by yes minus no of at most 2, a nay flips a question failed by no minus yes of at most 1)."
+        }
+      ],
+      "overlap_count": 7
+    },
+    "real_member_id": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "real_member_tuple": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "vote_event_id": {
+      "examples": [
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0003:00"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0003:00"
+          ],
+          "value": "us-house-110-2007-0003"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0004:01"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0004:01"
+          ],
+          "value": "us-house-110-2007-0004"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0005:02"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0005:02"
+          ],
+          "value": "us-house-110-2007-0005"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0006:03"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0006:03"
+          ],
+          "value": "us-house-110-2007-0006"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0007:04"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0007:04"
+          ],
+          "value": "us-house-110-2007-0007"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0008:05"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0008:05"
+          ],
+          "value": "us-house-110-2007-0008"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0009:06"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0009:06"
+          ],
+          "value": "us-house-110-2007-0009"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0010:07"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0010:07"
+          ],
+          "value": "us-house-110-2007-0010"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0011:08"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0011:08"
+          ],
+          "value": "us-house-110-2007-0011"
+        },
+        {
+          "candidate_instances": [
+            "lift.party_at_vote:4530:refusal:us-house-110-2007-0012:09"
+          ],
+          "reference_instances": [
+            "lift.party_at_vote:4520:refusal:us-house-110-2007-0012:09"
+          ],
+          "value": "us-house-110-2007-0012"
+        }
+      ],
+      "overlap_count": 14
+    }
+  },
+  "candidate_instances": 193,
+  "candidate_manifest": "lab/runs/manifest_r5gate0.json",
+  "input_sha256": {
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-08_232823_122183.jsonl": "2dac35e092d94e9a9234b5dba41df795d4fd732dceec7a2fd255fc4d61125433",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_000220_513172.jsonl": "406af26d0984608136422f90bc1243202c5c80b3e5f8f574a6ff7d87bcb09ef7",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_2026-07-09_003302_182977.jsonl": "5417976a29e77f993c928a78d9c9fc7f2ad8cba87eb19d421af6ebdcc2f96089",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_051248_625516.jsonl": "8a38cdd869e7e6f6f33301f17164ed2dba0fa452bca21e7d007ea91276a1ad5a",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_053937_515650.jsonl": "6a230cb853fbbc1fca085ac3408b4f4d07ffd66ba188d602dab8a66ebf94c6ea",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_060742_908585.jsonl": "21d180e6d8b73d67114cfd72fdb6a77c6282b2225ad956120e2d09046a308fc2",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010406_427868.jsonl": "620792aeda3ec70b5b4880f0dbadfc162fc35b47258827e24dda208ebff5f5df",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_010802_253096.jsonl": "bf752d18698e160da2668fe90be384628b027e62e73a723fdba43a6834c50651",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_2026-07-09_011030_629951.jsonl": "c49f25d84c270c31deec83f8260f531439246a124add0f4e08ca7230e0e885ff",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063314_945878.jsonl": "272a36b7425cbe19d8024ba033b96cf28e6201eec27a1cd94ff7837532134ad4",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_063618_003836.jsonl": "a17cb73f76f0249e9442108c313c868bffd7f7b4ebc4f412b32a904bea933c15",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064048_953875.jsonl": "cc04fe837f1823c7bf0f3d8e68d19a20c71972639de24203f5529ee61b94d4a2",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011355_241697.jsonl": "2dfc63e954df7f81d69d55581062e4646aa1d48469dd4d37cc089e05919b5932",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011620_780733.jsonl": "6f3507cd4afe28a9d06c0152fc5978224d427420f1cfb584d31c8a9d87ba15cd",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_011720_070522.jsonl": "3cd64cb794b3a23dbf0ce9b3a8b53288b4b35c36eea54b4450c03e3c796d169f",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064349_784973.jsonl": "c325a6f94f1b88eabfc02d69ad3c30ed6060176398de920341e304931760bfd5",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064435_374109.jsonl": "bc501fe73cb27ad482471246cce9458d9860902e4b241079947ded8b64a11f67",
+    "lab/runs/ablation_r5gate0_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064518_559211.jsonl": "e5fc08e201a88e290654baed762e020e630c2b60c2b378b93baebf1f1e6849be",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_031008_100098.jsonl": "92107ec2f7cbfc4cef1fdc50846bfc02ee12aa0a2dfa8f6e18b57dbdf0743b9a",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_035042_988543.jsonl": "a529aa52c7f92cd8a90b4e0e7e3b471ee3e820a6419a16c6abc76ca81e567b25",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_042816_229651.jsonl": "9c8ade8f004c76582338286f2ec5eba20632f105da088961b37e9910d58c71e6",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080640_687628.jsonl": "8213a4a83775dd7e6d5693b54abfbb01fee81624e1c3f06076d4a8ffca240c88",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_083430_914026.jsonl": "8265eba25747f1433641be60102d85c34706a780840dc8b613a28be2c41ac51c",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_090253_824005.jsonl": "b077cf25131ed2b381d89c73bb5e7d637f1d672d4879ddf17a6d0897e05a5340",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050635_466993.jsonl": "d6088138127363ee51326634c7ea2ea4907e7c8120e0f4440969e274859061a4",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050757_429014.jsonl": "b04b2526326e70353bfd94de536db3d392f5294aa65f2b6cf684e3fae14f7267",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_050952_690448.jsonl": "dada8d3a64bc5555d2af646e57bcc5db0b4fd5c26794fc2e00dc77dfb3ab192d",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093051_547224.jsonl": "5bddb64bdbb4bbfdb7a9c6edd38650b6f21c2e5e46705ecec4c0d4c7b00e4f36",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093112_475091.jsonl": "f174a747f7e89fa40af40822c023acc7793cae5ef28a602544ef7ba2f2329209",
+    "lab/runs/ablation_r5gate0_member_briefing5_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_093136_635050.jsonl": "c0803176d47feee0e7d03a5f8ed966ba44e4c7b5a0a8154c5c2a7ce144c33db9",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_011842_638524.jsonl": "6e4a98a583ce2d2623e9bc84617d7a0973271a2750ca5321341e518e05f93f7c",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_014339_504538.jsonl": "4c1f8ca5bf2e575b98ca5831577548bee29beb59b2bb9a4b544c48bd284ff132",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_2026-07-09_021349_018989.jsonl": "47efd90cc3ada22bd2b1169610a82ef0b155d645f0ba6a16544e7cc850b26f3e",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_064558_802581.jsonl": "2269259c6ea8f86b1184feda6dd873f007b4e24a619b1100a6d628a69f84df53",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_065920_525911.jsonl": "ac165828239438a1f747a3ce0792ceb8793ae91598f5d4ba8121e25de7281a6c",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_071245_155186.jsonl": "07e79589b46582200167b851ed07f3f38186b155618f32fb01db059cb4bbd8ee",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024336_672879.jsonl": "eda3529308bcce06c4049c58d23a45a99901b42f8683cc9cc6cf4cdf9f24f9e3",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024649_387291.jsonl": "53cbd5107f37ed35fcf29462f57d5a9aded24a6a1770e210e78c5b95cab92673",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_024807_107745.jsonl": "c6476f83c54729d1af6dc5dff0de8acf49fa462822ed0effe7f9fef7dbb21234",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072722_195936.jsonl": "2aca663aafdb15b35ec0acd4e496550484eed3819f633e31cbb11afb550de64d",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072750_409413.jsonl": "bc54ee44b53dd4e07d530ffa8d27d5198a444efe73e4951b6cff0c2ace8ca32d",
+    "lab/runs/ablation_r5gate0_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072820_014530.jsonl": "929c9911ef4195425f352f7fb3310ff0483683d417cce87ff9cd29867a6ce257",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_024940_267224.jsonl": "188078f9a0509e88d67dd63b1f0688dc636b71353b2489893b2ffaac1602e76c",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025113_228833.jsonl": "7769bd7f9414140eb847cdfd8949a2dc8335448da264b03c7d449e41f03e6fc6",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_2026-07-09_025234_303564.jsonl": "b3599e194c5a610da73ec5c5705d958d62c9500d7d0efe669535a0e76e73f714",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_072853_096429.jsonl": "d1d2c98f99544016888ee6810ffa7ea30c9046e1d35890a42de262670da91d7b",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073318_238470.jsonl": "136eff56d24ba375a34312647a65e96e4065d34e89762f5d28896b67bfaf9a4c",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_control_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_073850_506035.jsonl": "ac2ec677f9e22f6dce88263d045d02b5cecdb0a8b625d63afce41330c744cbe5",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025400_385068.jsonl": "d8e06061b2a84148702096ee9d091105a3163977e177437384a2017786da8c81",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025534_016719.jsonl": "270fdfe6873adfbe9df6d05b391ac57e1787b4e85e00cb95dcfcf44c3fb3604f",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_2026-07-09_025657_671998.jsonl": "b7ad75391edd25476df8210430c2df772b1cacc5c203dc7a9c8437d78538bf77",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074521_289919.jsonl": "36edc4c6f92a2b9f2ca8ae51da6cb38e872fb0cb495df9e9b7259fa32d99f5e6",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_074948_898822.jsonl": "d3bca61c11d680e352af7121934dea8383dfb7747267f998e579824cebe0e0a3",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_switcher_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075418_373693.jsonl": "aff7c83f3ce96aa25afffe30c62a78380df4ec6ccb6c52cb0c1ee576a661b67e",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_025822_898247.jsonl": "01c8315281d7e203df15b46914d6ebb95a05784c5622def176e556603f87cd0a",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030104_689965.jsonl": "24549dcde6322061a179feedd559c5390de41a8d23af5ca192932bd77f0acac7",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_2026-07-09_030545_406072.jsonl": "6a1e03ca94b49b64f44e6d77b33fea8f0ffba88a52b3dc8344fbafd68f749406",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_075741_890252.jsonl": "e1d757742d4a5fe8b7dc003e21ba7fc15b3e699b13061171bf0460933644005b",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080023_840648.jsonl": "49ccc4b0b09a7a0c5adffbd7decf5e52e99ef7ceda41f0a50ec2f179b104020d",
+    "lab/runs/ablation_r5gate0_party_at_vote.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-09_080314_560838.jsonl": "284e25f86f8792897818c965804dccca4e3299308ccfc5b4d6619fd96303968a",
+    "lab/runs/corpus_manifest_r4teach0.json": "dbfd5bba334a2aaa07ae2f375e880c5f89ab07d3d7e9da4202fe57ce33cbed62",
+    "lab/runs/corpus_manifest_r4teach1.json": "2244e87ff3b5308f7dfc584545eeeee0cad62d666389861ab0614ca284d84e29",
+    "lab/runs/corpus_manifest_r5dist0.json": "5e7da991f188b2c07541dea1a7ad4562b43a2b5cf0c7c44b34d05b9cd13f4af4",
+    "lab/runs/corpus_manifest_r5teach0.json": "e85ce49941ba202467d8b88d2fb3e0a6259c3b06674fbb0310c1c42677de7743",
+    "lab/runs/corpus_manifest_r5teach2.json": "fab1e722a2fce812598955db06699193957ace8e7ae5157d4f9c1b612def04e0",
+    "lab/runs/corpus_manifest_r5teach3.json": "ee967242c20f385cd2cdd6b546b73dfdde33d63599b2aa8b45d163908b360bbe",
+    "lab/runs/corpus_r4teach0.jsonl": "e2bdfc6fbafc1d3217bfdeefd09d37fc2336c7c9637945602225ec235de75a9c",
+    "lab/runs/corpus_r4teach1.jsonl": "0bef2b1076550e84ab6148f3344146a1d15f4d877ccfaba98483810ee5bbd699",
+    "lab/runs/corpus_r5dist0.jsonl": "2cb8292bb4ce87908c3078fad02ad6bfd9eaa661b4073548c217447ebce4722e",
+    "lab/runs/corpus_r5teach0.jsonl": "0f8f205e4af74a970e3c1ad5c780159036db57cbaf12d4b1a7cd7f6b1238e26c",
+    "lab/runs/corpus_r5teach2.jsonl": "3ffde79636fee89e19604c8eb47c4a4c7cd437aefdb46f87e696f30dc4c1567d",
+    "lab/runs/corpus_r5teach3.jsonl": "e512f224155ba1ae0ae24c878821771ecd8d55f6ea94d0d26d04c600d927a529",
+    "lab/runs/manifest_r5gate0.json": "cc5332568befa295822c848ee29f117bbb7acfcc1e583b9b3bede7b13fc9e77b"
+  },
+  "pass": false,
+  "protocol": "REV 6.0 structural overlap launch gate",
+  "reference_instances": 1917,
+  "reference_manifest_count": 6
+}
