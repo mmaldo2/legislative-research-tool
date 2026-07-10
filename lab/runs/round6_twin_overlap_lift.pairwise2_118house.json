@@ -30,7 +30,7 @@
     }
   },
   "candidate_instances": 37,
-  "candidate_signature_sha256": "6dedd4debda2a4f3ccde4b8359753b4c378ed76bba71e5467497b6abcc7486ee",
+  "candidate_signature_sha256": "f273f360c97294c24566356ff31f78b35c5256cba8e603d6dad51a744f642ab7",
   "candidate_source": "r6intake0:lift.pairwise2_118house",
   "input_sha256": {
     "lab/runs/corpus_manifest_r4teach0.json": "dbfd5bba334a2aaa07ae2f375e880c5f89ab07d3d7e9da4202fe57ce33cbed62",
