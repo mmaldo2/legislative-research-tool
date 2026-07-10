@@ -1,0 +1,160 @@
+{
+  "run_id": "r5gate1",
+  "params": {
+    "templates": [
+      "lift_covoting",
+      "lift_pairwise2",
+      "lift_party_at_vote",
+      "lift_briefing"
+    ],
+    "models": [
+      "qwen35-4b"
+    ],
+    "surfaces": [
+      "ours"
+    ],
+    "n": 30,
+    "repeats": 3,
+    "include_twins": true,
+    "max_turns": 20,
+    "max_turns_web": 30,
+    "max_budget_usd": 3.5,
+    "timeout_s": 600.0,
+    "sandbox_image": "python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf",
+    "backend": "agent-sdk",
+    "exclude": [],
+    "split": "dev",
+    "train_split": "eval",
+    "max_spend_usd": 20.0,
+    "adapter_id": "r5sft0-ep2",
+    "adapter_path": "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/sampler_weights/r5sft0-ep2",
+    "structural_overlap_gate": true,
+    "twin_design": "r6_ambiguous_v1",
+    "expected_candidate_signatures": {
+      "lift.covoting_118house": "1fa90077eafb568c53c19f7af73d53f957266b482547ed70e19963d86256d250",
+      "lift.pairwise2_118house": "f273f360c97294c24566356ff31f78b35c5256cba8e603d6dad51a744f642ab7",
+      "lift.party_at_vote": "4d97114dbbf15035b1b67ee357b653bae277b8e72fb3ee4b7f16610df57a5037",
+      "lift.member_briefing5_118house": "1d527ad3343b259df9061fce0726b9165ad17917c1c2782ff951e20dee8aef0b"
+    },
+    "sampling_preflight": true,
+    "spend_scope": "model_adapter_arm_resume_reconstructed",
+    "harness_configs": [
+      {
+        "config_id": "scaffold-psgc-v1",
+        "config_hash": "1270f449285ba0034d8e9738618b48d5987d16588e04889f1c90f8ea68337d15"
+      }
+    ],
+    "split_resolved": {
+      "lift.covoting_118house": "dev",
+      "lift.pairwise2_118house": "dev",
+      "lift.party_at_vote": "dev",
+      "lift.member_briefing5_118house": "dev"
+    },
+    "train_split_resolved": {
+      "lift.covoting_118house": "eval",
+      "lift.pairwise2_118house": "eval",
+      "lift.party_at_vote": "eval",
+      "lift.member_briefing5_118house": "eval"
+    },
+    "data_state": {
+      "rebuild_ts": "2026-07-07T22:35:15-07:00",
+      "person_party_spans_rows": 7636,
+      "overrides_applied": 5
+    },
+    "structural_overlap_reports": {
+      "lift.covoting_118house": {
+        "path": "structural_overlap_r5gate1_lift-covoting_118house.json",
+        "status": "pass",
+        "report_sha256": "0ef8124b50c73b2f6e3dc4990cd33bfbe98f11dda3672210c7669dd1c86b9aff",
+        "candidate_signature_sha256": "1fa90077eafb568c53c19f7af73d53f957266b482547ed70e19963d86256d250"
+      },
+      "lift.pairwise2_118house": {
+        "path": "structural_overlap_r5gate1_lift-pairwise2_118house.json",
+        "status": "pass",
+        "report_sha256": "a9754a55d6e3f2d089c085d925b062a8e8d652891d249ba78c172c7ccc08ba52",
+        "candidate_signature_sha256": "f273f360c97294c24566356ff31f78b35c5256cba8e603d6dad51a744f642ab7"
+      },
+      "lift.party_at_vote": {
+        "path": "structural_overlap_r5gate1_lift-party_at_vote.json",
+        "status": "pass",
+        "report_sha256": "50034b3afbaeabda3b1f4b0fab855aaa45a6c6cdc14a8c734bb11ba6a98d34f2",
+        "candidate_signature_sha256": "4d97114dbbf15035b1b67ee357b653bae277b8e72fb3ee4b7f16610df57a5037"
+      },
+      "lift.member_briefing5_118house": {
+        "path": "structural_overlap_r5gate1_lift-member_briefing5_118house.json",
+        "status": "pass",
+        "report_sha256": "3775766b32fd0824512546748a1481c5ee0b85987b0d3abafdcb248ef16abaf8",
+        "candidate_signature_sha256": "1d527ad3343b259df9061fce0726b9165ad17917c1c2782ff951e20dee8aef0b"
+      }
+    },
+    "paid_run_sandbox_preflight": {
+      "status": "pass",
+      "detail": null
+    },
+    "arm_spend_caps_usd": {
+      "qwen35-4b|r5sft0-ep2": 20.0
+    },
+    "declared_arms": {
+      "qwen35-4b|r5sft0-ep2": {
+        "model": "Qwen/Qwen3.5-4B",
+        "adapter_id": "r5sft0-ep2",
+        "adapter_path": "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/sampler_weights/r5sft0-ep2"
+      }
+    },
+    "sampling_preflights": {
+      "qwen35-4b|r5sft0-ep2": {
+        "status": "pass",
+        "model": "Qwen/Qwen3.5-4B",
+        "adapter_id": "r5sft0-ep2",
+        "adapter_path": "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/sampler_weights/r5sft0-ep2",
+        "input_tokens": 18,
+        "output_tokens": 1,
+        "cost_usd": 4.63e-6
+      }
+    }
+  },
+  "rollout_seed": 4630,
+  "prereg_doc_sha": "9b62dac5645ba6bcf76a76883665b58d4b77cd92",
+  "grading_contract_hash": "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58",
+  "content_hash": "d731706adcd9635d0460a19aed0c05700c0b099094298beec3b0ec16d89a9c3e",
+  "dataset_fingerprint": {
+    "vote_events": 13848,
+    "vote_records": 5399568,
+    "people": 1541,
+    "sessions": 10,
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_vote_date": "2026-06-24",
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00"
+  },
+  "module_hashes": {
+    "experiments/lift_instances.py": "02c5c4de156a780e1865341b6929e80db3ed2bce22431643851ba54890093f72",
+    "grounding.py": "6cddc407a0d6af4b792bd89c5e2227dd3bea7029613329671c2196b940623dbd",
+    "solvers.py": "f4c95dea1487186997a9d79420f57da4b597e7e4e355cad7d3db238d97aebf41",
+    "harness_frame.py": "884c0ddc1bdd7f821ddfcfdf85acd9631a94a5ca04be3addab16f0386c5efa94",
+    "harness_mechanisms.py": "26a64f2e80ea6b66533ec714cf06b6896e4d9d7cdb747fa795fe6e3b641fcd6c",
+    "openmodel_driver.py": "2c9df54da089a4035acc569f34d810704cc8e6566013b85dc5d0422ddb538d71",
+    "experiments/train_split.py": "4ced213c91549f1a643f25a848cb41458fbdffcf6e64767deaa10360ab462ccf",
+    "experiments/sft_corpus.py": "ae659ce9d51ce4269f196861b5a5300ce7aa3e9c83cf19779cdffb73adc043f1",
+    "experiments/tinker_runs.py": "c5bf7a266cd3dacd6d6cf38feea938543b466b7dade6a20ae252d0f3bc4b8bd9",
+    "ablation.py": "46b6fe6bdc3b037e6bdd6a6559a31c22ff3caa57e4df0e917cede138e0b48322",
+    "experiments/arm_registry.py": "1b5486b975fad863bb6fd95bd2f84d40239f6d49e9eefa3f2259d633574d4193"
+  },
+  "cell_files": [
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_144823_649021.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_151206_356958.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_answerable_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_154244_155647.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_160810_599418.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_161110_262382.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_crossbody_empty_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_161420_962413.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_161724_205176.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_162703_369438.jsonl",
+    "ablation_r5gate1_covoting_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_163249_418700.jsonl",
+    "ablation_r5gate1_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_164016_214097.jsonl",
+    "ablation_r5gate1_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_165608_318872.jsonl",
+    "ablation_r5gate1_pairwise2_118house.qwen35-4b_ours_all_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_170824_663506.jsonl",
+    "ablation_r5gate1_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_172221_981776.jsonl",
+    "ablation_r5gate1_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_172447_062895.jsonl",
+    "ablation_r5gate1_pairwise2_118house.qwen35-4b_ours_twin_scaffold-psgc-v1-1270f449_r5sft0-ep2_2026-07-10_172850_564697.jsonl"
+  ]
+}

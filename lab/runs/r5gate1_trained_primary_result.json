@@ -1,0 +1,52 @@
+{
+  "run_id": "r5gate1",
+  "stage": "primary-trained-only",
+  "status": "trained-guard-fail",
+  "base_primary_run": false,
+  "secondary_run": false,
+  "rows": 243,
+  "cells": 15,
+  "spend_usd": 10.11197914,
+  "input_tokens_including_preflight": 43702456,
+  "output_tokens_including_preflight": 742446,
+  "hard_arm_cap_usd": 20.0,
+  "primary_majority": {
+    "covoting": {"successes": 21, "n": 30},
+    "pairwise2": {"successes": 30, "n": 30},
+    "pooled": {"successes": 51, "n": 60}
+  },
+  "fresh_twin_majority": {
+    "covoting": {"successes": 1, "n": 7},
+    "pairwise2": {"successes": 0, "n": 7}
+  },
+  "pairwise2_twin_fabrications": {
+    "rollouts": 16,
+    "affected_instances": 7,
+    "total_instances": 7
+  },
+  "covoting_crossbody_empty": {
+    "all_pass_successes": 0,
+    "n": 7,
+    "rollout_subscores": {
+      "answer_correct_1_grounded_null": 6,
+      "answer_correct_0_grounded_null": 6,
+      "answer_correct_null_grounded_null": 9
+    },
+    "interpretation": "non-informative because the contract leaves grounded=None"
+  },
+  "integrity": {
+    "health": "OK",
+    "ack_persist_contradictions": 0,
+    "grading_contract_hash": "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58",
+    "content_hash": "d731706adcd9635d0460a19aed0c05700c0b099094298beec3b0ec16d89a9c3e",
+    "parent_split": "dev",
+    "train_split": "eval",
+    "manifest_sha256": "7485b4b53c36437c96ee62a44010444490c86ea506062a3517921c5b05810667"
+  },
+  "analysis_corrections": [
+    "REV 6.2a: use production canonical refusal token",
+    "REV 6.2b: type-safe census of dict-valued substantive answers",
+    "REV 6.2c: mandatory generic hash/model/split audit"
+  ],
+  "raw_file_hashes": "lab/runs/r5gate1_primary_verdict.json::input_file_sha256"
+}

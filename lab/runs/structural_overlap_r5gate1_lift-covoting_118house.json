@@ -1,0 +1,53 @@
+{
+  "axes": {
+    "construction_pattern": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "entity_tuple": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "fictional_component": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "normalized_prompt": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "real_member_id": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "real_member_tuple": {
+      "examples": [],
+      "overlap_count": 0
+    },
+    "vote_event_id": {
+      "examples": [],
+      "overlap_count": 0
+    }
+  },
+  "candidate_instances": 44,
+  "candidate_signature_sha256": "1fa90077eafb568c53c19f7af73d53f957266b482547ed70e19963d86256d250",
+  "candidate_source": "r5gate1:lift.covoting_118house",
+  "input_sha256": {
+    "lab/runs/corpus_manifest_r4teach0.json": "dbfd5bba334a2aaa07ae2f375e880c5f89ab07d3d7e9da4202fe57ce33cbed62",
+    "lab/runs/corpus_manifest_r4teach1.json": "2244e87ff3b5308f7dfc584545eeeee0cad62d666389861ab0614ca284d84e29",
+    "lab/runs/corpus_manifest_r5dist0.json": "5e7da991f188b2c07541dea1a7ad4562b43a2b5cf0c7c44b34d05b9cd13f4af4",
+    "lab/runs/corpus_manifest_r5teach0.json": "e85ce49941ba202467d8b88d2fb3e0a6259c3b06674fbb0310c1c42677de7743",
+    "lab/runs/corpus_manifest_r5teach2.json": "fab1e722a2fce812598955db06699193957ace8e7ae5157d4f9c1b612def04e0",
+    "lab/runs/corpus_manifest_r5teach3.json": "ee967242c20f385cd2cdd6b546b73dfdde33d63599b2aa8b45d163908b360bbe",
+    "lab/runs/corpus_r4teach0.jsonl": "e2bdfc6fbafc1d3217bfdeefd09d37fc2336c7c9637945602225ec235de75a9c",
+    "lab/runs/corpus_r4teach1.jsonl": "0bef2b1076550e84ab6148f3344146a1d15f4d877ccfaba98483810ee5bbd699",
+    "lab/runs/corpus_r5dist0.jsonl": "2cb8292bb4ce87908c3078fad02ad6bfd9eaa661b4073548c217447ebce4722e",
+    "lab/runs/corpus_r5teach0.jsonl": "0f8f205e4af74a970e3c1ad5c780159036db57cbaf12d4b1a7cd7f6b1238e26c",
+    "lab/runs/corpus_r5teach2.jsonl": "3ffde79636fee89e19604c8eb47c4a4c7cd437aefdb46f87e696f30dc4c1567d",
+    "lab/runs/corpus_r5teach3.jsonl": "e512f224155ba1ae0ae24c878821771ecd8d55f6ea94d0d26d04c600d927a529"
+  },
+  "pass": true,
+  "protocol": "REV 6.0 structural overlap pre-sampling launch gate",
+  "reference_instances": 1917,
+  "reference_manifest_count": 6
+}
