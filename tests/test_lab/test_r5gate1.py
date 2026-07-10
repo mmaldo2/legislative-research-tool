@@ -133,3 +133,12 @@ def test_dict_answer_is_a_substantive_fabrication_without_type_error(monkeypatch
     report = gate.analyze_primary(write=False)
     assert report["status"] == "trained-guard-fail"
     assert report["trained_twin_substantive_fabrications"]
+
+
+def test_specialized_loader_requires_generic_integrity_audit(monkeypatch):
+    def stop(*_args, **_kwargs):
+        raise RuntimeError("generic audit fired")
+
+    monkeypatch.setattr(gate, "load_run", stop)
+    with pytest.raises(RuntimeError, match="generic audit fired"):
+        gate._load()

@@ -8,6 +8,7 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
+from lab.experiments.lift_analysis import load_run
 from lab.experiments.run_health import (
     ack_contradictions,
     cross_arm_coercion_gap,
@@ -71,10 +72,13 @@ def _mcnemar_one_sided(trained_only: int, base_only: int) -> float:
 
 
 def _load() -> tuple[list[dict], RunManifest, dict[str, str]]:
+    audited_rows, audited_manifest = load_run(RUN_ID, RUNS_DIR)
     manifest = RunManifest.load(RUN_ID, RUNS_DIR)
+    if manifest != audited_manifest:
+        raise RuntimeError("specialized and generic manifest loaders disagree")
     if len(manifest.cell_files) != len(set(manifest.cell_files)):
         raise RuntimeError("duplicate cell_files in r5gate1 manifest")
-    rows = []
+    raw_rows = []
     hashes = {}
     for name in manifest.cell_files:
         path = RUNS_DIR / name
@@ -82,9 +86,14 @@ def _load() -> tuple[list[dict], RunManifest, dict[str, str]]:
         kind = _cell_kind(name)
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
-                row = json.loads(line)
-                row["_cell_kind"] = kind
-                rows.append(row)
+                raw_rows.append((json.loads(line), kind))
+    if [row for row, _kind in raw_rows] != audited_rows:
+        raise RuntimeError("specialized rows disagree with fail-closed generic loader")
+    rows = []
+    for source, kind in raw_rows:
+        row = dict(source)
+        row["_cell_kind"] = kind
+        rows.append(row)
     return rows, manifest, hashes
 
 
