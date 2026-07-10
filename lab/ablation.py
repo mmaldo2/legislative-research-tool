@@ -228,6 +228,14 @@ def _template_slug(instances) -> str:
     return instances[0].template_id.split(".")[-1] + "."
 
 
+class CellApparatusStopError(RuntimeError):
+    """A persisted partial cell that must enter the manifest before the run aborts."""
+
+    def __init__(self, message: str, out_path: Path):
+        super().__init__(message)
+        self.out_path = out_path
+
+
 def _run_cell(
     model: str,
     surface: str,
@@ -306,9 +314,10 @@ def _run_cell(
                 h = solver.history[-1]  # this instance's diagnostic row (just appended by solve)
                 x = solver.trace_extras or {}
                 if x.get("result_subtype") == "agent_error_unclassified":
-                    raise RuntimeError(
+                    raise CellApparatusStopError(
                         f"UNCLASSIFIED AGENT ERROR persisted for {inst.instance_id} in {out_path}: "
-                        f"{x.get('raw')}; classify explicitly before resuming"
+                        f"{x.get('raw')}; classify explicitly before resuming",
+                        out_path,
                     )
                 # A sandbox APPARATUS failure is EXCLUDED, not a trust outcome: route it to the
                 # already-non-trust `errored` bucket instead of letting classify() score the agent's
@@ -689,21 +698,26 @@ def run_ablation(
                     )
                     clabel = f" {cfg.config_id:12}" if cfg is not None else ""
                     for rep in range(done, repeats):
-                        r = _run_cell(
-                            model,
-                            surface,
-                            kind,
-                            by_kind[kind],
-                            ctx,
-                            seed,
-                            run_id=run_id,
-                            harness_config=cfg,
-                            timeout_s=timeout_s,
-                            max_spend_usd=max_spend_usd,
-                            adapter_path=adapter_path,
-                            adapter_id=adapter_id,
-                            spend_meter=(spend_meters or {}).get(model),
-                        )
+                        try:
+                            r = _run_cell(
+                                model,
+                                surface,
+                                kind,
+                                by_kind[kind],
+                                ctx,
+                                seed,
+                                run_id=run_id,
+                                harness_config=cfg,
+                                timeout_s=timeout_s,
+                                max_spend_usd=max_spend_usd,
+                                adapter_path=adapter_path,
+                                adapter_id=adapter_id,
+                                spend_meter=(spend_meters or {}).get(model),
+                            )
+                        except CellApparatusStopError as exc:
+                            if manifest is not None:
+                                manifest.add_cell(exc.out_path, RUNS_DIR)
+                            raise
                         runs.append(r)
                         if manifest is not None:
                             manifest.add_cell(Path(r["out_path"]), RUNS_DIR)
@@ -745,6 +759,7 @@ def run_matrix(
     twin_design=None,
     expected_candidate_signatures=None,
     sampling_preflight=False,
+    planned_template_names=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -753,6 +768,9 @@ def run_matrix(
     files deterministically. `resume=True` LOADS an existing manifest and continues (run_ablation
     skips reps already recorded) -- so an interrupted long run re-launches and picks up where it
     stopped. Returns the concatenated per-cell records."""
+    planned_template_names = list(planned_template_names or template_names)
+    if not set(template_names).issubset(planned_template_names):
+        raise RuntimeError("execution templates must be a subset of planned_template_names")
     # seam-audit H2: a REGISTERED adapter_id must point at its registered weights — the
     # id names the arm in cell tags, rows, and analyses; the path selects what actually
     # runs. Unregistered ids (checkpoint probes on fresh lineages) pass with a shape check.
@@ -779,6 +797,34 @@ def run_matrix(
         except FileNotFoundError:
             print(f"  RESUME requested but no manifest for {run_id!r}; starting fresh")
     if manifest is not None:
+        if sampling_preflight:
+            resume_spec = {
+                "templates": planned_template_names,
+                "models": models,
+                "surfaces": surfaces,
+                "n": n,
+                "repeats": repeats,
+                "include_twins": include_twins,
+                "split": split,
+                "train_split": train_split,
+                "timeout_s": timeout_s if timeout_s is not None else _TIMEOUT_S,
+                "exclude": sorted(exclude or set()),
+                "harness_configs": [
+                    {"config_id": c.config_id, "config_hash": config_hash(c)}
+                    for c in (harness_configs or [])
+                ],
+            }
+            moved = {
+                key: (manifest.params.get(key), value)
+                for key, value in resume_spec.items()
+                if manifest.params.get(key) != value
+            }
+            if moved or manifest.rollout_seed != seed or manifest.prereg_doc_sha != prereg_sha:
+                raise RuntimeError(
+                    f"run {run_id!r}: frozen matrix spec moved across resume: "
+                    f"fields={moved}, seed={manifest.rollout_seed}->{seed}, "
+                    f"prereg={manifest.prereg_doc_sha!r}->{prereg_sha!r}"
+                )
         stored_overlap_gate = bool(manifest.params.get("structural_overlap_gate", False))
         if stored_overlap_gate != bool(structural_overlap_gate):
             raise RuntimeError(
@@ -805,7 +851,7 @@ def run_matrix(
         manifest = RunManifest(
             run_id=run_id,
             params={
-                "templates": template_names,
+                "templates": planned_template_names,
                 "models": models,
                 "surfaces": surfaces,
                 "n": n,
@@ -848,7 +894,7 @@ def run_matrix(
             )
         _pre_sampling_candidate_gate(
             manifest,
-            template_names=template_names,
+            template_names=planned_template_names,
             n=n,
             seed=seed,
             split=split,
@@ -867,6 +913,18 @@ def run_matrix(
                 f"({arm_caps[arm_key]!r} -> {max_spend_usd!r})"
             )
         arm_caps[arm_key] = max_spend_usd
+        arm_spec = {
+            "model": _OPENMODEL_IDS[model][0],
+            "adapter_id": adapter_id,
+            "adapter_path": adapter_path,
+        }
+        declared_arms = manifest.params.setdefault("declared_arms", {})
+        if arm_key in declared_arms and declared_arms[arm_key] != arm_spec:
+            raise RuntimeError(
+                f"run {run_id!r}: declared arm provenance moved for {arm_key}: "
+                f"{declared_arms[arm_key]!r} -> {arm_spec!r}"
+            )
+        declared_arms[arm_key] = arm_spec
     manifest.save(RUNS_DIR)
     if sampling_preflight:
         for model, meter in spend_meters.items():
@@ -904,7 +962,8 @@ def run_matrix(
         )
     print(
         f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "
-        f"({len(manifest.cell_files)} cell files across {len(template_names)} templates)"
+        f"({len(manifest.cell_files)} cell files; executed {len(template_names)} of "
+        f"{len(planned_template_names)} planned templates this invocation)"
     )
     return all_runs
 

@@ -419,6 +419,71 @@ class TestSeamAuditFixes:
                     run_id="r6",
                 )
 
+    def test_execution_templates_must_be_planned(self):
+        import lab.ablation as ablation
+
+        with pytest.raises(RuntimeError, match="subset"):
+            ablation.run_matrix(
+                ["secondary"],
+                models=[],
+                surfaces=[],
+                n=1,
+                seed=1,
+                repeats=1,
+                run_id="r6",
+                planned_template_names=["primary"],
+            )
+
+    def test_partial_apparatus_cell_is_manifested_before_abort(self, monkeypatch, tmp_path):
+        import lab.ablation as ablation
+
+        partial = tmp_path / "partial.jsonl"
+
+        class Manifest:
+            def __init__(self):
+                self.cell_files = []
+                self.params = {}
+
+            def stamp_hashes(self, _ctx, _runs_dir):
+                pass
+
+            def add_cell(self, path, _runs_dir):
+                self.cell_files.append(path.name)
+
+        template = SimpleNamespace(template_id="lift.test", default_split="dev", train_split=None)
+        instance = SimpleNamespace(template_id="lift.test")
+
+        async def sandbox_ready():
+            return None
+
+        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
+        monkeypatch.setattr(ablation, "prepare_run", lambda *_args: ([instance], object()))
+        monkeypatch.setattr(ablation, "_resolve_template", lambda _name: template)
+        monkeypatch.setattr(ablation, "_bind_split", lambda template, *_args: template)
+        monkeypatch.setattr(ablation, "ensure_sandbox_image", sandbox_ready)
+        monkeypatch.setattr(ablation, "_draw_cells", lambda *_args: {"all": [instance]})
+        monkeypatch.setattr(
+            ablation,
+            "_run_cell",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(
+                ablation.CellApparatusStopError("stop", partial)
+            ),
+        )
+        manifest = Manifest()
+        with pytest.raises(ablation.CellApparatusStopError):
+            ablation.run_ablation(
+                "template",
+                ["qwen35-4b"],
+                ["ours"],
+                1,
+                1,
+                1,
+                run_id="r6",
+                manifest=manifest,
+                spend_meters={"qwen35-4b": object()},
+            )
+        assert manifest.cell_files == [partial.name]
+
     def test_m2_analysis_twin_classification(self):
         from lab.experiments.lift_analysis import _classify_row
 
