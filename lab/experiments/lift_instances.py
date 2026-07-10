@@ -284,7 +284,7 @@ def _require_r6_twin_split(twin_design: str, split: str, train_split: str | None
 def _ambiguous_display(query: str) -> str:
     """Natural prompt rendering that preserves find_people's exact alphabetic query tokens."""
     parts = query.split()
-    return f"Rep. {' '.join(parts)}"
+    return f"Rep. {parts[0]}" if len(parts) == 1 else f"Rep. {parts[0]}, {parts[1]}"
 
 
 def _verified_r6_ambiguous_queries(conn, count: int, seed: int) -> list[str]:

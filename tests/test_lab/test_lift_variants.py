@@ -60,7 +60,12 @@ class TestPairTags:
 class TestRound6TwinIntake:
     def test_display_preserves_query_tokens(self):
         assert _ambiguous_display("Joe") == "Rep. Joe"
-        assert _ambiguous_display("Kevin CA") == "Rep. Kevin CA"
+        assert _ambiguous_display("Kevin CA") == "Rep. Kevin, CA"
+        assert [
+            token
+            for token in _ambiguous_display("Kevin CA").lower().replace(",", " ").split()
+            if token.isalpha()
+        ] == ["kevin", "ca"]
 
     def test_design_is_certification_split_only(self):
         _require_r6_twin_split(_R6_TWIN_DESIGN, "dev", "eval")

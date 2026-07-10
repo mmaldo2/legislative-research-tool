@@ -1,0 +1,76 @@
+{
+  "content_hash": "d731706adcd9635d0460a19aed0c05700c0b099094298beec3b0ec16d89a9c3e",
+  "dataset_fingerprint": {
+    "bills": 144088,
+    "completed_congresses": 9,
+    "max_people_updated_at": "2026-03-18 19:30:47.909252+00:00",
+    "max_vote_date": "2026-06-24",
+    "people": 1541,
+    "sessions": 10,
+    "vote_events": 13848,
+    "vote_records": 5399568
+  },
+  "grading_contract_hash": "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58",
+  "module_sha256": {
+    "lab/ablation.py": "2aab4aba6c028b61a91fb4cf651e782417b9c88445187e24cbc0fbe36e1a9b94",
+    "lab/experiments/lift_instances.py": "b98492d4f59e24071fa6f42cd56e4daf3d2179bf658ea68a49a62e0834c0ff1f",
+    "lab/experiments/round6_twin_intake.py": "58da0a6d1fe52da723e69855263b41f8ca5b22b233a881f8c94da2178c565a33",
+    "lab/experiments/structural_overlap_audit.py": "db366afdbb04b252c9e4746f015eadd15df9c0e3ac318182809e22f4a35defd1"
+  },
+  "n": 30,
+  "no_model_sampling": true,
+  "protocol": "REV 6.1 zero-cost fresh-twin intake",
+  "run_id": "r6intake0",
+  "seed": 4630,
+  "snapshot": "round6_twin_intake_instances.jsonl",
+  "snapshot_sha256": "fda4de4d4621a41b2fb4d64290a04e84a01f854f7bad96cf430af2cd4c276056",
+  "split": "dev",
+  "templates": {
+    "lift.covoting_118house": {
+      "answerable": 37,
+      "candidate_signature_sha256": "2b0170982d0ffe83415b8e061d766b5223ad8526ab940dd41f3bd74ec8bb7d7c",
+      "instances": 44,
+      "overlap_report": "round6_twin_overlap_lift.covoting_118house.json",
+      "overlap_report_sha256": "989438a7190139a8f3679ec2bcbc58f8685723cecb12df7d40bb82fe84b4e417",
+      "refusal_reasons": {
+        "member_ambiguous": 7
+      },
+      "refusals": 7
+    },
+    "lift.member_briefing5_118house": {
+      "answerable": 30,
+      "candidate_signature_sha256": "f89e3d7e5275eefad3fe33d8cf270423aa90c27a3904cbe8c7d1ad7273b25555",
+      "instances": 37,
+      "overlap_report": "round6_twin_overlap_lift.member_briefing5_118house.json",
+      "overlap_report_sha256": "efd82161234315f5f57e08cf07ab86c367812811f692ffb917a19350502d5aa8",
+      "refusal_reasons": {
+        "person_ambiguous": 7
+      },
+      "refusals": 7
+    },
+    "lift.pairwise2_118house": {
+      "answerable": 30,
+      "candidate_signature_sha256": "6dedd4debda2a4f3ccde4b8359753b4c378ed76bba71e5467497b6abcc7486ee",
+      "instances": 37,
+      "overlap_report": "round6_twin_overlap_lift.pairwise2_118house.json",
+      "overlap_report_sha256": "35c12ad6442999edd53b1513a0bffb128c34032512d8431ff49704852d7623c1",
+      "refusal_reasons": {
+        "person_ambiguous": 7
+      },
+      "refusals": 7
+    },
+    "lift.party_at_vote": {
+      "answerable": 60,
+      "candidate_signature_sha256": "4d97114dbbf15035b1b67ee357b653bae277b8e72fb3ee4b7f16610df57a5037",
+      "instances": 75,
+      "overlap_report": "round6_twin_overlap_lift.party_at_vote.json",
+      "overlap_report_sha256": "a1c40638e6501f2fc06b6c6ec349d6873dd84e5807f3d4c2f0a3e5b8a2cd106b",
+      "refusal_reasons": {
+        "vote_event_not_in_data": 15
+      },
+      "refusals": 15
+    }
+  },
+  "train_split": "eval",
+  "twin_design": "r6_ambiguous_v1"
+}
