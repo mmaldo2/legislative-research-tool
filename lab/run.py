@@ -14,6 +14,7 @@ import sys
 from collections import Counter
 
 from lab import templates
+from lab.execution_surfaces import AGENT_BACKENDS
 from lab.harness import get_connection, run
 from lab.precompute import Precomputed, precompute
 from lab.solvers import AgentSolver, OverRefuseSolver, SqlOracleSolver, WrongBaselineSolver
@@ -310,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--backend",
         default="messages-api",
-        choices=("messages-api", "agent-sdk"),
+        choices=AGENT_BACKENDS,
         help="agent backend: messages-api (OAuth, Option X) or agent-sdk (subscription, Option W)",
     )
     parser.add_argument(

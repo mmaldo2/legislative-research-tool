@@ -1,10 +1,13 @@
 """The RunManifest contract (the writer side of the ablation -> lift_analysis provenance chain)."""
 
+import json
 from dataclasses import dataclass
 
 import pytest
+from pydantic import ValidationError
 
 from lab.manifest import RunManifest
+from lab.qualification.models import ExecutionMode
 
 
 @dataclass
@@ -74,6 +77,179 @@ def test_stamp_hashes_records_module_provenance(tmp_path):
     d.pop("module_hashes")
     RunManifest.path_for("r5", tmp_path).write_text(_json.dumps({**d, "run_id": "r5"}))
     assert RunManifest.load("r5", tmp_path).module_hashes == {}
+
+
+def test_manifest_roundtrips_qualification_and_experiment_provenance(tmp_path):
+    """Qualification authorization must survive the writer/reader manifest boundary."""
+    qualification_hashes = {
+        "task:lift.pairwise2_118house@v1": "a" * 64,
+        "evaluator:submit-seam@v1": "b" * 64,
+    }
+    m = RunManifest(
+        run_id="qualified-run",
+        params={"n": 3},
+        rollout_seed=7,
+    )
+    m.bind_qualification_authority(
+        execution_mode=ExecutionMode.PRODUCTION,
+        qualification_record_hashes=qualification_hashes,
+        experiment_spec_hash="c" * 64,
+        resolved_qualification_closure_hash="d" * 64,
+        runs_dir=tmp_path,
+    )
+
+    loaded = RunManifest.load("qualified-run", tmp_path)
+    assert loaded.execution_mode is ExecutionMode.PRODUCTION
+    assert dict(loaded.qualification_record_hashes) == qualification_hashes
+    assert loaded.experiment_spec_hash == "c" * 64
+
+
+def test_historical_manifest_omitting_qualification_provenance_has_neutral_defaults(tmp_path):
+    """Historical diagnostic replay stays readable without inventing authorization evidence."""
+    path = RunManifest.path_for("historical", tmp_path)
+    path.write_text(
+        '{"run_id":"historical","params":{},"rollout_seed":1}\n',
+        encoding="utf-8",
+    )
+
+    loaded = RunManifest.load("historical", tmp_path)
+    assert loaded.execution_mode is None
+    assert loaded.qualification_record_hashes == ()
+    assert loaded.experiment_spec_hash is None
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("experiment_spec_hash", "too-short"),
+        ("experiment_spec_hash", "g" * 64),
+        ("qualification_record_hashes", {"task:t@v1": "abc"}),
+        ("qualification_record_hashes", {"task:t@v1": "Z" * 64}),
+    ],
+)
+def test_manifest_rejects_non_sha256_qualification_provenance(field, value):
+    kwargs = {
+        "run_id": "bad-provenance",
+        "params": {},
+        "rollout_seed": 1,
+        "execution_mode": "production",
+        "qualification_record_hashes": {"task:t@v1": "a" * 64},
+        "experiment_spec_hash": "b" * 64,
+    }
+    kwargs[field] = value
+
+    with pytest.raises(ValidationError, match="full lowercase SHA-256"):
+        RunManifest(**kwargs)
+
+
+def test_manifest_rejects_unknown_execution_mode():
+    with pytest.raises(ValidationError):
+        RunManifest(
+            run_id="bad-mode",
+            params={},
+            rollout_seed=1,
+            execution_mode="certified-ish",
+        )
+
+
+def test_manifest_atomic_save_failure_preserves_prior_file(tmp_path, monkeypatch):
+    import lab.manifest as manifest_module
+
+    manifest = RunManifest(
+        run_id="atomic-qualified-manifest",
+        params={"n": 3},
+        rollout_seed=7,
+        execution_mode=ExecutionMode.QUALIFICATION_ONLY,
+    )
+    manifest.save(tmp_path)
+    path = RunManifest.path_for(manifest.run_id, tmp_path)
+    committed = path.read_bytes()
+    manifest.cell_files.append("uncommitted-cell.jsonl")
+
+    def fail_atomic_write(_path, _payload):
+        raise OSError("injected manifest replace failure")
+
+    monkeypatch.setattr(manifest_module, "atomic_write", fail_atomic_write)
+    with pytest.raises(OSError, match="manifest replace failure"):
+        manifest.save(tmp_path)
+
+    assert path.read_bytes() == committed
+    assert RunManifest.load(manifest.run_id, tmp_path).cell_files == []
+
+
+def test_manifest_qualification_authority_is_frozen_after_first_binding(tmp_path):
+    manifest = RunManifest(run_id="authority-bound", params={}, rollout_seed=1)
+    manifest.bind_qualification_authority(
+        execution_mode=ExecutionMode.PRODUCTION,
+        qualification_record_hashes={"task:t@v1": "a" * 64},
+        experiment_spec_hash="b" * 64,
+        resolved_qualification_closure_hash="c" * 64,
+        runs_dir=tmp_path,
+    )
+    manifest.bind_qualification_authority(
+        execution_mode=ExecutionMode.PRODUCTION,
+        qualification_record_hashes={"task:t@v1": "a" * 64},
+        experiment_spec_hash="b" * 64,
+        resolved_qualification_closure_hash="c" * 64,
+        runs_dir=tmp_path,
+    )
+
+    with pytest.raises(RuntimeError, match="authority field.*moved"):
+        manifest.bind_qualification_authority(
+            execution_mode=ExecutionMode.PRODUCTION,
+            qualification_record_hashes={"task:t@v1": "d" * 64},
+            experiment_spec_hash="b" * 64,
+            resolved_qualification_closure_hash="c" * 64,
+            runs_dir=tmp_path,
+        )
+
+
+def test_manifest_direct_authority_mutation_is_rejected_on_save(tmp_path):
+    manifest = RunManifest(run_id="direct-mutation", params={}, rollout_seed=1)
+    manifest.bind_qualification_authority(
+        execution_mode=ExecutionMode.PRODUCTION,
+        qualification_record_hashes={"task:t@v1": "a" * 64},
+        experiment_spec_hash="b" * 64,
+        resolved_qualification_closure_hash="c" * 64,
+        runs_dir=tmp_path,
+    )
+    manifest.experiment_spec_hash = "d" * 64
+
+    with pytest.raises(RuntimeError, match="authority moved"):
+        manifest.save(tmp_path)
+
+
+def test_production_manifest_cannot_save_without_complete_authority_binding(tmp_path):
+    manifest = RunManifest(
+        run_id="incomplete-production",
+        params={},
+        rollout_seed=1,
+        execution_mode=ExecutionMode.PRODUCTION,
+    )
+    with pytest.raises(RuntimeError, match="lacks.*qualification authority"):
+        manifest.save(tmp_path)
+
+
+@pytest.mark.parametrize("tamper", ["spec", "missing-binding"])
+def test_manifest_load_rejects_tampered_production_authority(tmp_path, tamper):
+    manifest = RunManifest(run_id="tampered-load", params={}, rollout_seed=1)
+    manifest.bind_qualification_authority(
+        execution_mode=ExecutionMode.PRODUCTION,
+        qualification_record_hashes={"task:t@v1": "a" * 64},
+        experiment_spec_hash="b" * 64,
+        resolved_qualification_closure_hash="c" * 64,
+        runs_dir=tmp_path,
+    )
+    path = RunManifest.path_for(manifest.run_id, tmp_path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if tamper == "spec":
+        payload["experiment_spec_hash"] = "d" * 64
+    else:
+        payload["qualification_authority_binding_hash"] = None
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="authority"):
+        RunManifest.load(manifest.run_id, tmp_path)
 
 
 def test_classify_agent_error_turns_budget_vs_infra():

@@ -20,6 +20,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from lab.execution_surfaces import AGENT_BACKENDS, TOOL_SURFACES
 from lab.experiments.lift_instances import (
     TEMPLATE_LIFT_COVOTING,
     TEMPLATE_LIFT_MEMBER_SUMMARY,
@@ -1272,7 +1273,9 @@ class AgentSolver:
     ):
         # `surface` is the tool-surface ablation axis (agent-sdk only): "ours" = the lab tools;
         # "web" = WebSearch + submit_answer ONLY. Default "ours" → behavior unchanged.
-        if surface not in ("ours", "web"):
+        if backend not in AGENT_BACKENDS:
+            raise ValueError(f"unknown agent backend {backend!r}; expected one of {AGENT_BACKENDS}")
+        if surface not in TOOL_SURFACES:
             raise ValueError(f"unknown surface: {surface!r}")
         if surface == "web" and backend != "agent-sdk":
             raise ValueError(

@@ -15,8 +15,11 @@ import hashlib
 import json
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
+from lab.qualification.canonical import sha256_digest
+from lab.qualification.models import ExecutionMode
+from lab.qualification.store import atomic_write
 from lab.trace import normalized_file_bytes
 
 # Round 2R provenance: modules whose bytes matter to a run's integrity but sit in NEITHER frozen
@@ -91,7 +94,76 @@ class RunManifest(BaseModel):
     content_hash: str | None = None
     dataset_fingerprint: dict = {}
     module_hashes: dict = {}  # non-frozen-module provenance (see _MODULE_HASH_FILES)
-    cell_files: list[str] = []  # per-cell jsonl filenames (basenames; resolved against RUNS_DIR)
+    # Qualification authority references are additive for historical-manifest compatibility.
+    # U2 makes them mandatory at production admission; U1 only gives them a typed provenance home.
+    execution_mode: ExecutionMode | None = None
+    qualification_record_hashes: tuple[tuple[str, str], ...] = ()
+    experiment_spec_hash: str | None = None
+    resolved_qualification_closure_hash: str | None = None
+    qualification_authority_binding_hash: str | None = None
+    cell_files: list[str] = Field(default_factory=list)
+
+    @field_validator(
+        "experiment_spec_hash",
+        "resolved_qualification_closure_hash",
+        "qualification_authority_binding_hash",
+    )
+    @classmethod
+    def _full_spec_hash(cls, value: str | None) -> str | None:
+        if value is not None and (
+            len(value) != 64 or any(c not in "0123456789abcdef" for c in value)
+        ):
+            raise ValueError("experiment_spec_hash must be a full lowercase SHA-256")
+        return value
+
+    @field_validator("qualification_record_hashes", mode="before")
+    @classmethod
+    def _canonical_qualification_hashes(cls, value):
+        if isinstance(value, dict):
+            return tuple(sorted(value.items()))
+        return value
+
+    @field_validator("qualification_record_hashes")
+    @classmethod
+    def _full_qualification_hashes(
+        cls, value: tuple[tuple[str, str], ...]
+    ) -> tuple[tuple[str, str], ...]:
+        if value != tuple(sorted(set(value))):
+            raise ValueError("qualification_record_hashes must be sorted and unique")
+        invalid = [
+            name
+            for name, digest in value
+            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)
+        ]
+        if invalid:
+            raise ValueError(
+                "qualification_record_hashes must contain full lowercase SHA-256 values; "
+                f"invalid keys={sorted(invalid)}"
+            )
+        return value
+
+    def _qualification_authority_digest(self) -> str:
+        return sha256_digest(
+            {
+                "execution_mode": self.execution_mode,
+                "qualification_record_hashes": self.qualification_record_hashes,
+                "experiment_spec_hash": self.experiment_spec_hash,
+                "resolved_qualification_closure_hash": self.resolved_qualification_closure_hash,
+            }
+        )
+
+    def verify_qualification_authority(self) -> None:
+        if self.execution_mode != ExecutionMode.PRODUCTION:
+            return
+        if (
+            not self.qualification_record_hashes
+            or self.experiment_spec_hash is None
+            or self.resolved_qualification_closure_hash is None
+            or self.qualification_authority_binding_hash is None
+        ):
+            raise RuntimeError("production manifest has incomplete qualification authority")
+        if self.qualification_authority_binding_hash != self._qualification_authority_digest():
+            raise RuntimeError("production manifest qualification authority hash is invalid")
 
     def stamp_hashes(self, ctx, runs_dir: Path) -> None:
         """Record the run's contract/content hashes + dataset fingerprint from the RunContext and
@@ -121,14 +193,58 @@ class RunManifest(BaseModel):
         self.params.setdefault("data_state", data_state_marker(runs_dir))  # plan D9
         self.save(runs_dir)
 
+    def bind_qualification_authority(
+        self,
+        *,
+        execution_mode: ExecutionMode,
+        qualification_record_hashes: dict[str, str],
+        experiment_spec_hash: str,
+        resolved_qualification_closure_hash: str,
+        runs_dir: Path,
+    ) -> None:
+        """Freeze authority provenance once; retries may repeat only byte-identical values."""
+        proposed = {
+            "execution_mode": execution_mode,
+            "qualification_record_hashes": qualification_record_hashes,
+            "experiment_spec_hash": experiment_spec_hash,
+            "resolved_qualification_closure_hash": resolved_qualification_closure_hash,
+        }
+        validated = type(self).model_validate({**self.model_dump(), **proposed})
+        if execution_mode == ExecutionMode.PRODUCTION and (
+            not validated.qualification_record_hashes
+            or validated.experiment_spec_hash is None
+            or validated.resolved_qualification_closure_hash is None
+        ):
+            raise ValueError("production authority binding must be complete and nonempty")
+        for field, value in proposed.items():
+            old = getattr(self, field)
+            neutral = old is None or old == {} or old == ()
+            if not neutral and old != getattr(validated, field):
+                raise RuntimeError(
+                    f"run {self.run_id!r}: qualification authority field {field} moved; "
+                    "start a fresh run_id"
+                )
+        for field in proposed:
+            setattr(self, field, getattr(validated, field))
+        self.qualification_authority_binding_hash = self._qualification_authority_digest()
+        self.save(runs_dir)
+
     @staticmethod
     def path_for(run_id: str, runs_dir: Path) -> Path:
         return runs_dir / f"manifest_{run_id}.json"
 
     def save(self, runs_dir: Path) -> None:
         """Persist (idempotent). Called at start and after each appended cell file."""
+        if self.execution_mode == ExecutionMode.PRODUCTION:
+            if self.qualification_authority_binding_hash is None:
+                raise RuntimeError("production manifest lacks a frozen qualification authority")
+            if self.qualification_authority_binding_hash != self._qualification_authority_digest():
+                raise RuntimeError(
+                    "production manifest qualification authority moved after binding"
+                )
         runs_dir.mkdir(parents=True, exist_ok=True)
-        self.path_for(self.run_id, runs_dir).write_text(self.model_dump_json(indent=2) + "\n")
+        payload = (self.model_dump_json(indent=2) + "\n").encode("utf-8")
+        atomic_write(self.path_for(self.run_id, runs_dir), payload)
 
     def add_cell(self, cell_path: Path, runs_dir: Path) -> None:
         """Append a completed cell's filename and re-persist (crash-safe incremental write)."""
@@ -143,4 +259,6 @@ class RunManifest(BaseModel):
                 f"no manifest for run_id={run_id!r} at {path} -- wrong run-id, or the run never "
                 f"wrote a manifest (pre-manifest ablation files are not analyzable by run-id)"
             )
-        return cls.model_validate(json.loads(path.read_text()))
+        manifest = cls.model_validate(json.loads(path.read_text()))
+        manifest.verify_qualification_authority()
+        return manifest
