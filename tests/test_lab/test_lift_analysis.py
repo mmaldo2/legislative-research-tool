@@ -16,6 +16,13 @@ from lab.experiments import lift_analysis as la
 from lab.manifest import RunManifest
 
 
+@pytest.fixture(autouse=True)
+def _unit_test_admission_bypass(monkeypatch):
+    from lab.qualification import admission
+
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: None)
+
+
 # --- stat primitives --------------------------------------------------------------------------
 def test_mcnemar_exact_oracles():
     assert la.mcnemar_exact(4, 0)[0] == pytest.approx(0.125)  # 2*C(4,0)*0.5^4
@@ -271,6 +278,8 @@ def test_analyze_report_json_keys_pinned(tmp_path):
         "bootstrap_seed",
         "delta",
         "templates",
+        "analysis_only",
+        "claim_eligible",
     }
 
 

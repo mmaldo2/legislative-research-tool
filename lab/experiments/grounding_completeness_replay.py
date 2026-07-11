@@ -299,13 +299,33 @@ def _render_jsonl(rows: list[dict]) -> str:
     return "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows)
 
 
-def main() -> int:
+def main(*, admission_controller=None, admission_decision=None) -> int:
+    from lab.qualification.diagnostic_reporting import (
+        labeled,
+        publish_json,
+        publish_jsonl,
+        require_diagnostic_publication,
+    )
+
+    admission_decision, output_dir = require_diagnostic_publication(
+        admission_controller, admission_decision, run_id="grounding-completeness-replay"
+    )
     records, changes, apparatus, manifest = collect()
-    report = build_report(records, changes, apparatus, manifest)
-    OUTPUT.write_text(_render_json(report), encoding="utf-8")
-    CHANGED_OUTPUT.write_text(_render_jsonl(changes), encoding="utf-8")
+    report = labeled(build_report(records, changes, apparatus, manifest))
+    publish_json(
+        output_dir / OUTPUT.name,
+        report,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
+    publish_jsonl(
+        output_dir / CHANGED_OUTPUT.name,
+        changes,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
     print(json.dumps({k: v for k, v in report.items() if k != "input_sha256"}, indent=2))
-    print(f"wrote {OUTPUT} and {CHANGED_OUTPUT}")
+    print(f"wrote diagnostic artifacts under {output_dir}")
     return 0
 
 

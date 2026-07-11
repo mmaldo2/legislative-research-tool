@@ -4,6 +4,8 @@
 
 from unittest.mock import Mock
 
+import pytest
+
 import lab.run as run_mod
 from lab.graders import REFUSAL, grade
 from lab.harness import Instance
@@ -23,17 +25,19 @@ def test_agent_branch_skips_invariants_and_defaults_n_10(monkeypatch):
 
     monkeypatch.setattr(run_mod, "run", fake_run)
     monkeypatch.setattr(run_mod, "_name_collisions", lambda *a: set())
-    rc = run_mod.main(["--agent", "--template", "vote_lookup"])  # no --n
-    assert rc == 0  # must NOT KeyError on results["oracle"]
-    assert captured["n"] == 10  # agent default
-    assert captured["names"] == ["agent"]
+    from lab.qualification.admission import AdmissionDeniedError
+
+    with pytest.raises(AdmissionDeniedError, match="production admission"):
+        run_mod.main(["--agent", "--template", "vote_lookup"])
+    assert captured == {}
 
 
 def test_deterministic_branch_runs_invariants(monkeypatch):
     captured = {}
 
-    def fake_run(template, solvers, n, seed, valid):
+    def fake_run(template, solvers, n, seed, valid, **kwargs):
         captured["n"] = n
+        captured["admission_controller"] = kwargs["admission_controller"]
         return {
             "oracle": [_row("yea")],  # correct -> pass
             "wrong-baseline": [_row("nay")],  # attempted-but-wrong (decision 1, answer 0)
@@ -41,9 +45,15 @@ def test_deterministic_branch_runs_invariants(monkeypatch):
         }
 
     monkeypatch.setattr(run_mod, "run", fake_run)
+    controller, decision = object(), object()
+    monkeypatch.setattr(
+        "lab.qualification.operator.load_operator_context",
+        lambda *, expected_purpose: (controller, decision),
+    )
     rc = run_mod.main(["--template", "vote_lookup", "--n", "5"])
     assert rc == 0  # invariants hold
     assert captured["n"] == 5  # deterministic default path honours --n
+    assert captured["admission_controller"] is controller
 
 
 def _vl(iid, eid, pid):

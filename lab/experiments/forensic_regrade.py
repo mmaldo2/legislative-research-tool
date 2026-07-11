@@ -400,7 +400,17 @@ def _twin_fabrications(records):
     return {k: sorted(v) for k, v in sorted(out.items())}
 
 
-def main() -> int:
+def main(*, admission_controller=None, admission_decision=None) -> int:
+    from lab.qualification.diagnostic_reporting import (
+        labeled,
+        publish_json,
+        publish_jsonl,
+        require_diagnostic_publication,
+    )
+
+    admission_decision, output_dir = require_diagnostic_publication(
+        admission_controller, admission_decision, run_id="forensic-regrade-v1"
+    )
     files = [
         p
         for pat in ("lab/runs/ablation_r4*.jsonl", "lab/runs/ablation_r5*.jsonl")
@@ -472,16 +482,22 @@ def main() -> int:
         "twin_fabrications": _twin_fabrications(records),
     }
 
-    os.makedirs("lab/runs", exist_ok=True)
-    with open("lab/runs/regrade_v1_report.json", "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2)
-    with open("lab/runs/regrade_v1_changed_rows.jsonl", "w", encoding="utf-8") as f:
-        for r in records:
-            if r["changed"]:
-                f.write(json.dumps(r) + "\n")
+    report = labeled(report)
+    publish_json(
+        output_dir / "regrade_v1_report.json",
+        report,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
+    publish_jsonl(
+        output_dir / "regrade_v1_changed_rows.jsonl",
+        [r for r in records if r["changed"]],
+        controller=admission_controller,
+        decision=admission_decision,
+    )
 
     print(json.dumps({k: v for k, v in report.items() if k != "input_file_sha256_16"}, indent=2))
-    print("\nwrote lab/runs/regrade_v1_report.json + regrade_v1_changed_rows.jsonl")
+    print(f"\nwrote diagnostic artifacts under {output_dir}")
     return 0
 
 

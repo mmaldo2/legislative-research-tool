@@ -31,6 +31,7 @@ class ComponentKind(StrEnum):
     GROUNDING = "grounding"
     ANALYZER = "analyzer"
     BACKEND = "backend"
+    MODEL = "model"
     MODEL_ADAPTER = "model_adapter"
     HARNESS_CONFIG = "harness_config"
 

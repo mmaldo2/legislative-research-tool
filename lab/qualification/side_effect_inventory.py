@@ -1,0 +1,128 @@
+"""Machine-readable U2 inventory of executable measurement side-effect boundaries."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .admission import AdmissionPurpose
+
+
+@dataclass(frozen=True)
+class SideEffectEntrypoint:
+    module: str
+    qualname: str
+    purpose: AdmissionPurpose
+    strategy: str
+
+
+SIDE_EFFECT_ENTRYPOINTS = (
+    SideEffectEntrypoint(
+        "lab.batch", "main", AdmissionPurpose.GENERATION, "complete_launch"
+    ),
+    SideEffectEntrypoint(
+        "lab.harness", "run", AdmissionPurpose.GENERATION, "complete_launch"
+    ),
+    SideEffectEntrypoint("lab.harness", "prepare_run", AdmissionPurpose.GENERATION, "direct"),
+    SideEffectEntrypoint(
+        "lab.harness", "solve_grade_write", AdmissionPurpose.GENERATION, "direct"
+    ),
+    SideEffectEntrypoint(
+        "lab.ablation", "run_matrix", AdmissionPurpose.PAID_EVALUATION, "direct"
+    ),
+    SideEffectEntrypoint(
+        "lab.solvers", "AgentSolver._asolve_messages", AdmissionPurpose.PAID_EVALUATION, "direct"
+    ),
+    SideEffectEntrypoint(
+        "lab.solvers", "AgentSolver._asolve_sdk", AdmissionPurpose.PAID_EVALUATION, "direct"
+    ),
+    SideEffectEntrypoint(
+        "lab.openmodel_driver",
+        "OpenModelSolver._asolve",
+        AdmissionPurpose.PAID_EVALUATION,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.teacher_corpus_run",
+        "main",
+        AdmissionPurpose.PAID_EVALUATION,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.round5_corpus_run",
+        "main",
+        AdmissionPurpose.PAID_EVALUATION,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.tinker_runs", "run_sft", AdmissionPurpose.TRAINING, "direct"
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.r5sft_ep3_run", "main", AdmissionPurpose.TRAINING, "direct"
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.sft_corpus",
+        "export_corpus",
+        AdmissionPurpose.TRAINING_EXPORT,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.lift_analysis",
+        "analyze",
+        AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.quote_discrimination_probe",
+        "main",
+        AdmissionPurpose.PAID_EVALUATION,
+        "retired",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.r5gate1_analysis",
+        "analyze_primary",
+        AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.qualification.claim_reporting",
+        "publish_claim",
+        AdmissionPurpose.CLAIM_GENERATION,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.round6_twin_intake",
+        "main",
+        AdmissionPurpose.QUALIFICATION_EVIDENCE,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.experiments.structural_overlap_audit",
+        "enforce_instance_overlap_gate",
+        AdmissionPurpose.QUALIFICATION_EVIDENCE,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.qualification.diagnostic_reporting",
+        "publish_json",
+        AdmissionPurpose.QUALIFICATION_EVIDENCE,
+        "direct",
+    ),
+    SideEffectEntrypoint(
+        "lab.qualification.diagnostic_reporting",
+        "publish_jsonl",
+        AdmissionPurpose.QUALIFICATION_EVIDENCE,
+        "direct",
+    ),
+)
+
+
+INTERNAL_SIDE_EFFECT_MODULES = frozenset(
+    {
+        "lab.manifest",
+        "lab.qualification.cli",
+        "lab.qualification.registry",
+        "lab.qualification.store",
+        "lab.trace",
+        "src.services.chat_service",
+    }
+)

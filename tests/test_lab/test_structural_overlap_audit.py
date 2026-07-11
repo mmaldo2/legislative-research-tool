@@ -6,10 +6,24 @@ import pytest
 
 from lab.experiments import structural_overlap_audit as soa
 from lab.experiments.structural_overlap_audit import Item, audit, normalize_prompt
+from lab.qualification.admission import AdmissionDeniedError
 
 
 def _item(instance_id, prompt, *, template="lift.party_at_vote", refusal=True, source="x"):
     return Item(source, instance_id, template, prompt, refusal)
+
+
+def _admit_overlap_report(monkeypatch, tmp_path):
+    decision = SimpleNamespace()
+    monkeypatch.setattr(
+        "lab.qualification.admission.enforce_admission",
+        lambda _controller, current, *, purpose: decision if current is None else current,
+    )
+    monkeypatch.setattr(
+        "lab.qualification.admission.admitted_output_dir",
+        lambda _controller, _decision, *, purpose: tmp_path,
+    )
+    return object(), decision
 
 
 def test_prompt_normalization_is_unicode_whitespace_and_case_stable():
@@ -109,8 +123,15 @@ def test_pre_sampling_gate_writes_evidence_before_stopping(tmp_path, monkeypatch
         is_refusal=True,
     )
     report_path = tmp_path / "overlap.json"
+    controller, decision = _admit_overlap_report(monkeypatch, tmp_path)
     with pytest.raises(RuntimeError, match="STRUCTURAL OVERLAP STOP"):
-        soa.enforce_instance_overlap_gate([instance], source="candidate", report_path=report_path)
+        soa.enforce_instance_overlap_gate(
+            [instance],
+            source="candidate",
+            report_path=report_path,
+            admission_controller=controller,
+            admission_decision=decision,
+        )
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert report["pass"] is False
     assert report["candidate_signature_sha256"]
@@ -125,8 +146,13 @@ def test_pre_sampling_gate_returns_only_on_clean_report(tmp_path, monkeypatch):
         prompt="Fresh fictional prompt",
         is_refusal=True,
     )
+    controller, decision = _admit_overlap_report(monkeypatch, tmp_path)
     report = soa.enforce_instance_overlap_gate(
-        [instance], source="candidate", report_path=tmp_path / "overlap.json"
+        [instance],
+        source="candidate",
+        report_path=tmp_path / "overlap.json",
+        admission_controller=controller,
+        admission_decision=decision,
     )
     assert report["pass"] is True
 
@@ -152,3 +178,31 @@ def test_known_r5gate0_reproduces_party_twin_event_overlap():
         "construction_pattern": 4,
     }
     assert report["pass"] is False
+
+
+def test_cli_read_only_report_needs_no_admission(tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate.json"
+    monkeypatch.setattr(
+        "sys.argv", ["structural-overlap-audit", "--candidate-manifest", str(candidate)]
+    )
+    monkeypatch.setattr(soa, "build_report", lambda _path: {"pass": True})
+    assert soa.main() == 0
+
+
+def test_cli_file_report_denies_before_write_without_admission(tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate.json"
+    target = tmp_path / "report.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "structural-overlap-audit",
+            "--candidate-manifest",
+            str(candidate),
+            "--report",
+            str(target),
+        ],
+    )
+    monkeypatch.setattr(soa, "build_report", lambda _path: {"pass": True})
+    with pytest.raises(AdmissionDeniedError, match="admission"):
+        soa.main()
+    assert not target.exists()

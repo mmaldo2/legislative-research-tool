@@ -8,9 +8,101 @@ The exporter/build/manifest land in Phase 3 behind their integrity gates.
 """
 
 import json as _json
+from pathlib import Path
 
 from lab.experiments.lift_analysis import graded_correct
 from lab.scoring import training_reward
+
+
+def _publish_immutable(path: Path, payload: bytes) -> None:
+    from lab.qualification.store import atomic_write
+
+    if path.exists():
+        if path.read_bytes() == payload:
+            return
+        raise RuntimeError(f"refusing divergent overwrite of {path.name}")
+    atomic_write(path, payload)
+
+
+def _publish_corpus_bundle(
+    corpus_path: Path,
+    corpus_payload: bytes,
+    manifest_path: Path,
+    manifest_payload: bytes,
+    *,
+    revalidate,
+) -> None:
+    revalidate()
+    _publish_immutable(corpus_path, corpus_payload)
+    revalidate()
+    _publish_immutable(manifest_path, manifest_payload)
+
+
+def _load_sidecars(
+    paths, *, expected_run_id: str, input_payloads: dict[Path, bytes] | None = None
+) -> dict[tuple[str, int], dict]:
+    """Load hash-bound stream sidecars without silently choosing among ambiguous rows."""
+    sidecars: dict[tuple[str, int], dict] = {}
+    for path in paths:
+        text = (
+            input_payloads[path.resolve()].decode("utf-8")
+            if input_payloads is not None
+            else path.read_text(encoding="utf-8")
+        )
+        lines = text.splitlines()
+        for line_number, line in enumerate(lines, 1):
+            try:
+                row = _json.loads(line)
+            except (TypeError, ValueError) as exc:
+                if line_number == len(lines) and not text.endswith(("\n", "\r")):
+                    continue
+                raise RuntimeError(
+                    f"malformed sidecar row {path.name}:{line_number}"
+                ) from exc
+            if not isinstance(row, dict):
+                raise RuntimeError(f"malformed sidecar row {path.name}:{line_number}")
+            if row.get("run_id") != expected_run_id:
+                raise RuntimeError(
+                    f"sidecar run_id mismatch at {path.name}:{line_number}: "
+                    f"{row.get('run_id')!r} != {expected_run_id!r}"
+                )
+            template_id = row.get("template_id")
+            instance_id = row.get("instance_id")
+            rep = row.get("rep")
+            if not isinstance(template_id, str) or not template_id:
+                raise RuntimeError(f"invalid sidecar template_id at {path.name}:{line_number}")
+            if not isinstance(instance_id, str) or not instance_id:
+                raise RuntimeError(f"invalid sidecar instance_id at {path.name}:{line_number}")
+            if isinstance(rep, bool) or not isinstance(rep, int) or rep < 0:
+                raise RuntimeError(f"invalid sidecar rep at {path.name}:{line_number}")
+            if not isinstance(row.get("message_stream"), list):
+                raise RuntimeError(f"invalid sidecar message_stream at {path.name}:{line_number}")
+            key = (instance_id, rep)
+            if key in sidecars:
+                raise RuntimeError(f"duplicate sidecar key {key!r}")
+            sidecars[key] = row
+    return sidecars
+
+
+def _validate_sidecar_mapping(sidecars: dict, trace_by_key: dict) -> None:
+    from lab.trace import message_stream_sha256
+
+    extras = sorted(set(sidecars) - set(trace_by_key))
+    if extras:
+        raise RuntimeError(f"sidecar keys have no trace row: {extras[:3]}")
+    for key, sidecar in sidecars.items():
+        if sidecar["template_id"] != trace_by_key[key]["template_id"]:
+            raise RuntimeError(
+                f"sidecar template_id mismatch for {key!r}: "
+                f"{sidecar['template_id']!r} != {trace_by_key[key]['template_id']!r}"
+            )
+        trace_digest = trace_by_key[key].get("message_stream_sha256")
+        if (
+            not isinstance(trace_digest, str)
+            or sidecar.get("message_stream_sha256") != trace_digest
+            or message_stream_sha256(sidecar["message_stream"]) != trace_digest
+        ):
+            raise RuntimeError(f"sidecar message stream is not bound to trace row {key!r}")
 
 
 def training_reward_for_row(row: dict) -> int | None:
@@ -289,6 +381,8 @@ def export_corpus(
     model: str = "Qwen/Qwen3.5-4B",
     renderer_name: str = "qwen3_5_disable_thinking",
     out_dir=None,
+    admission_controller=None,
+    admission_decision=None,
 ) -> dict:
     """The Phase-3 export: teacher run -> curated, rendered, integrity-gated student corpus.
 
@@ -304,6 +398,18 @@ def export_corpus(
     Claude-taught corpus, or {"kind": "self-distill", "adapter_id": <registered in
     lab/experiments/arm_registry.py>} for rejection-sampled rows — the adapter's tinker path
     + provenance ref are resolved from the registry and recorded (adapter lineage)."""
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        enforce_admission,
+        snapshot_manifest_artifacts,
+    )
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.TRAINING_EXPORT,
+    )
     import hashlib
 
     if not isinstance(generating_policy, dict) or "kind" not in generating_policy:
@@ -323,15 +429,40 @@ def export_corpus(
     from tinker_cookbook import tokenizer_utils
 
     from lab.experiments import lift_analysis as la
-    from lab.harness import RUNS_DIR
     from lab.manifest import RunManifest, module_hashes
 
-    out_dir = RUNS_DIR if out_dir is None else out_dir
-    manifest = RunManifest.load(run_id, out_dir)
+    authorized_out_dir = admitted_output_dir(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.TRAINING_EXPORT,
+    )
+    out_dir = authorized_out_dir if out_dir is None else Path(out_dir)
+    if out_dir.resolve() != authorized_out_dir.resolve():
+        raise RuntimeError("training export output directory differs from its admission decision")
+    if admission_decision.request.run_id != run_id:
+        raise RuntimeError("training export run_id differs from its admission decision")
+    manifest, input_payloads = snapshot_manifest_artifacts(
+        admission_controller,
+        admission_decision,
+        RunManifest.path_for(run_id, out_dir),
+    )
+    if (
+        manifest.execution_mode is None
+        or manifest.execution_mode.value != "production"
+        or manifest.qualification_authority_binding_hash is None
+    ):
+        raise RuntimeError("training export requires a production admission-bound manifest")
     rows: list[dict] = []
     for name in manifest.cell_files:
-        for line in (out_dir / name).read_text(encoding="utf-8").splitlines():
+        for line in input_payloads[(out_dir / name).resolve()].decode("utf-8").splitlines():
             rows.append(_json.loads(line))
+    for row in rows:
+        if (
+            row.get("execution_mode") != "production"
+            or row.get("admission_digest")
+            != manifest.resolved_qualification_closure_hash
+        ):
+            raise RuntimeError("training export rejected neutral or diagnostic trace provenance")
     sigs = {
         (
             r["grading_contract_hash"],
@@ -358,14 +489,16 @@ def export_corpus(
                 f"backend={pol.get('backend')!r}) — refusing a mislabeled corpus"
             )
 
-    sidecars: dict = {}
-    for f in sorted(out_dir.glob(f"teacher_stream_{run_id}_*.jsonl")):
-        for line in f.read_text(encoding="utf-8").splitlines():
-            try:
-                s = _json.loads(line)
-                sidecars[(s["instance_id"], s["rep"])] = s
-            except (ValueError, KeyError):
-                continue  # torn tail tolerated
+    sidecar_names = [
+        name
+        for name, _digest in manifest.artifact_file_hashes
+        if name.startswith(f"teacher_stream_{run_id}_") and name.endswith(".jsonl")
+    ]
+    sidecars = _load_sidecars(
+        [out_dir / name for name in sidecar_names],
+        expected_run_id=run_id,
+        input_payloads=input_payloads,
+    )
     selected, tallies, needles = select_corpus_rows(rows)
     trace_by_key: dict = {}
     seen: dict = {}
@@ -373,6 +506,7 @@ def export_corpus(
         iid = row["instance_id"]
         trace_by_key[(iid, seen.get(iid, 0))] = row
         seen[iid] = seen.get(iid, 0) + 1
+    _validate_sidecar_mapping(sidecars, trace_by_key)
 
     tokenizer = tokenizer_utils.get_tokenizer(model)
     renderer = cb_renderers.get_renderer(renderer_name, tokenizer, model_name=model)
@@ -435,9 +569,7 @@ def export_corpus(
     import tinker_cookbook as _cb
 
     corpus_path = out_dir / f"corpus_{run_id}.jsonl"
-    with open(corpus_path, "w", encoding="utf-8") as fh:
-        for r in kept_rows:
-            fh.write(_json.dumps(r) + "\n")
+    corpus_payload = "".join(_json.dumps(row) + "\n" for row in kept_rows).encode("utf-8")
     corpus_manifest = {
         "artifact": f"corpus_manifest_{run_id}",
         "source_run_id": run_id,
@@ -456,7 +588,35 @@ def export_corpus(
         },
         "module_hashes": module_hashes(),
         "corpus_path": corpus_path.name,
+        "corpus_sha256": hashlib.sha256(corpus_payload).hexdigest(),
+        "execution_mode": admission_decision.request.execution_mode.value,
+        "export_admission_digest": admission_decision.authorization_digest,
+        "experiment_spec_hash": admission_decision.request.experiment_spec_hash,
+        "source_generation_authorization_digest": (
+            manifest.resolved_qualification_closure_hash
+        ),
+        "source_artifacts": [
+            artifact.model_dump(mode="json")
+            for artifact in admission_decision.request.input_artifacts
+        ],
     }
     mpath = out_dir / f"corpus_manifest_{run_id}.json"
-    mpath.write_text(_json.dumps(corpus_manifest, indent=2, default=str) + "\n", encoding="utf-8")
+    manifest_payload = (
+        _json.dumps(corpus_manifest, indent=2, default=str, sort_keys=True) + "\n"
+    ).encode("utf-8")
+
+    def _revalidate():
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.TRAINING_EXPORT,
+        )
+
+    _publish_corpus_bundle(
+        corpus_path,
+        corpus_payload,
+        mpath,
+        manifest_payload,
+        revalidate=_revalidate,
+    )
     return corpus_manifest

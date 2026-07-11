@@ -22,6 +22,13 @@ from lab.harness_frame import (
 )
 from lab.solvers import NO_ANSWER, _salvage_answer
 
+
+@pytest.fixture(autouse=True)
+def _unit_test_admission_bypass(monkeypatch):
+    from lab.qualification import admission
+
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: None)
+
 _MS = "family1.member_summary"
 
 

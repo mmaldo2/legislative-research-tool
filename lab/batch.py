@@ -25,7 +25,7 @@ from datetime import datetime
 from typing import Any
 
 from lab import templates
-from lab.harness import RUNS_DIR, get_connection, solve_grade_write, validate_gold
+from lab.harness import get_connection, solve_grade_write, validate_gold
 from lab.precompute import precompute
 from lab.solvers import OverRefuseSolver, SqlOracleSolver, WrongBaselineSolver
 from lab.trace import (
@@ -229,7 +229,21 @@ def _render_markdown(summary: dict) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
+def main(*, admission_controller=None, admission_decision=None) -> int:
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        deterministic_runtime_components,
+        enforce_admission,
+        enforce_runtime_components,
+    )
+    from lab.qualification.store import atomic_write
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.GENERATION,
+    )
     parser = argparse.ArgumentParser(description="Condorcet Lab — Family 1 corpus batch")
     parser.add_argument(
         "--n", type=int, default=200, help="answerable instances per template per seed"
@@ -261,6 +275,15 @@ def main() -> int:
         )
     valid_options = set(OPTION_BUCKETS)
     solvers = [SqlOracleSolver(), WrongBaselineSolver(), OverRefuseSolver()]
+    admission_decision = enforce_runtime_components(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.GENERATION,
+        actual=deterministic_runtime_components(
+            {templates.TEMPLATE_REGISTRY[name].template_id for name in names},
+            {solver.name for solver in solvers},
+        ),
+    )
     stats: dict[str, TemplateStats] = {name: TemplateStats() for name in names}
 
     # --- LOAD PHASE: ONE read-only REPEATABLE READ snapshot so precompute + every generator see a
@@ -297,9 +320,12 @@ def main() -> int:
         conn.close()
 
     # --- SOLVE/GRADE PHASE (no conn): one JSONL for the whole batch ---
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir = admitted_output_dir(
+        admission_controller, admission_decision, purpose=AdmissionPurpose.GENERATION
+    )
+    output_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    trace_path = RUNS_DIR / f"batch_{ts}.jsonl"
+    trace_path = output_dir / f"batch_{ts}.jsonl"
 
     with open(trace_path, "a", encoding="utf-8") as fh:
         for name, seed, instances in matrix:
@@ -312,7 +338,16 @@ def main() -> int:
                     st.grader = st.grader or inst.grader
                     st.golds.append(inst.gold)
             # the FROZEN solve->grade->write chokepoint (shared with harness.run, never forked)
-            for solver, inst, verdict in solve_grade_write(instances, solvers, ctx, seed, fh):
+            for solver, inst, verdict in solve_grade_write(
+                instances,
+                solvers,
+                ctx,
+                seed,
+                fh,
+                admission_controller=admission_controller,
+                admission_decision=admission_decision,
+                admission_purpose=AdmissionPurpose.GENERATION,
+            ):
                 st.by_solver.setdefault(solver.name, []).append(
                     (
                         inst.is_refusal,
@@ -351,7 +386,10 @@ def main() -> int:
     }
 
     md = _render_markdown(summary)
-    (RUNS_DIR / f"batch_{ts}_summary.md").write_text(md, encoding="utf-8")
+    enforce_admission(
+        admission_controller, admission_decision, purpose=AdmissionPurpose.GENERATION
+    )
+    atomic_write((output_dir / f"batch_{ts}_summary.md"), md.encode("utf-8"))
     print(md)
 
     all_ok = all(
@@ -362,4 +400,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    _controller, _decision = load_operator_context(expected_purpose=AdmissionPurpose.GENERATION)
+    sys.exit(main(admission_controller=_controller, admission_decision=_decision))

@@ -14,7 +14,21 @@ from lab.openmodel_driver import (
     SpendMeter,
     build_initial_messages,
 )
+from lab.qualification import admission as admission_module
 from lab.solvers import NO_ANSWER, SandboxResult
+
+_REAL_ENFORCE_ADMISSION = admission_module.enforce_admission
+
+
+@pytest.fixture(autouse=True)
+def _unit_test_admission_bypass(monkeypatch):
+    """Pure driver tests use injected free samplers; paid-boundary tests restore/replace this."""
+    monkeypatch.setattr(admission_module, "enforce_admission", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        admission_module,
+        "enforce_runtime_component_subset",
+        lambda _controller, decision, **_kwargs: decision,
+    )
 
 TEMPLATE = "lift.member_briefing5_118house"
 _ANSWER = {"votes_cast": 10, "losing_side": 2, "suspension_yea": 3, "narrow_wins": 1, "pivotal": 0}
@@ -246,6 +260,9 @@ def test_solver_uses_shared_arm_meter():
 
 
 def test_one_token_sampling_preflight_is_charged(monkeypatch):
+    from lab.qualification import admission
+
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: None)
     import lab.openmodel_driver as omd
 
     class Renderer:
@@ -265,6 +282,62 @@ def test_one_token_sampling_preflight_is_charged(monkeypatch):
     result = omd.preflight_tinker_sampling(model="m", adapter_path="tinker://a", meter=meter)
     assert result["input_tokens"] == 3 and result["output_tokens"] == 1
     assert result["cost_usd"] == pytest.approx((3 * 0.22 + 0.67) / 1_000_000)
+
+
+def test_sampling_preflight_denial_precedes_backend_build_and_spend(monkeypatch):
+    from lab.qualification.admission import AdmissionDeniedError
+
+    monkeypatch.setattr(admission_module, "enforce_admission", _REAL_ENFORCE_ADMISSION)
+
+    calls = {"backend": 0}
+
+    def forbidden_backend(*_args, **_kwargs):
+        calls["backend"] += 1
+        raise AssertionError("backend must not be built")
+
+    monkeypatch.setattr(omd, "_build_tinker_backend", forbidden_backend)
+    meter = SpendMeter(0.22, 0.67, max_spend_usd=0.01)
+    with pytest.raises(AdmissionDeniedError, match="admission decision"):
+        omd.preflight_tinker_sampling(model="m", adapter_path=None, meter=meter)
+
+    assert calls == {"backend": 0}
+    assert meter.spent_usd == 0.0
+
+
+def test_injected_sampler_revalidates_before_every_turn_and_denial_is_loud(monkeypatch):
+    from lab.qualification.admission import AdmissionDeniedError
+
+    guards = 0
+    sampled = []
+
+    def enforce(*_args, **_kwargs):
+        nonlocal guards
+        guards += 1
+        if guards == 2:
+            raise AdmissionDeniedError("qualification suspended between turns")
+
+    async def sampler(prompt_tokens, max_new_tokens):
+        sampled.append((list(prompt_tokens), max_new_tokens))
+        return [1, 2, 3]
+
+    monkeypatch.setattr(admission_module, "enforce_admission", enforce)
+    renderer = FakeRenderer([_PROSE, _SUBMIT])
+    solver = OpenModelSolver(
+        model="m",
+        renderer=renderer,
+        sample_fn=sampler,
+        prefill_per_mtok=1.0,
+        sample_per_mtok=1.0,
+        admission_controller=object(),
+        admission_decision=object(),
+    )
+
+    with pytest.raises(AdmissionDeniedError, match="suspended between turns"):
+        solver.solve(_Inst())
+
+    assert guards == 2
+    assert len(sampled) == 1
+    assert solver.meter.sampled_tokens == 3
 
 
 def test_cap_halts_the_solve_loudly():

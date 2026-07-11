@@ -2,11 +2,42 @@
 registry, the shared scaffold definition, and the exporter's generating-policy label.
 Hermetic — no SDK, no DB, no network."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from lab.experiments.arm_registry import _CELL_TAG_SAFE, ADAPTERS, adapter
+from lab.qualification.models import ExecutionMode
+
+
+@pytest.fixture(autouse=True)
+def _unit_test_admission_bypass(monkeypatch):
+    """These tests exercise post-admission mechanics; admission has its own fail-closed suite."""
+    from lab.qualification import admission
+
+    decision = SimpleNamespace(
+        request=SimpleNamespace(
+            purpose=admission.AdmissionPurpose.PAID_EVALUATION,
+            execution_mode=ExecutionMode.PRODUCTION,
+            components=(),
+            experiment_spec_hash="a" * 64,
+            output_namespace="lab/runs/unit-tests",
+            run_id="r6",
+        ),
+        authorization_digest="b" * 64,
+    )
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: decision)
+    monkeypatch.setattr(
+        admission,
+        "enforce_runtime_components",
+        lambda _controller, _decision, **_kwargs: decision,
+    )
+    monkeypatch.setattr(
+        admission,
+        "admitted_output_dir",
+        lambda *_args, **_kwargs: Path(decision.request.output_namespace).resolve(),
+    )
 
 
 def _inst(kind=None, refusal=False):
@@ -252,17 +283,20 @@ class TestSeamAuditFixes:
             def save(self, _runs_dir):
                 self.saves += 1
 
-        def stop(_instances, *, source, report_path):
+        def stop(_instances, *, source, report_path, **_kwargs):
             assert source == "r6:test.template"
             report_path.write_text('{"pass": false}\n', encoding="utf-8")
             raise RuntimeError("STRUCTURAL OVERLAP STOP")
 
-        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
         monkeypatch.setattr(overlap, "enforce_instance_overlap_gate", stop)
         manifest = Manifest()
         with pytest.raises(RuntimeError, match="STRUCTURAL OVERLAP STOP"):
             ablation._structural_overlap_preflight(
-                [], run_id="r6", template_id="test.template", manifest=manifest
+                [],
+                run_id="r6",
+                template_id="test.template",
+                manifest=manifest,
+                output_dir=tmp_path,
             )
         entry = manifest.params["structural_overlap_reports"]["test.template"]
         assert entry["status"] == "fail"
@@ -280,11 +314,10 @@ class TestSeamAuditFixes:
             def save(self, _runs_dir):
                 pass
 
-        def clean(_instances, *, source, report_path):
+        def clean(_instances, *, source, report_path, **_kwargs):
             report_path.write_text('{"pass": true}\n', encoding="utf-8")
             return {"pass": True, "candidate_signature_sha256": "actual"}
 
-        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
         monkeypatch.setattr(overlap, "enforce_instance_overlap_gate", clean)
         manifest = Manifest()
         with pytest.raises(RuntimeError, match="CANDIDATE SIGNATURE STOP"):
@@ -293,6 +326,7 @@ class TestSeamAuditFixes:
                 run_id="r6",
                 template_id="test.template",
                 manifest=manifest,
+                output_dir=tmp_path,
                 expected_signature="frozen",
             )
         entry = manifest.params["structural_overlap_reports"]["test.template"]
@@ -304,8 +338,16 @@ class TestSeamAuditFixes:
         old = SimpleNamespace(
             params={"structural_overlap_gate": True},
             cell_files=[],
+            execution_mode=ExecutionMode.PRODUCTION,
+            qualification_record_hashes=(("task:x@v1", "a" * 64),),
+            experiment_spec_hash="b" * 64,
+            resolved_qualification_closure_hash="c" * 64,
+            qualification_authority_binding_hash="bound",
         )
-        monkeypatch.setattr(ablation.RunManifest, "load", lambda *_args: old)
+        monkeypatch.setattr(
+            "lab.qualification.resume.load_appendable_manifest",
+            lambda *_args, **_kwargs: old,
+        )
         with pytest.raises(RuntimeError, match="structural_overlap_gate changed"):
             ablation.run_matrix(
                 ["lift_covoting"],
@@ -348,14 +390,52 @@ class TestSeamAuditFixes:
         ]
         path = tmp_path / "cell.jsonl"
         path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
         manifest = SimpleNamespace(cell_files=[path.name], params={})
-        meter = ablation._arm_spend_meters(manifest, ["qwen35-4b"], None, 1.0)["qwen35-4b"]
+        meter = ablation._arm_spend_meters(
+            manifest, ["qwen35-4b"], None, 1.0, output_dir=tmp_path
+        )["qwen35-4b"]
         assert (meter.prefill_tokens, meter.sampled_tokens) == (100, 10)
 
         manifest.cell_files.append(path.name)
         with pytest.raises(RuntimeError, match="duplicate cell_files"):
-            ablation._arm_spend_meters(manifest, ["qwen35-4b"], None, 1.0)
+            ablation._arm_spend_meters(
+                manifest, ["qwen35-4b"], None, 1.0, output_dir=tmp_path
+            )
+
+    def test_uncommitted_spend_reservation_is_reconstructed_at_worst_case(self, tmp_path):
+        import json
+
+        import lab.ablation as ablation
+
+        name = "spend_r6_qwen35-4b_base.jsonl"
+        (tmp_path / name).write_text(
+            json.dumps(
+                {
+                    "event": "reserve",
+                    "reservation_id": "request-1",
+                    "model": "Qwen/Qwen3.5-4B",
+                    "adapter_id": None,
+                    "prompt_tokens": 100,
+                    "max_new_tokens": 50,
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        checkpoints = []
+        manifest = SimpleNamespace(
+            run_id="r6",
+            cell_files=[],
+            artifact_file_hashes=((name, "a" * 64),),
+            params={},
+            add_artifact=lambda path, root: checkpoints.append((path, root)),
+        )
+        meter = ablation._arm_spend_meters(
+            manifest, ["qwen35-4b"], None, 1.0, output_dir=tmp_path
+        )["qwen35-4b"]
+
+        assert (meter.prefill_tokens, meter.sampled_tokens) == (100, 50)
+        assert checkpoints == [(tmp_path / name, tmp_path)]
 
     def test_sampling_preflight_persists_and_is_not_repeated(self, tmp_path, monkeypatch):
         import lab.ablation as ablation
@@ -376,7 +456,6 @@ class TestSeamAuditFixes:
             calls.append(1)
             return {"input_tokens": 3, "output_tokens": 1, "cost_usd": 0.1}
 
-        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
         monkeypatch.setattr(openmodel_driver, "preflight_tinker_sampling", preflight)
         manifest = Manifest()
         meter = SpendMeter(0.22, 0.67, 1.0)
@@ -386,6 +465,7 @@ class TestSeamAuditFixes:
             adapter_path="tinker://a",
             adapter_id="a",
             meter=meter,
+            output_dir=tmp_path,
         )
         second = ablation._sampling_preflight(
             manifest,
@@ -393,10 +473,11 @@ class TestSeamAuditFixes:
             adapter_path="tinker://a",
             adapter_id="a",
             meter=meter,
+            output_dir=tmp_path,
         )
         assert first == second and len(calls) == 1 and manifest.saves == 1
 
-    def test_paid_preflight_requires_exact_candidate_map(self):
+    def test_paid_preflight_requires_exact_candidate_map(self, tmp_path):
         import lab.ablation as ablation
 
         class Template:
@@ -417,6 +498,7 @@ class TestSeamAuditFixes:
                     twin_design="fresh",
                     expected_candidate_signatures={"lift.wrong": "hash"},
                     run_id="r6",
+                    output_dir=tmp_path,
                 )
 
     def test_execution_templates_must_be_planned(self):
@@ -437,8 +519,6 @@ class TestSeamAuditFixes:
     def test_partial_apparatus_cell_is_manifested_before_abort(self, monkeypatch, tmp_path):
         import lab.ablation as ablation
 
-        partial = tmp_path / "partial.jsonl"
-
         class Manifest:
             def __init__(self):
                 self.cell_files = []
@@ -448,7 +528,8 @@ class TestSeamAuditFixes:
                 pass
 
             def add_cell(self, path, _runs_dir):
-                self.cell_files.append(path.name)
+                if path.name not in self.cell_files:
+                    self.cell_files.append(path.name)
 
         template = SimpleNamespace(template_id="lift.test", default_split="dev", train_split=None)
         instance = SimpleNamespace(template_id="lift.test")
@@ -456,8 +537,9 @@ class TestSeamAuditFixes:
         async def sandbox_ready():
             return None
 
-        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
-        monkeypatch.setattr(ablation, "prepare_run", lambda *_args: ([instance], object()))
+        monkeypatch.setattr(
+            ablation, "prepare_run", lambda *_args, **_kwargs: ([instance], object())
+        )
         monkeypatch.setattr(ablation, "_resolve_template", lambda _name: template)
         monkeypatch.setattr(ablation, "_bind_split", lambda template, *_args: template)
         monkeypatch.setattr(ablation, "ensure_sandbox_image", sandbox_ready)
@@ -465,8 +547,8 @@ class TestSeamAuditFixes:
         monkeypatch.setattr(
             ablation,
             "_run_cell",
-            lambda *_args, **_kwargs: (_ for _ in ()).throw(
-                ablation.CellApparatusStopError("stop", partial)
+            lambda *_args, **kwargs: (_ for _ in ()).throw(
+                ablation.CellApparatusStopError("stop", kwargs["out_path"])
             ),
         )
         manifest = Manifest()
@@ -482,7 +564,8 @@ class TestSeamAuditFixes:
                 manifest=manifest,
                 spend_meters={"qwen35-4b": object()},
             )
-        assert manifest.cell_files == [partial.name]
+        assert len(manifest.cell_files) == 1
+        assert manifest.cell_files[0].startswith("ablation_r6_test.qwen35-4b_ours_all_")
 
     def test_paid_sandbox_gate_stops_before_sampling(self, monkeypatch, tmp_path):
         import lab.ablation as ablation
@@ -498,11 +581,10 @@ class TestSeamAuditFixes:
         async def unavailable():
             return "docker unavailable"
 
-        monkeypatch.setattr(ablation, "RUNS_DIR", tmp_path)
         monkeypatch.setattr(ablation, "ensure_sandbox_image", unavailable)
         manifest = Manifest()
         with pytest.raises(RuntimeError, match="before model sampling"):
-            ablation._paid_run_sandbox_gate(manifest)
+            ablation._paid_run_sandbox_gate(manifest, output_dir=tmp_path)
         assert manifest.params["paid_run_sandbox_preflight"]["status"] == "fail"
         assert manifest.saves == 1
 

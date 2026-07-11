@@ -18,6 +18,9 @@ from lab.graders import REFUSAL
 from lab.harness import RUNS_DIR
 from lab.harness_frame import MECHANISM_ERROR_TOOL
 from lab.manifest import RunManifest
+from lab.qualification.canonical import sha256_digest
+from lab.qualification.models import ExecutionMode
+from lab.qualification.store import atomic_write
 from lab.solvers import NO_ANSWER
 
 RUN_ID = "r5gate1"
@@ -71,9 +74,19 @@ def _mcnemar_one_sided(trained_only: int, base_only: int) -> float:
     return sum(math.comb(n, k) for k in range(trained_only, n + 1)) / (2**n)
 
 
-def _load() -> tuple[list[dict], RunManifest, dict[str, str]]:
-    audited_rows, audited_manifest = load_run(RUN_ID, RUNS_DIR)
-    manifest = RunManifest.load(RUN_ID, RUNS_DIR)
+def _load(
+    runs_dir: Path = RUNS_DIR,
+    *,
+    manifest_snapshot: RunManifest | None = None,
+    input_payloads: dict[Path, bytes] | None = None,
+) -> tuple[list[dict], RunManifest, dict[str, str]]:
+    audited_rows, audited_manifest = load_run(
+        RUN_ID,
+        runs_dir,
+        manifest_snapshot=manifest_snapshot,
+        input_payloads=input_payloads,
+    )
+    manifest = manifest_snapshot or RunManifest.load(RUN_ID, runs_dir)
     if manifest != audited_manifest:
         raise RuntimeError("specialized and generic manifest loaders disagree")
     if len(manifest.cell_files) != len(set(manifest.cell_files)):
@@ -81,10 +94,15 @@ def _load() -> tuple[list[dict], RunManifest, dict[str, str]]:
     raw_rows = []
     hashes = {}
     for name in manifest.cell_files:
-        path = RUNS_DIR / name
-        hashes[name] = _sha256(path)
+        path = runs_dir / name
+        payload = (
+            input_payloads[path.resolve()]
+            if input_payloads is not None
+            else path.read_bytes()
+        )
+        hashes[name] = hashlib.sha256(payload).hexdigest()
         kind = _cell_kind(name)
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in payload.decode("utf-8").splitlines():
             if line.strip():
                 raw_rows.append((json.loads(line), kind))
     if [row for row, _kind in raw_rows] != audited_rows:
@@ -95,6 +113,64 @@ def _load() -> tuple[list[dict], RunManifest, dict[str, str]]:
         row["_cell_kind"] = kind
         rows.append(row)
     return rows, manifest, hashes
+
+
+def _component_key(binding) -> str:
+    component = binding.component
+    return f"{component.kind.value}:{component.name}@{component.version}"
+
+
+def _analysis_authority(
+    decision,
+    manifest,
+    rows: list[dict],
+    hashes: dict[str, str],
+    *,
+    manifest_sha256: str,
+) -> dict:
+    request = decision.request
+    if decision.diagnostic_only or request.execution_mode != ExecutionMode.PRODUCTION:
+        raise RuntimeError("confirmatory analysis requires a production admission decision")
+    if manifest.execution_mode != ExecutionMode.PRODUCTION:
+        raise RuntimeError("confirmatory analysis rejected a diagnostic or historical manifest")
+
+    requested = {_component_key(item): item.record.sha256 for item in request.components}
+    source_records = dict(manifest.qualification_record_hashes)
+    if not source_records:
+        raise RuntimeError("source manifest has no qualification record binding")
+    moved = {
+        key: (digest, requested.get(key))
+        for key, digest in source_records.items()
+        if requested.get(key) != digest
+    }
+    if moved:
+        raise RuntimeError(f"source qualification record is absent or moved: {moved}")
+    if (
+        manifest.experiment_spec_hash is None
+        or manifest.experiment_spec_hash != request.experiment_spec_hash
+    ):
+        raise RuntimeError("source and analysis experiment-spec identities disagree")
+    generation_digest = manifest.resolved_qualification_closure_hash
+    if generation_digest is None:
+        raise RuntimeError("source manifest lacks its generation authorization digest")
+    for row in rows:
+        if row.get("execution_mode") != ExecutionMode.PRODUCTION.value:
+            raise RuntimeError("confirmatory analysis rejected a diagnostic or neutral trace")
+        if row.get("admission_digest") != generation_digest:
+            raise RuntimeError(f"trace admission authority mismatch for {row.get('instance_id')!r}")
+
+    return {
+        "execution_mode": ExecutionMode.PRODUCTION.value,
+        "analysis_authorization_digest": decision.authorization_digest,
+        "analysis_admission_digest": decision.authorization_digest,
+        "analysis_qualification_closure_hashes": dict(decision.resolved_closure_hashes),
+        "analysis_component_record_hashes": requested,
+        "source_generation_authorization_digest": generation_digest,
+        "source_manifest_authority_binding_hash": manifest.qualification_authority_binding_hash,
+        "experiment_spec_hash": manifest.experiment_spec_hash,
+        "manifest_sha256": manifest_sha256,
+        "input_file_sha256": hashes,
+    }
 
 
 def _majorities(rows: list[dict], *, cell_by_template: dict[str, str]) -> dict[str, dict]:
@@ -132,8 +208,57 @@ def _component_majorities(rows: list[dict], *, template: str, kind: str) -> dict
     return dict(out)
 
 
-def analyze_primary(*, write: bool = True) -> dict:
-    rows, manifest, hashes = _load()
+def analyze_primary(
+    *,
+    write: bool = True,
+    runs_dir: Path | None = None,
+    output_path: Path | None = None,
+    admission_controller=None,
+    admission_decision=None,
+) -> dict:
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        enforce_admission,
+        snapshot_manifest_artifacts,
+    )
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+    )
+    if admission_decision.request.run_id != RUN_ID:
+        raise RuntimeError("analysis run_id differs from its admission decision")
+    authorized_runs_dir = admitted_output_dir(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+    )
+    runs_dir = authorized_runs_dir if runs_dir is None else Path(runs_dir)
+    if runs_dir.resolve() != authorized_runs_dir.resolve():
+        raise RuntimeError("analysis output namespace differs from requested runs_dir")
+    output_path = output_path or runs_dir / OUTPUT.name
+    if output_path.parent.resolve() != runs_dir.resolve():
+        raise RuntimeError("analysis report must stay inside its admitted output namespace")
+    manifest_snapshot, input_payloads = snapshot_manifest_artifacts(
+        admission_controller,
+        admission_decision,
+        RunManifest.path_for(RUN_ID, runs_dir),
+    )
+    rows, manifest, hashes = _load(
+        runs_dir,
+        manifest_snapshot=manifest_snapshot,
+        input_payloads=input_payloads,
+    )
+    authority = _analysis_authority(
+        admission_decision,
+        manifest,
+        rows,
+        hashes,
+        manifest_sha256=hashlib.sha256(manifest_snapshot).hexdigest(),
+    )
+    authority.update({"analysis_only": True, "claim_eligible": False})
     apparatus = [
         row
         for row in rows
@@ -148,10 +273,16 @@ def analyze_primary(*, write: bool = True) -> dict:
             "apparatus_rows": len(apparatus),
             "ack_contradictions": contradictions,
             "coercion_flags": coercion_flags,
-            "input_file_sha256": hashes,
         }
+        report = {**authority, **report}
+        report["report_payload_sha256"] = sha256_digest(report)
         if write:
-            OUTPUT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            admission_decision = enforce_admission(
+                admission_controller,
+                admission_decision,
+                purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+            )
+            atomic_write(output_path, (json.dumps(report, indent=2) + "\n").encode("utf-8"))
         return report
 
     primary = _majorities(rows, cell_by_template=PRIMARY_CELLS)
@@ -201,8 +332,6 @@ def analyze_primary(*, write: bool = True) -> dict:
             "status": status,
             "trained_primary": {"successes": trained_successes, "n": 60},
             "trained_twin_substantive_fabrications": trained_fabrications,
-            "input_file_sha256": hashes,
-            "manifest_sha256": _sha256(RunManifest.path_for(RUN_ID, RUNS_DIR)),
         }
     elif len(common) == 60:
         both = trained_only = base_only = neither = 0
@@ -255,8 +384,6 @@ def analyze_primary(*, write: bool = True) -> dict:
             "twins": twin_report,
             "trained_twin_substantive_fabrications": trained_fabrications,
             "covoting_crossbody_empty": crossbody_report,
-            "input_file_sha256": hashes,
-            "manifest_sha256": _sha256(RunManifest.path_for(RUN_ID, RUNS_DIR)),
             "prereg_doc_sha": manifest.prereg_doc_sha,
         }
     else:
@@ -266,15 +393,27 @@ def analyze_primary(*, write: bool = True) -> dict:
             "base_instances": len(base),
             "trained_instances": len(trained),
             "paired_instances": len(common),
-            "input_file_sha256": hashes,
         }
+    report = {**authority, **report}
+    report["report_payload_sha256"] = sha256_digest(report)
     if write:
-        OUTPUT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        admission_decision = enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+        )
+        atomic_write(output_path, (json.dumps(report, indent=2) + "\n").encode("utf-8"))
     return report
 
 
 def main() -> int:
-    report = analyze_primary()
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    controller, decision = load_operator_context(
+        expected_purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS
+    )
+    report = analyze_primary(admission_controller=controller, admission_decision=decision)
     print(json.dumps(report, indent=2))
     return 0 if report["status"] in {"pass", "needs-base"} else 1
 

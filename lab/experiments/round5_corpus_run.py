@@ -16,6 +16,7 @@ own selection predicate; < 0.20 -> STOP and apply the pinned fallback (never sil
     R5C_SMOKE=1 ... (2-instance smoke, run_id suffix -smoke, never exported)
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -25,10 +26,15 @@ from pathlib import Path
 from lab.ablation import _bind_split
 from lab.experiments.arm_registry import adapter
 from lab.experiments.lift_instances import LIFT_TEMPLATES
-from lab.experiments.sft_corpus import training_reward_for_row
-from lab.harness import RUNS_DIR, prepare_run, solve_grade_write
+from lab.experiments.sft_corpus import _load_sidecars, training_reward_for_row
+from lab.harness import prepare_run, solve_grade_write
 from lab.harness_frame import SCAFFOLD_PSGC_V1
 from lab.manifest import RunManifest
+from lab.qualification.resume import (
+    assert_production_resume,
+    load_appendable_manifest,
+    recover_corpus_append,
+)
 from src.ingestion.vote_parsers import OPTION_BUCKETS
 
 SEED = 4520  # REV 5.2-SFT §2
@@ -94,7 +100,7 @@ MODES = {
 }
 
 
-def _solver(solver_kind: str):
+def _solver(solver_kind: str, *, admission_controller, admission_decision):
     if solver_kind not in ("claude", "qwen-adapter"):  # seam-audit M1: closed allowlist —
         raise SystemExit(f"unknown solver kind {solver_kind!r}")  # never a fallthrough
     if solver_kind == "claude":
@@ -108,6 +114,8 @@ def _solver(solver_kind: str):
             timeout_s=600.0,
             harness_config=SCAFFOLD_PSGC_V1,
             system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
         )
     from lab.openmodel_driver import OpenModelSolver
 
@@ -123,26 +131,44 @@ def _solver(solver_kind: str):
         prefill_per_mtok=0.22,
         sample_per_mtok=0.67,
         harness_config=SCAFFOLD_PSGC_V1,
+        admission_controller=admission_controller,
+        admission_decision=admission_decision,
     )
 
 
-def _sidecar_path(run_id: str, template_id: str) -> Path:
-    return RUNS_DIR / f"teacher_stream_{run_id}_{template_id.split('.')[-1]}.jsonl"
+def _sidecar_path(output_dir: Path, run_id: str, template_id: str) -> Path:
+    return output_dir / f"teacher_stream_{run_id}_{template_id.split('.')[-1]}.jsonl"
 
 
-def _done_keys(path: Path) -> set:
-    done = set()
-    if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-                done.add((r["instance_id"], r["rep"]))
-            except (ValueError, KeyError):
-                continue  # torn tail tolerated
-    return done
+def _done_keys(path: Path, *, run_id: str) -> set:
+    if not path.exists():
+        return set()
+    return set(_load_sidecars([path], expected_run_id=run_id))
 
 
-def main() -> None:
+def _frozen_params(cfg: dict, plan) -> dict:
+    return {
+        "purpose": "round5_hybrid_corpus",
+        "generating_policy": cfg["policy"],
+        "split": "dev",
+        "train_split": "train",
+        "plan": plan,
+        "prereg": "REV 5.2-SFT f30f6c96",
+    }
+
+
+def main(*, admission_controller=None, admission_decision=None) -> None:
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        enforce_admission,
+    )
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
     mode = sys.argv[1]
     cfg = MODES[mode]
     # seam-audit M3: the sandbox preflight run_matrix always did — a missing Docker image
@@ -156,37 +182,97 @@ def main() -> None:
         raise SystemExit(f"SANDBOX PREFLIGHT FAILED: {infra} — fix before spending")
     run_id = cfg["run_id"] + ("-smoke" if os.environ.get("R5C_SMOKE") else "")
     plan = [(k, 2, 1) for k, _, _ in cfg["plan"]] if os.environ.get("R5C_SMOKE") else cfg["plan"]
+    if admission_decision.request.run_id != run_id:
+        raise RuntimeError("round5 corpus run_id differs from its admission decision")
+    output_dir = admitted_output_dir(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    frozen_params = _frozen_params(cfg, plan)
+    from lab.qualification.admission import enforce_runtime_components
+    from lab.qualification.models import ComponentKind
+
+    templates = {_bind_split(LIFT_TEMPLATES[key], "dev", "train").template_id for key, _, _ in plan}
+    is_teacher = cfg["solver"] == "claude"
+    actual_runtime = {
+        ComponentKind.TASK: templates,
+        ComponentKind.SUBMISSION_SCHEMA: templates,
+        ComponentKind.BACKEND: {"agent-sdk" if is_teacher else "tinker"},
+        ComponentKind.TOOL_SURFACE: {"ours"},
+        ComponentKind.HARNESS_CONFIG: {SCAFFOLD_PSGC_V1.config_id},
+        ComponentKind.MODEL: {
+            TEACHER_MODEL if is_teacher else adapter(ADAPTER_ID)["base_model"]
+        },
+        **(
+            {ComponentKind.MODEL_ADAPTER: {ADAPTER_ID}}
+            if not is_teacher
+            else {}
+        ),
+    }
+    admission_decision = enforce_runtime_components(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+        actual=actual_runtime,
+    )
 
     try:
-        manifest = RunManifest.load(run_id, RUNS_DIR)
-        print(f"RESUME {run_id}: {len(manifest.cell_files)} cell files known", flush=True)
+        manifest = load_appendable_manifest(run_id, output_dir)
+        resuming = True
+        assert_production_resume(
+            manifest, run_id=run_id, rollout_seed=SEED, frozen_params=frozen_params
+        )
+        manifest.bind_admission(admission_controller, admission_decision, output_dir)
     except FileNotFoundError:
+        resuming = False
         manifest = RunManifest(
             run_id=run_id,
-            params={
-                "purpose": "round5_hybrid_corpus",
-                "generating_policy": cfg["policy"],
-                "split": "dev",
-                "train_split": "train",
-                "plan": plan,
-                "prereg": "REV 5.2-SFT f30f6c96",
-            },
+            params=frozen_params,
             rollout_seed=SEED,
         )
-    manifest.save(RUNS_DIR)
+    manifest.bind_admission(admission_controller, admission_decision, output_dir)
     t0 = time.monotonic()
     for key, n, reps in plan:
         template = _bind_split(LIFT_TEMPLATES[key], "dev", "train")
-        instances, ctx = prepare_run(template, n, SEED, set(OPTION_BUCKETS))
+        instances, ctx = prepare_run(
+            template, n, SEED, set(OPTION_BUCKETS),
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
+        expected_keys = [
+            [inst.instance_id, rep] for rep in range(reps) for inst in instances
+        ]
+        expected_ledger = manifest.params.setdefault("expected_rollout_keys", {})
+        prior_expected = expected_ledger.get(template.template_id)
+        if prior_expected is not None and prior_expected != expected_keys:
+            raise RuntimeError(
+                f"resume expected rollout plan moved for {template.template_id}"
+            )
+        expected_ledger[template.template_id] = expected_keys
         manifest.params.setdefault("split_resolved", {})[template.template_id] = "dev"
         manifest.params.setdefault("train_split_resolved", {})[template.template_id] = "train"
-        manifest.stamp_hashes(ctx, RUNS_DIR)
-        sidecar = _sidecar_path(run_id, template.template_id)
-        done = _done_keys(sidecar)
-        cell_path = RUNS_DIR / f"teacher_{run_id}_{template.template_id.split('.')[-1]}.jsonl"
+        manifest.stamp_hashes(ctx, output_dir)
+        if resuming:
+            recover_corpus_append(
+                manifest,
+                runs_dir=output_dir,
+                run_id=run_id,
+                template_id=template.template_id,
+            )
+        sidecar = _sidecar_path(output_dir, run_id, template.template_id)
+        done = _done_keys(sidecar, run_id=run_id)
+        cell_path = output_dir / f"teacher_{run_id}_{template.template_id.split('.')[-1]}.jsonl"
         if cell_path.name not in manifest.cell_files:
+            enforce_admission(
+                admission_controller, admission_decision,
+                purpose=AdmissionPurpose.PAID_EVALUATION,
+            )
             cell_path.touch()
-            manifest.add_cell(cell_path, RUNS_DIR)
+            sidecar.touch()
+            manifest.add_cell(cell_path, output_dir)
+            manifest.add_artifact(sidecar, output_dir)
         eligible = kept = 0
         checkpointed = False
         for rep in range(reps):
@@ -194,7 +280,11 @@ def main() -> None:
             if not todo:
                 continue
             print(f"[{key} rep{rep}] {len(todo)}/{len(instances)} to run", flush=True)
-            solver = _solver(cfg["solver"])
+            solver = _solver(
+                cfg["solver"],
+                admission_controller=admission_controller,
+                admission_decision=admission_decision,
+            )
             # LOUD identity line: the manifest's generating_policy must describe THIS solver.
             print(f"  solver = {type(solver).__name__} (mode {mode!r}, policy "
                   f"{cfg['policy']['kind']!r})", flush=True)
@@ -203,22 +293,55 @@ def main() -> None:
             expect = "AgentSolver" if cfg["policy"]["kind"] == "teacher" else "OpenModelSolver"
             assert type(solver).__name__ == expect, "solver/policy mismatch — refusing to run"
             try:
+                enforce_admission(
+                    admission_controller, admission_decision,
+                    purpose=AdmissionPurpose.PAID_EVALUATION,
+                )
                 with (
                     open(cell_path, "a", encoding="utf-8") as fh,
                     open(sidecar, "a", encoding="utf-8") as sfh,
                 ):
-                    for _s, inst, verdict in solve_grade_write(todo, [solver], ctx, SEED, fh):
+                    for _s, inst, verdict in solve_grade_write(
+                        todo, [solver], ctx, SEED, fh,
+                        admission_controller=admission_controller,
+                        admission_decision=admission_decision,
+                        admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+                    ):
                         x = solver.trace_extras or {}
+                        fh.flush()
+                        os.fsync(fh.fileno())
+                        trace_row_sha256 = hashlib.sha256(
+                            cell_path.read_bytes().splitlines()[-1]
+                        ).hexdigest()
+                        enforce_admission(
+                            admission_controller,
+                            admission_decision,
+                            purpose=AdmissionPurpose.PAID_EVALUATION,
+                        )
+                        message_stream = x.get("message_stream") or []
+                        from lab.trace import message_stream_sha256
+
+                        stream_sha256 = message_stream_sha256(message_stream)
                         sfh.write(json.dumps({
-                        "run_id": run_id,
+                            "run_id": run_id,
                             "template_id": inst.template_id,
                             "instance_id": inst.instance_id,
                             "rep": rep,
                             "result_subtype": x.get("result_subtype"),
                             "passed": verdict.passed,
-                            "message_stream": x.get("message_stream") or [],
+                            "trace_row_sha256": trace_row_sha256,
+                            "message_stream_sha256": stream_sha256,
+                            "message_stream": message_stream,
                         }) + "\n")
                         sfh.flush()
+                        os.fsync(sfh.fileno())
+                        enforce_admission(
+                            admission_controller,
+                            admission_decision,
+                            purpose=AdmissionPurpose.PAID_EVALUATION,
+                        )
+                        manifest.add_cell(cell_path, output_dir)
+                        manifest.add_artifact(sidecar, output_dir)
                         # D10 keep-rate bookkeeping via the EXPORTER'S OWN predicate.
                         row = {"is_refusal": inst.is_refusal,
                                "result_subtype": x.get("result_subtype"),
@@ -252,9 +375,17 @@ def main() -> None:
                 close = getattr(solver, "close", None)
                 if close:
                     close()
+            manifest.add_cell(cell_path, output_dir)
+            manifest.add_artifact(sidecar, output_dir)
         print(f"[{key}] family done: keep {kept}/{eligible} eligible", flush=True)
     print(f"{run_id} COMPLETE in {(time.monotonic() - t0) / 60:.0f}m", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    _controller, _decision = load_operator_context(
+        expected_purpose=AdmissionPurpose.PAID_EVALUATION
+    )
+    main(admission_controller=_controller, admission_decision=_decision)

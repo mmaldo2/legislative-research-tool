@@ -19,7 +19,9 @@ import asyncio
 import functools
 import hashlib
 import json
+import os
 import re
+import uuid
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -27,8 +29,8 @@ from types import SimpleNamespace
 
 from lab import templates
 from lab.experiments.lift_instances import LIFT_TEMPLATES
-from lab.harness import RUNS_DIR, prepare_run, solve_grade_write
-from lab.harness_frame import config_hash
+from lab.harness import prepare_run, solve_grade_write
+from lab.harness_frame import BASELINE, config_hash
 from lab.manifest import RunManifest
 from lab.solvers import _SANDBOX_IMAGE, AgentSolver, ensure_sandbox_image
 from src.ingestion.vote_parsers import OPTION_BUCKETS
@@ -49,6 +51,17 @@ _OPENMODEL_IDS = {
     "qwen35-4b": ("Qwen/Qwen3.5-4B", 65536, 0.22, 0.67),
 }
 _CELL_TAG_SAFE = re.compile(r"^[a-z0-9.-]+$")  # resume-prefix safety: '_' separates tag fields
+
+
+def _production_output_dir(admission_controller, admission_decision) -> Path:
+    """Return the sole filesystem authority granted by production admission."""
+    from lab.qualification.admission import AdmissionPurpose, admitted_output_dir
+
+    return admitted_output_dir(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
 
 
 def _resolve_template(name):
@@ -184,6 +197,29 @@ def _count_done(cell_files, prefix: str) -> int:
     )
 
 
+def _count_complete_reps(manifest, prefix: str, expected_rows: int, output_dir: Path) -> int:
+    """Count only complete, manifest-bound cells; interrupted paid cells never auto-retry."""
+    names = [
+        name
+        for name in manifest.cell_files
+        if name.startswith(prefix)
+        and len(name) > len(prefix)
+        and name[len(prefix)].isdigit()
+    ]
+    for name in names:
+        rows = [
+            line
+            for line in (output_dir / name).read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if len(rows) != expected_rows:
+            raise RuntimeError(
+                f"interrupted paid cell {name!r} has {len(rows)}/{expected_rows} rows; "
+                "its spend is preserved but this run_id cannot silently retry it"
+            )
+    return len(names)
+
+
 def _draw_cells(all_instances, include_twins: bool) -> dict[str, list]:
     """Round 5 (plan D12): the cell draw, twin-inclusive on request. Round 4's gap: the draw
     was answerable-only, so gate arms measured refusal behavior NOWHERE and twins had to be
@@ -243,6 +279,7 @@ def _run_cell(
     instances,
     ctx,
     seed: int,
+    output_dir: Path,
     run_id=None,
     harness_config=None,
     timeout_s=None,
@@ -250,6 +287,12 @@ def _run_cell(
     adapter_id=None,
     max_spend_usd=None,
     spend_meter=None,
+    admission_controller=None,
+    admission_decision=None,
+    out_path: Path | None = None,
+    checkpoint_cell=None,
+    spend_reserve_fn=None,
+    spend_commit_fn=None,
 ) -> dict:
     """Run one (model, surface, kind[, harness_config][, adapter]) cell over the kind's answerable
     instances. Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop).
@@ -260,6 +303,13 @@ def _run_cell(
     Round 4 solver factory (a simple branch, deliberately not a registry): a model key in
     _OPENMODEL_IDS routes to the Tinker-sampling OpenModelSolver (surface 'ours' only; the web
     arm is a Claude-tooling construct); anything else is the AgentSolver path, byte-unchanged."""
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
     if model in _OPENMODEL_IDS:
         if surface != "ours":
             raise ValueError(f"open-model cells are surface='ours' only (got {surface!r})")
@@ -278,6 +328,10 @@ def _run_cell(
             prefill_per_mtok=prefill,
             sample_per_mtok=sample,
             harness_config=harness_config,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            spend_reserve_fn=spend_reserve_fn,
+            spend_commit_fn=spend_commit_fn,
         )
     else:
         solver = AgentSolver(
@@ -290,6 +344,8 @@ def _run_cell(
             # retry has room to land); None -> the REV 4.7 default. Recorded in manifest params.
             timeout_s=timeout_s if timeout_s is not None else _TIMEOUT_S,
             harness_config=harness_config,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
         )
     counts: Counter = Counter()
     by_switcher: dict[str, Counter] = {}  # switcher_name -> bucket counts (mandatory breakdown)
@@ -297,7 +353,7 @@ def _run_cell(
     latencies: list[float] = []
     costs: list[float] = []
     subtypes: Counter = Counter()
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     tag = f"{run_id}_" if run_id else ""  # run-id tag -> the manifest groups a run's cell files
     # Round 4 fix: the TEMPLATE SLUG joins the filename — two templates sharing kind "all" under
@@ -307,10 +363,23 @@ def _run_cell(
     # manifests are non-resumable regardless (the round-4 _MODULE_HASH_FILES growth).
     slug = _template_slug(instances)
     cell = _cell_tag(model, surface, kind, harness_config, adapter_id)
-    out_path = RUNS_DIR / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
+    out_path = out_path or output_dir / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
     try:
         with open(out_path, "a", encoding="utf-8") as fh:
-            for _s, inst, verdict in solve_grade_write(instances, [solver], ctx, seed, fh):
+            for _s, inst, verdict in solve_grade_write(
+                instances,
+                [solver],
+                ctx,
+                seed,
+                fh,
+                admission_controller=admission_controller,
+                admission_decision=admission_decision,
+                admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+            ):
+                fh.flush()
+                os.fsync(fh.fileno())
+                if checkpoint_cell is not None:
+                    checkpoint_cell(out_path)
                 h = solver.history[-1]  # this instance's diagnostic row (just appended by solve)
                 x = solver.trace_extras or {}
                 if x.get("result_subtype") == "agent_error_unclassified":
@@ -376,7 +445,15 @@ def _fmt_pct(x: float) -> str:
 
 
 def _structural_overlap_preflight(
-    all_instances, *, run_id, template_id, manifest, expected_signature=None
+    all_instances,
+    *,
+    run_id,
+    template_id,
+    manifest,
+    output_dir,
+    expected_signature=None,
+    admission_controller=None,
+    admission_decision=None,
 ):
     """Persist pass/fail evidence before any model cell can start."""
     if not run_id or manifest is None:
@@ -384,16 +461,26 @@ def _structural_overlap_preflight(
     from lab.experiments.structural_overlap_audit import enforce_instance_overlap_gate
 
     slug = template_id.replace(".", "-")
-    report_path = RUNS_DIR / f"structural_overlap_{run_id}_{slug}.json"
+    report_path = output_dir / f"structural_overlap_{run_id}_{slug}.json"
     reports = manifest.params.setdefault("structural_overlap_reports", {})
     entry = reports.setdefault(template_id, {})
     entry.update({"path": report_path.name, "status": "pending"})
-    manifest.save(RUNS_DIR)
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    manifest.save(output_dir)
     try:
         report = enforce_instance_overlap_gate(
             all_instances,
             source=f"{run_id}:{template_id}",
             report_path=report_path,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            admission_purpose=AdmissionPurpose.PAID_EVALUATION,
         )
     except RuntimeError:
         entry.update(
@@ -402,7 +489,12 @@ def _structural_overlap_preflight(
                 "report_sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
             }
         )
-        manifest.save(RUNS_DIR)
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
+        manifest.save(output_dir)
         raise
     entry.update(
         {
@@ -421,22 +513,76 @@ def _structural_overlap_preflight(
                 "expected_candidate_signature_sha256": expected_signature,
             }
         )
-        manifest.save(RUNS_DIR)
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
+        manifest.save(output_dir)
         raise RuntimeError(
             f"CANDIDATE SIGNATURE STOP for {template_id}: regenerated "
             f"{report['candidate_signature_sha256']} != frozen {expected_signature}"
         )
-    manifest.save(RUNS_DIR)
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    manifest.save(output_dir)
     return report
 
 
-def _resume_openmodel_tokens(manifest, *, model_id: str, adapter_id: str | None) -> tuple[int, int]:
+def _resume_openmodel_tokens(
+    manifest, *, model_id: str, adapter_id: str | None, output_dir: Path
+) -> tuple[int, int]:
     """Reconstruct one model+adapter arm's paid sampling ledger from persisted rows."""
+    model_label = next(
+        (
+            label
+            for label, (candidate, _ctx, _prefill, _sample) in _OPENMODEL_IDS.items()
+            if candidate == model_id
+        ),
+        None,
+    )
+    journal_name = (
+        f"spend_{manifest.run_id}_{model_label}_{adapter_id or 'base'}.jsonl"
+        if model_label is not None and getattr(manifest, "run_id", None) is not None
+        else None
+    )
+    artifact_hashes = dict(getattr(manifest, "artifact_file_hashes", ()))
+    if journal_name is not None and journal_name in artifact_hashes:
+        reservations = {}
+        commits = {}
+        for line in (output_dir / journal_name).read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event.get("model") != model_id or event.get("adapter_id") != adapter_id:
+                raise RuntimeError(f"spend journal identity moved in {journal_name}")
+            event_id = event.get("reservation_id")
+            if event.get("event") == "reserve":
+                if event_id in reservations:
+                    raise RuntimeError(f"duplicate spend reservation {event_id}")
+                reservations[event_id] = event
+            elif event.get("event") == "commit":
+                if event_id in commits:
+                    raise RuntimeError(f"duplicate spend commit {event_id}")
+                commits[event_id] = event
+            else:
+                raise RuntimeError(f"invalid spend journal event in {journal_name}")
+        if set(commits) - set(reservations):
+            raise RuntimeError(f"spend journal commits lack reservations in {journal_name}")
+        prefill = sum(int(event["prompt_tokens"]) for event in reservations.values())
+        sampled = sum(
+            int(commits[event_id]["sampled_tokens"])
+            if event_id in commits
+            else int(event["max_new_tokens"])
+            for event_id, event in reservations.items()
+        )
+        return prefill, sampled
     if len(manifest.cell_files) != len(set(manifest.cell_files)):
         raise RuntimeError("manifest contains duplicate cell_files; spend reconstruction ambiguous")
     prefill = sampled = 0
     for name in manifest.cell_files:
-        path = RUNS_DIR / name
+        path = output_dir / name
         if not path.is_file():
             raise FileNotFoundError(path)
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -466,7 +612,69 @@ def _resume_openmodel_tokens(manifest, *, model_id: str, adapter_id: str | None)
     return prefill, sampled
 
 
-def _arm_spend_meters(manifest, models, adapter_id, max_spend_usd):
+def _spend_journal_callbacks(
+    manifest,
+    *,
+    model: str,
+    adapter_id: str | None,
+    output_dir: Path,
+    admission_controller,
+    admission_decision,
+):
+    """Durably reserve worst-case tokens before each provider request, then commit actuals."""
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    journal_path = output_dir / f"spend_{manifest.run_id}_{model}_{adapter_id or 'base'}.jsonl"
+    if journal_path.name not in dict(manifest.artifact_file_hashes):
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
+        journal_path.touch(exist_ok=True)
+        manifest.add_artifact(journal_path, output_dir)
+
+    def append_event(event):
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
+        with open(journal_path, "a", encoding="utf-8") as journal:
+            journal.write(json.dumps(event, sort_keys=True) + "\n")
+            journal.flush()
+            os.fsync(journal.fileno())
+        manifest.add_artifact(journal_path, output_dir)
+
+    def reserve(prompt_tokens, max_new_tokens):
+        reservation_id = uuid.uuid4().hex
+        append_event(
+            {
+                "event": "reserve",
+                "reservation_id": reservation_id,
+                "model": _OPENMODEL_IDS[model][0],
+                "adapter_id": adapter_id,
+                "prompt_tokens": prompt_tokens,
+                "max_new_tokens": max_new_tokens,
+            }
+        )
+        return reservation_id
+
+    def commit(reservation_id, sampled_tokens):
+        append_event(
+            {
+                "event": "commit",
+                "reservation_id": reservation_id,
+                "model": _OPENMODEL_IDS[model][0],
+                "adapter_id": adapter_id,
+                "sampled_tokens": sampled_tokens,
+            }
+        )
+
+    return reserve, commit
+
+
+def _arm_spend_meters(manifest, models, adapter_id, max_spend_usd, *, output_dir: Path):
     """One shared, resume-aware meter per open model for this adapter arm invocation."""
     from lab.openmodel_driver import SpendMeter
 
@@ -476,11 +684,27 @@ def _arm_spend_meters(manifest, models, adapter_id, max_spend_usd):
             continue
         model_id, _ctx, prefill_rate, sample_rate = _OPENMODEL_IDS[model]
         prefill, sampled = _resume_openmodel_tokens(
-            manifest, model_id=model_id, adapter_id=adapter_id
+            manifest, model_id=model_id, adapter_id=adapter_id, output_dir=output_dir
         )
         arm_key = f"{model}|{adapter_id or 'base'}"
         prior_preflight = (manifest.params.get("sampling_preflights") or {}).get(arm_key)
-        if prior_preflight is not None:
+        journal_name = (
+            f"spend_{manifest.run_id}_{model}_{adapter_id or 'base'}.jsonl"
+            if getattr(manifest, "run_id", None) is not None
+            else None
+        )
+        journal_bound = journal_name in dict(getattr(manifest, "artifact_file_hashes", ()))
+        if journal_bound:
+            journal_path = output_dir / journal_name
+            current_digest = hashlib.sha256(
+                journal_path.read_bytes().replace(b"\r\n", b"\n")
+            ).hexdigest()
+            if current_digest != dict(manifest.artifact_file_hashes)[journal_name]:
+                # The append-only loader and _resume_openmodel_tokens have now validated the
+                # durable WAL suffix. Advance the manifest checkpoint even when every matrix
+                # cell was already complete and no later provider request will append again.
+                manifest.add_artifact(journal_path, output_dir)
+        if prior_preflight is not None and not journal_bound:
             if prior_preflight.get("status") != "pass":
                 raise RuntimeError(f"cannot resume failed sampling preflight {arm_key}")
             prefill += int(prior_preflight["input_tokens"])
@@ -502,7 +726,17 @@ def _arm_spend_meters(manifest, models, adapter_id, max_spend_usd):
 
 
 def _sampling_preflight(
-    manifest, *, model: str, adapter_path: str | None, adapter_id: str | None, meter
+    manifest,
+    *,
+    model: str,
+    adapter_path: str | None,
+    adapter_id: str | None,
+    meter,
+    admission_controller=None,
+    admission_decision=None,
+    output_dir: Path,
+    spend_reserve_fn=None,
+    spend_commit_fn=None,
 ):
     """Run exactly once per model+adapter arm; persist result and charge the arm ledger."""
     from lab.openmodel_driver import preflight_tinker_sampling
@@ -524,6 +758,10 @@ def _sampling_preflight(
             model=model_id,
             adapter_path=adapter_path,
             meter=meter,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            spend_reserve_fn=spend_reserve_fn,
+            spend_commit_fn=spend_commit_fn,
         )
     except Exception as exc:
         preflights[key] = {
@@ -533,7 +771,7 @@ def _sampling_preflight(
             "adapter_path": adapter_path,
             "error_type": type(exc).__name__,
         }
-        manifest.save(RUNS_DIR)
+        manifest.save(output_dir)
         raise
     preflights[key] = {
         "status": "pass",
@@ -542,7 +780,7 @@ def _sampling_preflight(
         "adapter_path": adapter_path,
         **result,
     }
-    manifest.save(RUNS_DIR)
+    manifest.save(output_dir)
     return preflights[key]
 
 
@@ -557,6 +795,9 @@ def _pre_sampling_candidate_gate(
     twin_design,
     expected_candidate_signatures,
     run_id,
+    output_dir,
+    admission_controller=None,
+    admission_decision=None,
 ):
     """Regenerate and bind the complete matrix before the first paid sampling call."""
     templates = [
@@ -570,29 +811,42 @@ def _pre_sampling_candidate_gate(
             f"expected {sorted(resolved_ids)}, got {sorted(expected_candidate_signatures)}"
         )
     for template in templates:
-        all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
+        from lab.qualification.admission import AdmissionPurpose
+
+        all_instances, ctx = prepare_run(
+            template,
+            n,
+            seed,
+            set(OPTION_BUCKETS),
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
         manifest.params.setdefault("split_resolved", {})[template.template_id] = getattr(
             template, "default_split", None
         )
         manifest.params.setdefault("train_split_resolved", {})[template.template_id] = getattr(
             template, "train_split", None
         )
-        manifest.stamp_hashes(ctx, RUNS_DIR)
+        manifest.stamp_hashes(ctx, output_dir)
         _structural_overlap_preflight(
             all_instances,
             run_id=run_id,
             template_id=template.template_id,
             manifest=manifest,
+            output_dir=output_dir,
             expected_signature=expected_candidate_signatures[template.template_id],
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
         )
 
 
-def _paid_run_sandbox_gate(manifest) -> None:
+def _paid_run_sandbox_gate(manifest, *, output_dir: Path) -> None:
     """Require the pinned compute sandbox before even a one-token paid model probe."""
     infra = asyncio.run(ensure_sandbox_image())
     entry = {"status": "fail" if infra else "pass", "detail": infra}
     manifest.params["paid_run_sandbox_preflight"] = entry
-    manifest.save(RUNS_DIR)
+    manifest.save(output_dir)
     if infra:
         raise RuntimeError(f"PAID RUN SANDBOX STOP before model sampling: {infra}")
 
@@ -620,6 +874,8 @@ def run_ablation(
     twin_design=None,
     spend_meters=None,
     expected_candidate_signatures=None,
+    admission_controller=None,
+    admission_decision=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -637,11 +893,32 @@ def run_ablation(
     let a mutating DB silently diverge the pair). None -> the single implicit-BASELINE axis with
     the exact pre-round-3 cell naming (byte-compatible resume).
     """
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    if admission_decision.request.run_id != run_id:
+        raise RuntimeError(
+            f"admission run_id {admission_decision.request.run_id!r} does not match "
+            f"matrix run_id {run_id!r}"
+        )
+    output_dir = _production_output_dir(admission_controller, admission_decision)
     exclude = exclude or set()
     # Generate the answerable set ONCE and reuse across ALL cells + repeats (P10): so ours-vs-web
     # compares the SAME questions, and the repeats measure model variance, not sample variance.
     template = _bind_split(_resolve_template(template_name), split, train_split, twin_design)
-    all_instances, ctx = prepare_run(template, n, seed, set(OPTION_BUCKETS))
+    all_instances, ctx = prepare_run(
+        template,
+        n,
+        seed,
+        set(OPTION_BUCKETS),
+        admission_controller=admission_controller,
+        admission_decision=admission_decision,
+        admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
     if manifest is not None:  # stamp the run's hashes before any cell (crash-safe provenance)
         # record the RESOLVED per-template split (a None CLI value can resolve to a template's
         # "dev" default) -- the leakage audit reads this, never the raw CLI knob.
@@ -652,13 +929,16 @@ def run_ablation(
         manifest.params.setdefault("train_split_resolved", {})[template.template_id] = getattr(
             template, "train_split", None
         )
-        manifest.stamp_hashes(ctx, RUNS_DIR)
+        manifest.stamp_hashes(ctx, output_dir)
     if structural_overlap_gate:
         _structural_overlap_preflight(
             all_instances,
             run_id=run_id,
             template_id=template.template_id,
             manifest=manifest,
+            output_dir=output_dir,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
             expected_signature=(expected_candidate_signatures or {}).get(template.template_id),
         )
 
@@ -702,12 +982,47 @@ def run_ablation(
                     slug = template.template_id.split(".")[-1] + "."
                     prefix = f"ablation_{run_id}_{slug}{cell}_" if run_id else None
                     done = (
-                        _count_done(manifest.cell_files, prefix)
+                        _count_complete_reps(
+                            manifest, prefix, len(by_kind[kind]), output_dir
+                        )
                         if (manifest is not None and prefix)
                         else 0
                     )
                     clabel = f" {cfg.config_id:12}" if cfg is not None else ""
+                    spend_reserve_fn = spend_commit_fn = None
+                    if (
+                        model in _OPENMODEL_IDS
+                        and manifest is not None
+                        and hasattr(manifest, "run_id")
+                        and hasattr(manifest, "add_artifact")
+                    ):
+                        spend_reserve_fn, spend_commit_fn = _spend_journal_callbacks(
+                            manifest,
+                            model=model,
+                            adapter_id=adapter_id,
+                            output_dir=output_dir,
+                            admission_controller=admission_controller,
+                            admission_decision=admission_decision,
+                        )
+
                     for rep in range(done, repeats):
+                        ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
+                        tag = f"{run_id}_" if run_id else ""
+                        out_path = output_dir / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
+                        if manifest is not None:
+                            enforce_admission(
+                                admission_controller,
+                                admission_decision,
+                                purpose=AdmissionPurpose.PAID_EVALUATION,
+                            )
+                            output_dir.mkdir(parents=True, exist_ok=True)
+                            enforce_admission(
+                                admission_controller,
+                                admission_decision,
+                                purpose=AdmissionPurpose.PAID_EVALUATION,
+                            )
+                            out_path.touch()
+                            manifest.add_cell(out_path, output_dir)
                         try:
                             r = _run_cell(
                                 model,
@@ -723,14 +1038,25 @@ def run_ablation(
                                 adapter_path=adapter_path,
                                 adapter_id=adapter_id,
                                 spend_meter=(spend_meters or {}).get(model),
+                                admission_controller=admission_controller,
+                                admission_decision=admission_decision,
+                                output_dir=output_dir,
+                                out_path=out_path,
+                                checkpoint_cell=(
+                                    (lambda path: manifest.add_cell(path, output_dir))
+                                    if manifest is not None
+                                    else None
+                                ),
+                                spend_reserve_fn=spend_reserve_fn,
+                                spend_commit_fn=spend_commit_fn,
                             )
                         except CellApparatusStopError as exc:
                             if manifest is not None:
-                                manifest.add_cell(exc.out_path, RUNS_DIR)
+                                manifest.add_cell(exc.out_path, output_dir)
                             raise
                         runs.append(r)
                         if manifest is not None:
-                            manifest.add_cell(Path(r["out_path"]), RUNS_DIR)
+                            manifest.add_cell(Path(r["out_path"]), output_dir)
                         cost_str = "n/a" if r["mean_cost"] is None else f"${r['mean_cost']:.2f}"
                         rr = r["rates"]
                         print(
@@ -770,6 +1096,8 @@ def run_matrix(
     expected_candidate_signatures=None,
     sampling_preflight=False,
     planned_template_names=None,
+    admission_controller=None,
+    admission_decision=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -778,9 +1106,51 @@ def run_matrix(
     files deterministically. `resume=True` LOADS an existing manifest and continues (run_ablation
     skips reps already recorded) -- so an interrupted long run re-launches and picks up where it
     stopped. Returns the concatenated per-cell records."""
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        enforce_admission,
+        enforce_runtime_components,
+    )
+    from lab.qualification.models import ComponentKind
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
     planned_template_names = list(planned_template_names or template_names)
     if not set(template_names).issubset(planned_template_names):
         raise RuntimeError("execution templates must be a subset of planned_template_names")
+    planned_templates = [_resolve_template(name) for name in planned_template_names]
+    actual_backends = {
+        "tinker" if model in _OPENMODEL_IDS else "agent-sdk" for model in models
+    }
+    actual_components = {
+        ComponentKind.TASK: {template.template_id for template in planned_templates},
+        ComponentKind.SUBMISSION_SCHEMA: {
+            template.template_id for template in planned_templates
+        },
+        ComponentKind.BACKEND: actual_backends,
+        ComponentKind.TOOL_SURFACE: set(surfaces),
+        ComponentKind.HARNESS_CONFIG: {
+            config.config_id for config in (harness_configs or [BASELINE])
+        },
+        ComponentKind.MODEL: {
+            _OPENMODEL_IDS[model][0] if model in _OPENMODEL_IDS else _MODEL_IDS[model]
+            for model in models
+        },
+        **(
+            {ComponentKind.MODEL_ADAPTER: {adapter_id}}
+            if adapter_id is not None
+            else {}
+        ),
+    }
+    admission_decision = enforce_runtime_components(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+        actual=actual_components,
+    )
     # seam-audit H2: a REGISTERED adapter_id must point at its registered weights — the
     # id names the arm in cell tags, rows, and analyses; the path selects what actually
     # runs. Unregistered ids (checkpoint probes on fresh lineages) pass with a shape check.
@@ -799,42 +1169,74 @@ def run_matrix(
                 f"unregistered adapter_id {adapter_id!r} does not match its path tail "
                 f"({adapter_path!r}) — transposed argv? Refusing."
             )
+    if admission_decision.request.run_id != run_id:
+        raise RuntimeError(
+            f"admission run_id {admission_decision.request.run_id!r} does not match "
+            f"matrix run_id {run_id!r}"
+        )
+    output_dir = _production_output_dir(admission_controller, admission_decision)
+    if sampling_preflight and (
+        not structural_overlap_gate or not expected_candidate_signatures
+    ):
+        raise RuntimeError(
+            "paid sampling_preflight requires the structural overlap gate and frozen "
+            "candidate signatures"
+        )
+    run_spec = {
+        "templates": planned_template_names,
+        "models": models,
+        "surfaces": surfaces,
+        "n": n,
+        "repeats": repeats,
+        "include_twins": include_twins,
+        "max_turns": _MAX_TURNS,
+        "max_turns_web": _MAX_TURNS_WEB,
+        "max_budget_usd": _MAX_BUDGET_USD,
+        "timeout_s": timeout_s if timeout_s is not None else _TIMEOUT_S,
+        "sandbox_image": _SANDBOX_IMAGE,
+        "backend": "agent-sdk",
+        "exclude": sorted(exclude or set()),
+        "split": split,
+        "train_split": train_split,
+        "max_spend_usd": max_spend_usd,
+        "adapter_id": adapter_id,
+        "adapter_path": adapter_path,
+        "structural_overlap_gate": bool(structural_overlap_gate),
+        "twin_design": twin_design,
+        "expected_candidate_signatures": expected_candidate_signatures or None,
+        "sampling_preflight": bool(sampling_preflight),
+        "spend_scope": "model_adapter_arm_resume_reconstructed",
+        "harness_configs": [
+            {"config_id": c.config_id, "config_hash": config_hash(c)}
+            for c in (harness_configs or [])
+        ],
+    }
     manifest = None
     if resume:
         try:
-            manifest = RunManifest.load(run_id, RUNS_DIR)
+            from lab.qualification.resume import load_appendable_manifest
+
+            manifest = load_appendable_manifest(
+                run_id,
+                output_dir,
+                appendable_artifact_prefixes=("spend_",),
+            )
             print(f"  RESUME run {run_id!r}: {len(manifest.cell_files)} cells already done")
         except FileNotFoundError:
             print(f"  RESUME requested but no manifest for {run_id!r}; starting fresh")
     if manifest is not None:
-        if sampling_preflight:
-            resume_spec = {
-                "templates": planned_template_names,
-                "models": models,
-                "surfaces": surfaces,
-                "n": n,
-                "repeats": repeats,
-                "include_twins": include_twins,
-                "split": split,
-                "train_split": train_split,
-                "timeout_s": timeout_s if timeout_s is not None else _TIMEOUT_S,
-                "exclude": sorted(exclude or set()),
-                "harness_configs": [
-                    {"config_id": c.config_id, "config_hash": config_hash(c)}
-                    for c in (harness_configs or [])
-                ],
-            }
-            moved = {
-                key: (manifest.params.get(key), value)
-                for key, value in resume_spec.items()
-                if manifest.params.get(key) != value
-            }
-            if moved or manifest.rollout_seed != seed or manifest.prereg_doc_sha != prereg_sha:
-                raise RuntimeError(
-                    f"run {run_id!r}: frozen matrix spec moved across resume: "
-                    f"fields={moved}, seed={manifest.rollout_seed}->{seed}, "
-                    f"prereg={manifest.prereg_doc_sha!r}->{prereg_sha!r}"
-                )
+        from lab.qualification.models import ExecutionMode
+
+        if (
+            manifest.execution_mode != ExecutionMode.PRODUCTION
+            or not manifest.qualification_record_hashes
+            or manifest.experiment_spec_hash is None
+            or manifest.resolved_qualification_closure_hash is None
+            or manifest.qualification_authority_binding_hash is None
+        ):
+            raise RuntimeError(
+                "production resume refuses an authority-neutral or incomplete historical manifest"
+            )
         stored_overlap_gate = bool(manifest.params.get("structural_overlap_gate", False))
         if stored_overlap_gate != bool(structural_overlap_gate):
             raise RuntimeError(
@@ -857,51 +1259,26 @@ def run_matrix(
             raise RuntimeError(
                 f"run {run_id!r}: sampling_preflight changed across resume; start a fresh run_id"
             )
+        moved = {
+            key: (manifest.params.get(key), value)
+            for key, value in run_spec.items()
+            if manifest.params.get(key) != value
+        }
+        if moved or manifest.rollout_seed != seed or manifest.prereg_doc_sha != prereg_sha:
+            raise RuntimeError(
+                f"run {run_id!r}: frozen matrix spec moved across resume: "
+                f"fields={moved}, seed={manifest.rollout_seed}->{seed}, "
+                f"prereg={manifest.prereg_doc_sha!r}->{prereg_sha!r}"
+            )
     if manifest is None:
         manifest = RunManifest(
             run_id=run_id,
-            params={
-                "templates": planned_template_names,
-                "models": models,
-                "surfaces": surfaces,
-                "n": n,
-                "repeats": repeats,
-                "include_twins": include_twins,
-                "max_turns": _MAX_TURNS,
-                "max_turns_web": _MAX_TURNS_WEB,
-                "max_budget_usd": _MAX_BUDGET_USD,
-                "timeout_s": timeout_s if timeout_s is not None else _TIMEOUT_S,  # as-run
-                "sandbox_image": _SANDBOX_IMAGE,
-                "backend": "agent-sdk",
-                "exclude": sorted(exclude or set()),
-                "split": split,  # None -> per-template default ("all" round-1, "dev" E1)
-                "train_split": train_split,  # Round 4 orthogonal channel (None pre-round-4)
-                "max_spend_usd": max_spend_usd,
-                "adapter_id": adapter_id,  # per-arm value recorded per invocation (gate arms)
-                "adapter_path": adapter_path,  # seam-audit H2: the weights, in provenance
-                # Round 6: a must-fire, pre-sampling audit over generated instance structure.
-                "structural_overlap_gate": bool(structural_overlap_gate),
-                "twin_design": twin_design,
-                "expected_candidate_signatures": expected_candidate_signatures or None,
-                "sampling_preflight": bool(sampling_preflight),
-                "spend_scope": "model_adapter_arm_resume_reconstructed",
-                # Round 3 run-level config provenance (per-row lives in policy; this is the
-                # manifest's own record of WHICH arms ran under this run_id).
-                "harness_configs": [
-                    {"config_id": c.config_id, "config_hash": config_hash(c)}
-                    for c in (harness_configs or [])
-                ],
-            },
+            params=run_spec,
             rollout_seed=seed,
             prereg_doc_sha=prereg_sha,
         )
-    manifest.save(RUNS_DIR)  # persist the param block BEFORE any cell runs (crash-safe)
+    manifest.bind_admission(admission_controller, admission_decision, output_dir)
     if sampling_preflight:
-        if not structural_overlap_gate or not expected_candidate_signatures:
-            raise RuntimeError(
-                "paid sampling_preflight requires the structural overlap gate and frozen "
-                "candidate signatures"
-            )
         _pre_sampling_candidate_gate(
             manifest,
             template_names=planned_template_names,
@@ -912,9 +1289,26 @@ def run_matrix(
             twin_design=twin_design,
             expected_candidate_signatures=expected_candidate_signatures,
             run_id=run_id,
+            output_dir=output_dir,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
         )
-        _paid_run_sandbox_gate(manifest)
-    spend_meters = _arm_spend_meters(manifest, models, adapter_id, max_spend_usd)
+        _paid_run_sandbox_gate(manifest, output_dir=output_dir)
+    spend_journals = {
+        model: _spend_journal_callbacks(
+            manifest,
+            model=model,
+            adapter_id=adapter_id,
+            output_dir=output_dir,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+        )
+        for model in models
+        if model in _OPENMODEL_IDS
+    }
+    spend_meters = _arm_spend_meters(
+        manifest, models, adapter_id, max_spend_usd, output_dir=output_dir
+    )
     arm_caps = manifest.params.setdefault("arm_spend_caps_usd", {})
     for model in spend_meters:
         arm_key = f"{model}|{adapter_id or 'base'}"
@@ -936,15 +1330,21 @@ def run_matrix(
                 f"{declared_arms[arm_key]!r} -> {arm_spec!r}"
             )
         declared_arms[arm_key] = arm_spec
-    manifest.save(RUNS_DIR)
+    manifest.save(output_dir)
     if sampling_preflight:
         for model, meter in spend_meters.items():
+            spend_reserve_fn, spend_commit_fn = spend_journals[model]
             _sampling_preflight(
                 manifest,
                 model=model,
                 adapter_path=adapter_path,
                 adapter_id=adapter_id,
                 meter=meter,
+                admission_controller=admission_controller,
+                admission_decision=admission_decision,
+                output_dir=output_dir,
+                spend_reserve_fn=spend_reserve_fn,
+                spend_commit_fn=spend_commit_fn,
             )
     all_runs: list[dict] = []
     for name in template_names:
@@ -970,9 +1370,11 @@ def run_matrix(
             twin_design=twin_design,
             spend_meters=spend_meters,
             expected_candidate_signatures=expected_candidate_signatures,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
         )
     print(
-        f"\n  manifest: {RunManifest.path_for(run_id, RUNS_DIR)} "
+        f"\n  manifest: {RunManifest.path_for(run_id, output_dir)} "
         f"({len(manifest.cell_files)} cell files; executed {len(template_names)} of "
         f"{len(planned_template_names)} planned templates this invocation)"
     )
@@ -1098,6 +1500,12 @@ def main(argv=None) -> int:
     # templates, "dev" for E1); explicit "holdout" is a post-freeze act (leakage-audited).
     p.add_argument("--split", default=None, choices=["all", "dev", "holdout"])
     args = p.parse_args(argv)
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    admission_controller, admission_decision = load_operator_context(
+        expected_purpose=AdmissionPurpose.PAID_EVALUATION
+    )
     template_names = [t.strip() for t in args.template.split(",")]
     models = [m.strip() for m in args.models.split(",")]
     surfaces = [s.strip() for s in args.surfaces.split(",")]
@@ -1115,10 +1523,16 @@ def main(argv=None) -> int:
             exclude=exclude,
             resume=args.resume,
             split=args.split,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
         )
     else:  # back-compat: no manifest, single or multi template
         for name in template_names:
-            run_ablation(name, models, surfaces, args.n, args.seed, args.repeats, split=args.split)
+            run_ablation(
+                name, models, surfaces, args.n, args.seed, args.repeats, split=args.split,
+                admission_controller=admission_controller,
+                admission_decision=admission_decision,
+            )
     return 0
 
 

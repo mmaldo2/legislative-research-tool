@@ -15,6 +15,29 @@ class ArtifactCorruptionError(RuntimeError):
     pass
 
 
+def _durable_replace(source: Path, destination: Path) -> None:
+    if os.name == "nt":
+        import ctypes
+
+        movefile_replace_existing = 0x1
+        movefile_write_through = 0x8
+        ok = ctypes.windll.kernel32.MoveFileExW(
+            str(source),
+            str(destination),
+            movefile_replace_existing | movefile_write_through,
+        )
+        if not ok:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return
+    os.replace(source, destination)
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    directory_fd = os.open(destination.parent, flags)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+
+
 def atomic_write(path: Path, payload: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, raw_tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -24,7 +47,7 @@ def atomic_write(path: Path, payload: bytes) -> None:
             fh.write(payload)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
+        _durable_replace(tmp, path)
     finally:
         if tmp.exists():
             tmp.unlink()

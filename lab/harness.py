@@ -34,6 +34,16 @@ DEFAULT_DB_URL = "postgresql+asyncpg://legis:legis_dev@localhost:5432/legis"
 RUNS_DIR = Path("lab/runs")
 
 
+def _enforce_run_admission(controller, decision, purpose=None):
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    return enforce_admission(
+        controller,
+        decision,
+        purpose=purpose or AdmissionPurpose.GENERATION,
+    )
+
+
 def get_db_url() -> str:
     """Same DATABASE_URL the app uses, with the asyncpg dialect stripped for psycopg2."""
     return re.sub(r"\+asyncpg", "", os.environ.get("DATABASE_URL", DEFAULT_DB_URL))
@@ -93,22 +103,59 @@ def validate_gold(inst: Instance, valid_options: set[str]) -> None:
         raise ValueError(f"{inst.instance_id}: 'exact_int' gold must be an int, got {inst.gold!r}")
 
 
-def solve_grade_write(instances, solvers, ctx, seed: int, fh):
+def solve_grade_write(
+    instances,
+    solvers,
+    ctx,
+    seed: int,
+    fh,
+    *,
+    admission_controller=None,
+    admission_decision=None,
+    admission_purpose=None,
+):
     """The frozen per-instance chokepoint: solve -> grade -> write_trace, in this exact order.
 
     Yields (solver, inst, verdict) so callers accumulate their own view WITHOUT forking the
     grading path: `run()` builds per-solver results; `lab/batch.py` builds corpus stats. Keeping
     this the SINGLE producer of trace records is what the frozen-core discipline protects."""
+    admission_decision = _enforce_run_admission(
+        admission_controller, admission_decision, admission_purpose
+    )
+    from lab.qualification.admission import AdmissionPurpose, enforce_runtime_component_subset
+    from lab.qualification.models import ComponentKind
+
     for solver in solvers:
         for inst in instances:
+            admission_decision = _enforce_run_admission(
+                admission_controller, admission_decision, admission_purpose
+            )
+            enforce_runtime_component_subset(
+                admission_controller,
+                admission_decision,
+                purpose=getattr(
+                    admission_decision.request,
+                    "purpose",
+                    admission_purpose or AdmissionPurpose.GENERATION,
+                ),
+                actual={
+                    ComponentKind.TASK: {inst.template_id},
+                    ComponentKind.SUBMISSION_SCHEMA: {inst.template_id},
+                },
+            )
             answer = solver.solve(inst)
+            admission_decision = _enforce_run_admission(
+                admission_controller, admission_decision, admission_purpose
+            )
             # additive agent-telemetry channel; deterministic solvers don't set it (-> None).
-            extras = getattr(solver, "trace_extras", None)
+            extras = dict(getattr(solver, "trace_extras", None) or {})
+            extras["execution_mode"] = admission_decision.request.execution_mode.value
+            extras["admission_digest"] = admission_decision.authorization_digest
             # REV 5.3 S3 run-abort invariant: an ACKNOWLEDGED submit must persist as a graded
             # answer. Raises SubmitPersistenceError (apparatus) — deliberately uncaught here:
             # the run stops BEFORE further spend, never a census note after it. (Function-local
             # import: solvers.py imports this module — the harness_frame boundary precedent.)
-            if extras is not None:
+            if getattr(solver, "trace_extras", None) is not None:
                 from lab.solvers import assert_submit_persistence
 
                 assert_submit_persistence(
@@ -138,15 +185,41 @@ def solve_grade_write(instances, solvers, ctx, seed: int, fh):
                     verdict = dataclasses.replace(
                         verdict, subscores={**verdict.subscores, "grounded": g}
                     )
-            write_trace(build_record(inst, solver, answer, verdict, ctx, seed, extras=extras), fh)
+            record = build_record(inst, solver, answer, verdict, ctx, seed, extras=extras)
+            _enforce_run_admission(admission_controller, admission_decision, admission_purpose)
+            write_trace(record, fh)
             yield solver, inst, verdict
 
 
-def prepare_run(template, n: int, seed: int, valid_options: set[str]):
+def prepare_run(
+    template,
+    n: int,
+    seed: int,
+    valid_options: set[str],
+    *,
+    admission_controller=None,
+    admission_decision=None,
+    admission_purpose=None,
+):
     """The LOAD phase (a zero-behavior split of run()): connect, precompute, build the RunContext
     hashes + dataset fingerprint, generate, and gold-validate. Returns (instances, ctx). Shared by
     run() and the ablation orchestrator so neither duplicates the frozen load glue (validate_gold,
     dataset_fingerprint, the hashes)."""
+    admission_decision = _enforce_run_admission(
+        admission_controller, admission_decision, admission_purpose
+    )
+    from lab.qualification.admission import enforce_runtime_component_subset
+    from lab.qualification.models import ComponentKind, ExecutionMode
+
+    actual = {ComponentKind.TASK: {template.template_id}}
+    if admission_decision.request.execution_mode == ExecutionMode.PRODUCTION:
+        actual[ComponentKind.SUBMISSION_SCHEMA] = {template.template_id}
+    enforce_runtime_component_subset(
+        admission_controller,
+        admission_decision,
+        purpose=admission_decision.request.purpose,
+        actual=actual,
+    )
     conn = get_connection()
     try:
         pre = precompute(conn)
@@ -168,20 +241,65 @@ def prepare_run(template, n: int, seed: int, valid_options: set[str]):
     return instances, ctx
 
 
-def run(template, solvers, n: int, seed: int, valid_options: set[str]) -> dict:
+def run(
+    template,
+    solvers,
+    n: int,
+    seed: int,
+    valid_options: set[str],
+    *,
+    admission_controller=None,
+    admission_decision=None,
+) -> dict:
     """Generate instances for one template, run each solver, grade to a Verdict, and log a
     validated JSONL trace via the single write_trace chokepoint.
 
     Returns per-solver results: {solver_name: [(instance_id, is_refusal, verdict), ...]}.
     """
-    instances, ctx = prepare_run(template, n, seed, valid_options)
+    admission_decision = _enforce_run_admission(admission_controller, admission_decision)
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        deterministic_runtime_components,
+        enforce_runtime_components,
+    )
 
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    if not solvers or any(getattr(solver, "kind", None) != "deterministic" for solver in solvers):
+        raise RuntimeError("harness.run supports only explicit deterministic validation solvers")
+    admission_decision = enforce_runtime_components(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.GENERATION,
+        actual=deterministic_runtime_components(
+            {template.template_id}, {solver.name for solver in solvers}
+        ),
+    )
+    instances, ctx = prepare_run(
+        template,
+        n,
+        seed,
+        valid_options,
+        admission_controller=admission_controller,
+        admission_decision=admission_decision,
+    )
+
+    output_dir = admitted_output_dir(
+        admission_controller, admission_decision, purpose=AdmissionPurpose.GENERATION
+    )
+    output_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    out_path = RUNS_DIR / f"{ts}.jsonl"
+    out_path = output_dir / f"{ts}.jsonl"
 
     results: dict[str, list[tuple[str, bool, Any]]] = {s.name: [] for s in solvers}
     with open(out_path, "a", encoding="utf-8") as fh:
-        for solver, inst, verdict in solve_grade_write(instances, solvers, ctx, seed, fh):
+        for solver, inst, verdict in solve_grade_write(
+            instances,
+            solvers,
+            ctx,
+            seed,
+            fh,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+        ):
             results[solver.name].append((inst.instance_id, inst.is_refusal, verdict))
     return results

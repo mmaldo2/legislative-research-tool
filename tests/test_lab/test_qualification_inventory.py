@@ -55,9 +55,10 @@ def test_backend_and_surface_axes_are_explicit_not_fallthrough_strings():
     assert _names(components, ComponentKind.BACKEND) == {
         "messages-api",
         "agent-sdk",
+        "deterministic-local",
         "tinker",
     }
-    assert _names(components, ComponentKind.TOOL_SURFACE) == {"ours", "web"}
+    assert _names(components, ComponentKind.TOOL_SURFACE) == {"none", "ours", "web"}
 
 
 def test_bootstrap_publishes_only_draft_events(tmp_path):

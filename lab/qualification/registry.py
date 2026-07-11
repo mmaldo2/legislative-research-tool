@@ -111,6 +111,7 @@ _KIND_EVIDENCE = {
     ComponentKind.GROUNDING: ("coverage_completeness", "removal_sensitivity"),
     ComponentKind.ANALYZER: ("independent_recomputation", "population_health", "statistical_unit"),
     ComponentKind.BACKEND: ("end_to_end_canaries", "provider_interaction_authenticity"),
+    ComponentKind.MODEL: ("artifact_identity", "provider_probe"),
     ComponentKind.MODEL_ADAPTER: ("artifact_identity", "base_model_identity", "provider_probe"),
     ComponentKind.HARNESS_CONFIG: ("config_identity", "gold_isolation", "replay_health"),
 }

@@ -10,8 +10,17 @@ import json
 import os
 from unittest.mock import AsyncMock, Mock
 
+import pytest
+
 from lab import solvers
 from lab.harness import Instance
+
+
+@pytest.fixture(autouse=True)
+def _unit_test_admission_bypass(monkeypatch):
+    from lab.qualification import admission
+
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: None)
 
 
 def _defection_inst() -> Instance:
@@ -107,6 +116,42 @@ def test_sdk_backend_policy_records_backend():
     solver = solvers.AgentSolver(backend="agent-sdk")
     assert solver.policy["backend"] == "agent-sdk"
     assert solver.kind == "agent"
+
+
+def test_sdk_revocation_immediately_before_query_prevents_provider_entry(monkeypatch):
+    from lab.qualification import admission
+
+    checks = 0
+    query_entries = 0
+
+    def enforce(*_args, **_kwargs):
+        nonlocal checks
+        checks += 1
+        if checks == 2:
+            raise admission.AdmissionDeniedError("revoked before SDK query")
+
+    async def fake_query(*, prompt, options):
+        nonlocal query_entries
+        query_entries += 1
+        if False:
+            yield prompt, options
+
+    monkeypatch.setattr(admission, "enforce_admission", enforce)
+    monkeypatch.setattr(
+        "claude_agent_sdk.create_sdk_mcp_server",
+        lambda name, version="1.0.0", tools=None: {"server": name},
+    )
+    monkeypatch.setattr("claude_agent_sdk.query", fake_query)
+    solver = solvers.AgentSolver(backend="agent-sdk")
+    solver._admission_controller = object()
+    solver._admission_decision = object()
+
+    with pytest.raises(admission.AdmissionDeniedError, match="revoked before SDK query"):
+        solver.solve(_defection_inst())
+    solver.close()
+
+    assert checks == 2
+    assert query_entries == 0
 
 
 def _member_summary_inst() -> Instance:

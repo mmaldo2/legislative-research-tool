@@ -15,7 +15,6 @@ Run:  PYTHONPATH=. python -m lab.experiments.round3_calibration
 Writes lab/runs/round3_{bank_pin,tier0_grounding_proxy,power_calibration}.json.
 """
 
-import json
 import math
 import random
 import sys
@@ -64,8 +63,7 @@ def _instance_profile(reps) -> tuple[float, float]:
     halluc = sum(
         1
         for r in reps
-        if graded_correct(r) is False
-        and r["verdict"]["subscores"].get("answer_correct") == 0.0
+        if graded_correct(r) is False and r["verdict"]["subscores"].get("answer_correct") == 0.0
     )
     return corr / k, halluc / k
 
@@ -139,7 +137,15 @@ def feasibility(rows) -> dict:
     return {"latency_s": {"mean": mean, "p50": p50, "p90": p90, "n": len(lat)}, "screens": table}
 
 
-def main() -> int:
+def main(*, admission_controller=None, admission_decision=None) -> int:
+    from lab.qualification.diagnostic_reporting import (
+        publish_json,
+        require_diagnostic_publication,
+    )
+
+    admission_decision, output_dir = require_diagnostic_publication(
+        admission_controller, admission_decision, run_id="round3-calibration"
+    )
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
@@ -154,7 +160,12 @@ def main() -> int:
         return 1
 
     pin = pin_bank(_BANK_RUN)
-    (RUNS_DIR / "round3_bank_pin.json").write_text(json.dumps(pin, indent=2) + "\n")
+    publish_json(
+        output_dir / "round3_bank_pin.json",
+        pin,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
 
     cells = pair_by_instance(rows)
     ho = cells[_HAIKU_OURS]
@@ -170,7 +181,12 @@ def main() -> int:
         ),
     )
     art["machinery_validation"] = {"n_rows": mv["n_rows"], "ok": True}
-    (RUNS_DIR / "round3_tier0_grounding_proxy.json").write_text(json.dumps(art, indent=2) + "\n")
+    publish_json(
+        output_dir / "round3_tier0_grounding_proxy.json",
+        art,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
     print(
         f"tier-0 proxy [haiku_ours]: detection={art['detection_rate_on_wrong']} "
         f"({art['detection_counts']}), false_fire={art['false_fire_rate_on_correct']} "
@@ -193,7 +209,12 @@ def main() -> int:
         "power": pt,
         "feasibility": fz,
     }
-    (RUNS_DIR / "round3_power_calibration.json").write_text(json.dumps(out, indent=2) + "\n")
+    publish_json(
+        output_dir / "round3_power_calibration.json",
+        out,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
 
     print("\nPOWER (one-sided McNemar, alpha=0.05) | null_p95 = min_delta noise floor")
     for n in (10, 15, 20, 30):

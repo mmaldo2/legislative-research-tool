@@ -3,17 +3,27 @@ and the pinned scan scope. Hermetic (the rendering path is exercised by the live
 these pin the pure logic)."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from lab.experiments.sft_corpus import (
     ExportView,
     _feedback_segments,
+    _load_sidecars,
+    _publish_corpus_bundle,
+    _publish_immutable,
+    _validate_sidecar_mapping,
+    export_corpus,
     scan_input_segments,
     select_corpus_rows,
     stream_to_messages,
 )
 from lab.harness_frame import MECHANISM_ERROR_TOOL
+from lab.manifest import RunManifest
+from lab.qualification.canonical import sha256_bytes
+from lab.qualification.models import ArtifactRef, ExecutionMode
+from lab.trace import message_stream_sha256
 
 
 def _row(iid, *, refusal=False, passed=True, ac=1.0, grounded=1.0, subtype="success", traj=None):
@@ -138,3 +148,148 @@ def test_refusal_twin_ids_are_not_needles():
     twin["gold"] = "REFUSAL"
     _sel, _t, needles = select_corpus_rows([twin])
     assert not any("NX-4420" in n for n in needles[("lift.t:refusal:NX-1", 0)])
+
+
+def _sidecar_row(*, run_id="source-run", instance_id="lift.t:1", rep=0, template_id="lift.t"):
+    return {
+        "run_id": run_id,
+        "template_id": template_id,
+        "instance_id": instance_id,
+        "rep": rep,
+        "message_stream_sha256": message_stream_sha256([]),
+        "message_stream": [],
+    }
+
+
+def test_sidecar_loader_rejects_duplicate_semantic_keys(tmp_path):
+    path = tmp_path / "teacher_stream_source-run_t.jsonl"
+    row = _sidecar_row()
+    path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="duplicate sidecar key"):
+        _load_sidecars([path], expected_run_id="source-run")
+
+
+def test_sidecar_loader_rejects_nonfinal_malformed_rows(tmp_path):
+    path = tmp_path / "teacher_stream_source-run_t.jsonl"
+    path.write_text("not-json\n" + json.dumps(_sidecar_row()) + "\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="malformed sidecar row"):
+        _load_sidecars([path], expected_run_id="source-run")
+
+
+def test_sidecar_loader_tolerates_only_a_torn_final_tail(tmp_path):
+    path = tmp_path / "teacher_stream_source-run_t.jsonl"
+    path.write_text(json.dumps(_sidecar_row()) + "\n{\"run_id\":", encoding="utf-8")
+
+    loaded = _load_sidecars([path], expected_run_id="source-run")
+
+    assert set(loaded) == {("lift.t:1", 0)}
+
+
+@pytest.mark.parametrize(
+    ("updates", "message"),
+    [
+        ({"run_id": "other-run"}, "run_id"),
+        ({"template_id": ""}, "template_id"),
+        ({"rep": True}, "rep"),
+        ({"message_stream": {}}, "message_stream"),
+    ],
+)
+def test_sidecar_loader_rejects_invalid_authority_and_shape(tmp_path, updates, message):
+    path = tmp_path / "teacher_stream_source-run_t.jsonl"
+    row = {**_sidecar_row(), **updates}
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match=message):
+        _load_sidecars([path], expected_run_id="source-run")
+
+
+def test_sidecar_mapping_rejects_extra_and_cross_template_rows():
+    key = ("lift.t:1", 0)
+    trace = {
+        key: {
+            "template_id": "lift.t",
+            "message_stream_sha256": message_stream_sha256([]),
+        }
+    }
+
+    with pytest.raises(RuntimeError, match="no trace row"):
+        _validate_sidecar_mapping(
+            {("lift.t:extra", 0): _sidecar_row(instance_id="lift.t:extra")}, trace
+        )
+    with pytest.raises(RuntimeError, match="template_id mismatch"):
+        _validate_sidecar_mapping({key: _sidecar_row(template_id="lift.other")}, trace)
+
+
+def test_bundle_suspension_after_corpus_leaves_no_promotable_manifest(tmp_path):
+    corpus = tmp_path / "corpus_run.jsonl"
+    manifest = tmp_path / "corpus_manifest_run.json"
+    calls = 0
+
+    def revalidate():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("suspended")
+
+    with pytest.raises(RuntimeError, match="suspended"):
+        _publish_corpus_bundle(
+            corpus, b'{"row":1}\n', manifest, b'{"authority":"ok"}\n',
+            revalidate=revalidate,
+        )
+
+    assert corpus.read_bytes() == b'{"row":1}\n'
+    assert not manifest.exists()
+
+
+def test_immutable_publication_is_idempotent_but_rejects_divergence(tmp_path):
+    path = tmp_path / "corpus.jsonl"
+    _publish_immutable(path, b"complete\n")
+    _publish_immutable(path, b"complete\n")
+    with pytest.raises(RuntimeError, match="divergent overwrite"):
+        _publish_immutable(path, b"different\n")
+    assert path.read_bytes() == b"complete\n"
+
+
+def test_export_corpus_rejects_qualification_only_manifest_before_publication(
+    tmp_path, monkeypatch
+):
+    from lab.qualification import admission
+
+    run_id = "diagnostic-source"
+    source = RunManifest(run_id=run_id, params={}, rollout_seed=1)
+    source.execution_mode = ExecutionMode.QUALIFICATION_ONLY
+    source.save(tmp_path)
+    manifest_path = RunManifest.path_for(run_id, tmp_path)
+    payload = manifest_path.read_bytes()
+    ref = ArtifactRef(
+        uri=manifest_path.name,
+        sha256=sha256_bytes(payload),
+        size_bytes=len(payload),
+    )
+    decision = SimpleNamespace(
+        request=SimpleNamespace(
+            run_id=run_id,
+            input_artifacts=(ref,),
+            execution_mode=ExecutionMode.PRODUCTION,
+            experiment_spec_hash="a" * 64,
+            output_namespace=tmp_path.name,
+        ),
+        authorization_digest="b" * 64,
+    )
+    controller = SimpleNamespace(workspace_root=tmp_path.resolve())
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: decision)
+    monkeypatch.setattr(admission, "admitted_output_dir", lambda *_args, **_kwargs: tmp_path)
+
+    with pytest.raises(RuntimeError, match="production admission-bound manifest"):
+        export_corpus(
+            run_id,
+            generating_policy={"kind": "teacher", "model": "teacher"},
+            out_dir=tmp_path,
+            admission_controller=controller,
+            admission_decision=decision,
+        )
+
+    assert not (tmp_path / f"corpus_{run_id}.jsonl").exists()
+    assert not (tmp_path / f"corpus_manifest_{run_id}.json").exists()

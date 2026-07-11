@@ -1,5 +1,7 @@
 """Trace round-trip + validation tests for lab/trace.py (no Postgres needed)."""
 
+from types import SimpleNamespace
+
 import pytest
 from pydantic import ValidationError
 
@@ -9,7 +11,7 @@ from lab.solvers import SqlOracleSolver
 from lab.trace import RunContext, TraceRecord, build_record, write_trace
 
 
-def _record() -> TraceRecord:
+def _record(*, admission=False) -> TraceRecord:
     inst = Instance(
         instance_id="family1.vote_lookup:42:e1:p1",
         template_id="family1.vote_lookup",
@@ -21,6 +23,11 @@ def _record() -> TraceRecord:
         is_refusal=False,
     )
     solver = SqlOracleSolver()
+    if admission:
+        solver._admission_decision = SimpleNamespace(
+            request=SimpleNamespace(execution_mode=SimpleNamespace(value="production")),
+            authorization_digest="a" * 64,
+        )
     answer = solver.solve(inst)
     verdict = grade(inst.grader, inst.gold, answer, is_refusal=inst.is_refusal)
     ctx = RunContext("contract-hash", "content-hash", {"vote_events": 1})
@@ -46,6 +53,11 @@ class TestRoundTrip:
         # subscores serialize as numbers, never booleans (the training-data-poisoning guard)
         for value in rec.verdict.subscores.values():
             assert value is None or (isinstance(value, float) and not isinstance(value, bool))
+
+    def test_admission_provenance_is_persisted_from_the_solver(self):
+        rec = _record(admission=True)
+        assert rec.execution_mode == "production"
+        assert rec.admission_digest == "a" * 64
 
 
 class TestValidation:

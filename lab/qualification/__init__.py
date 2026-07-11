@@ -1,5 +1,13 @@
 """Fail-closed qualification authority for lab measurement components."""
 
+from .admission import (
+    AdmissionController,
+    AdmissionDecision,
+    AdmissionDeniedError,
+    AdmissionPurpose,
+    AdmissionRequest,
+    enforce_admission,
+)
 from .models import (
     ApprovalBinding,
     ApprovalDecision,
@@ -26,6 +34,11 @@ from .registry import QualificationRegistry
 
 __all__ = [
     "ArtifactRef",
+    "AdmissionController",
+    "AdmissionDecision",
+    "AdmissionDeniedError",
+    "AdmissionPurpose",
+    "AdmissionRequest",
     "ApprovalDecision",
     "ApprovalBinding",
     "AttestationResult",
@@ -46,4 +59,5 @@ __all__ = [
     "ReviewerApproval",
     "ReviewerTrust",
     "VerifierTrust",
+    "enforce_admission",
 ]

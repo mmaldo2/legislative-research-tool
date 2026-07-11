@@ -147,9 +147,15 @@ def _name_collisions(template, name: str, n: int, seed: int) -> set[str]:
         conn.close()
 
 
-def _run_deterministic(template, name: str, n: int, seed: int) -> int:
+def _run_deterministic(
+    template, name: str, n: int, seed: int, *, admission_controller, admission_decision
+) -> int:
     solvers = [SqlOracleSolver(), WrongBaselineSolver(), OverRefuseSolver()]
-    results = run(template, solvers, n, seed, set(OPTION_BUCKETS))
+    results = run(
+        template, solvers, n, seed, set(OPTION_BUCKETS),
+        admission_controller=admission_controller,
+        admission_decision=admission_decision,
+    )
 
     print(f"Template {name}, n={n}, seed={seed}")
     for sname, rows in results.items():
@@ -187,14 +193,39 @@ def _run_agent(
     backend: str = "messages-api",
     max_turns: int | None = None,
     max_budget_usd: float | None = None,
+    *,
+    admission_controller=None,
+    admission_decision=None,
 ) -> int:
     # NON-DETERMINISTIC: a live agent's pass rate IS the measurement; no invariant is asserted.
     # max_turns matters for long tool-loops (an agent issuing many sequential tool calls): the
     # agent-sdk default is 14, far below a long loop's needs -> raise it for those templates.
-    kw = {"backend": backend, "max_turns": max_turns, "max_budget_usd": max_budget_usd}
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    kw = {
+        "backend": backend,
+        "max_turns": max_turns,
+        "max_budget_usd": max_budget_usd,
+        "admission_controller": admission_controller,
+        "admission_decision": admission_decision,
+    }
     solver = AgentSolver(model=model, **kw) if model else AgentSolver(**kw)
     try:
-        results = run(template, [solver], n, seed, set(OPTION_BUCKETS))
+        results = run(
+            template,
+            [solver],
+            n,
+            seed,
+            set(OPTION_BUCKETS),
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
     finally:
         solver.close()
 
@@ -331,17 +362,21 @@ def main(argv: list[str] | None = None) -> int:
     n = args.n if args.n is not None else (10 if args.agent else 20)
     template = templates.TEMPLATE_REGISTRY[args.template]
     if args.agent:
-        return _run_agent(
-            template,
-            args.template,
-            n,
-            args.seed,
-            args.model,
-            args.backend,
-            args.max_turns,
-            args.max_budget_usd,
+        from lab.qualification.admission import AdmissionDeniedError
+
+        raise AdmissionDeniedError(
+            "live lab.run is disabled without a production admission decision; "
+            "use the qualified matrix runner"
         )
-    return _run_deterministic(template, args.template, n, args.seed)
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    controller, decision = load_operator_context(expected_purpose=AdmissionPurpose.GENERATION)
+    return _run_deterministic(
+        template, args.template, n, args.seed,
+        admission_controller=controller,
+        admission_decision=decision,
+    )
 
 
 if __name__ == "__main__":

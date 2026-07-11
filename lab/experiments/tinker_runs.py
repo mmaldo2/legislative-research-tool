@@ -33,7 +33,9 @@ def assert_within_cap(projected_usd: float, cap_usd: float, *, what: str) -> Non
 # ====================================================================================
 
 
-def load_corpus_datums(corpus_manifest_paths, *, max_epochs_probe=None):
+def load_corpus_datums(
+    corpus_manifest_paths, *, max_epochs_probe=None, input_payloads=None
+):
     """Corpus conversations -> tinker Datums, with the HASH VERIFY gate: re-render every
     kept row through sft_corpus.render_corpus_conversation and require EACH manifest's
     Datum-level hash to match — the trainer trains on byte-identical data or not at all.
@@ -61,7 +63,12 @@ def load_corpus_datums(corpus_manifest_paths, *, max_epochs_probe=None):
     manifests = []
     for path in paths:
         mpath = Path(path)
-        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        manifest_bytes = (
+            input_payloads[mpath.resolve()]
+            if input_payloads is not None
+            else mpath.read_bytes()
+        )
+        manifest = json.loads(manifest_bytes)
         manifests.append(manifest)
         corpus_path = mpath.parent / manifest["corpus_path"]
         if model is None:
@@ -73,7 +80,12 @@ def load_corpus_datums(corpus_manifest_paths, *, max_epochs_probe=None):
         elif manifest["tokenizer_model"] != model:
             raise RuntimeError("corpus manifests disagree on the tokenizer model")
         h = hashlib.sha256()
-        for line in corpus_path.read_text(encoding="utf-8").splitlines():
+        corpus_bytes = (
+            input_payloads[corpus_path.resolve()]
+            if input_payloads is not None
+            else corpus_path.read_bytes()
+        )
+        for line in corpus_bytes.decode("utf-8").splitlines():
             row = json.loads(line)
             mi, weights, tokens, w = render_corpus_conversation(
                 row["template_id"], row["prompt"], row["messages"], renderer
@@ -98,6 +110,79 @@ def load_corpus_datums(corpus_manifest_paths, *, max_epochs_probe=None):
     }
 
 
+def corpus_input_paths(corpus_manifest_paths, *, manifest_payloads=None):
+    """Return every local byte source the trainer consumes: manifests and their corpora."""
+    import json
+    from pathlib import Path, PurePosixPath
+
+    from lab.qualification.admission import AdmissionDeniedError
+
+    manifests = (
+        [Path(corpus_manifest_paths)]
+        if isinstance(corpus_manifest_paths, (str, Path))
+        else [Path(path) for path in corpus_manifest_paths]
+    )
+    paths = []
+    for manifest_path in manifests:
+        manifest_bytes = (
+            manifest_payloads[manifest_path.resolve()]
+            if manifest_payloads is not None
+            else manifest_path.read_bytes()
+        )
+        manifest = json.loads(manifest_bytes)
+        raw_corpus_path = manifest["corpus_path"]
+        if not isinstance(raw_corpus_path, str):
+            raise AdmissionDeniedError("corpus_path must be a normalized relative POSIX path")
+        relative = PurePosixPath(raw_corpus_path)
+        if (
+            relative.is_absolute()
+            or ".." in relative.parts
+            or "\\" in raw_corpus_path
+            or ":" in relative.parts[0]
+        ):
+            raise AdmissionDeniedError("corpus_path must be a normalized relative POSIX path")
+        manifest_root = manifest_path.parent.resolve()
+        corpus_path = (manifest_root / Path(*relative.parts)).resolve()
+        if not corpus_path.is_relative_to(manifest_root):
+            raise AdmissionDeniedError("corpus_path escapes its manifest directory")
+        paths.extend((manifest_path, corpus_path))
+    return tuple(paths)
+
+
+def snapshot_corpus_inputs(
+    controller, decision, corpus_manifest_paths, *, extra_paths=()
+):
+    """Snapshot and verify every local byte source before paid training.
+
+    Corpus paths are derived from the same manifest bytes that are subsequently parsed, so a
+    path swap cannot make verification bless one manifest while training consumes another.
+    """
+    from pathlib import Path
+
+    from lab.qualification.admission import (
+        _confined_workspace_path,
+        verify_input_artifact_payloads,
+    )
+
+    manifests = (
+        [Path(corpus_manifest_paths)]
+        if isinstance(corpus_manifest_paths, (str, Path))
+        else [Path(path) for path in corpus_manifest_paths]
+    )
+    manifest_payloads = {}
+    for raw_path in manifests:
+        path = _confined_workspace_path(controller, raw_path, allow_absolute=True)
+        if path in manifest_payloads:
+            raise RuntimeError("duplicate corpus manifest input")
+        manifest_payloads[path] = path.read_bytes()
+    all_paths = corpus_input_paths(manifests, manifest_payloads=manifest_payloads)
+    payloads = dict(manifest_payloads)
+    for raw_path in (*all_paths, *tuple(extra_paths)):
+        path = _confined_workspace_path(controller, Path(raw_path), allow_absolute=True)
+        payloads.setdefault(path, path.read_bytes())
+    return verify_input_artifact_payloads(controller, decision, payloads)
+
+
 def run_sft(
     corpus_manifest_path,
     *,
@@ -107,24 +192,73 @@ def run_sft(
     cap_usd: float = 30.0,
     train_per_mtok: float = 0.67,
     run_name: str = "r4sft0",
+    admission_controller=None,
+    admission_decision=None,
 ):
     """The Phase-4 LoRA SFT run (REV 4.10-pinned config): hash-verified corpus -> Tinker
     training client -> per-epoch checkpoints. Pre-launch cost gate BEFORE any paid call.
     Returns {checkpoints: [(epoch, sampler_path, mean_loss)], meta}."""
+    from lab.qualification.admission import (
+        AdmissionDeniedError,
+        AdmissionPurpose,
+        enforce_admission,
+    )
+    from lab.qualification.store import atomic_write
+
+    def require_training_admission():
+        nonlocal admission_decision
+        admission_decision = enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.TRAINING,
+        )
+        return admission_decision
+
+    require_training_admission()
     import json
     import math
 
-    import tinker
-    from tinker import types as ttypes
-    from tinker_cookbook.hyperparam_utils import get_lr
+    input_payloads = snapshot_corpus_inputs(
+        admission_controller, admission_decision, corpus_manifest_path
+    )
+    if admission_decision.request.run_id != run_name:
+        raise AdmissionDeniedError("training run_id differs from its admission decision")
+    from lab.qualification.admission import admitted_output_dir
 
-    datums, meta = load_corpus_datums(corpus_manifest_path)
+    output_dir = admitted_output_dir(
+        admission_controller, admission_decision, purpose=AdmissionPurpose.TRAINING
+    )
+    output_path = (output_dir / f"sft_{run_name}.json").resolve()
+    if output_path.parent != output_dir.resolve():
+        raise AdmissionDeniedError("training run_id escapes its admitted output namespace")
+    datums, meta = load_corpus_datums(
+        corpus_manifest_path, input_payloads=input_payloads
+    )
+    from lab.qualification.admission import enforce_runtime_components
+    from lab.qualification.models import ComponentKind
+
+    admission_decision = enforce_runtime_components(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.TRAINING,
+        actual={
+            ComponentKind.BACKEND: {"tinker"},
+            ComponentKind.MODEL: {meta["model"]},
+        },
+    )
     projected = projected_sft_cost_usd(
         corpus_tokens=meta["n_tokens"], epochs=epochs, train_per_mtok=train_per_mtok
     )
     assert_within_cap(projected, cap_usd, what=f"SFT launch {run_name}")
+    require_training_admission()
+    import tinker
+    from tinker import types as ttypes
+    from tinker_cookbook.hyperparam_utils import get_lr
+
     lr = get_lr(meta["model"])  # the cookbook 10x-LoRA rule
+    require_training_admission()
     service = tinker.ServiceClient()
+    require_training_admission()
     training = service.create_lora_training_client(
         base_model=meta["model"], rank=lora_rank
     )
@@ -135,7 +269,9 @@ def run_sft(
     # training" — discovered only AFTER $50 of training. Here: save training state at
     # step 0 and LOAD it back, proving the save->continue cycle end-to-end for THIS
     # lineage before any token is paid.
+    require_training_admission()
     pre_path = training.save_state(name=f"{run_name}-preflight").result().path
+    require_training_admission()
     service.create_training_client_from_state(str(pre_path))
     print(f"[{run_name}] PREFLIGHT OK: save_state -> from_state round-trip ({pre_path})",
           flush=True)
@@ -150,16 +286,20 @@ def run_sft(
         losses = []
         for b in range(n_batches):
             batch = datums[b * batch_size : (b + 1) * batch_size]
+            require_training_admission()
             fb = training.forward_backward(batch, loss_fn="cross_entropy")
+            require_training_admission()
             opt = training.optim_step(ttypes.AdamParams(learning_rate=lr))
             fb_res, _ = fb.result(), opt.result()  # submit both, then await (one clock cycle)
             loss = _mean_nll(fb_res)
             if loss is not None:
                 losses.append(loss)
         mean_loss = sum(losses) / len(losses) if losses else None
+        require_training_admission()
         path = training.save_weights_for_sampler(name=f"{run_name}-ep{epoch + 1}").result().path
         # Round 5 (user-ratified): ALSO save training state per epoch — sampler weights
         # cannot seed continued training (epoch extensions, RLVR-from-adapter); these can.
+        require_training_admission()
         state = training.save_state(name=f"{run_name}-state-ep{epoch + 1}").result().path
         checkpoints.append((epoch + 1, str(path), mean_loss, str(state)))
         print(f"[{run_name}] epoch {epoch + 1}: loss={mean_loss} -> {path} "
@@ -172,11 +312,23 @@ def run_sft(
         "batch_size": batch_size,
         "lora_rank": lora_rank,
         "projected_usd": projected,
+        "admission_digest": admission_decision.authorization_digest,
+        "source_artifacts": [
+            item.model_dump(mode="json")
+            for item in sorted(
+                admission_decision.request.input_artifacts, key=lambda value: value.sha256
+            )
+        ],
+        "output_namespace": admission_decision.request.output_namespace,
+        "run_id": run_name,
     }
-    from lab.harness import RUNS_DIR
-
-    (RUNS_DIR / f"sft_{run_name}.json").write_text(
-        json.dumps(out, indent=2, default=str) + "\n", encoding="utf-8"
+    output_payload = (json.dumps(out, indent=2, default=str) + "\n").encode("utf-8")
+    require_training_admission()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    require_training_admission()
+    atomic_write(
+        output_path,
+        output_payload,
     )
     return out
 

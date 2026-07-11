@@ -288,10 +288,51 @@ def build_instance_report(instances: list, *, source: str) -> dict:
     return report
 
 
-def enforce_instance_overlap_gate(instances: list, *, source: str, report_path: Path) -> dict:
+def enforce_instance_overlap_gate(
+    instances: list,
+    *,
+    source: str,
+    report_path: Path,
+    admission_controller=None,
+    admission_decision=None,
+    admission_purpose=None,
+) -> dict:
     """Write evidence on both outcomes and stop before sampling if any channel overlaps."""
+    from lab.qualification.admission import (
+        AdmissionDeniedError,
+        AdmissionPurpose,
+        admitted_output_dir,
+        enforce_admission,
+    )
+
+    purpose = admission_purpose or AdmissionPurpose.QUALIFICATION_EVIDENCE
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=purpose,
+    )
+    output_dir = admitted_output_dir(
+        admission_controller,
+        admission_decision,
+        purpose=purpose,
+    )
+    report_path = Path(report_path).resolve()
+    if report_path.parent != output_dir.resolve():
+        raise AdmissionDeniedError("overlap report escaped its admitted output namespace")
     report = build_instance_report(instances, source=source)
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if purpose == AdmissionPurpose.QUALIFICATION_EVIDENCE:
+        from lab.qualification.diagnostic_reporting import labeled
+
+        report = labeled(report)
+    payload = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=purpose,
+    )
+    from lab.qualification.store import atomic_write
+
+    atomic_write(report_path, payload)
     if not report["pass"]:
         counts = {
             axis: result["overlap_count"]
@@ -319,16 +360,31 @@ def build_report(candidate_manifest: Path) -> dict:
     return report
 
 
-def main() -> int:
+def main(*, admission_controller=None, admission_decision=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--candidate-manifest", type=Path, required=True)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
+    from lab.qualification.diagnostic_reporting import (
+        labeled,
+        publish_json,
+        require_diagnostic_publication,
+    )
+
     report = build_report(args.candidate_manifest)
-    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.report:
-        args.report.write_text(rendered, encoding="utf-8")
+        admission_decision, output_dir = require_diagnostic_publication(
+            admission_controller, admission_decision, run_id="structural-overlap-audit"
+        )
+        report = labeled(report)
+        publish_json(
+            output_dir / args.report.name,
+            report,
+            controller=admission_controller,
+            decision=admission_decision,
+        )
+    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
     print(rendered, end="")
     return 1 if args.strict and not report["pass"] else 0
 

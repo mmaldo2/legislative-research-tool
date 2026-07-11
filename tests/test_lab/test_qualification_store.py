@@ -77,7 +77,12 @@ def test_atomic_write_failure_leaves_prior_destination_intact(tmp_path, monkeypa
     def fail(*_args, **_kwargs):
         raise OSError(f"injected {failure_point} failure")
 
-    monkeypatch.setattr(f"lab.qualification.store.os.{failure_point}", fail)
+    target = (
+        "lab.qualification.store._durable_replace"
+        if failure_point == "replace"
+        else "lab.qualification.store.os.fsync"
+    )
+    monkeypatch.setattr(target, fail)
 
     with pytest.raises(OSError, match=f"injected {failure_point} failure"):
         atomic_write(destination, b"uncommitted replacement")

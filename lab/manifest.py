@@ -15,7 +15,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
 from lab.qualification.canonical import sha256_digest
 from lab.qualification.models import ExecutionMode
@@ -83,6 +83,9 @@ def module_hashes() -> dict[str, str]:
 
 
 class RunManifest(BaseModel):
+    _admission_controller: object | None = PrivateAttr(default=None)
+    _admission_decision: object | None = PrivateAttr(default=None)
+
     run_id: str
     params: dict  # {models, surfaces, templates, n, repeats, caps...} -- the run's pinned knobs
     rollout_seed: int  # ablation's --seed (instance sampling); the bootstrap seed lives in the
@@ -102,6 +105,10 @@ class RunManifest(BaseModel):
     resolved_qualification_closure_hash: str | None = None
     qualification_authority_binding_hash: str | None = None
     cell_files: list[str] = Field(default_factory=list)
+    cell_file_hashes: tuple[tuple[str, str], ...] = ()
+    artifact_file_hashes: tuple[tuple[str, str], ...] = ()
+    cell_file_sizes: tuple[tuple[str, int], ...] = ()
+    artifact_file_sizes: tuple[tuple[str, int], ...] = ()
 
     @field_validator(
         "experiment_spec_hash",
@@ -121,6 +128,47 @@ class RunManifest(BaseModel):
     def _canonical_qualification_hashes(cls, value):
         if isinstance(value, dict):
             return tuple(sorted(value.items()))
+        return value
+
+    @field_validator("cell_file_hashes", "artifact_file_hashes", mode="before")
+    @classmethod
+    def _canonical_cell_hashes(cls, value):
+        if isinstance(value, dict):
+            return tuple(sorted(value.items()))
+        return value
+
+    @field_validator("cell_file_hashes", "artifact_file_hashes")
+    @classmethod
+    def _full_cell_hashes(cls, value: tuple[tuple[str, str], ...]):
+        if value != tuple(sorted(set(value))):
+            raise ValueError("cell_file_hashes must be sorted and unique")
+        for name, digest in value:
+            if Path(name).name != name or len(digest) != 64 or any(
+                char not in "0123456789abcdef" for char in digest
+            ):
+                raise ValueError("cell_file_hashes contains an invalid name or SHA-256")
+        return value
+
+    @field_validator("cell_file_sizes", "artifact_file_sizes", mode="before")
+    @classmethod
+    def _canonical_file_sizes(cls, value):
+        if isinstance(value, dict):
+            return tuple(sorted(value.items()))
+        return value
+
+    @field_validator("cell_file_sizes", "artifact_file_sizes")
+    @classmethod
+    def _valid_file_sizes(cls, value: tuple[tuple[str, int], ...]):
+        if value != tuple(sorted(set(value))):
+            raise ValueError("manifest file sizes must be sorted and unique")
+        for name, size in value:
+            if (
+                Path(name).name != name
+                or isinstance(size, bool)
+                or not isinstance(size, int)
+                or size < 0
+            ):
+                raise ValueError("manifest file sizes contain an invalid name or byte count")
         return value
 
     @field_validator("qualification_record_hashes")
@@ -229,12 +277,44 @@ class RunManifest(BaseModel):
         self.qualification_authority_binding_hash = self._qualification_authority_digest()
         self.save(runs_dir)
 
+    def bind_admission(self, controller, decision, runs_dir: Path) -> None:
+        from lab.qualification.admission import enforce_admission
+
+        decision = enforce_admission(
+            controller,
+            decision,
+            purpose=decision.request.purpose,
+        )
+        self._admission_controller = controller
+        self._admission_decision = decision
+        request = decision.request
+        self.bind_qualification_authority(
+            execution_mode=request.execution_mode,
+            qualification_record_hashes={
+                f"{item.component.kind.value}:{item.component.name}@{item.component.version}": (
+                    item.record.sha256
+                )
+                for item in request.components
+            },
+            experiment_spec_hash=request.experiment_spec_hash,
+            resolved_qualification_closure_hash=decision.authorization_digest,
+            runs_dir=runs_dir,
+        )
+
     @staticmethod
     def path_for(run_id: str, runs_dir: Path) -> Path:
         return runs_dir / f"manifest_{run_id}.json"
 
     def save(self, runs_dir: Path) -> None:
         """Persist (idempotent). Called at start and after each appended cell file."""
+        if self._admission_controller is not None:
+            from lab.qualification.admission import enforce_admission
+
+            self._admission_decision = enforce_admission(
+                self._admission_controller,
+                self._admission_decision,
+                purpose=self._admission_decision.request.purpose,
+            )
         if self.execution_mode == ExecutionMode.PRODUCTION:
             if self.qualification_authority_binding_hash is None:
                 raise RuntimeError("production manifest lacks a frozen qualification authority")
@@ -248,7 +328,25 @@ class RunManifest(BaseModel):
 
     def add_cell(self, cell_path: Path, runs_dir: Path) -> None:
         """Append a completed cell's filename and re-persist (crash-safe incremental write)."""
-        self.cell_files.append(cell_path.name)
+        if cell_path.name not in self.cell_files:
+            self.cell_files.append(cell_path.name)
+        payload = normalized_file_bytes(cell_path)
+        hashes = dict(self.cell_file_hashes)
+        sizes = dict(self.cell_file_sizes)
+        hashes[cell_path.name] = hashlib.sha256(payload).hexdigest()
+        sizes[cell_path.name] = len(payload)
+        self.cell_file_hashes = tuple(sorted(hashes.items()))
+        self.cell_file_sizes = tuple(sorted(sizes.items()))
+        self.save(runs_dir)
+
+    def add_artifact(self, artifact_path: Path, runs_dir: Path) -> None:
+        payload = normalized_file_bytes(artifact_path)
+        hashes = dict(self.artifact_file_hashes)
+        sizes = dict(self.artifact_file_sizes)
+        hashes[artifact_path.name] = hashlib.sha256(payload).hexdigest()
+        sizes[artifact_path.name] = len(payload)
+        self.artifact_file_hashes = tuple(sorted(hashes.items()))
+        self.artifact_file_sizes = tuple(sorted(sizes.items()))
         self.save(runs_dir)
 
     @classmethod
@@ -261,4 +359,33 @@ class RunManifest(BaseModel):
             )
         manifest = cls.model_validate(json.loads(path.read_text()))
         manifest.verify_qualification_authority()
+        if manifest.execution_mode is not None:
+            hashes = dict(manifest.cell_file_hashes)
+            sizes = dict(manifest.cell_file_sizes)
+            if set(hashes) != set(manifest.cell_files):
+                raise RuntimeError("manifest cell files are not exactly hash-bound")
+            if sizes and set(sizes) != set(hashes):
+                raise RuntimeError("manifest cell file sizes are not exactly bound")
+            for name in manifest.cell_files:
+                cell = runs_dir / name
+                payload = normalized_file_bytes(cell) if cell.exists() else None
+                if (
+                    payload is None
+                    or hashlib.sha256(payload).hexdigest() != hashes[name]
+                    or (sizes and len(payload) != sizes[name])
+                ):
+                    raise RuntimeError(f"manifest cell hash mismatch for {name!r}")
+            artifact_sizes = dict(manifest.artifact_file_sizes)
+            artifact_hashes = dict(manifest.artifact_file_hashes)
+            if artifact_sizes and set(artifact_sizes) != set(artifact_hashes):
+                raise RuntimeError("manifest artifact file sizes are not exactly bound")
+            for name, digest in manifest.artifact_file_hashes:
+                artifact = runs_dir / name
+                payload = normalized_file_bytes(artifact) if artifact.exists() else None
+                if (
+                    payload is None
+                    or hashlib.sha256(payload).hexdigest() != digest
+                    or (artifact_sizes and len(payload) != artifact_sizes[name])
+                ):
+                    raise RuntimeError(f"manifest artifact hash mismatch for {name!r}")
         return manifest

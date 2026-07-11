@@ -17,7 +17,6 @@ Usage:
 
 import argparse
 import hashlib
-import json
 from collections import Counter
 from pathlib import Path
 
@@ -78,24 +77,41 @@ def within_arm_2x2(out_rows: list[dict]) -> dict:
     }
 
 
-def main(argv=None) -> int:
+def main(argv=None, *, admission_controller=None, admission_decision=None) -> int:
     p = argparse.ArgumentParser(description="Interim grounding sidecar (pre-freeze dev screens)")
     p.add_argument("--run-id", required=True)
     args = p.parse_args(argv)
+
+    from lab.qualification.diagnostic_reporting import (
+        labeled,
+        publish_json,
+        require_diagnostic_publication,
+    )
+
+    admission_decision, output_dir = require_diagnostic_publication(
+        admission_controller, admission_decision, run_id=args.run_id
+    )
 
     from lab.experiments.lift_analysis import load_run  # manifest + drift triage + homogeneity
 
     rows, _manifest = load_run(args.run_id, RUNS_DIR)
     out_rows = sidecar_rows(rows)
-    artifact = {
-        "run_id": args.run_id,
-        "grounding_code_hash": grounding_code_hash(),
-        "n_rows": len(out_rows),
-        "within_arm_2x2": within_arm_2x2(out_rows),
-        "rows": out_rows,
-    }
-    out_path = RUNS_DIR / f"grounded_sidecar_{args.run_id}.json"
-    out_path.write_text(json.dumps(artifact, indent=1) + "\n", encoding="utf-8")
+    artifact = labeled(
+        {
+            "run_id": args.run_id,
+            "grounding_code_hash": grounding_code_hash(),
+            "n_rows": len(out_rows),
+            "within_arm_2x2": within_arm_2x2(out_rows),
+            "rows": out_rows,
+        }
+    )
+    out_path = output_dir / f"grounded_sidecar_{args.run_id}.json"
+    publish_json(
+        out_path,
+        artifact,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
     print(f"wrote {out_path} (grounding_code_hash={artifact['grounding_code_hash'][:12]}...)")
     for cell, counts in artifact["within_arm_2x2"].items():
         print(f"  {cell}: {counts}")

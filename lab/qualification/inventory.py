@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from lab import templates
-from lab.execution_surfaces import EXECUTION_BACKENDS, TOOL_SURFACES
+from lab.execution_surfaces import EXECUTION_BACKENDS, MODEL_IDENTITIES, TOOL_SURFACES
 from lab.experiments.arm_registry import ADAPTERS
 from lab.experiments.lift_instances import LIFT_TEMPLATES
 from lab.harness_frame import BASELINE, SCAFFOLD_PSGC_V1, canonical_dict
@@ -264,6 +264,20 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 version=_lab_file_version(
                     "experiments/arm_registry.py",
                     descriptor={"adapter_id": adapter_id, "record": adapter},
+                ),
+            )
+        )
+    for model_id in MODEL_IDENTITIES:
+        components.append(
+            ComponentIdentity(
+                kind=ComponentKind.MODEL,
+                name=model_id,
+                version=_lab_file_version(
+                    "execution_surfaces.py",
+                    "ablation.py",
+                    "solvers.py",
+                    "openmodel_driver.py",
+                    descriptor={"model_id": model_id, "contract": "model-identity/v1"},
                 ),
             )
         )

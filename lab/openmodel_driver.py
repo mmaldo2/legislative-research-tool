@@ -230,7 +230,41 @@ class OpenModelSolver:
         sample_per_mtok: float = 0.0,
         system_prompt: str | None = None,
         harness_config: HarnessConfig | None = None,
+        admission_controller=None,
+        admission_decision=None,
+        spend_reserve_fn=None,
+        spend_commit_fn=None,
     ):
+        if admission_controller is not None or admission_decision is not None:
+            from lab.qualification.admission import (
+                AdmissionPurpose,
+                enforce_runtime_component_subset,
+            )
+            from lab.qualification.models import ComponentKind
+
+            actual = {
+                ComponentKind.BACKEND: {"tinker"},
+                ComponentKind.TOOL_SURFACE: {"ours"},
+                ComponentKind.HARNESS_CONFIG: {
+                    (harness_config if harness_config is not None else BASELINE).config_id
+                },
+                ComponentKind.MODEL: {model},
+                **(
+                    {ComponentKind.MODEL_ADAPTER: {adapter_id}}
+                    if adapter_id is not None
+                    else {}
+                ),
+            }
+            admission_decision = enforce_runtime_component_subset(
+                admission_controller,
+                admission_decision,
+                purpose=getattr(
+                    getattr(admission_decision, "request", None),
+                    "purpose",
+                    AdmissionPurpose.PAID_EVALUATION,
+                ),
+                actual=actual,
+            )
         self.model = model
         self.adapter_path = adapter_path
         self.adapter_id = adapter_id
@@ -262,6 +296,10 @@ class OpenModelSolver:
         self.trace_extras: dict | None = None
         self.history: list[dict] = []
         self._runner: asyncio.Runner | None = None
+        self._admission_controller = admission_controller
+        self._admission_decision = admission_decision
+        self._spend_reserve_fn = spend_reserve_fn
+        self._spend_commit_fn = spend_commit_fn
         # per-episode token fidelity ledger: [(prompt_tokens_sent, sampled_tokens)] per turn —
         # the in-driver assertion (identity vs the ModelInput actually sent) reads this; Phase-5
         # sidecar persistence will serialize it.
@@ -293,12 +331,21 @@ class OpenModelSolver:
 
     def _backend(self) -> tuple[RendererPort, SampleFn]:
         if self._renderer is None or self._sample_fn is None:
+            from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+            enforce_admission(
+                self._admission_controller,
+                self._admission_decision,
+                purpose=AdmissionPurpose.PAID_EVALUATION,
+            )
             self._renderer, self._sample_fn = _build_tinker_backend(
                 self.model,
                 adapter_path=self.adapter_path,
                 max_new_tokens=self.max_new_tokens,
                 temperature=self.temperature,
                 top_p=self.top_p,
+                admission_controller=self._admission_controller,
+                admission_decision=self._admission_decision,
             )
         return self._renderer, self._sample_fn
 
@@ -392,9 +439,29 @@ class OpenModelSolver:
             if len(prompt_tokens) + self.max_new_tokens > self.context_limit:
                 # terminal, NEVER silent truncation: recorded tokens == experienced tokens.
                 return _salvaged("error_context_overflow")
+            self.meter.assert_can_sample(len(prompt_tokens), self.max_new_tokens)
+            # The sampler is injectable, but the admission boundary is not.  Revalidate at the
+            # last synchronous seam before every potentially paid request so an injected sampler
+            # cannot bypass qualification and a suspension between turns stops loudly before
+            # provider interaction or spend-meter movement.
+            from lab.qualification.admission import (
+                AdmissionDeniedError,
+                AdmissionPurpose,
+                enforce_admission,
+            )
+
+            enforce_admission(
+                self._admission_controller,
+                self._admission_decision,
+                purpose=AdmissionPurpose.PAID_EVALUATION,
+            )
+            reservation_id = (
+                self._spend_reserve_fn(len(prompt_tokens), self.max_new_tokens)
+                if self._spend_reserve_fn is not None
+                else None
+            )
+            remaining = None if deadline is None else max(deadline - time.monotonic(), 1.0)
             try:
-                self.meter.assert_can_sample(len(prompt_tokens), self.max_new_tokens)
-                remaining = None if deadline is None else max(deadline - time.monotonic(), 1.0)
                 if remaining is not None:
                     sampled = await asyncio.wait_for(
                         sample_fn(prompt_tokens, self.max_new_tokens), timeout=remaining
@@ -405,12 +472,16 @@ class OpenModelSolver:
                 return _salvaged("timeout")
             except SpendCapExceededError:
                 raise  # LOUD halt: the operator decides; never absorbed into a subtype
+            except AdmissionDeniedError:
+                raise
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 — sampling API failure = apparatus
                 text_parts.append(_safe_err(exc))
                 return NO_ANSWER, _extras("agent_infra")
             sampled_tokens = list(sampled)
+            if self._spend_commit_fn is not None:
+                self._spend_commit_fn(reservation_id, len(sampled_tokens))
             self.meter.charge(len(prompt_tokens), len(sampled_tokens))
             # token-fidelity ledger: exactly what was sent + exactly what came back, per turn.
             self._episode_tokens.append((list(prompt_tokens), sampled_tokens))
@@ -560,14 +631,28 @@ def _build_tinker_backend(
     max_new_tokens: int,
     temperature: float,
     top_p: float,
+    admission_controller=None,
+    admission_decision=None,
 ) -> tuple[RendererPort, SampleFn]:
     """Resolve the tinker-cookbook renderer + a Tinker SamplingClient into the loop's ports.
     FUNCTION-LOCAL imports (the claude_agent_sdk precedent): the module imports hermetically
     without the SDK installed; deps in lab/experiments/requirements-tinker.txt."""
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
     import tinker  # noqa: PLC0415
     from tinker import types as ttypes  # noqa: PLC0415
     from tinker_cookbook import model_info, renderers  # noqa: PLC0415
 
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
     service = tinker.ServiceClient()
     sampling = (
         service.create_sampling_client(model_path=adapter_path)
@@ -594,6 +679,12 @@ def _build_tinker_backend(
     )
 
     async def sample_fn(prompt_tokens: list[int], _max_new: int):
+        # Defense in depth for callers that retain and invoke the production port directly.
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
         model_input = ttypes.ModelInput.from_ints(tokens=prompt_tokens)
         resp = await sampling.sample_async(
             prompt=model_input, num_samples=1, sampling_params=params
@@ -604,19 +695,45 @@ def _build_tinker_backend(
 
 
 def preflight_tinker_sampling(
-    *, model: str, adapter_path: str | None, meter: SpendMeter
+    *,
+    model: str,
+    adapter_path: str | None,
+    meter: SpendMeter,
+    admission_controller=None,
+    admission_decision=None,
+    spend_reserve_fn=None,
+    spend_commit_fn=None,
 ) -> dict[str, int | float]:
     """One-token paid loadability probe, charged to the same strict arm meter as the gate."""
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
     renderer, sample_fn = _build_tinker_backend(
         model,
         adapter_path=adapter_path,
         max_new_tokens=1,
         temperature=0.0,
         top_p=1.0,
+        admission_controller=admission_controller,
+        admission_decision=admission_decision,
     )
     messages = renderer.initial_messages("Sampling loadability preflight.", [])
     prompt_tokens = renderer.prompt_tokens(messages)
     meter.assert_can_sample(len(prompt_tokens), 1)
+    # `_build_tinker_backend` is intentionally injectable in tests and alternate runners, so
+    # revalidate here as well as inside the production sample port.
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    reservation_id = (
+        spend_reserve_fn(len(prompt_tokens), 1) if spend_reserve_fn is not None else None
+    )
     runner = asyncio.Runner()
     try:
         sampled_tokens = list(runner.run(sample_fn(prompt_tokens, 1)))
@@ -624,6 +741,8 @@ def preflight_tinker_sampling(
         runner.close()
     if len(sampled_tokens) > 1:
         raise RuntimeError(f"one-token preflight returned {len(sampled_tokens)} tokens")
+    if spend_commit_fn is not None:
+        spend_commit_fn(reservation_id, len(sampled_tokens))
     before = meter.spent_usd
     meter.charge(len(prompt_tokens), len(sampled_tokens))
     return {

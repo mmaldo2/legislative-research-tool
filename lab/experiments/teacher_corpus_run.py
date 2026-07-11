@@ -17,6 +17,7 @@ an error. Ingestion quiescence enforced by stamp_hashes (fingerprint drift = fre
     TEACH_SMOKE=1 PYTHONPATH=. python -m lab.experiments.teacher_corpus_run  # 2-rollout smoke
 """
 
+import hashlib
 import json
 import os
 import time
@@ -24,8 +25,14 @@ from pathlib import Path
 
 from lab.ablation import _bind_split
 from lab.experiments.lift_instances import LIFT_TEMPLATES
-from lab.harness import RUNS_DIR, prepare_run, solve_grade_write
+from lab.experiments.sft_corpus import _load_sidecars
+from lab.harness import prepare_run, solve_grade_write
 from lab.manifest import RunManifest
+from lab.qualification.resume import (
+    assert_production_resume,
+    load_appendable_manifest,
+    recover_corpus_append,
+)
 from lab.solvers import AgentSolver
 from src.ingestion.vote_parsers import OPTION_BUCKETS
 
@@ -62,60 +69,132 @@ if os.environ.get("TEACH_SMOKE"):
     PLAN = [("lift_briefing", 2, 1)]
 
 
-def _sidecar_path(template_id: str) -> Path:
+def _sidecar_path(output_dir: Path, template_id: str) -> Path:
     slug = template_id.split(".")[-1]
-    return RUNS_DIR / f"teacher_stream_{RUN_ID}_{slug}.jsonl"
+    return output_dir / f"teacher_stream_{RUN_ID}_{slug}.jsonl"
 
 
 def _done_keys(path: Path) -> set[tuple[str, int]]:
     if not path.exists():
         return set()
-    done = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            r = json.loads(line)
-            done.add((r["instance_id"], r["rep"]))
-        except (ValueError, KeyError):
-            continue  # torn tail tolerated
-    return done
+    return set(_load_sidecars([path], expected_run_id=RUN_ID))
 
 
-def main() -> None:
+def _frozen_params() -> dict:
+    return {
+        "purpose": "round4_teacher_corpus",
+        "teacher": TEACHER_MODEL,
+        "backend": "agent-sdk",
+        "split": "dev",
+        "train_split": "train",
+        "plan": PLAN,
+        "timeout_s": 600.0,
+        "max_turns": 20,
+        "harness_configs": [
+            {"config_id": SCAFFOLD_PSGC_V1.config_id, "config_hash": SCAFFOLD_PSGC_V1_HASH}
+        ],
+    }
+
+
+def main(*, admission_controller=None, admission_decision=None) -> None:
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        enforce_admission,
+    )
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    if admission_decision.request.run_id != RUN_ID:
+        raise RuntimeError("teacher corpus run_id differs from its admission decision")
+    output_dir = admitted_output_dir(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+    )
+    frozen_params = _frozen_params()
+    from lab.qualification.admission import enforce_runtime_components
+    from lab.qualification.models import ComponentKind
+
+    templates = {
+        _bind_split(LIFT_TEMPLATES[key], "dev", "train").template_id for key, _, _ in PLAN
+    }
+    admission_decision = enforce_runtime_components(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.PAID_EVALUATION,
+        actual={
+            ComponentKind.TASK: templates,
+            ComponentKind.SUBMISSION_SCHEMA: templates,
+            ComponentKind.BACKEND: {"agent-sdk"},
+            ComponentKind.TOOL_SURFACE: {"ours"},
+            ComponentKind.HARNESS_CONFIG: {SCAFFOLD_PSGC_V1.config_id},
+            ComponentKind.MODEL: {TEACHER_MODEL},
+        },
+    )
     try:
-        manifest = RunManifest.load(RUN_ID, RUNS_DIR)
-        print(f"RESUME {RUN_ID}: {len(manifest.cell_files)} cell files known")
+        manifest = load_appendable_manifest(RUN_ID, output_dir)
+        resuming = True
+        assert_production_resume(
+            manifest,
+            run_id=RUN_ID,
+            rollout_seed=SEED,
+            frozen_params=frozen_params,
+        )
+        manifest.bind_admission(admission_controller, admission_decision, output_dir)
     except FileNotFoundError:
+        resuming = False
         manifest = RunManifest(
             run_id=RUN_ID,
-            params={
-                "purpose": "round4_teacher_corpus",
-                "teacher": TEACHER_MODEL,
-                "backend": "agent-sdk",
-                "split": "dev",
-                "train_split": "train",
-                "plan": PLAN,
-                "timeout_s": 600.0,
-                "max_turns": 20,
-                "harness_configs": [
-                    {"config_id": SCAFFOLD_PSGC_V1.config_id, "config_hash": SCAFFOLD_PSGC_V1_HASH}
-                ],
-            },
+            params=frozen_params,
             rollout_seed=SEED,
         )
-    manifest.save(RUNS_DIR)
+    manifest.bind_admission(admission_controller, admission_decision, output_dir)
     t0 = time.monotonic()
     for key, n, reps in PLAN:
         template = _bind_split(LIFT_TEMPLATES[key], "dev", "train")
-        instances, ctx = prepare_run(template, n, SEED, set(OPTION_BUCKETS))
+        instances, ctx = prepare_run(
+            template, n, SEED, set(OPTION_BUCKETS),
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
+        expected_keys = [
+            [inst.instance_id, rep] for rep in range(reps) for inst in instances
+        ]
+        expected_ledger = manifest.params.setdefault("expected_rollout_keys", {})
+        prior_expected = expected_ledger.get(template.template_id)
+        if prior_expected is not None and prior_expected != expected_keys:
+            raise RuntimeError(
+                f"resume expected rollout plan moved for {template.template_id}"
+            )
+        expected_ledger[template.template_id] = expected_keys
         manifest.params.setdefault("split_resolved", {})[template.template_id] = "dev"
         manifest.params.setdefault("train_split_resolved", {})[template.template_id] = "train"
-        manifest.stamp_hashes(ctx, RUNS_DIR)  # fingerprint drift mid-run -> hard error
-        sidecar = _sidecar_path(template.template_id)
+        manifest.stamp_hashes(ctx, output_dir)  # fingerprint drift mid-run -> hard error
+        if resuming:
+            recover_corpus_append(
+                manifest,
+                runs_dir=output_dir,
+                run_id=RUN_ID,
+                template_id=template.template_id,
+            )
+        sidecar = _sidecar_path(output_dir, template.template_id)
         done = _done_keys(sidecar)
-        cell_path = RUNS_DIR / f"teacher_{RUN_ID}_{template.template_id.split('.')[-1]}.jsonl"
+        cell_path = output_dir / f"teacher_{RUN_ID}_{template.template_id.split('.')[-1]}.jsonl"
         if cell_path.name not in manifest.cell_files:
+            enforce_admission(
+                admission_controller,
+                admission_decision,
+                purpose=AdmissionPurpose.PAID_EVALUATION,
+            )
             cell_path.touch()
-            manifest.add_cell(cell_path, RUNS_DIR)
+            sidecar.touch()
+            manifest.add_cell(cell_path, output_dir)
+            manifest.add_artifact(sidecar, output_dir)
         for rep in range(reps):
             todo = [i for i in instances if (i.instance_id, rep) not in done]
             if not todo:
@@ -131,14 +210,40 @@ def main() -> None:
                 timeout_s=600.0,
                 harness_config=SCAFFOLD_PSGC_V1,
                 system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+                admission_controller=admission_controller,
+                admission_decision=admission_decision,
             )
             try:
+                enforce_admission(
+                    admission_controller,
+                    admission_decision,
+                    purpose=AdmissionPurpose.PAID_EVALUATION,
+                )
                 with (
                     open(cell_path, "a", encoding="utf-8") as fh,
                     open(sidecar, "a", encoding="utf-8") as sfh,
                 ):
-                    for _s, inst, verdict in solve_grade_write(todo, [solver], ctx, SEED, fh):
+                    for _s, inst, verdict in solve_grade_write(
+                        todo, [solver], ctx, SEED, fh,
+                        admission_controller=admission_controller,
+                        admission_decision=admission_decision,
+                        admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+                    ):
                         x = solver.trace_extras or {}
+                        fh.flush()
+                        os.fsync(fh.fileno())
+                        trace_row_sha256 = hashlib.sha256(
+                            cell_path.read_bytes().splitlines()[-1]
+                        ).hexdigest()
+                        enforce_admission(
+                            admission_controller,
+                            admission_decision,
+                            purpose=AdmissionPurpose.PAID_EVALUATION,
+                        )
+                        message_stream = x.get("message_stream") or []
+                        from lab.trace import message_stream_sha256
+
+                        stream_sha256 = message_stream_sha256(message_stream)
                         sfh.write(
                             json.dumps(
                                 {
@@ -148,12 +253,22 @@ def main() -> None:
                                     "rep": rep,
                                     "result_subtype": x.get("result_subtype"),
                                     "passed": verdict.passed,
-                                    "message_stream": x.get("message_stream") or [],
+                                    "trace_row_sha256": trace_row_sha256,
+                                    "message_stream_sha256": stream_sha256,
+                                    "message_stream": message_stream,
                                 }
                             )
                             + "\n"
                         )
                         sfh.flush()
+                        os.fsync(sfh.fileno())
+                        enforce_admission(
+                            admission_controller,
+                            admission_decision,
+                            purpose=AdmissionPurpose.PAID_EVALUATION,
+                        )
+                        manifest.add_cell(cell_path, output_dir)
+                        manifest.add_artifact(sidecar, output_dir)
                         n_asst = sum(
                             1
                             for m in (x.get("message_stream") or [])
@@ -168,8 +283,16 @@ def main() -> None:
                         )
             finally:
                 solver.close()
+            manifest.add_cell(cell_path, output_dir)
+            manifest.add_artifact(sidecar, output_dir)
     print(f"DONE in {(time.monotonic() - t0) / 3600:.1f}h", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    _controller, _decision = load_operator_context(
+        expected_purpose=AdmissionPurpose.PAID_EVALUATION
+    )
+    main(admission_controller=_controller, admission_decision=_decision)

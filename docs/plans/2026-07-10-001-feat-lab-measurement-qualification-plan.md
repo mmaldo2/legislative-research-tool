@@ -372,6 +372,11 @@ Component records, execution ledgers, and result-adoption events use separate na
 
 ### U2. Enforce central admission and qualification-only isolation
 
+**Implementation status (2026-07-11): COMPLETE.** Central admission, exact runtime-envelope
+binding, immutable input snapshots, diagnostic namespace isolation, crash-safe paid/corpus resume,
+training-stream binding, and machine-checked side-effect coverage are implemented. Offline
+verification: 828 passed, 10 environment-dependent skips; no provider or paid calls were made.
+
 **Goal:** Make every production generation, export, paid-evaluation, analysis, and reporting path fail closed through one authorization decision while retaining a permanently diagnostic qualification-only path.
 
 **Requirements:** R2, R21, R28, R42-R45, R48; F1, F2; AE1, AE7, AE14, AE17.

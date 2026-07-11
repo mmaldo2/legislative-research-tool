@@ -22,9 +22,8 @@ a declared gold-provenance event (plan D9), never a silent one.
 import hashlib
 import json
 import sys
-from pathlib import Path
 
-from lab.harness import RUNS_DIR, get_connection
+from lab.harness import get_connection
 from lab.precompute import precompute
 from lab.templates import _party_eligible_events
 
@@ -76,12 +75,25 @@ def build_snapshot(conn) -> dict:
     }
 
 
-def main() -> None:
+def main(*, admission_controller=None, admission_decision=None) -> None:
+    from lab.qualification.diagnostic_reporting import (
+        publish_json,
+        require_diagnostic_publication,
+    )
+
+    admission_decision, output_dir = require_diagnostic_publication(
+        admission_controller, admission_decision, run_id="round5-gold-snapshot"
+    )
     tag = sys.argv[1]
     snap = build_snapshot(get_connection())
     snap["tag"] = tag
-    out = Path(RUNS_DIR) / f"round5_gold_snapshot_{tag}.json"
-    out.write_text(json.dumps(snap, indent=1) + "\n", encoding="utf-8")
+    out = output_dir / f"round5_gold_snapshot_{tag}.json"
+    publish_json(
+        out,
+        snap,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
     for name, sec in snap["sections"].items():
         print(f"{name}: rows={sec['rows']} sha256={sec['sha256'][:16]}…", flush=True)
     print(f"WROTE {out}", flush=True)

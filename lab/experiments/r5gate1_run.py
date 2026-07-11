@@ -14,11 +14,10 @@ from pathlib import Path
 
 from lab.ablation import run_matrix
 from lab.experiments.arm_registry import adapter as registered_adapter
-from lab.experiments.r5gate1_analysis import RUN_ID, analyze_primary
-from lab.experiments.round6_twin_intake import verify_committed_intake
-from lab.harness import RUNS_DIR
+from lab.experiments.r5gate1_analysis import RUN_ID
 from lab.harness_frame import SCAFFOLD_PSGC_V1
 from lab.manifest import RunManifest
+from lab.qualification.canonical import sha256_digest
 from lab.trace import normalized_file_bytes
 
 PREREG = Path("docs/plans/2026-07-10-rev6.2-r5gate1-recert-prereg.md")
@@ -45,16 +44,16 @@ def _git_blob_sha(path: Path) -> str:
     return hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
 
 
-def _secondary_trained_rows() -> int:
+def _secondary_trained_rows(output_dir: Path) -> int:
     try:
-        manifest = RunManifest.load(RUN_ID, RUNS_DIR)
+        manifest = RunManifest.load(RUN_ID, output_dir)
     except FileNotFoundError:
         return 0
     total = 0
     for name in manifest.cell_files:
         if not ("party_at_vote" in name or "member_briefing5_118house" in name):
             continue
-        for line in (RUNS_DIR / name).read_text(encoding="utf-8").splitlines():
+        for line in (output_dir / name).read_text(encoding="utf-8").splitlines():
             if line.strip():
                 row = json.loads(line)
                 if (row.get("policy") or {}).get("adapter_id") == ADAPTER_ID:
@@ -62,21 +61,68 @@ def _secondary_trained_rows() -> int:
     return total
 
 
-def _authorize_stage(phase: str, arm: str) -> None:
-    if phase == "primary" and arm == "base":
-        status = analyze_primary()["status"]
-        if status != "needs-base":
-            raise RuntimeError(
-                f"base-primary is locked: trained-primary verdict status is {status!r}"
-            )
-    if phase == "secondary":
-        status = analyze_primary()["status"]
-        if status != "pass":
-            raise RuntimeError(f"secondary is locked until primary PASS; current={status!r}")
-        if arm == "base" and _secondary_trained_rows() != 336:
-            raise RuntimeError(
-                "base-secondary is locked until all 336 trained-secondary rows exist"
-            )
+def _validate_stage_artifacts(
+    documents: list[dict], *, phase: str, arm: str, spec: str, artifact_hashes: set[str]
+) -> None:
+    intake_ok = False
+    for document in documents:
+        templates = document.get("templates")
+        if not isinstance(templates, dict):
+            continue
+        found = {
+            name: value.get("candidate_signature_sha256")
+            for name, value in templates.items()
+            if isinstance(value, dict)
+        }
+        if (
+            document.get("schema_version") == "round6-twin-intake/v1"
+            and document.get("protocol") == "REV 6.1 zero-cost fresh-twin intake"
+            and document.get("run_id") == "r6intake0"
+            and document.get("no_model_sampling") is True
+            and document.get("execution_mode") == "qualification_only"
+            and bool(document.get("admission_digest"))
+            and isinstance(document.get("snapshot"), str)
+            and document.get("snapshot_sha256") in artifact_hashes
+            and found == SIGNATURES
+        ):
+            intake_ok = True
+            break
+    if not intake_ok:
+        raise RuntimeError("paid request lacks the exact frozen round6 intake signatures")
+    if phase == "primary" and arm == "trained":
+        return
+    expected = {
+        "claim_id": f"{RUN_ID}:{phase}:{arm}:stage",
+        "phase": phase,
+        "arm": arm,
+        "run_id": RUN_ID,
+        "experiment_spec_hash": spec,
+    }
+    licensed = False
+    for document in documents:
+        if (
+            document.get("schema_version") != "licensed-claim/v1"
+            or document.get("run_id") != RUN_ID
+            or document.get("experiment_spec_hash") != spec
+            or document.get("execution_mode") != "production"
+            or not document.get("claim_admission_digest")
+            or document.get("source_analysis_sha256") not in artifact_hashes
+        ):
+            continue
+        digest = document.get("claim_payload_sha256")
+        unsigned = {key: value for key, value in document.items() if key != "claim_payload_sha256"}
+        if digest != sha256_digest(unsigned):
+            continue
+        license_value = document.get("claim_license")
+        if not isinstance(license_value, dict):
+            continue
+        if not {"claim_id", "text", "inference_population"}.issubset(license_value):
+            continue
+        if all(license_value.get(key) == value for key, value in expected.items()):
+            licensed = True
+            break
+    if not licensed:
+        raise RuntimeError(f"paid request lacks exact claim_license {expected}")
 
 
 def main(argv=None) -> int:
@@ -86,16 +132,54 @@ def main(argv=None) -> int:
     parser.add_argument("--approve-arm-cap-usd", type=float, required=True)
     args = parser.parse_args(argv)
 
-    if _git_blob_sha(PREREG) != PREREG_SHA:
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        snapshot_input_artifacts,
+    )
+    from lab.qualification.operator import load_operator_context
+
+    controller, decision = load_operator_context(
+        expected_purpose=AdmissionPurpose.PAID_EVALUATION
+    )
+    output_dir = admitted_output_dir(
+        controller, decision, purpose=AdmissionPurpose.PAID_EVALUATION
+    )
+    local_paths = []
+    for artifact in decision.request.input_artifacts:
+        if "://" in artifact.uri:
+            continue
+        path = Path(artifact.uri)
+        if not path.is_absolute():
+            path = controller.workspace_root / path
+        local_paths.append(path)
+    input_payloads = snapshot_input_artifacts(controller, decision, local_paths)
+    documents = []
+    for payload in input_payloads.values():
+        try:
+            documents.append(json.loads(payload))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            pass
+    _validate_stage_artifacts(
+        documents,
+        phase=args.phase,
+        arm=args.arm,
+        spec=decision.request.experiment_spec_hash,
+        artifact_hashes={artifact.sha256 for artifact in decision.request.input_artifacts},
+    )
+
+    if _git_blob_sha(controller.workspace_root / PREREG) != PREREG_SHA:
         raise RuntimeError("REV 6.2 preregistration bytes moved; refuse paid execution")
-    signatures = verify_committed_intake()
-    if signatures != SIGNATURES:
-        raise RuntimeError("committed intake verifier returned an unexpected signature map")
     if args.approve_arm_cap_usd != ARM_CAP_USD:
         raise RuntimeError(
             f"operator approval must equal the frozen ${ARM_CAP_USD:.2f} per-arm ceiling"
         )
-    _authorize_stage(args.phase, args.arm)
+    if (
+        args.phase == "secondary"
+        and args.arm == "base"
+        and _secondary_trained_rows(output_dir) != 336
+    ):
+        raise RuntimeError("base-secondary is locked until all 336 trained-secondary rows exist")
 
     trained = args.arm == "trained"
     run_matrix(
@@ -121,6 +205,8 @@ def main(argv=None) -> int:
         expected_candidate_signatures=SIGNATURES,
         sampling_preflight=True,
         resume=True,
+        admission_controller=controller,
+        admission_decision=decision,
     )
     return 0
 

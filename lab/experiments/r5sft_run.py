@@ -5,9 +5,6 @@ round-4 precedent — ep2 was the SELECTED checkpoint and ep3/4 collapsed).
     PYTHONPATH=. python -m lab.experiments.r5sft_run
 """
 
-import json
-from pathlib import Path
-
 from lab.experiments.tinker_runs import run_sft
 
 MANIFESTS = [
@@ -17,6 +14,11 @@ MANIFESTS = [
 
 if __name__ == "__main__":
     import sys
+
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    controller, decision = load_operator_context(expected_purpose=AdmissionPurpose.TRAINING)
 
     # r5sft0 (2 epochs, $60 cap) was the original invocation; r5sft1 is the user-ratified
     # 2026-07-09 fresh 3-epoch retrain WITH save_state per epoch (the warm-start from
@@ -32,10 +34,9 @@ if __name__ == "__main__":
         lora_rank=32,
         cap_usd=cap,
         run_name=run_name,
+        admission_controller=controller,
+        admission_decision=decision,
     )
-    out = Path(f"lab/runs/sft_{run_name}.json")
-    out.write_text(json.dumps(result, indent=2, default=str) + "\n", encoding="utf-8")
-    print(f"WROTE {out}", flush=True)
     for ckpt in result["checkpoints"]:
         print(f"  ep{ckpt[0]}: {ckpt[1]} loss={ckpt[2]}"
               + (f" state={ckpt[3]}" if len(ckpt) > 3 else ""), flush=True)

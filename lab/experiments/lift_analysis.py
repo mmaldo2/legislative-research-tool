@@ -33,6 +33,8 @@ from lab.graders import _match_field
 from lab.harness import RUNS_DIR
 from lab.harness_frame import MECHANISM_ERROR_TOOL
 from lab.manifest import RunManifest
+from lab.qualification.models import ExecutionMode
+from lab.qualification.store import atomic_write
 
 # Fallback cost proxy ONLY when ResultMessage.total_cost_usd is null (OAuth/subscription). LIST
 # prices, USD per token (input, output); verify against current pricing if the proxy ever fires.
@@ -156,17 +158,26 @@ def _benign_drift(row: dict) -> tuple[bool, str | None]:
 
 
 # --- trace loading + hash homogeneity --------------------------------------------------------
-def load_run(run_id: str, runs_dir: Path = RUNS_DIR) -> tuple[list[dict], RunManifest]:
+def load_run(
+    run_id: str,
+    runs_dir: Path = RUNS_DIR,
+    *,
+    manifest_snapshot: RunManifest | None = None,
+    input_payloads: dict[Path, bytes] | None = None,
+) -> tuple[list[dict], RunManifest]:
     """Load ONLY the cell files the run's manifest enumerates (deterministic provenance, not a
     timestamp glob). Asserts hash-homogeneity across every row: a mixed grading_contract_hash /
     content_hash / dataset_fingerprint means a stale/wrong file slipped in (gold is computed vs a
     MUTATING live DB) -> hard error."""
-    manifest = RunManifest.load(run_id, runs_dir)
+    manifest = manifest_snapshot or RunManifest.load(run_id, runs_dir)
     rows: list[dict] = []
     for name in manifest.cell_files:
         path = runs_dir / name
-        with open(path, encoding="utf-8") as fh:
-            rows.extend(json.loads(line) for line in fh if line.strip())
+        if input_payloads is None:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        else:
+            lines = input_payloads[path.resolve()].decode("utf-8").splitlines()
+        rows.extend(json.loads(line) for line in lines if line.strip())
     if not rows:
         raise RuntimeError(
             f"run {run_id!r}: manifest lists no rows ({len(manifest.cell_files)} files)"
@@ -637,6 +648,56 @@ def _pair_report(cells, template, arm_a, arm_b, *, delta, n_boot, seed) -> dict:
     }
 
 
+def _analysis_authority(
+    decision, manifest, rows: list[dict], *, run_id: str, runs_dir: Path
+) -> dict:
+    """Prove the admitted analyzer is consuming rows from the admitted production lineage."""
+    request = decision.request
+    if decision.diagnostic_only or request.execution_mode != ExecutionMode.PRODUCTION:
+        raise RuntimeError("confirmatory analysis requires a production admission decision")
+    if request.run_id != run_id:
+        raise RuntimeError("analysis run_id differs from its admission decision")
+    if manifest.execution_mode != ExecutionMode.PRODUCTION:
+        raise RuntimeError("confirmatory analysis rejected a diagnostic or neutral manifest")
+    if manifest.experiment_spec_hash != request.experiment_spec_hash:
+        raise RuntimeError("source and analysis experiment-spec identities disagree")
+
+    requested = {
+        f"{item.component.kind.value}:{item.component.name}@{item.component.version}": (
+            item.record.sha256
+        )
+        for item in request.components
+    }
+    source_records = dict(manifest.qualification_record_hashes)
+    if not source_records:
+        raise RuntimeError("source manifest has no qualification record binding")
+    moved = {
+        key: (digest, requested.get(key))
+        for key, digest in source_records.items()
+        if requested.get(key) != digest
+    }
+    if moved:
+        raise RuntimeError(f"source qualification record is absent or moved: {moved}")
+    generation_digest = manifest.resolved_qualification_closure_hash
+    if generation_digest is None:
+        raise RuntimeError("source manifest lacks its generation authorization digest")
+    for row in rows:
+        if row.get("execution_mode") != ExecutionMode.PRODUCTION.value:
+            raise RuntimeError("confirmatory analysis rejected a diagnostic or neutral trace")
+        if row.get("admission_digest") != generation_digest:
+            raise RuntimeError(f"trace admission authority mismatch for {row.get('instance_id')!r}")
+    return {
+        "execution_mode": ExecutionMode.PRODUCTION.value,
+        "analysis_only": True,
+        "claim_eligible": False,
+        "analysis_admission_digest": decision.authorization_digest,
+        "analysis_component_record_hashes": requested,
+        "source_generation_authorization_digest": generation_digest,
+        "source_manifest_authority_binding_hash": (manifest.qualification_authority_binding_hash),
+        "experiment_spec_hash": manifest.experiment_spec_hash,
+    }
+
+
 def analyze(
     run_id: str,
     runs_dir: Path = RUNS_DIR,
@@ -644,10 +705,41 @@ def analyze(
     delta: float = 0.10,
     n_boot: int = 10000,
     bootstrap_seed: int = 0,
+    admission_controller=None,
+    admission_decision=None,
 ) -> dict:
     """The full report: load the run, group into cells, and per template emit per-arm summaries +
     the lift/punch-up comparisons. Writes a self-describing lift_analysis_<run_id>.json."""
-    rows, manifest = load_run(run_id, runs_dir)
+    from lab.qualification.admission import (
+        AdmissionPurpose,
+        admitted_output_dir,
+        enforce_admission,
+        snapshot_manifest_artifacts,
+    )
+
+    active_admission = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+    )
+    manifest_snapshot = input_payloads = None
+    if active_admission is not None:
+        manifest_snapshot, input_payloads = snapshot_manifest_artifacts(
+            admission_controller,
+            active_admission,
+            RunManifest.path_for(run_id, runs_dir),
+        )
+    rows, manifest = load_run(
+        run_id,
+        runs_dir,
+        manifest_snapshot=manifest_snapshot,
+        input_payloads=input_payloads,
+    )
+    authority = (
+        _analysis_authority(active_admission, manifest, rows, run_id=run_id, runs_dir=runs_dir)
+        if active_admission is not None
+        else {"analysis_only": True, "claim_eligible": False}
+    )
     cells = pair_by_instance(rows)
     templates = sorted({k[0] for k in cells})
     report: dict = {
@@ -661,6 +753,17 @@ def analyze(
         "delta": delta,
         "templates": {},
     }
+    report.update(authority)
+    if active_admission is not None:
+        manifest_uri = RunManifest.path_for(run_id, runs_dir).resolve().relative_to(
+            admission_controller.workspace_root.resolve()
+        ).as_posix()
+        manifest_refs = [
+            item for item in active_admission.request.input_artifacts if item.uri == manifest_uri
+        ]
+        if len(manifest_refs) != 1:
+            raise RuntimeError("analysis authority lacks one exact source-manifest identity")
+        report["source_manifest_sha256"] = manifest_refs[0].sha256
     for template in templates:
         # arm = (model, surface, config_hash, adapter_id); labels append hash8/adapter only when
         # present, so pre-round-3 reanalysis emits byte-identical arm keys ("haiku|ours").
@@ -683,8 +786,29 @@ def analyze(
                 for kind, a, b in _comparisons(arms)
             ],
         }
-    out_path = runs_dir / f"lift_analysis_{run_id}.json"
-    out_path.write_text(json.dumps(report, indent=2) + "\n")
+    output_dir = (
+        admitted_output_dir(
+            admission_controller,
+            active_admission,
+            purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+        )
+        if active_admission is not None
+        else runs_dir
+    )
+    out_path = output_dir / f"lift_analysis_{run_id}.json"
+    if active_admission is not None:
+        enforce_admission(
+            admission_controller,
+            active_admission,
+            purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+        )
+        output_dir.mkdir(parents=True, exist_ok=True)
+        enforce_admission(
+            admission_controller,
+            active_admission,
+            purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+        )
+    atomic_write(out_path, (json.dumps(report, indent=2) + "\n").encode("utf-8"))
     return report
 
 
@@ -738,14 +862,26 @@ def main(argv=None) -> int:
     p.add_argument("--bootstrap-iters", type=int, default=10000)
     p.add_argument("--bootstrap-seed", type=int, default=0)
     args = p.parse_args(argv)
+    from lab.qualification.admission import AdmissionPurpose, admitted_output_dir
+    from lab.qualification.operator import load_operator_context
+
+    controller, decision = load_operator_context(
+        expected_purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS
+    )
+    runs_dir = admitted_output_dir(
+        controller, decision, purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS
+    )
     report = analyze(
         args.run_id,
+        runs_dir=runs_dir,
         delta=args.delta,
         n_boot=args.bootstrap_iters,
         bootstrap_seed=args.bootstrap_seed,
+        admission_controller=controller,
+        admission_decision=decision,
     )
     _print_report(report)
-    print(f"\n  wrote {RUNS_DIR / f'lift_analysis_{args.run_id}.json'}")
+    print(f"\n  wrote {runs_dir / f'lift_analysis_{args.run_id}.json'}")
     return 0
 
 

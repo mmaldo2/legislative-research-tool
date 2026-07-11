@@ -7,6 +7,8 @@ build_verdict cannot produce (so a future None-returning grader can never silent
 trust-fatal hallucination bucket).
 """
 
+from pathlib import Path
+
 import pytest
 
 from lab.ablation import (
@@ -16,6 +18,49 @@ from lab.ablation import (
     classify,
 )
 from lab.harness import Instance
+
+
+def _admitted_decision(output_namespace="authorized/matrix", *, run_id="namespace-test"):
+    from types import SimpleNamespace
+
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.models import (
+        ArtifactRef,
+        ComponentIdentity,
+        ComponentKind,
+        ComponentRef,
+        ExecutionMode,
+    )
+
+    component = ComponentIdentity(kind=ComponentKind.TASK, name="test.task", version="v1")
+    record = ArtifactRef(uri="cas://sha256/" + "1" * 64, sha256="1" * 64)
+    return SimpleNamespace(
+        request=SimpleNamespace(
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+            execution_mode=ExecutionMode.PRODUCTION,
+            components=(ComponentRef(component=component, record=record),),
+            experiment_spec_hash="2" * 64,
+            output_namespace=output_namespace,
+            run_id=run_id,
+        ),
+        authorization_digest="3" * 64,
+    )
+
+
+def _bypass_admission(monkeypatch, decision):
+    from lab.qualification import admission
+
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: decision)
+    monkeypatch.setattr(
+        admission,
+        "enforce_runtime_components",
+        lambda _controller, _decision, **_kwargs: decision,
+    )
+    monkeypatch.setattr(
+        admission,
+        "admitted_output_dir",
+        lambda *_args, **_kwargs: Path(decision.request.output_namespace).resolve(),
+    )
 
 
 def _subs(fv, dc, ac):
@@ -221,3 +266,116 @@ def test_bind_split_pins_round6_twin_design():
     bound = _bind_split(template, "dev", "eval", "r6_ambiguous_v1")
     bound.generate(None, 1, 1, None)
     assert calls == [{"split": "dev", "train_split": "eval", "twin_design": "r6_ambiguous_v1"}]
+
+
+def test_run_matrix_routes_manifest_only_to_admitted_output_namespace(tmp_path, monkeypatch):
+    from lab.ablation import run_matrix
+
+    monkeypatch.chdir(tmp_path)
+    decision = _admitted_decision("authorized/matrix")
+    _bypass_admission(monkeypatch, decision)
+
+    assert run_matrix([], [], [], 1, 42, 1, run_id="namespace-test") == []
+
+    authorized = tmp_path / "authorized" / "matrix" / "manifest_namespace-test.json"
+    assert authorized.is_file()
+    assert not (tmp_path / "lab" / "runs").exists()
+
+
+def test_run_matrix_rejects_admission_for_a_different_run_before_output(tmp_path, monkeypatch):
+    from lab.ablation import run_matrix
+
+    monkeypatch.chdir(tmp_path)
+    decision = _admitted_decision(run_id="different-run")
+    _bypass_admission(monkeypatch, decision)
+
+    with pytest.raises(RuntimeError, match="admission run_id.*matrix run_id"):
+        run_matrix([], [], [], 1, 42, 1, run_id="requested-run")
+
+    assert not (tmp_path / "authorized").exists()
+
+
+def test_sampling_preflight_prerequisites_fail_before_manifest_output(tmp_path, monkeypatch):
+    from lab.ablation import run_matrix
+
+    monkeypatch.chdir(tmp_path)
+    decision = _admitted_decision(run_id="invalid-preflight")
+    _bypass_admission(monkeypatch, decision)
+
+    with pytest.raises(RuntimeError, match="requires the structural overlap gate"):
+        run_matrix(
+            [],
+            [],
+            [],
+            1,
+            42,
+            1,
+            run_id="invalid-preflight",
+            sampling_preflight=True,
+        )
+
+    assert not (tmp_path / "authorized").exists()
+
+
+def test_resume_compares_full_matrix_spec_without_sampling_preflight(tmp_path, monkeypatch):
+    from lab.ablation import run_matrix
+
+    monkeypatch.chdir(tmp_path)
+    decision = _admitted_decision(run_id="resume-spec")
+    _bypass_admission(monkeypatch, decision)
+    run_matrix([], [], [], 1, 42, 1, run_id="resume-spec", sampling_preflight=False)
+
+    with pytest.raises(RuntimeError, match="frozen matrix spec moved.*n"):
+        run_matrix(
+            [],
+            [],
+            [],
+            2,
+            42,
+            1,
+            run_id="resume-spec",
+            resume=True,
+            sampling_preflight=False,
+        )
+
+
+def test_resume_rejects_authority_neutral_historical_manifest(tmp_path, monkeypatch):
+    from lab.ablation import run_matrix
+    from lab.manifest import RunManifest
+
+    monkeypatch.chdir(tmp_path)
+    decision = _admitted_decision(run_id="neutral")
+    _bypass_admission(monkeypatch, decision)
+    output_dir = tmp_path / "authorized" / "matrix"
+    RunManifest(run_id="neutral", params={}, rollout_seed=42).save(output_dir)
+
+    with pytest.raises(RuntimeError, match="authority-neutral|incomplete historical"):
+        run_matrix([], [], [], 1, 42, 1, run_id="neutral", resume=True)
+
+
+def test_run_cell_denial_precedes_solver_construction_and_output_creation(tmp_path, monkeypatch):
+    import lab.ablation as ablation
+    from lab.qualification import admission
+
+    constructed = []
+
+    def deny(*_args, **_kwargs):
+        raise admission.AdmissionDeniedError("stale authority")
+
+    monkeypatch.setattr(admission, "enforce_admission", deny)
+    monkeypatch.setattr(ablation, "AgentSolver", lambda **_kwargs: constructed.append(True))
+    output_dir = tmp_path / "must-not-exist"
+
+    with pytest.raises(admission.AdmissionDeniedError, match="stale authority"):
+        ablation._run_cell(
+            "haiku",
+            "ours",
+            "all",
+            [],
+            object(),
+            42,
+            output_dir,
+        )
+
+    assert constructed == []
+    assert not output_dir.exists()

@@ -305,12 +305,14 @@ def test_grader_still_never_emits_grounded_and_score_is_grounded_invariant():
                 assert score_verdict(injected.subscores, is_refusal=is_refusal) == verdict.score
 
 
-def test_harness_wiring_grounds_agent_rows_only(tmp_path):
+def test_harness_wiring_grounds_agent_rows_only(tmp_path, monkeypatch):
     """END-TO-END through the single producer: an agent-kind solver with a REAL fixture
     trajectory gets a grounded float in its written record; a deterministic solver's record is
     untouched; score/passed identical either way."""
     import io
+    from types import SimpleNamespace
 
+    import lab.harness as harness_module
     from lab.harness import Instance, solve_grade_write
     from lab.trace import RunContext
 
@@ -340,6 +342,19 @@ def test_harness_wiring_grounds_agent_rows_only(tmp_path):
         "agent", {"trajectory": [_step("real_thin_result.json")], "result_subtype": "success"}
     )
     det = _Solver("deterministic", None)
+    decision = SimpleNamespace(
+        request=SimpleNamespace(execution_mode=SimpleNamespace(value="qualification_only")),
+        authorization_digest="a" * 64,
+    )
+    monkeypatch.setattr(
+        harness_module,
+        "_enforce_run_admission",
+        lambda *_args, **_kwargs: decision,
+    )
+    monkeypatch.setattr(
+        "lab.qualification.admission.enforce_runtime_component_subset",
+        lambda *_args, **_kwargs: decision,
+    )
     fh = io.StringIO()
     verdicts = [v for _s, _i, v in solve_grade_write([inst], [agent, det], ctx, 42, fh)]
     lines = [TraceRecord.model_validate_json(x) for x in fh.getvalue().splitlines()]

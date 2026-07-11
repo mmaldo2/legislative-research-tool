@@ -8,11 +8,20 @@ injected (`Mock()`), so NO live API call is made and no auth is needed.
 import json
 from unittest.mock import AsyncMock, Mock, patch
 
+import pytest
+
 from lab.graders import REFUSAL, grade
 from lab.harness import Instance
 from lab.solvers import NO_ANSWER, AgentSolver
 
 _RAC = "src.services.chat_service.run_agentic_chat"
+
+
+@pytest.fixture(autouse=True)
+def _unit_test_admission_bypass(monkeypatch):
+    from lab.qualification import admission
+
+    monkeypatch.setattr(admission, "enforce_admission", lambda *_args, **_kwargs: None)
 
 
 def _inst(prompt="How did Adam Smith vote on roll call e1?", *, refusal=False) -> Instance:
@@ -109,6 +118,31 @@ def test_api_error_is_recorded_not_raised():
     solver.close()
     assert ans == NO_ANSWER
     assert "429 boom" in solver.trace_extras["raw"]
+
+
+def test_admission_revocation_is_never_relabelled_as_an_api_error(monkeypatch):
+    from lab.qualification import admission
+    from lab.qualification.admission import AdmissionDeniedError
+
+    checks = 0
+
+    def enforce(*_args, **_kwargs):
+        nonlocal checks
+        checks += 1
+        if checks == 2:
+            raise AdmissionDeniedError("qualification revoked before request")
+
+    async def fake_rac(*, before_model_request, **_kwargs):
+        before_model_request()
+        raise AssertionError("provider call must not follow revocation")
+
+    monkeypatch.setattr(admission, "enforce_admission", enforce)
+    solver = AgentSolver(client=Mock())
+    with patch(_RAC, new=fake_rac):
+        with pytest.raises(AdmissionDeniedError, match="revoked before request"):
+            solver.solve(_inst())
+    solver.close()
+    assert checks == 2
 
 
 def test_observations_captured_in_trajectory():

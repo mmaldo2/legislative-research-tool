@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from lab.execution_surfaces import AGENT_BACKENDS, TOOL_SURFACES
+from lab.execution_surfaces import AGENT_BACKENDS, AGENT_TOOL_SURFACES
 from lab.experiments.lift_instances import (
     TEMPLATE_LIFT_COVOTING,
     TEMPLATE_LIFT_MEMBER_SUMMARY,
@@ -1270,12 +1270,14 @@ class AgentSolver:
         max_budget_usd: float | None = None,
         timeout_s: float | None = None,
         harness_config: HarnessConfig | None = None,
+        admission_controller=None,
+        admission_decision=None,
     ):
         # `surface` is the tool-surface ablation axis (agent-sdk only): "ours" = the lab tools;
         # "web" = WebSearch + submit_answer ONLY. Default "ours" → behavior unchanged.
         if backend not in AGENT_BACKENDS:
             raise ValueError(f"unknown agent backend {backend!r}; expected one of {AGENT_BACKENDS}")
-        if surface not in TOOL_SURFACES:
+        if surface not in AGENT_TOOL_SURFACES:
             raise ValueError(f"unknown surface: {surface!r}")
         if surface == "web" and backend != "agent-sdk":
             raise ValueError(
@@ -1285,6 +1287,21 @@ class AgentSolver:
         # messages-api path has NO interceptor (a parity scaffold no run would exercise is dead
         # code that rots; it refuses instead of diverging).
         self.harness_config = harness_config if harness_config is not None else BASELINE
+        if admission_controller is not None or admission_decision is not None:
+            from lab.qualification.admission import enforce_runtime_component_subset
+            from lab.qualification.models import ComponentKind
+
+            admission_decision = enforce_runtime_component_subset(
+                admission_controller,
+                admission_decision,
+                purpose=admission_decision.request.purpose,
+                actual={
+                    ComponentKind.BACKEND: {backend},
+                    ComponentKind.TOOL_SURFACE: {surface},
+                    ComponentKind.HARNESS_CONFIG: {self.harness_config.config_id},
+                    ComponentKind.MODEL: {model},
+                },
+            )
         if self.harness_config != BASELINE and backend != "agent-sdk":
             raise ValueError(
                 "a non-baseline harness_config requires backend='agent-sdk' "
@@ -1306,6 +1323,8 @@ class AgentSolver:
         self.trace_extras: dict | None = None
         self.history: list[dict] = []  # per-instance diagnostic trail (retrieved? errored?)
         self._runner: asyncio.Runner | None = None
+        self._admission_controller = admission_controller
+        self._admission_decision = admission_decision
 
     @property
     def policy(self) -> dict:
@@ -1326,10 +1345,22 @@ class AgentSolver:
             },
             "harness_config_hash": config_hash(self.harness_config),
             "mechanisms_module_hash": self._mechanisms_module_hash,
+            "admission_revocation_scope": (
+                "opaque_agent_sdk_rollout_stage"
+                if self.backend == "agent-sdk"
+                else "before_each_messages_api_request"
+            ),
         }
 
     def _client_or_build(self):
         if self._client is None:
+            from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+            enforce_admission(
+                self._admission_controller,
+                self._admission_decision,
+                purpose=AdmissionPurpose.PAID_EVALUATION,
+            )
             from src.api.deps import get_oauth_anthropic_client
 
             self._client = get_oauth_anthropic_client()
@@ -1365,6 +1396,17 @@ class AgentSolver:
         return await self._asolve_messages(inst)
 
     async def _asolve_messages(self, inst: Instance):
+        from lab.qualification.admission import (
+            AdmissionDeniedError,
+            AdmissionPurpose,
+            enforce_admission,
+        )
+
+        enforce_admission(
+            self._admission_controller,
+            self._admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
         from src.services.chat_service import run_agentic_chat
 
         # Per-template tool subset (TEMPLATE_TOOLS) + the shape-aware submit_answer.
@@ -1384,6 +1426,13 @@ class AgentSolver:
             return result
 
         started = time.monotonic()
+        def _before_model_request():
+            enforce_admission(
+                self._admission_controller,
+                self._admission_decision,
+                purpose=AdmissionPurpose.PAID_EVALUATION,
+            )
+
         try:
             final_text, tool_calls = await run_agentic_chat(
                 system_prompt=self.system_prompt,
@@ -1392,7 +1441,10 @@ class AgentSolver:
                 tools=tools,
                 execute_tool_fn=_record,
                 model=self.model,
+                before_model_request=_before_model_request,
             )
+        except AdmissionDeniedError:
+            raise
         except Exception as exc:  # noqa: BLE001
             # A live API/network failure FAILS this instance (NO_ANSWER) but must NEVER crash the
             # run — one rate-limit shouldn't lose every other rollout. The error is recorded
@@ -1455,6 +1507,17 @@ class AgentSolver:
         fresh in-process MCP server per instance (fresh capture closures); the @tools route through
         the SAME lab_execute_tool seam as Option X (data parity) + record bare-name observations.
         Surface-configured (ours = lab tools; web = WebSearch + fetch_url + run_python + submit)."""
+        from lab.qualification.admission import (
+            AdmissionDeniedError,
+            AdmissionPurpose,
+            enforce_admission,
+        )
+
+        enforce_admission(
+            self._admission_controller,
+            self._admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
         import os
 
         from claude_agent_sdk import ClaudeAgentOptions, create_sdk_mcp_server, query, tool
@@ -1568,6 +1631,11 @@ class AgentSolver:
 
         async def _drive():
             nonlocal cost, usage, result_subtype
+            enforce_admission(
+                self._admission_controller,
+                self._admission_decision,
+                purpose=AdmissionPurpose.PAID_EVALUATION,
+            )
             async for msg in query(prompt=inst.prompt, options=options):  # PROMPT ONLY
                 if isinstance(msg, AssistantMessage):
                     served = getattr(msg, "model", None)
@@ -1623,6 +1691,8 @@ class AgentSolver:
                 await asyncio.wait_for(_drive(), timeout=self.timeout_s)
             else:
                 await _drive()
+        except AdmissionDeniedError:
+            raise
         except TimeoutError as exc:
             # the wall-clock fired: the agent RAN but did not finish in time -- a legitimate
             # non-completion (the agent's reliability), NOT an apparatus failure. Round 3: SALVAGE

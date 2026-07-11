@@ -18,6 +18,8 @@ from lab.experiments.structural_overlap_audit import (
     enforce_instance_overlap_gate,
 )
 from lab.harness import RUNS_DIR, prepare_run
+from lab.qualification.models import ExecutionMode
+from lab.qualification.store import atomic_write
 from src.ingestion.vote_parsers import OPTION_BUCKETS
 
 RUN_ID = "r6intake0"
@@ -27,6 +29,28 @@ TWIN_DESIGN = "r6_ambiguous_v1"
 TEMPLATES = ("lift_covoting", "lift_pairwise2", "lift_party_at_vote", "lift_briefing")
 SNAPSHOT = RUNS_DIR / "round6_twin_intake_instances.jsonl"
 MANIFEST = RUNS_DIR / "round6_twin_intake_manifest.json"
+
+
+def _qualification_context(controller, decision) -> Path:
+    from lab.qualification.admission import AdmissionPurpose, admitted_output_dir
+
+    if (
+        not decision.diagnostic_only
+        or decision.request.execution_mode != ExecutionMode.QUALIFICATION_ONLY
+    ):
+        raise RuntimeError("round6 intake requires qualification-only diagnostic authority")
+    if decision.request.run_id != RUN_ID:
+        raise RuntimeError("round6 intake run_id differs from its admission decision")
+    return admitted_output_dir(
+        controller,
+        decision,
+        purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE,
+    )
+
+
+def _assert_fresh_namespace(output_dir: Path) -> None:
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise RuntimeError("qualification-only intake cannot resume a populated namespace")
 
 
 def _sha256(path: Path) -> str:
@@ -43,8 +67,8 @@ def _jsonable(value):
     return value
 
 
-def _snapshot_row(instance) -> dict:
-    return {
+def _snapshot_row(instance, decision=None) -> dict:
+    row = {
         "instance_id": instance.instance_id,
         "template_id": instance.template_id,
         "params": _jsonable(instance.params),
@@ -54,11 +78,42 @@ def _snapshot_row(instance) -> dict:
         "is_refusal": instance.is_refusal,
         "refusal_reason": instance.refusal_reason,
     }
+    if decision is not None:
+        from lab.qualification.diagnostic_reporting import labeled
+
+        row.update(
+            execution_mode=decision.request.execution_mode.value,
+            admission_digest=decision.authorization_digest,
+        )
+        row = labeled(row)
+    return row
 
 
-def verify_committed_intake() -> dict[str, str]:
-    """Regenerate and compare every candidate byte-signature without writing any artifact."""
-    expected = json.loads(MANIFEST.read_text(encoding="utf-8"))
+def verify_committed_intake(
+    *, admission_controller=None, admission_decision=None
+) -> dict[str, str]:
+    """Immediately verify with the original decision; restart verification needs a new bound run.
+
+    Qualification namespaces are one-shot. A later process must use a distinct qualification
+    run_id/output namespace whose input_artifacts bind this manifest and snapshot; it must never
+    reauthorize or relabel the populated generation namespace.
+    """
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE,
+    )
+    output_dir = _qualification_context(admission_controller, admission_decision)
+    manifest_path = output_dir / MANIFEST.name
+    snapshot_path = output_dir / SNAPSHOT.name
+    expected = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (
+        expected.get("execution_mode") != ExecutionMode.QUALIFICATION_ONLY.value
+        or expected.get("admission_digest") != admission_decision.authorization_digest
+    ):
+        raise RuntimeError("committed intake authority differs from its diagnostic decision")
     if (
         expected["seed"] != SEED
         or expected["n"] != N
@@ -72,7 +127,15 @@ def verify_committed_intake() -> dict[str, str]:
     signatures = {}
     for name in TEMPLATES:
         template = _bind_split(_resolve_template(name), "dev", "eval", TWIN_DESIGN)
-        instances, ctx = prepare_run(template, N, SEED, set(OPTION_BUCKETS))
+        instances, ctx = prepare_run(
+            template,
+            N,
+            SEED,
+            set(OPTION_BUCKETS),
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            admission_purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE,
+        )
         contexts.append(ctx)
         report = build_instance_report(instances, source=f"verify:{template.template_id}")
         if not report["pass"]:
@@ -84,14 +147,14 @@ def verify_committed_intake() -> dict[str, str]:
                 f"candidate signature moved for {template.template_id}: {actual} != {frozen}"
             )
         signatures[template.template_id] = actual
-        rows.extend(_snapshot_row(instance) for instance in instances)
+        rows.extend(_snapshot_row(instance, admission_decision) for instance in instances)
     rows.sort(key=lambda row: (row["template_id"], row["instance_id"]))
     committed_rows = [
-        json.loads(line) for line in SNAPSHOT.read_text(encoding="utf-8").splitlines()
+        json.loads(line) for line in snapshot_path.read_text(encoding="utf-8").splitlines()
     ]
     if rows != committed_rows:
         raise RuntimeError("regenerated candidate rows differ from committed snapshot semantics")
-    actual_snapshot = _sha256(SNAPSHOT)
+    actual_snapshot = _sha256(snapshot_path)
     if actual_snapshot != expected["snapshot_sha256"]:
         raise RuntimeError(
             f"committed snapshot bytes moved: {actual_snapshot} != {expected['snapshot_sha256']}"
@@ -106,7 +169,17 @@ def verify_committed_intake() -> dict[str, str]:
     return signatures
 
 
-def main() -> int:
+def main(*, admission_controller=None, admission_decision=None) -> int:
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    admission_decision = enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE,
+    )
+    output_dir = _qualification_context(admission_controller, admission_decision)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    _assert_fresh_namespace(output_dir)
     rows: list[dict] = []
     contexts = []
     templates = {}
@@ -117,13 +190,23 @@ def main() -> int:
             "eval",
             TWIN_DESIGN,
         )
-        instances, ctx = prepare_run(template, N, SEED, set(OPTION_BUCKETS))
+        instances, ctx = prepare_run(
+            template,
+            N,
+            SEED,
+            set(OPTION_BUCKETS),
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
+            admission_purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE,
+        )
         contexts.append(ctx)
-        report_path = RUNS_DIR / f"round6_twin_overlap_{template.template_id}.json"
+        report_path = output_dir / f"round6_twin_overlap_{template.template_id}.json"
         report = enforce_instance_overlap_gate(
             instances,
             source=f"{RUN_ID}:{template.template_id}",
             report_path=report_path,
+            admission_controller=admission_controller,
+            admission_decision=admission_decision,
         )
         reasons = Counter(instance.refusal_reason for instance in instances if instance.is_refusal)
         templates[template.template_id] = {
@@ -135,7 +218,7 @@ def main() -> int:
             "overlap_report": report_path.name,
             "overlap_report_sha256": _sha256(report_path),
         }
-        rows.extend(_snapshot_row(instance) for instance in instances)
+        rows.extend(_snapshot_row(instance, admission_decision) for instance in instances)
 
     signatures = {
         (
@@ -149,9 +232,18 @@ def main() -> int:
         raise RuntimeError(f"candidate contexts moved across templates: {signatures}")
 
     rows.sort(key=lambda row: (row["template_id"], row["instance_id"]))
-    SNAPSHOT.write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
-        encoding="utf-8",
+    snapshot_path = output_dir / SNAPSHOT.name
+    snapshot_payload = "".join(
+        json.dumps(row, sort_keys=True) + "\n" for row in rows
+    ).encode()
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE,
+    )
+    atomic_write(
+        snapshot_path,
+        snapshot_payload,
     )
     ctx = contexts[0]
     modules = [
@@ -161,6 +253,7 @@ def main() -> int:
         Path("lab/ablation.py"),
     ]
     manifest = {
+        "schema_version": "round6-twin-intake/v1",
         "protocol": "REV 6.1 zero-cost fresh-twin intake",
         "run_id": RUN_ID,
         "seed": SEED,
@@ -169,18 +262,38 @@ def main() -> int:
         "train_split": "eval",
         "twin_design": TWIN_DESIGN,
         "no_model_sampling": True,
+        "execution_mode": admission_decision.request.execution_mode.value,
+        "admission_digest": admission_decision.authorization_digest,
         "grading_contract_hash": ctx.grading_contract_hash,
         "content_hash": ctx.content_hash,
         "dataset_fingerprint": ctx.dataset_fingerprint,
         "templates": templates,
-        "snapshot": SNAPSHOT.name,
-        "snapshot_sha256": _sha256(SNAPSHOT),
+        "snapshot": snapshot_path.name,
+        "snapshot_sha256": _sha256(snapshot_path),
         "module_sha256": {path.as_posix(): _sha256(path) for path in modules},
     }
-    MANIFEST.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    from lab.qualification.diagnostic_reporting import labeled
+
+    manifest = labeled(manifest)
+    manifest_payload = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE,
+    )
+    atomic_write(
+        output_dir / MANIFEST.name,
+        manifest_payload,
+    )
     print(json.dumps(manifest, indent=2, sort_keys=True))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from lab.qualification.admission import AdmissionPurpose
+    from lab.qualification.operator import load_operator_context
+
+    _controller, _decision = load_operator_context(
+        expected_purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE
+    )
+    raise SystemExit(main(admission_controller=_controller, admission_decision=_decision))

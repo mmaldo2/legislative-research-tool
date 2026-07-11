@@ -144,6 +144,18 @@ class TraceRecord(BaseModel):
     # non-success rollouts post-hoc from the jsonl (a truncation is a protocol miss, not a wrong
     # answer). Agent-sdk only; None for messages-api / deterministic solvers.
     result_subtype: str | None = None
+    # U2 admission provenance. Historical rows remain readable with neutral defaults, but
+    # production exporters reject neutral or qualification-only values.
+    execution_mode: Literal["qualification_only", "production"] | None = None
+    admission_digest: str | None = None
+    message_stream_sha256: str | None = None
+
+
+def message_stream_sha256(stream: list[dict]) -> str:
+    payload = json.dumps(
+        stream, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _jsonable(value: Any) -> Any:
@@ -172,7 +184,11 @@ def build_record(
     token/cost sentinels. Deterministic solvers pass `extras=None` and keep the original defaults
     (`trajectory=[]`, `raw=str(answer)`, all sentinels None) — so their records are unchanged."""
     answer = _jsonable(answer)
-    extras = extras or {}
+    extras = dict(extras or {})
+    admission = getattr(solver, "_admission_decision", None)
+    if admission is not None:
+        extras.setdefault("execution_mode", admission.request.execution_mode.value)
+        extras.setdefault("admission_digest", admission.authorization_digest)
     return TraceRecord(
         instance_id=inst.instance_id,
         template_id=inst.template_id,
@@ -203,6 +219,13 @@ def build_record(
         output_tokens=extras.get("output_tokens"),
         cost=extras.get("cost"),
         result_subtype=extras.get("result_subtype"),
+        execution_mode=extras.get("execution_mode"),
+        admission_digest=extras.get("admission_digest"),
+        message_stream_sha256=(
+            message_stream_sha256(extras["message_stream"])
+            if isinstance(extras.get("message_stream"), list)
+            else None
+        ),
     )
 
 

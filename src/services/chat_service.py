@@ -93,6 +93,7 @@ async def run_agentic_chat(
     max_rounds: int = MAX_TOOL_ROUNDS,
     execute_tool_fn: ToolExecutor | None = None,
     model: str | None = None,
+    before_model_request: Callable[[], None] | None = None,
 ) -> tuple[str, list[dict]]:
     """Run the agentic chat loop, returning (final_text, tool_calls_metadata).
 
@@ -110,6 +111,8 @@ async def run_agentic_chat(
     final_text = ""
 
     for _round in range(max_rounds):
+        if before_model_request is not None:
+            before_model_request()
         response = await client.messages.create(
             model=model,
             max_tokens=4096,
@@ -204,6 +207,7 @@ async def stream_agentic_chat(
     tools: list[dict] | None = None,
     max_rounds: int = MAX_TOOL_ROUNDS,
     execute_tool_fn: ToolExecutor | None = None,
+    before_model_request: Callable[[], None] | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream the agentic chat loop, yielding SSE events.
 
@@ -226,6 +230,8 @@ async def stream_agentic_chat(
         # Use non-streaming call for tool-use rounds to avoid greenlet
         # conflicts with SQLAlchemy when executing tools. Stream the final
         # text response for real-time token delivery.
+        if before_model_request is not None:
+            before_model_request()
         response = await client.messages.create(
             model=model,
             max_tokens=4096,

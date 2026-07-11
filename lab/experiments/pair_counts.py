@@ -10,26 +10,23 @@ Writes lab/runs/round5_pair_counts_<tag>.json.
 
 import json
 import sys
-from pathlib import Path
 
 from lab.experiments.lift_instances import _house_member_ids, _split_universe
 from lab.experiments.train_split import member_train_bucket
-from lab.harness import RUNS_DIR, get_connection
+from lab.harness import get_connection
 
 
 def _c2(n: int) -> int:
     return n * (n - 1) // 2
 
 
-def main() -> None:
-    tag = sys.argv[1]
-    conn = get_connection()
+def build_counts(conn, *, tag: str) -> dict:
     universe = _house_member_ids(conn)
     dev = _split_universe(universe, "dev")
     buckets = {pid: member_train_bucket(pid) for pid in dev}
     n_train = sum(1 for b in buckets.values() if b == "train")
     n_eval = sum(1 for b in buckets.values() if b == "eval")
-    out = {
+    return {
         "artifact": "round5_pair_counts",
         "tag": tag,
         "plan": "docs/plans/2026-07-07-feat-lab-round5-transfer-widening-plan.md (D13)",
@@ -41,8 +38,26 @@ def main() -> None:
             "mixed_excluded": _c2(len(dev)) - _c2(n_train) - _c2(n_eval),
         },
     }
-    path = Path(RUNS_DIR) / f"round5_pair_counts_{tag}.json"
-    path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+
+
+def main(*, admission_controller=None, admission_decision=None) -> None:
+    from lab.qualification.diagnostic_reporting import (
+        publish_json,
+        require_diagnostic_publication,
+    )
+
+    admission_decision, output_dir = require_diagnostic_publication(
+        admission_controller, admission_decision, run_id="round5-pair-counts"
+    )
+    tag = sys.argv[1]
+    out = build_counts(get_connection(), tag=tag)
+    path = output_dir / f"round5_pair_counts_{tag}.json"
+    publish_json(
+        path,
+        out,
+        controller=admission_controller,
+        decision=admission_decision,
+    )
     print(json.dumps(out["members"]), flush=True)
     print(json.dumps(out["pairs_within_dev"]), flush=True)
     print(f"WROTE {path}", flush=True)

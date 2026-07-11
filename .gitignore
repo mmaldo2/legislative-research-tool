@@ -19,6 +19,10 @@ src/prediction/models/
 # dir, ignore traces and the derived batch summaries. Curated snapshots live under docs/.
 lab/runs/*.jsonl
 lab/runs/*_summary.*
+# Admission-authorized runs write into isolated per-run leaves; keep those artifacts from
+# making the signed authority's whole-worktree cleanliness check fail after the first row.
+lab/runs/*/
+lab/qualification/artifacts/*/
 !lab/runs/.gitkeep
 lab/adapters/
 lab/runs/clerk_xml_cache/

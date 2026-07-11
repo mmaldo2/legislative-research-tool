@@ -252,6 +252,27 @@ def test_manifest_load_rejects_tampered_production_authority(tmp_path, tamper):
         RunManifest.load(manifest.run_id, tmp_path)
 
 
+def test_manifest_hash_binds_cells_and_auxiliary_artifacts(tmp_path):
+    manifest = RunManifest(
+        run_id="hash-bound-files",
+        params={},
+        rollout_seed=1,
+        execution_mode=ExecutionMode.QUALIFICATION_ONLY,
+    )
+    manifest.save(tmp_path)
+    cell = tmp_path / "cell.jsonl"
+    sidecar = tmp_path / "teacher_stream_hash-bound-files_0.jsonl"
+    cell.write_text('{"row":1}\n', encoding="utf-8")
+    sidecar.write_text('{"stream":1}\n', encoding="utf-8")
+    manifest.add_cell(cell, tmp_path)
+    manifest.add_artifact(sidecar, tmp_path)
+    RunManifest.load(manifest.run_id, tmp_path)
+
+    sidecar.write_text('{"stream":2}\n', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="artifact hash mismatch"):
+        RunManifest.load(manifest.run_id, tmp_path)
+
+
 def test_classify_agent_error_turns_budget_vs_infra():
     from lab.solvers import _classify_agent_error
 
