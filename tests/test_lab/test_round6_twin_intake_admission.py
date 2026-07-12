@@ -37,8 +37,7 @@ def test_intake_context_requires_exact_diagnostic_run(tmp_path, monkeypatch):
         intake._qualification_context(controller, _decision(tmp_path, run_id="other"))
     with pytest.raises(RuntimeError, match="qualification-only"):
         intake._qualification_context(
-            controller,
-            _decision(tmp_path, execution_mode=ExecutionMode.PRODUCTION)
+            controller, _decision(tmp_path, execution_mode=ExecutionMode.PRODUCTION)
         )
 
 
@@ -65,3 +64,8 @@ def test_snapshot_rows_are_permanently_diagnostic(tmp_path):
     assert row["execution_mode"] == "qualification_only"
     assert row["analysis_only"] is True
     assert row["claim_eligible"] is False
+
+
+def test_historical_intake_entrypoint_is_retired():
+    with pytest.raises(RuntimeError, match="retrospective diagnostic"):
+        intake.main()

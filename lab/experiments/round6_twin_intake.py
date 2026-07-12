@@ -18,7 +18,15 @@ from lab.experiments.structural_overlap_audit import (
     enforce_instance_overlap_gate,
 )
 from lab.harness import RUNS_DIR, prepare_run
+from lab.qualification.canonical import sha256_digest
 from lab.qualification.models import ExecutionMode
+from lab.qualification.source_snapshot import (
+    CandidateDisposition,
+    CandidateLedger,
+    FrozenSourceSnapshot,
+    Phase1PairwiseSpec,
+    regenerate_pairwise2_items,
+)
 from lab.qualification.store import atomic_write
 from src.ingestion.vote_parsers import OPTION_BUCKETS
 
@@ -29,6 +37,69 @@ TWIN_DESIGN = "r6_ambiguous_v1"
 TEMPLATES = ("lift_covoting", "lift_pairwise2", "lift_party_at_vote", "lift_briefing")
 SNAPSHOT = RUNS_DIR / "round6_twin_intake_instances.jsonl"
 MANIFEST = RUNS_DIR / "round6_twin_intake_manifest.json"
+
+
+def require_u3_pairwise2_population(
+    snapshot: FrozenSourceSnapshot,
+    ledger: CandidateLedger,
+    spec: Phase1PairwiseSpec,
+) -> tuple[str, ...]:
+    """Admit only the exact no-top-up U3 population; historical r6intake0 stays diagnostic."""
+    if ledger.claim_eligible or ledger.execution_mode != ExecutionMode.QUALIFICATION_ONLY:
+        raise RuntimeError("U3 candidate ledger escaped diagnostic qualification isolation")
+    if ledger.task_id != spec.task_id or ledger.task_id != snapshot.manifest.task_id:
+        raise RuntimeError("U3 task identity mismatch")
+    if ledger.spec_sha256 != sha256_digest(spec):
+        raise RuntimeError("U3 candidate ledger is stale for the supplied specification")
+    if ledger.source_snapshot_sha256 != snapshot.manifest.snapshot.sha256:
+        raise RuntimeError("U3 candidate ledger is stale for the supplied source snapshot")
+    if ledger.source_manifest_sha256 != sha256_digest(snapshot.manifest):
+        raise RuntimeError("U3 source-manifest identity mismatch")
+    selected_answerable = [
+        item
+        for item in ledger.candidates
+        if item.construction_class == "answerable_pair" and item.rank < spec.n_answerable
+    ]
+    selected_twins = [
+        item
+        for item in ledger.candidates
+        if item.construction_class == "ambiguity_twin" and item.rank < spec.n_ambiguity_twins
+    ]
+    if (
+        len(selected_answerable) != spec.n_answerable
+        or len(selected_twins) != spec.n_ambiguity_twins
+    ):
+        raise RuntimeError("U3 candidate ledger has an incomplete selected population")
+    rejected = [
+        item
+        for item in (*selected_answerable, *selected_twins)
+        if item.disposition != CandidateDisposition.ACCEPTED
+    ]
+    if rejected:
+        detail = {
+            item.candidate_id: item.rejection_reasons
+            for item in sorted(rejected, key=lambda entry: entry.candidate_id)
+        }
+        raise RuntimeError(
+            f"U3 selected population contains rejected candidates; no top-up allowed: {detail}"
+        )
+    return tuple(
+        item.candidate_id
+        for item in sorted(
+            (*selected_answerable, *selected_twins),
+            key=lambda entry: (entry.construction_class, entry.rank),
+        )
+    )
+
+
+def build_u3_pairwise2_intake(
+    snapshot: FrozenSourceSnapshot,
+    ledger: CandidateLedger,
+    spec: Phase1PairwiseSpec,
+) -> tuple[dict, ...]:
+    """The only supported post-U3 intake path; exact population, no DB and no top-up."""
+    require_u3_pairwise2_population(snapshot, ledger, spec)
+    return regenerate_pairwise2_items(snapshot, ledger, spec)
 
 
 def _qualification_context(controller, decision) -> Path:
@@ -170,6 +241,16 @@ def verify_committed_intake(
 
 
 def main(*, admission_controller=None, admission_decision=None) -> int:
+    from lab.qualification.admission import AdmissionDeniedError
+
+    raise AdmissionDeniedError(
+        "r6intake0 is a preserved retrospective diagnostic and cannot be rerun; "
+        "use build_u3_pairwise2_intake with the adopted frozen U3 closure"
+    )
+
+
+def _historical_main(*, admission_controller=None, admission_decision=None) -> int:
+    """Preserved implementation for forensic regeneration tests; never an authority path."""
     from lab.qualification.admission import AdmissionPurpose, enforce_admission
 
     admission_decision = enforce_admission(
@@ -233,9 +314,7 @@ def main(*, admission_controller=None, admission_decision=None) -> int:
 
     rows.sort(key=lambda row: (row["template_id"], row["instance_id"]))
     snapshot_path = output_dir / SNAPSHOT.name
-    snapshot_payload = "".join(
-        json.dumps(row, sort_keys=True) + "\n" for row in rows
-    ).encode()
+    snapshot_payload = "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows).encode()
     enforce_admission(
         admission_controller,
         admission_decision,

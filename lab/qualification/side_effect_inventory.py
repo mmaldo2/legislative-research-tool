@@ -16,19 +16,11 @@ class SideEffectEntrypoint:
 
 
 SIDE_EFFECT_ENTRYPOINTS = (
-    SideEffectEntrypoint(
-        "lab.batch", "main", AdmissionPurpose.GENERATION, "complete_launch"
-    ),
-    SideEffectEntrypoint(
-        "lab.harness", "run", AdmissionPurpose.GENERATION, "complete_launch"
-    ),
+    SideEffectEntrypoint("lab.batch", "main", AdmissionPurpose.GENERATION, "complete_launch"),
+    SideEffectEntrypoint("lab.harness", "run", AdmissionPurpose.GENERATION, "complete_launch"),
     SideEffectEntrypoint("lab.harness", "prepare_run", AdmissionPurpose.GENERATION, "direct"),
-    SideEffectEntrypoint(
-        "lab.harness", "solve_grade_write", AdmissionPurpose.GENERATION, "direct"
-    ),
-    SideEffectEntrypoint(
-        "lab.ablation", "run_matrix", AdmissionPurpose.PAID_EVALUATION, "direct"
-    ),
+    SideEffectEntrypoint("lab.harness", "solve_grade_write", AdmissionPurpose.GENERATION, "direct"),
+    SideEffectEntrypoint("lab.ablation", "run_matrix", AdmissionPurpose.PAID_EVALUATION, "direct"),
     SideEffectEntrypoint(
         "lab.solvers", "AgentSolver._asolve_messages", AdmissionPurpose.PAID_EVALUATION, "direct"
     ),
@@ -93,7 +85,7 @@ SIDE_EFFECT_ENTRYPOINTS = (
         "lab.experiments.round6_twin_intake",
         "main",
         AdmissionPurpose.QUALIFICATION_EVIDENCE,
-        "direct",
+        "retired",
     ),
     SideEffectEntrypoint(
         "lab.experiments.structural_overlap_audit",
@@ -121,6 +113,7 @@ INTERNAL_SIDE_EFFECT_MODULES = frozenset(
         "lab.manifest",
         "lab.qualification.cli",
         "lab.qualification.registry",
+        "lab.qualification.source_snapshot",
         "lab.qualification.store",
         "lab.trace",
         "src.services.chat_service",

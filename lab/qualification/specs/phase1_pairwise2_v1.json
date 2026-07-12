@@ -1,0 +1,126 @@
+{
+  "ambiguous_queries": [
+    "Joe",
+    "Bob",
+    "Dale",
+    "Rose",
+    "Kevin CA",
+    "Joe CO",
+    "Frank IN",
+    "Johnson LA",
+    "Bob VA",
+    "Dale AL"
+  ],
+  "analysis_only": true,
+  "apply_repository_splits": true,
+  "authoritative_sample_seed": 4630,
+  "authoritative_sample_size": 59,
+  "authoritative_sample_strata": [
+    {
+      "allocation": 30,
+      "chamber": "house",
+      "congress": "118",
+      "source": "house-clerk",
+      "year": 2023
+    },
+    {
+      "allocation": 29,
+      "chamber": "house",
+      "congress": "118",
+      "source": "house-clerk",
+      "year": 2024
+    }
+  ],
+  "claim_eligible": false,
+  "construction_procedure": "sha256-order-adjacent-disjoint/v1",
+  "execution_mode": "qualification_only",
+  "minimum_ambiguity_matches": 2,
+  "n_ambiguity_twins": 7,
+  "n_answerable": 30,
+  "predicate_provenance": [
+    {
+      "authority": "retrospective_diagnostic",
+      "committed_before_first_data": false,
+      "governing_artifact": "lab/qualification/specs/phase1_pairwise2_v1.json",
+      "predicate": "require_distinct_ambiguity_gold"
+    },
+    {
+      "authority": "retrospective_diagnostic",
+      "committed_before_first_data": false,
+      "governing_artifact": "lab/qualification/specs/phase1_pairwise2_v1.json",
+      "predicate": "require_semantic_ambiguity"
+    }
+  ],
+  "rejection_rules": [
+    "answerable_names_resolve_uniquely",
+    "ambiguity_match_sets_do_not_overlap",
+    "no_training_entity_overlap",
+    "no_silent_top_up"
+  ],
+  "require_distinct_ambiguity_gold": true,
+  "require_semantic_ambiguity": true,
+  "schema_version": "phase1-pairwise2-spec/v1",
+  "seed": 4630,
+  "semantic_authority_status": "unresolved",
+  "split": "dev",
+  "task_contract": {
+    "accepted_answer_shape": "A dict with exactly agreements and shared_events, each a non-boolean nonnegative integer with agreements no greater than shared_events.",
+    "answerability_and_uniqueness": "Both displayed names must resolve through the production public tool to exactly one distinct 118th-House voter, and every determining source row must be present.",
+    "authentic_workflow": "Resolve two legislators, retrieve their complete recorded positions for a legislative window, align roll calls, filter to mutual yea/nay participation, and compare positions.",
+    "authoritative_interpretation": "The recorded House Clerk position after collision-safe Bioguide resolution is authoritative; present and not-voting are excluded from the shared-event denominator.",
+    "boundary_classes": [
+      "zero shared yea/nay events",
+      "zero agreements with nonzero shared events",
+      "all shared events agree",
+      "partial agreement",
+      "present or not-voting exclusion",
+      "one-sided event participation",
+      "short-tenure versus full-window members",
+      "2023 versus 2024 records",
+      "punctuation and suffix name resolution",
+      "ambiguous public entity resolution",
+      "duplicate or missing natural-key source rows"
+    ],
+    "intended_construct": "Ability to resolve two named federal legislators and correctly compare their recorded yea/nay positions over a precisely defined House roll-call universe.",
+    "known_limitations": [
+      "One federal chamber and Congress",
+      "Shared ingested source between production SQL and row-oriented recomputation",
+      "No evidence yet that performance transfers to other legislative tasks, jurisdictions, models, or users"
+    ],
+    "known_shortcuts": [
+      "Always refuse",
+      "Return typical high agreement counts",
+      "Use party labels as a proxy for recorded positions",
+      "Count each member independently without aligning event identities"
+    ],
+    "legitimate_empty_answer": "Current generator behavior treats zero shared yea/nay events as {agreements: 0, shared_events: 0}; a conflicting legacy refusal rule remains unresolved and blocks qualification.",
+    "permitted_conclusions": [
+      "Performance on the exact qualified lift.pairwise2_118house Phase-1 envelope"
+    ],
+    "prohibited_conclusions": [
+      "General legislative-research reliability",
+      "Transfer to other task families, chambers, Congresses, models, or tool surfaces"
+    ],
+    "question_to_gold": "shared_events is the number of bill-linked 118th-House events on which both resolved people cast yea or nay; agreements is the subset on which the two canonical positions are equal.",
+    "refusal_conditions": [
+      "Either displayed entity has zero or multiple valid public resolutions",
+      "The two displays resolve to the same person",
+      "Required source or public-tool evidence is missing, malformed, truncated, or infeasible"
+    ],
+    "shortcut_evidence_status": "missing"
+  },
+  "task_id": "lift.pairwise2_118house",
+  "tolerated_source_error_rate": 0.05,
+  "train_split": "eval",
+  "training_manifests": [
+    "corpus_manifest_r4teach0.json",
+    "corpus_manifest_r4teach1.json",
+    "corpus_manifest_r5dist0.json",
+    "corpus_manifest_r5teach0.json",
+    "corpus_manifest_r5teach2.json",
+    "corpus_manifest_r5teach3.json"
+  ],
+  "training_member_ids": [],
+  "twin_design": "r6_ambiguous_v1",
+  "zero_shared_policy": "answer_zero"
+}
