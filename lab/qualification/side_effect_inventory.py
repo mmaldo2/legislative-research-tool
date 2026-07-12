@@ -111,6 +111,7 @@ SIDE_EFFECT_ENTRYPOINTS = (
 INTERNAL_SIDE_EFFECT_MODULES = frozenset(
     {
         "lab.manifest",
+        "lab.qualification.build_u4",
         "lab.qualification.cli",
         "lab.qualification.registry",
         "lab.qualification.source_snapshot",
