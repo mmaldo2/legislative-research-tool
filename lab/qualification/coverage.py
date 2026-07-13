@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -50,6 +50,7 @@ class CoverageRegistryPaths:
     # the exact commit that produced it. Runtime generation must reject this
     # escape hatch and verify against the executing tree instead.
     authority_commit: str | None = None
+    authority_kind: Literal["historical_u5", "u5_successor"] = "historical_u5"
 
 
 @dataclass(frozen=True)
@@ -146,8 +147,6 @@ def load_verified_u5_coverage_registry(
     authority_commit: str | None = None,
 ) -> VerifiedCoverageRegistry:
     """Restore and fully verify an adopted U5 closure before exposing any binding."""
-    from .canonical import canonical_json_bytes, sha256_bytes
-    from .source_snapshot import canonical_document_bytes
     from .store import LocalAuthorityStore
     from .verify_u5 import restore_portable_bundle, verify_u5_evidence_root
 
@@ -159,6 +158,36 @@ def load_verified_u5_coverage_registry(
         repo=repo.resolve(),
         authority_commit=authority_commit,
     )
+    return _registry_from_verified_u5(root_path, store, root, manifest)
+
+
+def load_verified_u5_successor_coverage_registry(
+    *,
+    root_path: Path,
+    bundle_path: Path,
+    store_path: Path,
+    repo: Path,
+) -> VerifiedCoverageRegistry:
+    """Restore and fully verify the append-only U5r1 successor coverage closure."""
+    from .store import LocalAuthorityStore
+    from .verify_u5_successor import (
+        restore_portable_bundle,
+        verify_u5_successor_evidence_root,
+    )
+
+    store = LocalAuthorityStore(store_path)
+    restore_portable_bundle(bundle_path, store, root_path)
+    root, manifest, _ = verify_u5_successor_evidence_root(
+        root_path,
+        store,
+        repo=repo.resolve(),
+    )
+    return _registry_from_verified_u5(root_path, store, root, manifest)
+
+
+def _registry_from_verified_u5(root_path, store, root, manifest) -> VerifiedCoverageRegistry:
+    from .canonical import canonical_json_bytes, sha256_bytes
+    from .source_snapshot import canonical_document_bytes
     from .u5_evidence import U5CoverageAssessmentSet
 
     assessment_payload = store.get_bytes(manifest.assessments)

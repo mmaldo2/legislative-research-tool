@@ -60,6 +60,7 @@ def _load_admitted_coverage_registry(paths, admission_decision):
         CoverageCertificateError,
         CoverageRegistryPaths,
         load_verified_u5_coverage_registry,
+        load_verified_u5_successor_coverage_registry,
     )
 
     if paths is None:
@@ -82,7 +83,12 @@ def _load_admitted_coverage_registry(paths, admission_decision):
     }
     if root_sha256 not in admitted:
         raise CoverageCertificateError("U5 root path is not bound by run admission")
-    return load_verified_u5_coverage_registry(
+    loader = (
+        load_verified_u5_successor_coverage_registry
+        if paths.authority_kind == "u5_successor"
+        else load_verified_u5_coverage_registry
+    )
+    return loader(
         root_path=paths.root_path,
         bundle_path=paths.bundle_path,
         store_path=paths.store_path,
