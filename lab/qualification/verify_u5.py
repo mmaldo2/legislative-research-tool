@@ -26,6 +26,8 @@ from .u5_evidence import (
     U5OutcomeContract,
     U5VerificationReport,
 )
+from .verify_u4 import restore_portable_bundle as restore_u4_bundle
+from .verify_u4 import verify_u4_evidence_root
 
 
 class U5VerificationError(ValueError):
@@ -219,6 +221,23 @@ def verify_u5_evidence_root(
     binding_ids = [item.candidate_id for item in manifest.coverage_bindings]
     if binding_ids != [item.candidate_id for item in assessments.items]:
         raise U5VerificationError("U5 binding and assessment populations differ")
+
+    with tempfile.TemporaryDirectory() as raw:
+        directory = Path(raw)
+        u4_root = directory / "u4-root.json"
+        u4_bundle = directory / "u4-bundle.zip"
+        u4_root.write_bytes(store.get_bytes(manifest.u4_root))
+        u4_bundle.write_bytes(store.get_bytes(manifest.u4_bundle))
+        u4_store = LocalAuthorityStore(directory / "u4-store")
+        restore_u4_bundle(u4_bundle, u4_store, u4_root)
+        _, u4_manifest, _ = verify_u4_evidence_root(
+            u4_root,
+            u4_store,
+            repo=repo,
+            authority_commit=U4_COMMIT_SHA,
+        )
+        if u4_manifest.blockers != manifest.blockers:
+            raise U5VerificationError("U5 blockers differ from the verified embedded U4 authority")
 
     if authority_commit is None:
         with tempfile.TemporaryDirectory() as raw:

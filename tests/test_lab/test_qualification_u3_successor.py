@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from lab.qualification.canonical import sha256_bytes, sha256_digest
+from lab.qualification.oracle import _parse_prompt
 from lab.qualification.source_snapshot import (
     Phase1EvidenceManifest,
     Phase1EvidenceRoot,
@@ -29,6 +30,7 @@ from lab.qualification.u3_successor import (
     build_training_exposure_frame,
     canonical_pair_construction,
     load_successor_spec,
+    regenerate_successor_items,
     source_audit_satisfies_spec,
 )
 from lab.qualification.verify_u3 import restore_portable_bundle
@@ -78,6 +80,14 @@ def test_successor_population_is_fresh_valid_and_exact(successor_inputs):
     shortcut = audit_shortcuts(snapshot, ledger, spec)
     assert shortcut.passed
     assert shortcut.maximum_exact_accuracy == pytest.approx(2 / 30)
+    ambiguity_items = [
+        item for item in regenerate_successor_items(snapshot, ledger) if item["is_refusal"]
+    ]
+    assert len(ambiguity_items) == 7
+    for item in ambiguity_items:
+        query_a, query_b, congress, chamber = _parse_prompt(item["prompt"])
+        assert query_a and query_b and congress == "118" and chamber == "house"
+        assert item["refusal_reason"] == "person_ambiguous"
 
 
 def test_exposure_mutations_must_fire(successor_inputs):

@@ -35,6 +35,8 @@ from .u4_evidence import (
     PUBLIC_PREFLIGHT_BLOCKER,
     U4_DEPENDENCY_PATHS,
     U4_FROZEN_BUDGET,
+    U4_PRODUCTION_SYMBOLS,
+    U4_PROHIBITED_ORACLE_IMPORTS,
     ProductionExecutorBinding,
     SyntheticChallengeSuite,
     U4AssessmentSet,
@@ -360,6 +362,10 @@ def _verify_dependencies(
     }
     if {item.path for item in inventory.files} != expected_paths:
         raise U4VerificationError("U4 dependency inventory is partial or substituted")
+    if inventory.production_symbols != U4_PRODUCTION_SYMBOLS:
+        raise U4VerificationError("U4 production symbol policy is partial or substituted")
+    if inventory.prohibited_oracle_imports != U4_PROHIBITED_ORACLE_IMPORTS:
+        raise U4VerificationError("U4 prohibited-import policy is partial or substituted")
     for item in inventory.files:
         payload = store.get_bytes(item.artifact)
         if authority_commit is None:
@@ -388,7 +394,15 @@ def _verify_dependencies(
             matches = current.replace(b"\r\n", b"\n") == payload.replace(b"\r\n", b"\n")
         if not matches:
             raise U4VerificationError(f"U4 dependency {item.path!r} is stale or substituted")
-    oracle_source = (repo / "lab/qualification/oracle.py").read_text(encoding="utf-8")
+    oracle_dependency = next(
+        (item for item in inventory.files if item.path == "lab/qualification/oracle.py"), None
+    )
+    if oracle_dependency is None:
+        raise U4VerificationError("oracle dependency is absent from the adopted inventory")
+    try:
+        oracle_source = store.get_bytes(oracle_dependency.artifact).decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise U4VerificationError("adopted oracle dependency is not UTF-8 source") from exc
     imports = []
     for node in ast.walk(ast.parse(oracle_source)):
         if isinstance(node, ast.Import):

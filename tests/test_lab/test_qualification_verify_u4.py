@@ -13,11 +13,13 @@ from lab.qualification.store import LocalAuthorityStore
 from lab.qualification.u4_evidence import (
     ProductionExecutorBinding,
     U4AssessmentSet,
+    U4DependencyInventory,
     U4EvidenceManifest,
     U4EvidenceRoot,
 )
 from lab.qualification.verify_u4 import (
     U4VerificationError,
+    _verify_dependencies,
     restore_portable_bundle,
     verify_u4_evidence_root,
 )
@@ -192,3 +194,15 @@ def test_bundle_restore_rejects_duplicate_and_unexpected_valid_members(tmp_path)
         zf.writestr(f"sha256/{extra_digest[:2]}/{extra_digest}", extra_payload)
     with pytest.raises(U4VerificationError, match="member set is not exact"):
         restore_portable_bundle(extra, LocalAuthorityStore(tmp_path / "extra-cas"), ROOT)
+
+
+def test_dependency_policy_tuples_cannot_disable_verification(tmp_path):
+    store = LocalAuthorityStore(tmp_path / "cas")
+    restore_portable_bundle(BUNDLE, store, ROOT)
+    root = U4EvidenceRoot.model_validate_json(ROOT.read_bytes())
+    manifest = _load_authority(store, root.evidence_manifest, U4EvidenceManifest)
+    inventory = _load_authority(store, manifest.dependency_inventory, U4DependencyInventory)
+    for field in ("production_symbols", "prohibited_oracle_imports"):
+        mutated = inventory.model_copy(update={field: ()})
+        with pytest.raises(U4VerificationError, match="policy is partial or substituted"):
+            _verify_dependencies(mutated, store, Path.cwd(), authority_commit=None)

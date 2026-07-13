@@ -194,6 +194,8 @@ class U5EvidenceManifest(AuthorityModel):
             raise ValueError("U5 DRAFT blockers must be nonempty, sorted, and unique")
         if self.u4_bundle.sha256 != U4_BUNDLE_SHA256:
             raise ValueError("U5 closure does not embed the exact adopted U4 bundle")
+        if self.u4_root.sha256 != U4_ROOT_FILE_SHA256:
+            raise ValueError("U5 closure does not embed the exact adopted U4 root")
         return self
 
 

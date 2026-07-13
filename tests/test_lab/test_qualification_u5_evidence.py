@@ -406,21 +406,8 @@ def test_public_verifier_and_loader_reject_cas_consistent_stale_predecessor(buil
     _, store, built, _, _ = built_u5
     stale_u4 = store.put_bytes(store.get_bytes(built.manifest.u4_root) + b"stale")
     stale_manifest = built.manifest.model_copy(update={"u4_root": stale_u4})
-    stale_manifest_ref = store.put_bytes(canonical_document_bytes(stale_manifest))
-    stale_root = built.root.model_copy(update={"evidence_manifest": stale_manifest_ref})
-    stale_root_path = tmp_path / "stale-u5-root.json"
-    stale_root_path.write_bytes(canonical_document_bytes(stale_root))
-    stale_bundle = tmp_path / "stale-u5-bundle.zip"
-    create_portable_bundle(stale_root_path, store, stale_bundle)
-    with pytest.raises((U5VerificationError, U5BuildError)):
-        verify_u5_evidence_root(stale_root_path, store, repo=REPO)
-    with pytest.raises((U5VerificationError, U5BuildError)):
-        load_verified_u5_coverage_registry(
-            root_path=stale_root_path,
-            bundle_path=stale_bundle,
-            store_path=tmp_path / "stale-runtime-store",
-            repo=REPO,
-        )
+    with pytest.raises(ValidationError, match="exact adopted U4 root"):
+        U5EvidenceManifest.model_validate(stale_manifest.model_dump(mode="python"))
 
     stale_bundle = tmp_path / "stale-u4-bundle.zip"
     stale_bundle.write_bytes(U4_BUNDLE.read_bytes() + b"substituted")

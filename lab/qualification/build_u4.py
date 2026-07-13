@@ -35,6 +35,8 @@ from .u4_evidence import (
     U3_ROOT_SHA256,
     U4_DEPENDENCY_PATHS,
     U4_FROZEN_BUDGET,
+    U4_PRODUCTION_SYMBOLS,
+    U4_PROHIBITED_ORACLE_IMPORTS,
     NamedU4Dependency,
     ProductionExecutorBinding,
     SyntheticChallengeRecord,
@@ -63,34 +65,8 @@ _DEPENDENCY_PATHS = tuple(
         )
     )
 )
-_PRODUCTION_SYMBOLS = tuple(
-    sorted(
-        (
-            "lab.qualification.oracle.LabPublicExecutor",
-            "lab.qualification.oracle.run_pairwise_oracle",
-            "lab.solvers._map_submit_args",
-            "lab.solvers.assert_submit_persistence",
-            "lab.solvers.lab_execute_tool",
-            "lab.solvers.validate_submit_args",
-            "src.api.chat._encode_position_records",
-            "src.api.chat._tool_find_people",
-            "src.api.chat._tool_get_member_vote_positions",
-            "src.api.chat.execute_tool",
-        )
-    )
-)
-_PROHIBITED_ORACLE_IMPORTS = tuple(
-    sorted(
-        (
-            "lab.experiments",
-            "lab.qualification.gold_audit",
-            "lab.qualification.source_snapshot",
-            "sqlalchemy",
-            "src.database",
-            "src.models",
-        )
-    )
-)
+_PRODUCTION_SYMBOLS = U4_PRODUCTION_SYMBOLS
+_PROHIBITED_ORACLE_IMPORTS = U4_PROHIBITED_ORACLE_IMPORTS
 _BUDGET = U4_FROZEN_BUDGET
 
 

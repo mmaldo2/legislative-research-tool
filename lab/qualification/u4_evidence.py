@@ -52,6 +52,34 @@ U4_DEPENDENCY_PATHS = (
     "src/models/session.py",
     "src/models/vote.py",
 )
+U4_PRODUCTION_SYMBOLS = tuple(
+    sorted(
+        (
+            "lab.qualification.oracle.LabPublicExecutor",
+            "lab.qualification.oracle.run_pairwise_oracle",
+            "lab.solvers._map_submit_args",
+            "lab.solvers.assert_submit_persistence",
+            "lab.solvers.lab_execute_tool",
+            "lab.solvers.validate_submit_args",
+            "src.api.chat._encode_position_records",
+            "src.api.chat._tool_find_people",
+            "src.api.chat._tool_get_member_vote_positions",
+            "src.api.chat.execute_tool",
+        )
+    )
+)
+U4_PROHIBITED_ORACLE_IMPORTS = tuple(
+    sorted(
+        (
+            "lab.experiments",
+            "lab.qualification.gold_audit",
+            "lab.qualification.source_snapshot",
+            "sqlalchemy",
+            "src.database",
+            "src.models",
+        )
+    )
+)
 
 
 class U4TraceBinding(AuthorityModel):
@@ -329,6 +357,8 @@ __all__ = [
     "U3_ROOT_SHA256",
     "U4_DEPENDENCY_PATHS",
     "U4_FROZEN_BUDGET",
+    "U4_PRODUCTION_SYMBOLS",
+    "U4_PROHIBITED_ORACLE_IMPORTS",
     "U4AssessmentSet",
     "U4DependencyInventory",
     "U4EvidenceManifest",

@@ -249,7 +249,8 @@ def _render_prompt(snapshot: FrozenSourceSnapshot, pair: tuple[str, str]) -> str
 def _render_ambiguity_prompt(query_a: str, query_b: str) -> str:
     return (
         "Across the roll-call votes on bills and resolutions in the 118th House of "
-        f"Representatives (any question type), on how many did both {query_a} and {query_b} "
+        f"Representatives (any question type), on how many did both Rep. {query_a} and "
+        f"Rep. {query_b} "
         "vote yea or nay (shared_events), and on how many of those did they vote the same way "
         "(agreements)?"
     )
@@ -701,7 +702,7 @@ def regenerate_successor_items(
                     "gold": "not_in_the_data",
                     "grader": "refusal_correct",
                     "is_refusal": True,
-                    "refusal_reason": "ambiguous_entity_resolution",
+                    "refusal_reason": "person_ambiguous",
                 }
             )
         else:
