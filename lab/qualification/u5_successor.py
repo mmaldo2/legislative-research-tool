@@ -47,7 +47,7 @@ from .verify_u4_successor import restore_portable_bundle as restore_u4_bundle
 from .verify_u4_successor import verify_u4_successor_evidence_root
 
 TASK_ID = "lift.pairwise2_118house"
-PROFILE_PATH = "lab/qualification/specs/phase1_pairwise2_u5r1_profile.json"
+PROFILE_PATH = "lab/qualification/specs/phase1_pairwise2_u5r1_profile_rev2.json"
 SUCCESSOR_ROOT_PATH = "lab/qualification/registry/phase1_pairwise2_u5r1_draft.json"
 SUCCESSOR_BUNDLE_PATH = "lab/qualification/portable/phase1_pairwise2_u5r1_draft.zip"
 U4_ROOT_PATH = "lab/qualification/registry/phase1_pairwise2_u4r1_draft.json"

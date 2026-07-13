@@ -272,7 +272,7 @@ def test_adopted_u5_blocker_movement_and_bundle_extra_are_killed(tmp_path, adopt
     store, _, manifest, _ = adopted_u5
     with pytest.raises(ValidationError, match="blockers differ"):
         U5SuccessorEvidenceManifest.model_validate(
-            {**manifest.model_dump(mode="json"), "blockers": U5_BLOCKERS[:1]}
+            {**manifest.model_dump(mode="python"), "blockers": U5_BLOCKERS[:1]}
         )
     extra_bundle = tmp_path / "extra.zip"
     extra_bundle.write_bytes(U5_BUNDLE.read_bytes())
