@@ -1,0 +1,21 @@
+{
+  "ambiguity_refusal_population": 7,
+  "analysis_only": true,
+  "claim_eligible": false,
+  "execution_mode": "qualification_only",
+  "heldout_answerable_population": 23,
+  "implementation_commit_sha": "1063125b5e97879948363a311815377d18fc78a6",
+  "retained_blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "schema_version": "phase1-pairwise2-u5-successor-profile/v1",
+  "selected_answerable_population": 30,
+  "task_id": "lift.pairwise2_118house",
+  "u4_bundle_path": "lab/qualification/portable/phase1_pairwise2_u4r1_draft.zip",
+  "u4_bundle_sha256": "09bfca221540f3e6ffb47f48876496e16476ae799aa575de830d517de3d8c92e",
+  "u4_evidence_commit_sha": "268bb2b9599ff1f61d62bfa280193e927aa6e42c",
+  "u4_manifest_sha256": "9fa7748add57b0a1cf8587acd189fd664fd7ca63eeff953155a55e67d8d4d79c",
+  "u4_root_path": "lab/qualification/registry/phase1_pairwise2_u4r1_draft.json",
+  "u4_root_sha256": "82973fa07fc11faaedf429393f391d856cf16b6a9ac13ea24425e6ecaa8ca1b6"
+}
