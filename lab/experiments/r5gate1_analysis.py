@@ -20,6 +20,7 @@ from lab.harness_frame import MECHANISM_ERROR_TOOL
 from lab.manifest import RunManifest
 from lab.qualification.canonical import sha256_digest
 from lab.qualification.models import ExecutionMode
+from lab.qualification.outcomes import typed_row_claim_excluded
 from lab.qualification.store import atomic_write
 from lab.solvers import NO_ANSWER
 
@@ -96,9 +97,7 @@ def _load(
     for name in manifest.cell_files:
         path = runs_dir / name
         payload = (
-            input_payloads[path.resolve()]
-            if input_payloads is not None
-            else path.read_bytes()
+            input_payloads[path.resolve()] if input_payloads is not None else path.read_bytes()
         )
         hashes[name] = hashlib.sha256(payload).hexdigest()
         kind = _cell_kind(name)
@@ -262,7 +261,9 @@ def analyze_primary(
     apparatus = [
         row
         for row in rows
-        if row.get("result_subtype") in _APPARATUS_SUBTYPES or _mechanism_crashed(row)
+        if typed_row_claim_excluded(row) is True
+        or row.get("result_subtype") in _APPARATUS_SUBTYPES
+        or _mechanism_crashed(row)
     ]
     contradictions = ack_contradictions(rows)
     coercion_flags = cross_arm_coercion_gap(submit_type_census(rows))

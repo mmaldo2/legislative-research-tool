@@ -24,6 +24,7 @@ from lab.experiments.forensic_regrade import (
 )
 from lab.graders import grade
 from lab.grounding import ground_answer, grounding_eligible, records_from_trajectory
+from lab.qualification.outcomes import typed_row_claim_excluded
 from lab.solvers import NO_ANSWER, _map_submit_args
 from lab.trace import grading_contract_hash
 
@@ -51,6 +52,9 @@ def _persisted_all_pass(row: dict) -> bool:
 
 def _is_apparatus(row: dict) -> bool:
     """The single arm-blind exclusion predicate used on both sides of the replay."""
+    typed = typed_row_claim_excluded(row)
+    if typed is not None:
+        return typed
     return row.get("result_subtype") in INFRA or str(row.get("raw", "")).startswith("<agent error:")
 
 

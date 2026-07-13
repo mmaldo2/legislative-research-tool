@@ -56,9 +56,7 @@ def _load_sidecars(
             except (TypeError, ValueError) as exc:
                 if line_number == len(lines) and not text.endswith(("\n", "\r")):
                     continue
-                raise RuntimeError(
-                    f"malformed sidecar row {path.name}:{line_number}"
-                ) from exc
+                raise RuntimeError(f"malformed sidecar row {path.name}:{line_number}") from exc
             if not isinstance(row, dict):
                 raise RuntimeError(f"malformed sidecar row {path.name}:{line_number}")
             if row.get("run_id") != expected_run_id:
@@ -105,7 +103,36 @@ def _validate_sidecar_mapping(sidecars: dict, trace_by_key: dict) -> None:
             raise RuntimeError(f"sidecar message stream is not bound to trace row {key!r}")
 
 
-def training_reward_for_row(row: dict) -> int | None:
+def _admitted_pairwise_binding(row: dict, coverage, registry):
+    """Return the exact verifier-admitted binding witnessed by a persisted pairwise row."""
+    from lab.qualification.coverage import CoverageCertificateError, VerifiedCoverageRegistry
+
+    if not isinstance(registry, VerifiedCoverageRegistry):
+        return None
+    if row.get("coverage_manifest_sha256") != registry.manifest_sha256:
+        return None
+    try:
+        by_candidate = registry.resolve(row.get("coverage_candidate_id"))
+        by_identity = registry.resolve_instance(
+            task_id=row.get("template_id"),
+            prompt=row.get("prompt"),
+            params=row.get("params") or {},
+        )
+    except (CoverageCertificateError, TypeError):
+        return None
+    certificate = by_candidate.authority.certificate
+    if not (
+        by_candidate == by_identity
+        and coverage.certificate_sha256 == by_candidate.expectation.certificate_sha256
+        and coverage.observed_tagged_union_count == certificate.expected_tagged_union_count
+        and coverage.observed_tagged_union_sha256 == certificate.expected_tagged_union_sha256
+        and coverage.recomputation_evidence_sha256 == certificate.recomputation_evidence_sha256
+    ):
+        return None
+    return by_candidate
+
+
+def _training_reward_for_row(row: dict, coverage_registry) -> int | None:
     """The training-facing reward for one persisted trace row (REV 4.9 §2).
 
     Composes POPULATION eligibility with the contract-hashed pure core: apparatus rows (infra
@@ -114,10 +141,92 @@ def training_reward_for_row(row: dict) -> int | None:
     remove_constant_reward_groups). Everything else scores through `scoring.training_reward`
     on the two persisted subscore scalars. Property tie (pinned in tests):
     `training_reward_for_row(row) == 1 ⟺ graded_correct(row) is True ∧ grounded == 1.0`."""
+    from lab.qualification.models import CoverageAssessmentStatus
+    from lab.qualification.outcomes import (
+        coverage_assessment_for_row,
+        typed_outcome_for_row,
+        typed_row_claim_excluded,
+    )
+
+    typed = typed_row_claim_excluded(row)
+    if typed is True:
+        return None
+    if row.get("template_id") == "lift.pairwise2_118house":
+        if (
+            row.get("trace_schema_version") != "u5"
+            or row.get("coverage_candidate_id") is None
+            or row.get("coverage_manifest_sha256") is None
+        ):
+            return None
+        from lab.trace import TraceRecord
+
+        try:
+            TraceRecord.model_validate_json(_json.dumps(row))
+        except ValueError:
+            return None
+        typed_outcome = typed_outcome_for_row(row)
+        if typed_outcome is None or row.get("coverage_assessment") is None:
+            return None
+        persisted_coverage = coverage_assessment_for_row(row)
+        binding = _admitted_pairwise_binding(row, persisted_coverage, coverage_registry)
+        if binding is None:
+            return None
+        from lab.graders import grade
+        from lab.grounding import ground_answer
+        from lab.qualification.coverage import assess_pairwise_coverage
+
+        try:
+            replayed_coverage, certified_records = assess_pairwise_coverage(
+                params=row["params"],
+                prompt=row["prompt"],
+                trajectory=row.get("trajectory"),
+                authority=binding.authority,
+                expectation=binding.expectation,
+            )
+            replayed_verdict = grade(
+                row["grader"], row["gold"], row["answer"], is_refusal=row["is_refusal"]
+            )
+            replayed_grounded = ground_answer(
+                row["template_id"],
+                row["params"],
+                row["answer"],
+                certified_records,
+                coverage=replayed_coverage,
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+        if (
+            replayed_coverage != persisted_coverage
+            or replayed_coverage.status != CoverageAssessmentStatus.COMPLETE
+        ):
+            return None
+        persisted_subscores = row["verdict"]["subscores"]
+        replayed_answer_correct = replayed_verdict.subscores.get("answer_correct")
+        if (
+            persisted_subscores.get("answer_correct") != replayed_answer_correct
+            or persisted_subscores.get("grounded") != replayed_grounded
+        ):
+            return None
+        return training_reward(replayed_answer_correct, replayed_grounded)
     if graded_correct(row) is None:
         return None
     sub = row["verdict"]["subscores"]
     return training_reward(sub.get("answer_correct"), sub.get("grounded"))
+
+
+def training_reward_for_row(
+    row: dict, *, coverage_registry_paths=None, admission_decision=None
+) -> int | None:
+    """Return reward only when pairwise authority was loaded through run admission."""
+    registry = None
+    if row.get("template_id") == "lift.pairwise2_118house":
+        from lab.harness import _load_admitted_coverage_registry
+
+        try:
+            registry = _load_admitted_coverage_registry(coverage_registry_paths, admission_decision)
+        except (OSError, ValueError):
+            return None
+    return _training_reward_for_row(row, registry)
 
 
 # ====================================================================================
@@ -159,7 +268,9 @@ class ExportView:
         return self._row.get(key, default)
 
 
-def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
+def select_corpus_rows(
+    trace_rows: list[dict], *, coverage_registry_paths=None, admission_decision=None
+) -> tuple[dict, dict, dict]:
     """SELECTION (may see gold; emits keys/tallies/needles only). Returns
     (selected: {(instance_id, ordinal) -> reason}, tallies, needles: {key -> [str, ...]}).
 
@@ -168,9 +279,23 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
     corpus must show WHEN to refuse or SFT teaches never-refuse -> fabrication).
     Needles (REV 4.9 §3 scope, HIGH-ENTROPY only): the serialized gold JSON + params ids —
     handed to the export-side scan, never into any rendered text."""
+    from lab.harness import _load_admitted_coverage_registry
+
+    try:
+        coverage_registry = _load_admitted_coverage_registry(
+            coverage_registry_paths, admission_decision
+        )
+    except (OSError, ValueError):
+        coverage_registry = None
     selected: dict = {}
-    tallies = {"answerable_kept": 0, "refusal_kept": 0, "wrong_or_ungrounded": 0,
-               "apparatus_excluded": 0, "refusal_failed": 0, "mixed_pair": 0}
+    tallies = {
+        "answerable_kept": 0,
+        "refusal_kept": 0,
+        "wrong_or_ungrounded": 0,
+        "apparatus_excluded": 0,
+        "refusal_failed": 0,
+        "mixed_pair": 0,
+    }
     needles: dict = {}
     seen: dict = {}
     for row in trace_rows:
@@ -185,16 +310,28 @@ def select_corpus_rows(trace_rows: list[dict]) -> tuple[dict, dict, dict]:
         if "mixed" in (row_params.get("split"), row_params.get("train_split")):
             tallies["mixed_pair"] += 1
             continue
+        from lab.qualification.models import OutcomeKind
+        from lab.qualification.outcomes import typed_outcome_for_row
+
+        typed_outcome = typed_outcome_for_row(row)
+        if typed_outcome is not None and typed_outcome.claim_excluded:
+            tallies["apparatus_excluded"] += 1
+            continue
         if row.get("is_refusal"):
-            if row["verdict"]["passed"]:
+            if row["verdict"]["passed"] and (
+                typed_outcome is None or typed_outcome.kind == OutcomeKind.MODEL_REFUSAL
+            ):
                 selected[key] = "refusal_correct"
                 tallies["refusal_kept"] += 1
             else:
                 tallies["refusal_failed"] += 1
         else:
-            r = training_reward_for_row(row)
+            r = _training_reward_for_row(row, coverage_registry)
             if r is None:
-                tallies["apparatus_excluded"] += 1
+                if typed_outcome is not None and not typed_outcome.claim_excluded:
+                    tallies["wrong_or_ungrounded"] += 1
+                else:
+                    tallies["apparatus_excluded"] += 1
                 continue
             if r == 1:
                 selected[key] = "training_reward"
@@ -225,9 +362,8 @@ def _policy_consistent(row_policy: dict, generating_policy: dict) -> bool:
     corpus label? teacher => the declared Claude model, no adapter; self-distill => the
     declared adapter_id on the tinker backend."""
     if generating_policy["kind"] == "teacher":
-        return (
-            row_policy.get("model") == generating_policy.get("model")
-            and not row_policy.get("adapter_id")
+        return row_policy.get("model") == generating_policy.get("model") and not row_policy.get(
+            "adapter_id"
         )
     return (
         row_policy.get("adapter_id") == generating_policy.get("adapter_id")
@@ -262,10 +398,13 @@ def stream_to_messages(stream: list[dict]) -> tuple[list[dict], dict]:
                     args = _json.dumps(p.get("arguments") or {})
                     if len(args) > _PASTE_MODE_ARG_CHARS:
                         flags["paste_mode"] = True
-                    calls.append({
-                        "type": "function", "id": p.get("id"),
-                        "function": {"name": p.get("name"), "arguments": args},
-                    })
+                    calls.append(
+                        {
+                            "type": "function",
+                            "id": p.get("id"),
+                            "function": {"name": p.get("name"), "arguments": args},
+                        }
+                    )
             turn: dict = {"role": "assistant", "content": " ".join(text_parts)}
             if calls:
                 turn["tool_calls"] = calls
@@ -383,6 +522,7 @@ def export_corpus(
     out_dir=None,
     admission_controller=None,
     admission_decision=None,
+    coverage_registry_paths=None,
 ) -> dict:
     """The Phase-3 export: teacher run -> curated, rendered, integrity-gated student corpus.
 
@@ -459,8 +599,7 @@ def export_corpus(
     for row in rows:
         if (
             row.get("execution_mode") != "production"
-            or row.get("admission_digest")
-            != manifest.resolved_qualification_closure_hash
+            or row.get("admission_digest") != manifest.resolved_qualification_closure_hash
         ):
             raise RuntimeError("training export rejected neutral or diagnostic trace provenance")
     sigs = {
@@ -499,7 +638,11 @@ def export_corpus(
         expected_run_id=run_id,
         input_payloads=input_payloads,
     )
-    selected, tallies, needles = select_corpus_rows(rows)
+    selected, tallies, needles = select_corpus_rows(
+        rows,
+        coverage_registry_paths=coverage_registry_paths,
+        admission_decision=admission_decision,
+    )
     trace_by_key: dict = {}
     seen: dict = {}
     for row in rows:
@@ -592,9 +735,7 @@ def export_corpus(
         "execution_mode": admission_decision.request.execution_mode.value,
         "export_admission_digest": admission_decision.authorization_digest,
         "experiment_spec_hash": admission_decision.request.experiment_spec_hash,
-        "source_generation_authorization_digest": (
-            manifest.resolved_qualification_closure_hash
-        ),
+        "source_generation_authorization_digest": (manifest.resolved_qualification_closure_hash),
         "source_artifacts": [
             artifact.model_dump(mode="json")
             for artifact in admission_decision.request.input_artifacts

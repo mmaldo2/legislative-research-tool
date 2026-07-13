@@ -25,6 +25,7 @@ from statistics import mean
 from typing import Any
 
 from lab.graders import _match_field, _norm
+from lab.qualification.models import CoverageAssessment, CoverageAssessmentStatus
 
 # Apparatus-failure subtypes (mirrors lift_analysis._INFRA_SUBTYPES): an infra row is excluded
 # from grounding at the gate, making "infra rows never reach grounding" an enforced invariant
@@ -448,7 +449,14 @@ def _claimed_set(answer: Any) -> set | None:
     return None
 
 
-def ground_answer(template_id: str, params: dict, answer: Any, records: list[dict]) -> float | None:
+def ground_answer(
+    template_id: str,
+    params: dict,
+    answer: Any,
+    records: list[dict],
+    *,
+    coverage: CoverageAssessment | None = None,
+) -> float | None:
     """Fraction of the answer that re-derives from the scoped retrieved records.
 
     Hard default ``None``: an unknown template never raises and never scores 0.0. ``None`` when
@@ -461,6 +469,10 @@ def ground_answer(template_id: str, params: dict, answer: Any, records: list[dic
     Every other template takes the fields path. REV 6 makes that path schema-complete:
     missing and extra answer fields consume denominator mass, so a partial claim can never
     receive grounded=1.0 merely because every field it chose to submit was supported."""
+    if template_id == "lift.pairwise2_118house" and (
+        coverage is None or coverage.status != CoverageAssessmentStatus.COMPLETE
+    ):
+        return None
     recompute = _RECOMPUTERS.get(template_id)
     if recompute is None:
         return None
@@ -499,6 +511,10 @@ def ground_answer(template_id: str, params: dict, answer: Any, records: list[dic
 def grounded_for_row(row: dict) -> float | None:
     """Grounding over one PERSISTED TraceRecord row (the dev-screen sidecar's entry point; the
     identical computation moves into ``solve_grade_write`` at the REV 4.7 freeze)."""
+    from lab.qualification.outcomes import coverage_assessment_for_row, typed_row_claim_excluded
+
+    if typed_row_claim_excluded(row) is True:
+        return None
     subs = (row.get("verdict") or {}).get("subscores") or {}
     if not grounding_eligible(
         solver_kind=row.get("solver_kind"),
@@ -511,4 +527,5 @@ def grounded_for_row(row: dict) -> float | None:
         row.get("params") or {},
         row.get("answer"),
         records_from_trajectory(row.get("trajectory")),
+        coverage=coverage_assessment_for_row(row),
     )

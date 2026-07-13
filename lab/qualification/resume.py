@@ -33,9 +33,7 @@ def assert_production_resume(
     actual = _canonical(manifest.params)
     expected = _canonical(frozen_params)
     moved = {
-        key: (actual.get(key), value)
-        for key, value in expected.items()
-        if actual.get(key) != value
+        key: (actual.get(key), value) for key, value in expected.items() if actual.get(key) != value
     }
     if moved:
         raise RuntimeError(f"resume execution plan moved: {moved}")
@@ -163,9 +161,9 @@ def recover_corpus_append(
         ]
         trace_seen: Counter[str] = Counter()
         trace_keys = []
-        for row in trace_rows:
+        for index, row in enumerate(trace_rows):
             try:
-                record = TraceRecord.model_validate(row)
+                record = TraceRecord.model_validate_json(trace_lines[index])
             except ValueError as exc:
                 raise RuntimeError(f"corpus trace row is invalid in {cell_name}: {exc}") from exc
             if (
@@ -173,8 +171,14 @@ def recover_corpus_append(
                 or record.execution_mode != ExecutionMode.PRODUCTION.value
                 or record.admission_digest != manifest.resolved_qualification_closure_hash
             ):
+                raise RuntimeError(f"corpus trace provenance moved in {cell_name}; refuse resume")
+            if (
+                record.verdict is None
+                or (record.outcome is not None and record.outcome.claim_excluded)
+                or (record.template_id == "lift.pairwise2_118house" and record.outcome is None)
+            ):
                 raise RuntimeError(
-                    f"corpus trace provenance moved in {cell_name}; refuse resume"
+                    f"corpus trace contains an unqualified or incident outcome in {cell_name}"
                 )
             instance_id = record.instance_id
             trace_keys.append((instance_id, trace_seen[instance_id]))
@@ -189,7 +193,9 @@ def recover_corpus_append(
                 raise RuntimeError(f"corpus sidecar message stream is malformed in {sidecar_name}")
             if not isinstance(row.get("passed"), bool):
                 raise RuntimeError(f"corpus sidecar verdict is malformed in {sidecar_name}")
-            trace = TraceRecord.model_validate(trace_rows[index])
+            trace = TraceRecord.model_validate_json(trace_lines[index])
+            if trace.verdict is None:
+                raise RuntimeError(f"corpus trace verdict is unavailable in {cell_name}")
             if (
                 row["passed"] != trace.verdict.passed
                 or row.get("result_subtype") != trace.result_subtype
@@ -197,12 +203,9 @@ def recover_corpus_append(
                 != hashlib.sha256(trace_lines[index].encode("utf-8")).hexdigest()
                 or trace.message_stream_sha256 is None
                 or row.get("message_stream_sha256") != trace.message_stream_sha256
-                or message_stream_sha256(row["message_stream"])
-                != trace.message_stream_sha256
+                or message_stream_sha256(row["message_stream"]) != trace.message_stream_sha256
             ):
-                raise RuntimeError(
-                    f"corpus trace/sidecar semantics disagree in {sidecar_name}"
-                )
+                raise RuntimeError(f"corpus trace/sidecar semantics disagree in {sidecar_name}")
             key = (row.get("instance_id"), row.get("rep"))
             if (
                 not isinstance(key[0], str)

@@ -55,6 +55,7 @@ from lab.solvers import (
     _AGENT_SYSTEM_PROMPT,
     NO_ANSWER,
     TEMPLATE_TOOLS,
+    EvaluatorValidationError,
     _build_sandbox_inputs,
     _exec_sandboxed_python,
     _safe_err,
@@ -249,11 +250,7 @@ class OpenModelSolver:
                     (harness_config if harness_config is not None else BASELINE).config_id
                 },
                 ComponentKind.MODEL: {model},
-                **(
-                    {ComponentKind.MODEL_ADAPTER: {adapter_id}}
-                    if adapter_id is not None
-                    else {}
-                ),
+                **({ComponentKind.MODEL_ADAPTER: {adapter_id}} if adapter_id is not None else {}),
             }
             admission_decision = enforce_runtime_component_subset(
                 admission_controller,
@@ -583,6 +580,8 @@ class OpenModelSolver:
 
             async with async_session_factory() as db:
                 result = await lab_execute_tool(name, args or {}, db, None)
+        except EvaluatorValidationError:
+            raise
         except Exception as exc:  # noqa: BLE001 — an unknown/failed tool is agent-visible text
             result = _safe_err(exc)
         observations.append({"tool": name, "arguments": dict(args or {}), "result": result})

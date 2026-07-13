@@ -195,6 +195,13 @@ def final_submit(trajectory):
 def regrade_row(row: dict):
     """Returns (new_answer, new_subscores) — or None when the row is out of scope (unknown
     template). Unchanged answers keep their original verdict verbatim."""
+    from lab.qualification.outcomes import typed_outcome_for_row
+
+    if typed_outcome_for_row(row) is not None:
+        raise RuntimeError(
+            "typed U5 rows require certificate-aware deterministic replay, "
+            "not legacy forensic regrade"
+        )
     template_id = row["template_id"]
     if template_id not in _SHAPES:
         return None
@@ -278,9 +285,13 @@ def collect(files):
                 out = regrade_row(row)
                 if out is None:
                     continue
-                if row.get("result_subtype") in _INFRA_SUBTYPES or str(
-                    row.get("raw", "")
-                ).startswith("<agent error:"):
+                from lab.qualification.outcomes import typed_row_claim_excluded
+
+                if (
+                    typed_row_claim_excluded(row) is True
+                    or row.get("result_subtype") in _INFRA_SUBTYPES
+                    or str(row.get("raw", "")).startswith("<agent error:")
+                ):
                     infra += 1
                     continue
                 new_answer, new_subs = out

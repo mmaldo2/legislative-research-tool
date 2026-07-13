@@ -18,11 +18,21 @@ from lab.experiments.sft_corpus import (
     scan_input_segments,
     select_corpus_rows,
     stream_to_messages,
+    training_reward_for_row,
 )
 from lab.harness_frame import MECHANISM_ERROR_TOOL
 from lab.manifest import RunManifest
 from lab.qualification.canonical import sha256_bytes
-from lab.qualification.models import ArtifactRef, ExecutionMode
+from lab.qualification.models import (
+    AnswerDisposition,
+    ArtifactRef,
+    CoverageAssessment,
+    CoverageAssessmentStatus,
+    CoverageFailureCode,
+    EpisodeOutcome,
+    ExecutionMode,
+    OutcomeKind,
+)
 from lab.trace import message_stream_sha256
 
 
@@ -87,20 +97,80 @@ class TestSelection:
         selected, _t, _n = select_corpus_rows(rows)
         assert set(selected) == {("lift.t:1", 0), ("lift.t:1", 1)}
 
+    def test_typed_tool_failure_refusal_is_excluded_even_if_legacy_verdict_passed(self):
+        row = _row("lift.t:r-tool", refusal=True, passed=True, ac=None, grounded=None)
+        row["outcome"] = EpisodeOutcome(
+            kind=OutcomeKind.TOOL_FAILURE,
+            code="critical_tool_error",
+            answer_disposition=AnswerDisposition.REFUSED,
+            claim_excluded=True,
+            result_subtype="success",
+        ).model_dump(mode="json")
+        selected, tallies, _ = select_corpus_rows([row])
+        assert not selected
+        assert tallies["apparatus_excluded"] == 1
+        assert tallies["refusal_kept"] == 0
+
+    def test_serialized_pairwise_coverage_and_model_failure_have_distinct_ownership(self):
+        complete = _row("pair:complete")
+        complete["template_id"] = "lift.pairwise2_118house"
+        complete["outcome"] = EpisodeOutcome(
+            kind=OutcomeKind.SUCCESS,
+            code="completed",
+            answer_disposition=AnswerDisposition.ANSWERED,
+            claim_excluded=False,
+            result_subtype="success",
+        ).model_dump(mode="json")
+        complete["coverage_assessment"] = CoverageAssessment(
+            certificate_sha256="1" * 64,
+            status=CoverageAssessmentStatus.COMPLETE,
+            observed_tagged_union_count=2,
+            observed_tagged_union_sha256="2" * 64,
+            recomputation_evidence_sha256="3" * 64,
+        ).model_dump(mode="json")
+        assert training_reward_for_row(complete) is None
+        selected, _, _ = select_corpus_rows([complete])
+        assert not selected
+
+        incomplete = _row("pair:incomplete")
+        incomplete["template_id"] = "lift.pairwise2_118house"
+        incomplete["outcome"] = EpisodeOutcome(
+            kind=OutcomeKind.MODEL_MALFORMATION,
+            code="coverage_protocol_failure",
+            answer_disposition=AnswerDisposition.ANSWERED,
+            claim_excluded=False,
+            result_subtype="success",
+        ).model_dump(mode="json")
+        incomplete["coverage_assessment"] = CoverageAssessment(
+            certificate_sha256="1" * 64,
+            status=CoverageAssessmentStatus.INCOMPLETE,
+            failure_code=CoverageFailureCode.MISSING_QUERY,
+            observed_tagged_union_count=0,
+        ).model_dump(mode="json")
+        assert training_reward_for_row(incomplete) is None
+        selected, tallies, _ = select_corpus_rows([incomplete])
+        assert not selected
+        assert tallies["wrong_or_ungrounded"] == 1
+        assert tallies["apparatus_excluded"] == 0
+
 
 class TestStreamConversion:
     def test_converts_and_flags(self):
         stream = [
-            {"role": "assistant", "content": [
-                {"type": "text", "text": "checking"},
-                {"type": "tool_call", "id": "a", "name": "find_people", "arguments": {"n": 1}},
-            ]},
-            {"role": "tool", "tool_use_id": "a",
-             "content": [{"type": "text", "text": "result"}]},
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "text", "text": "checking"},
+                    {"type": "tool_call", "id": "a", "name": "find_people", "arguments": {"n": 1}},
+                ],
+            },
+            {"role": "tool", "tool_use_id": "a", "content": [{"type": "text", "text": "result"}]},
         ]
         turns, flags = stream_to_messages(stream)
-        assert turns[0]["role"] == "assistant" and turns[0]["tool_calls"][0]["function"][
-            "name"] == "find_people"
+        assert (
+            turns[0]["role"] == "assistant"
+            and turns[0]["tool_calls"][0]["function"]["name"] == "find_people"
+        )
         assert json.loads(turns[0]["tool_calls"][0]["function"]["arguments"]) == {"n": 1}
         assert turns[1] == {"role": "tool", "content": "result"}
         assert flags == {"paste_mode": False, "think_tag": False, "n_assistant": 1}
@@ -108,10 +178,13 @@ class TestStreamConversion:
     def test_paste_mode_and_think_flags(self):
         big = {"code": "x" * 9000}
         stream = [
-            {"role": "assistant", "content": [
-                {"type": "text", "text": "<think>hidden</think>"},
-                {"type": "tool_call", "id": "b", "name": "run_python", "arguments": big},
-            ]},
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "text", "text": "<think>hidden</think>"},
+                    {"type": "tool_call", "id": "b", "name": "run_python", "arguments": big},
+                ],
+            },
         ]
         _turns, flags = stream_to_messages(stream)
         assert flags["paste_mode"] and flags["think_tag"]
@@ -129,11 +202,19 @@ class TestScanScope:
 class TestFeedbackSegments:
     def test_only_post_submit_results_are_scanned(self):
         stream = [
-            {"role": "assistant", "content": [
-                {"type": "tool_call", "id": "1", "name": "find_people", "arguments": {}}]},
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "tool_call", "id": "1", "name": "find_people", "arguments": {}}
+                ],
+            },
             {"role": "tool", "content": "DATA RESULT (out of scan scope)"},
-            {"role": "assistant", "content": [
-                {"type": "tool_call", "id": "2", "name": "submit_answer", "arguments": {}}]},
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "tool_call", "id": "2", "name": "submit_answer", "arguments": {}}
+                ],
+            },
             {"role": "tool", "content": "the losing_side field does not match your records"},
         ]
         segs = _feedback_segments(stream)
@@ -180,7 +261,7 @@ def test_sidecar_loader_rejects_nonfinal_malformed_rows(tmp_path):
 
 def test_sidecar_loader_tolerates_only_a_torn_final_tail(tmp_path):
     path = tmp_path / "teacher_stream_source-run_t.jsonl"
-    path.write_text(json.dumps(_sidecar_row()) + "\n{\"run_id\":", encoding="utf-8")
+    path.write_text(json.dumps(_sidecar_row()) + '\n{"run_id":', encoding="utf-8")
 
     loaded = _load_sidecars([path], expected_run_id="source-run")
 
@@ -235,7 +316,10 @@ def test_bundle_suspension_after_corpus_leaves_no_promotable_manifest(tmp_path):
 
     with pytest.raises(RuntimeError, match="suspended"):
         _publish_corpus_bundle(
-            corpus, b'{"row":1}\n', manifest, b'{"authority":"ok"}\n',
+            corpus,
+            b'{"row":1}\n',
+            manifest,
+            b'{"authority":"ok"}\n',
             revalidate=revalidate,
         )
 

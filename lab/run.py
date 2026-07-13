@@ -152,7 +152,11 @@ def _run_deterministic(
 ) -> int:
     solvers = [SqlOracleSolver(), WrongBaselineSolver(), OverRefuseSolver()]
     results = run(
-        template, solvers, n, seed, set(OPTION_BUCKETS),
+        template,
+        solvers,
+        n,
+        seed,
+        set(OPTION_BUCKETS),
         admission_controller=admission_controller,
         admission_decision=admission_decision,
     )
@@ -196,6 +200,7 @@ def _run_agent(
     *,
     admission_controller=None,
     admission_decision=None,
+    coverage_registry_paths=None,
 ) -> int:
     # NON-DETERMINISTIC: a live agent's pass rate IS the measurement; no invariant is asserted.
     # max_turns matters for long tool-loops (an agent issuing many sequential tool calls): the
@@ -225,6 +230,7 @@ def _run_agent(
             admission_controller=admission_controller,
             admission_decision=admission_decision,
             admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+            coverage_registry_paths=coverage_registry_paths,
         )
     finally:
         solver.close()
@@ -373,7 +379,10 @@ def main(argv: list[str] | None = None) -> int:
 
     controller, decision = load_operator_context(expected_purpose=AdmissionPurpose.GENERATION)
     return _run_deterministic(
-        template, args.template, n, args.seed,
+        template,
+        args.template,
+        n,
+        args.seed,
         admission_controller=controller,
         admission_decision=decision,
     )

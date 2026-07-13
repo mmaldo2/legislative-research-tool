@@ -6,6 +6,7 @@ import argparse
 import ast
 import json
 import re
+import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
@@ -44,6 +45,8 @@ from .u4_evidence import (
     U4VerificationReport,
 )
 from .verify_u3 import _reachable_refs as u3_reachable_refs
+
+U4_AUTHORITY_COMMIT = "f8bc31f69d461ab58ddcfb9eecdf4d830f6a6e28"
 
 
 class U4VerificationError(ValueError):
@@ -344,7 +347,11 @@ def _verify_trace(
 
 
 def _verify_dependencies(
-    inventory: U4DependencyInventory, store: LocalAuthorityStore, repo: Path
+    inventory: U4DependencyInventory,
+    store: LocalAuthorityStore,
+    repo: Path,
+    *,
+    authority_commit: str | None = U4_AUTHORITY_COMMIT,
 ) -> None:
     expected_paths = {
         *U4_DEPENDENCY_PATHS,
@@ -355,14 +362,31 @@ def _verify_dependencies(
         raise U4VerificationError("U4 dependency inventory is partial or substituted")
     for item in inventory.files:
         payload = store.get_bytes(item.artifact)
-        path = repo / item.path
-        try:
-            current = path.read_bytes()
-        except OSError as exc:
-            raise U4VerificationError(
-                f"U4 dependency {item.path!r} is missing or unreadable"
-            ) from exc
-        if current != payload:
+        if authority_commit is None:
+            path = repo / item.path
+            try:
+                current = path.read_bytes()
+            except OSError as exc:
+                raise U4VerificationError(
+                    f"U4 dependency {item.path!r} is missing or unreadable"
+                ) from exc
+        else:
+            try:
+                current = subprocess.run(
+                    ["git", "show", f"{authority_commit}:{item.path}"],
+                    cwd=repo,
+                    check=True,
+                    capture_output=True,
+                ).stdout
+            except (OSError, subprocess.CalledProcessError) as exc:
+                raise U4VerificationError(
+                    f"U4 dependency {item.path!r} is absent from authority commit"
+                ) from exc
+        if authority_commit is None:
+            matches = current == payload
+        else:
+            matches = current.replace(b"\r\n", b"\n") == payload.replace(b"\r\n", b"\n")
+        if not matches:
             raise U4VerificationError(f"U4 dependency {item.path!r} is stale or substituted")
     oracle_source = (repo / "lab/qualification/oracle.py").read_text(encoding="utf-8")
     imports = []
@@ -429,7 +453,11 @@ def _verify_synthetic(
 
 
 def verify_u4_evidence_root(
-    root_path: Path, store: LocalAuthorityStore, *, repo: Path = Path.cwd()
+    root_path: Path,
+    store: LocalAuthorityStore,
+    *,
+    repo: Path = Path.cwd(),
+    authority_commit: str | None = U4_AUTHORITY_COMMIT,
 ) -> tuple[U4EvidenceRoot, U4EvidenceManifest, U4VerificationReport]:
     root_payload = root_path.read_bytes()
     root = U4EvidenceRoot.model_validate_json(root_payload)
@@ -452,7 +480,7 @@ def verify_u4_evidence_root(
     if contract.selected_population != 30 or contract.heldout_population != 23:
         raise U4VerificationError("U4 oracle contract population counts are not exact")
     inventory = _load_model(store, manifest.dependency_inventory, U4DependencyInventory)
-    _verify_dependencies(inventory, store, repo.resolve())
+    _verify_dependencies(inventory, store, repo.resolve(), authority_commit=authority_commit)
     assessments = _load_model(store, manifest.assessments, U4AssessmentSet)
     synthetic = _load_model(store, manifest.synthetic_challenges, SyntheticChallengeSuite)
 

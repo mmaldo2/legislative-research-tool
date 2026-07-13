@@ -229,7 +229,9 @@ def _render_markdown(summary: dict) -> str:
     return "\n".join(lines)
 
 
-def main(*, admission_controller=None, admission_decision=None) -> int:
+def main(
+    *, admission_controller=None, admission_decision=None, coverage_registry_paths=None
+) -> int:
     from lab.qualification.admission import (
         AdmissionPurpose,
         admitted_output_dir,
@@ -347,6 +349,7 @@ def main(*, admission_controller=None, admission_decision=None) -> int:
                 admission_controller=admission_controller,
                 admission_decision=admission_decision,
                 admission_purpose=AdmissionPurpose.GENERATION,
+                coverage_registry_paths=coverage_registry_paths,
             ):
                 st.by_solver.setdefault(solver.name, []).append(
                     (
@@ -386,9 +389,7 @@ def main(*, admission_controller=None, admission_decision=None) -> int:
     }
 
     md = _render_markdown(summary)
-    enforce_admission(
-        admission_controller, admission_decision, purpose=AdmissionPurpose.GENERATION
-    )
+    enforce_admission(admission_controller, admission_decision, purpose=AdmissionPurpose.GENERATION)
     atomic_write((output_dir / f"batch_{ts}_summary.md"), md.encode("utf-8"))
     print(md)
 

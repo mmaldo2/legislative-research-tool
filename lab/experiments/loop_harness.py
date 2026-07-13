@@ -161,7 +161,13 @@ def analyze_screen(
         return sum(1 for r in rs if r["verdict"]["subscores"].get("decision_correct") == 0.0)
 
     def _compl(rs):
-        return sum(r.get("result_subtype") == "success" for r in rs) / len(rs) if rs else 0.0
+        from lab.qualification.outcomes import typed_row_completed
+
+        completed = []
+        for row in rs:
+            typed = typed_row_completed(row)
+            completed.append(typed if typed is not None else row.get("result_subtype") == "success")
+        return sum(completed) / len(completed) if completed else 0.0
 
     over_ref_delta = (_over_ref(cand_rows) - _over_ref(base_rows)) / max(len(cand_rows), 1)
     compl_delta = _compl(cand_rows) - _compl(base_rows)

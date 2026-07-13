@@ -356,6 +356,11 @@ def _cell_key(row: dict) -> tuple[str, str, str, str | None, str | None]:
 
 
 def _is_infra(row: dict) -> bool:
+    from lab.qualification.outcomes import typed_row_claim_excluded
+
+    typed = typed_row_claim_excluded(row)
+    if typed is not None:
+        return typed
     return row.get("result_subtype") in _INFRA_SUBTYPES
 
 
@@ -380,6 +385,11 @@ def graded_correct(row: dict) -> bool | None:
 
 
 def _rep_success(row: dict) -> bool:
+    from lab.qualification.outcomes import typed_row_completed
+
+    typed = typed_row_completed(row)
+    if typed is not None:
+        return typed
     return row.get("result_subtype") == "success"
 
 
@@ -755,9 +765,12 @@ def analyze(
     }
     report.update(authority)
     if active_admission is not None:
-        manifest_uri = RunManifest.path_for(run_id, runs_dir).resolve().relative_to(
-            admission_controller.workspace_root.resolve()
-        ).as_posix()
+        manifest_uri = (
+            RunManifest.path_for(run_id, runs_dir)
+            .resolve()
+            .relative_to(admission_controller.workspace_root.resolve())
+            .as_posix()
+        )
         manifest_refs = [
             item for item in active_admission.request.input_artifacts if item.uri == manifest_uri
         ]

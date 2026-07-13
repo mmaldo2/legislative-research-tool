@@ -62,7 +62,7 @@ class TestGoldenValues:
 
     def test_grading_contract_hash_golden(self):
         assert trace.grading_contract_hash() == (
-            "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58"
+            "d4e4c401c9bc4c851eb57aaa9b96cc7515d4d6675002f35fa2a64801552b7884"
         )
 
     def test_content_hash_golden(self):

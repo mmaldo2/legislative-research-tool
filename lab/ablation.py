@@ -202,9 +202,7 @@ def _count_complete_reps(manifest, prefix: str, expected_rows: int, output_dir: 
     names = [
         name
         for name in manifest.cell_files
-        if name.startswith(prefix)
-        and len(name) > len(prefix)
-        and name[len(prefix)].isdigit()
+        if name.startswith(prefix) and len(name) > len(prefix) and name[len(prefix)].isdigit()
     ]
     for name in names:
         rows = [
@@ -293,6 +291,7 @@ def _run_cell(
     checkpoint_cell=None,
     spend_reserve_fn=None,
     spend_commit_fn=None,
+    coverage_registry_paths=None,
 ) -> dict:
     """Run one (model, surface, kind[, harness_config][, adapter]) cell over the kind's answerable
     instances. Fresh solver + guaranteed close() (disposes the asyncpg pool on its Runner's loop).
@@ -375,6 +374,7 @@ def _run_cell(
                 admission_controller=admission_controller,
                 admission_decision=admission_decision,
                 admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+                coverage_registry_paths=coverage_registry_paths,
             ):
                 fh.flush()
                 os.fsync(fh.fileno())
@@ -382,6 +382,22 @@ def _run_cell(
                     checkpoint_cell(out_path)
                 h = solver.history[-1]  # this instance's diagnostic row (just appended by solve)
                 x = solver.trace_extras or {}
+                typed_outcome = x.get("outcome")
+                if typed_outcome is not None:
+                    from lab.qualification.models import OutcomeKind
+                    from lab.qualification.outcomes import typed_outcome_for_row
+
+                    typed_outcome = typed_outcome_for_row({"outcome": typed_outcome})
+                    if typed_outcome.kind in {
+                        OutcomeKind.TOOL_FAILURE,
+                        OutcomeKind.EVALUATOR_VALIDATOR_FAILURE,
+                        OutcomeKind.APPARATUS_FAILURE,
+                    }:
+                        bucket = "errored"
+                    else:
+                        bucket = None
+                else:
+                    bucket = None
                 if x.get("result_subtype") == "agent_error_unclassified":
                     raise CellApparatusStopError(
                         f"UNCLASSIFIED AGENT ERROR persisted for {inst.instance_id} in {out_path}: "
@@ -392,7 +408,9 @@ def _run_cell(
                 # already-non-trust `errored` bucket instead of letting classify() score the agent's
                 # downstream refusal/guess as a real miss (panel blocker; the subtype stays visible
                 # in result_subtypes below).
-                if x.get("result_subtype") in ("sandbox_infra", "agent_infra"):
+                if bucket == "errored":
+                    pass
+                elif x.get("result_subtype") in ("sandbox_infra", "agent_infra"):
                     bucket = "errored"  # apparatus failure (sandbox / SDK / credit) -> excluded
                 else:
                     # Round 3 grade-on-answer: a SALVAGED exhaustion row carries the agent-error
@@ -982,9 +1000,7 @@ def run_ablation(
                     slug = template.template_id.split(".")[-1] + "."
                     prefix = f"ablation_{run_id}_{slug}{cell}_" if run_id else None
                     done = (
-                        _count_complete_reps(
-                            manifest, prefix, len(by_kind[kind]), output_dir
-                        )
+                        _count_complete_reps(manifest, prefix, len(by_kind[kind]), output_dir)
                         if (manifest is not None and prefix)
                         else 0
                     )
@@ -1122,14 +1138,10 @@ def run_matrix(
     if not set(template_names).issubset(planned_template_names):
         raise RuntimeError("execution templates must be a subset of planned_template_names")
     planned_templates = [_resolve_template(name) for name in planned_template_names]
-    actual_backends = {
-        "tinker" if model in _OPENMODEL_IDS else "agent-sdk" for model in models
-    }
+    actual_backends = {"tinker" if model in _OPENMODEL_IDS else "agent-sdk" for model in models}
     actual_components = {
         ComponentKind.TASK: {template.template_id for template in planned_templates},
-        ComponentKind.SUBMISSION_SCHEMA: {
-            template.template_id for template in planned_templates
-        },
+        ComponentKind.SUBMISSION_SCHEMA: {template.template_id for template in planned_templates},
         ComponentKind.BACKEND: actual_backends,
         ComponentKind.TOOL_SURFACE: set(surfaces),
         ComponentKind.HARNESS_CONFIG: {
@@ -1139,11 +1151,7 @@ def run_matrix(
             _OPENMODEL_IDS[model][0] if model in _OPENMODEL_IDS else _MODEL_IDS[model]
             for model in models
         },
-        **(
-            {ComponentKind.MODEL_ADAPTER: {adapter_id}}
-            if adapter_id is not None
-            else {}
-        ),
+        **({ComponentKind.MODEL_ADAPTER: {adapter_id}} if adapter_id is not None else {}),
     }
     admission_decision = enforce_runtime_components(
         admission_controller,
@@ -1175,9 +1183,7 @@ def run_matrix(
             f"matrix run_id {run_id!r}"
         )
     output_dir = _production_output_dir(admission_controller, admission_decision)
-    if sampling_preflight and (
-        not structural_overlap_gate or not expected_candidate_signatures
-    ):
+    if sampling_preflight and (not structural_overlap_gate or not expected_candidate_signatures):
         raise RuntimeError(
             "paid sampling_preflight requires the structural overlap gate and frozen "
             "candidate signatures"
@@ -1529,7 +1535,13 @@ def main(argv=None) -> int:
     else:  # back-compat: no manifest, single or multi template
         for name in template_names:
             run_ablation(
-                name, models, surfaces, args.n, args.seed, args.repeats, split=args.split,
+                name,
+                models,
+                surfaces,
+                args.n,
+                args.seed,
+                args.repeats,
+                split=args.split,
                 admission_controller=admission_controller,
                 admission_decision=admission_decision,
             )

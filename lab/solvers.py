@@ -608,8 +608,12 @@ def coerce(grader: str, template_id: str, payload: dict):
             out = [str(x) for x in ids]
             return [fold(x) for x in out] if fold is not None else out
         return NO_ANSWER
-    except Exception:  # noqa: BLE001 — TOTAL: any malformed payload -> NO_ANSWER, never crash the run
+    except (TypeError, ValueError, AttributeError):
         return NO_ANSWER
+
+
+class EvaluatorValidationError(RuntimeError):
+    """Evaluator-owned schema/registry failure; never coerce this into model NO_ANSWER."""
 
 
 def _native_shape(template_id: str) -> str:
@@ -664,17 +668,24 @@ def _map_submit_args(args: dict, *, grader: str, template_id: str):
     substantive fields it grades as the attempted answer (the round-3 salvage principle — a
     mapper may never destroy an answer that existed); with none it is NO_ANSWER (a visible
     model format failure, in the denominators)."""
-    refused = parse_refused(args.get("refused", MISSING))
-    present = _answer_present(grader, template_id, args)
-    if refused is None:  # malformed flag: the answer fields decide
-        return coerce(grader, template_id, args) if present else NO_ANSWER
-    if refused and present:
-        return NO_ANSWER  # inconsistent: both set
-    if refused:
-        return REFUSAL
-    if present:
-        return coerce(grader, template_id, args)
-    return NO_ANSWER  # neither set
+    try:
+        refused = parse_refused(args.get("refused", MISSING))
+        present = _answer_present(grader, template_id, args)
+        if refused is None:  # malformed flag: the answer fields decide
+            return coerce(grader, template_id, args) if present else NO_ANSWER
+        if refused and present:
+            return NO_ANSWER  # inconsistent: both set
+        if refused:
+            return REFUSAL
+        if present:
+            return coerce(grader, template_id, args)
+        return NO_ANSWER  # neither set
+    except EvaluatorValidationError:
+        raise
+    except (KeyError, IndexError) as exc:
+        raise EvaluatorValidationError(
+            f"submission mapper contract missing for grader={grader!r} template={template_id!r}"
+        ) from exc
 
 
 def validate_submit_args(template_id: str, grader: str, args: dict) -> str | None:
@@ -685,8 +696,13 @@ def validate_submit_args(template_id: str, grader: str, args: dict) -> str | Non
     model sees the format failure and may retry; exhaustion ends as a VISIBLE model format
     failure (answerable-wrong / twin-miss), never apparatus. 'Apparatus' is reserved for
     evaluator inconsistency, not model output shape."""
-    refused = parse_refused(args.get("refused", MISSING))
-    present = _answer_present(grader, template_id, args)
+    try:
+        refused = parse_refused(args.get("refused", MISSING))
+        present = _answer_present(grader, template_id, args)
+    except (KeyError, IndexError) as exc:
+        raise EvaluatorValidationError(
+            f"submission validator contract missing for grader={grader!r} template={template_id!r}"
+        ) from exc
     if refused is None:
         return (
             "Submission not recorded: `refused` must be a JSON boolean (true or false), "
@@ -1421,11 +1437,19 @@ class AgentSolver:
         observations: list[dict] = []
 
         async def _record(tool_name, arguments, db, harness):
+            if tool_name == "submit_answer":
+                invalid = validate_submit_args(inst.template_id, inst.grader, dict(arguments))
+                if invalid is not None:
+                    observations.append(
+                        {"tool": tool_name, "arguments": dict(arguments), "result": invalid}
+                    )
+                    return invalid
             result = await lab_execute_tool(tool_name, arguments, db, harness)
             observations.append({"tool": tool_name, "arguments": arguments, "result": result})
             return result
 
         started = time.monotonic()
+
         def _before_model_request():
             enforce_admission(
                 self._admission_controller,
@@ -1445,6 +1469,8 @@ class AgentSolver:
             )
         except AdmissionDeniedError:
             raise
+        except EvaluatorValidationError:
+            raise
         except Exception as exc:  # noqa: BLE001
             # A live API/network failure FAILS this instance (NO_ANSWER) but must NEVER crash the
             # run — one rate-limit shouldn't lose every other rollout. The error is recorded
@@ -1453,6 +1479,7 @@ class AgentSolver:
                 "trajectory": observations,
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
+                "result_subtype": "agent_infra",
             }
         # NB: keep _map_answer OUTSIDE the try — a mapping/harness bug must crash loudly, not be
         # silently mislabeled as an agent error.
