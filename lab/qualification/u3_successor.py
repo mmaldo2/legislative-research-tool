@@ -65,6 +65,12 @@ def _full_sha(value: str, label: str) -> str:
     return value
 
 
+def _full_commit_sha(value: str, label: str) -> str:
+    if len(value) != 40 or any(char not in "0123456789abcdef" for char in value):
+        raise ValueError(f"{label} must be a full lowercase Git object SHA")
+    return value
+
+
 class ExposurePolicy(AuthorityModel):
     adapter_lineage_completeness: Literal["external-u8-u9-evidence-required"]
     construction_identity: Literal["unordered-person-pair-plus-task-congress-chamber-window/v2"]
@@ -1368,7 +1374,7 @@ class U3SuccessorDependencyInventory(AuthorityModel):
     @field_validator("implementation_commit_sha")
     @classmethod
     def _commit(cls, value: str):
-        return _full_sha(value, "implementation_commit_sha")
+        return _full_commit_sha(value, "implementation_commit_sha")
 
     @model_validator(mode="after")
     def _exact_paths(self):
@@ -1410,7 +1416,7 @@ class U3SuccessorEvidenceManifest(AuthorityModel):
     @field_validator("governing_commit_sha", "implementation_commit_sha")
     @classmethod
     def _commit(cls, value: str):
-        return _full_sha(value, "commit SHA")
+        return _full_commit_sha(value, "commit SHA")
 
     @model_validator(mode="after")
     def _residual_blockers(self):
@@ -1467,7 +1473,7 @@ def _load_model(store, ref: ArtifactRef, model_type):
 def _verify_governing_commit(
     repo: Path, commit: str, spec_bytes: bytes, predicate_bytes: bytes
 ) -> None:
-    _full_sha(commit, "governing commit")
+    _full_commit_sha(commit, "governing commit")
     try:
         resolved = (
             subprocess.run(["git", "rev-parse", commit], cwd=repo, check=True, capture_output=True)
@@ -1503,7 +1509,7 @@ def _verify_governing_commit(
 
 
 def build_dependency_inventory(repo: Path, store, implementation_commit_sha: str):
-    _full_sha(implementation_commit_sha, "implementation commit")
+    _full_commit_sha(implementation_commit_sha, "implementation commit")
     files = []
     try:
         resolved = (

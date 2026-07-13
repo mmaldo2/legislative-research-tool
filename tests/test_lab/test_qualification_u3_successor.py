@@ -21,6 +21,7 @@ from lab.qualification.u3_successor import (
     TASK_ID,
     SuccessorPairwiseSpec,
     U3SuccessorError,
+    _full_commit_sha,
     _render_prompt,
     _training_pair,
     audit_shortcuts,
@@ -60,6 +61,9 @@ def test_successor_spec_is_canonical_and_order_insensitive_pair_identity():
     assert canonical_pair_construction("A000001", "B000001") == canonical_pair_construction(
         "B000001", "A000001"
     )
+    assert _full_commit_sha("a" * 40, "commit") == "a" * 40
+    with pytest.raises(ValueError, match="Git object SHA"):
+        _full_commit_sha("a" * 64, "commit")
 
 
 def test_successor_population_is_fresh_valid_and_exact(successor_inputs):
