@@ -379,3 +379,54 @@ def test_run_cell_denial_precedes_solver_construction_and_output_creation(tmp_pa
 
     assert constructed == []
     assert not output_dir.exists()
+
+
+def test_training_authority_is_snapshotted_from_signed_cas_before_rollout(tmp_path):
+    from types import SimpleNamespace
+
+    from lab.ablation import _bind_training_authority
+    from lab.qualification.health import authority_snapshot_name
+    from lab.qualification.store import LocalAuthorityStore
+    from tests.test_lab.test_qualification_health import (
+        _protocol,
+        _training_inventory,
+    )
+    from tests.test_lab.test_qualification_health import (
+        _row as qualified_row,
+    )
+
+    output = tmp_path / "run"
+    output.mkdir()
+    row = qualified_row()
+    protocol = _protocol(row)
+    (output / "expected.json").write_bytes(protocol.canonical_bytes())
+    inventory, inventory_ref = _training_inventory(row)
+    store = LocalAuthorityStore(tmp_path / "store")
+    assert store.put_bytes(inventory.canonical_bytes()) == inventory_ref
+    bound = []
+    manifest = SimpleNamespace(
+        expected_population_file="expected.json",
+        add_artifact=lambda path, _root: bound.append(path.name),
+    )
+    decision = SimpleNamespace(
+        request=SimpleNamespace(input_artifacts=(inventory_ref,))
+    )
+    _bind_training_authority(
+        manifest,
+        output_dir=output,
+        coverage_registry_paths=SimpleNamespace(store_path=store.root),
+        admission_decision=decision,
+    )
+    name = authority_snapshot_name(inventory_ref)
+    assert bound == [name]
+    assert (output / name).read_bytes() == inventory.canonical_bytes()
+
+    with pytest.raises(RuntimeError, match="omits the training exposure inventory"):
+        _bind_training_authority(
+            manifest,
+            output_dir=output,
+            coverage_registry_paths=SimpleNamespace(store_path=store.root),
+            admission_decision=SimpleNamespace(
+                request=SimpleNamespace(input_artifacts=())
+            ),
+        )

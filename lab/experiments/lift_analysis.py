@@ -717,6 +717,7 @@ def analyze(
     bootstrap_seed: int = 0,
     admission_controller=None,
     admission_decision=None,
+    coverage_registry_paths=None,
 ) -> dict:
     """The full report: load the run, group into cells, and per template emit per-arm summaries +
     the lift/punch-up comparisons. Writes a self-describing lift_analysis_<run_id>.json."""
@@ -745,6 +746,58 @@ def analyze(
         manifest_snapshot=manifest_snapshot,
         input_payloads=input_payloads,
     )
+    qualification_health = None
+    if active_admission is not None:
+        from lab.qualification.health import (
+            ExpectedPopulationProtocol,
+            audit_qualified_payloads,
+            training_authority_from_snapshot,
+        )
+
+        if coverage_registry_paths is None:
+            raise RuntimeError("qualified analysis requires U6 replay authority paths")
+        if not manifest.expected_population_file or not manifest.first_row_event_file:
+            raise RuntimeError(
+                "qualified analysis requires a frozen population and first-row event"
+            )
+        expected_path = (runs_dir / manifest.expected_population_file).resolve()
+        event_path = (runs_dir / manifest.first_row_event_file).resolve()
+        expected_bytes = input_payloads[expected_path]
+        first_row_bytes = input_payloads[event_path]
+        protocol = ExpectedPopulationProtocol.model_validate_json(expected_bytes)
+        special = {manifest.expected_population_file, manifest.first_row_event_file}
+        file_payloads = {
+            name: input_payloads[(runs_dir / name).resolve()]
+            for name in [
+                *manifest.cell_files,
+                *(name for name, _digest in manifest.artifact_file_hashes),
+            ]
+            if name not in special
+        }
+        (
+            training_inventory_bytes,
+            training_corpus_manifest_payloads,
+            training_corpus_payloads,
+            semantic_payloads,
+        ) = training_authority_from_snapshot(protocol, file_payloads)
+        qualification_health = audit_qualified_payloads(
+            manifest=manifest,
+            file_payloads=file_payloads,
+            expected_population_bytes=expected_bytes,
+            first_row_event_bytes=first_row_bytes,
+            training_exposure_inventory_bytes=training_inventory_bytes,
+            training_corpus_manifest_payloads=training_corpus_manifest_payloads,
+            training_corpus_payloads=training_corpus_payloads,
+            semantic_ledger_payloads=semantic_payloads,
+            coverage_registry_paths=coverage_registry_paths,
+            admission_controller=admission_controller,
+            admission_decision=active_admission,
+        )
+        if not qualification_health.healthy or qualification_health.diagnostic_only:
+            raise RuntimeError(
+                "qualified analysis rejected failed replay/population health: "
+                f"{qualification_health.breaches}"
+            )
     authority = (
         _analysis_authority(active_admission, manifest, rows, run_id=run_id, runs_dir=runs_dir)
         if active_admission is not None
@@ -764,6 +817,13 @@ def analyze(
         "templates": {},
     }
     report.update(authority)
+    if qualification_health is not None:
+        from lab.qualification.canonical import sha256_bytes
+
+        report["qualification_health_sha256"] = sha256_bytes(
+            qualification_health.canonical_bytes()
+        )
+        report["qualification_health"] = qualification_health.model_dump(mode="json")
     if active_admission is not None:
         manifest_uri = (
             RunManifest.path_for(run_id, runs_dir)
@@ -874,12 +934,25 @@ def main(argv=None) -> int:
     p.add_argument("--delta", type=float, default=0.10, help="parity equivalence margin")
     p.add_argument("--bootstrap-iters", type=int, default=10000)
     p.add_argument("--bootstrap-seed", type=int, default=0)
+    p.add_argument("--coverage-root", type=Path, required=True)
+    p.add_argument("--coverage-bundle", type=Path, required=True)
+    p.add_argument("--coverage-store", type=Path, required=True)
     args = p.parse_args(argv)
     from lab.qualification.admission import AdmissionPurpose, admitted_output_dir
     from lab.qualification.operator import load_operator_context
 
     controller, decision = load_operator_context(
         expected_purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS
+    )
+    from lab.qualification.coverage import CoverageRegistryPaths
+    from lab.qualification.health import U5_PREDECESSOR_COMMIT
+
+    coverage_paths = CoverageRegistryPaths(
+        root_path=args.coverage_root,
+        bundle_path=args.coverage_bundle,
+        store_path=args.coverage_store,
+        repo=Path(__file__).resolve().parents[2],
+        authority_commit=U5_PREDECESSOR_COMMIT,
     )
     runs_dir = admitted_output_dir(
         controller, decision, purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS
@@ -892,6 +965,7 @@ def main(argv=None) -> int:
         bootstrap_seed=args.bootstrap_seed,
         admission_controller=controller,
         admission_decision=decision,
+        coverage_registry_paths=coverage_paths,
     )
     _print_report(report)
     print(f"\n  wrote {runs_dir / f'lift_analysis_{args.run_id}.json'}")

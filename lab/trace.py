@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lab.qualification.models import CoverageAssessment, EpisodeOutcome
 from lab.scoring import Verdict
@@ -106,6 +106,8 @@ class RunContext:
 
 
 class VerdictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     passed: bool
     score: float
     feedback: str
@@ -113,6 +115,8 @@ class VerdictModel(BaseModel):
 
 
 class TraceRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_default=True)
+
     # v2 (REV 4.7): subscores.grounded may be non-None on agent rows; score/passed formula
     # unchanged (grounded is diagnostic, excluded from the mean by _SCORED_SUBSCORES).
     trace_schema_version: str = "v2"
@@ -128,7 +132,7 @@ class TraceRecord(BaseModel):
     policy: dict  # what GEPA optimizes; {"name": ...} for deterministic solvers
     solver_kind: Literal["deterministic", "agent"]
     answer: Any
-    trajectory: list[dict] = []
+    trajectory: list[dict] = Field(default_factory=list)
     raw: str  # non-destructive full final text (str(answer) for deterministic solvers)
     verdict: VerdictModel | None
     seed: int
@@ -363,4 +367,6 @@ def build_failure_record(
 def write_trace(record: TraceRecord, fh) -> None:
     """The ONLY writer. The record was already validated at construction (build_record);
     here we serialize exactly one JSON line and append."""
-    fh.write(record.model_dump_json() + "\n")
+    from lab.qualification.canonical import canonical_json_bytes
+
+    fh.write(canonical_json_bytes(record).decode("utf-8") + "\n")

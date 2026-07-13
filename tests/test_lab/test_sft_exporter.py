@@ -9,6 +9,7 @@ import pytest
 
 from lab.experiments.sft_corpus import (
     ExportView,
+    _canonical_jsonl,
     _feedback_segments,
     _load_sidecars,
     _publish_corpus_bundle,
@@ -377,3 +378,7 @@ def test_export_corpus_rejects_qualification_only_manifest_before_publication(
 
     assert not (tmp_path / f"corpus_{run_id}.jsonl").exists()
     assert not (tmp_path / f"corpus_manifest_{run_id}.json").exists()
+
+
+def test_training_corpus_jsonl_is_canonical():
+    assert _canonical_jsonl([{"z": 1, "a": [2, 3]}]) == b'{"a":[2,3],"z":1}\n'

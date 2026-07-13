@@ -13,6 +13,7 @@ definition, not a hand-rolled dict on each side. NON-FROZEN: this file is in NEI
 
 import hashlib
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel, Field, PrivateAttr, field_validator
@@ -102,6 +103,15 @@ class RunManifest(BaseModel):
     execution_mode: ExecutionMode | None = None
     qualification_record_hashes: tuple[tuple[str, str], ...] = ()
     experiment_spec_hash: str | None = None
+    # U6 freezes the exact expected logical population before the first row.  The
+    # concrete ExperimentSpec arrives in U7; this reference binds the minimal U6
+    # protocol without duplicating its predicates in untyped params.
+    expected_population_file: str | None = None
+    expected_population_sha256: str | None = None
+    first_row_event_file: str | None = None
+    first_row_event_sha256: str | None = None
+    qualification_health_file: str | None = None
+    qualification_health_sha256: str | None = None
     resolved_qualification_closure_hash: str | None = None
     qualification_authority_binding_hash: str | None = None
     cell_files: list[str] = Field(default_factory=list)
@@ -112,6 +122,9 @@ class RunManifest(BaseModel):
 
     @field_validator(
         "experiment_spec_hash",
+        "expected_population_sha256",
+        "first_row_event_sha256",
+        "qualification_health_sha256",
         "resolved_qualification_closure_hash",
         "qualification_authority_binding_hash",
     )
@@ -121,6 +134,15 @@ class RunManifest(BaseModel):
             len(value) != 64 or any(c not in "0123456789abcdef" for c in value)
         ):
             raise ValueError("experiment_spec_hash must be a full lowercase SHA-256")
+        return value
+
+    @field_validator(
+        "expected_population_file", "first_row_event_file", "qualification_health_file"
+    )
+    @classmethod
+    def _artifact_basename(cls, value: str | None) -> str | None:
+        if value is not None and (Path(value).name != value or not value):
+            raise ValueError("qualification artifact names must be nonempty basenames")
         return value
 
     @field_validator("qualification_record_hashes", mode="before")
@@ -196,6 +218,7 @@ class RunManifest(BaseModel):
                 "execution_mode": self.execution_mode,
                 "qualification_record_hashes": self.qualification_record_hashes,
                 "experiment_spec_hash": self.experiment_spec_hash,
+                "expected_population_sha256": self.expected_population_sha256,
                 "resolved_qualification_closure_hash": self.resolved_qualification_closure_hash,
             }
         )
@@ -212,6 +235,29 @@ class RunManifest(BaseModel):
             raise RuntimeError("production manifest has incomplete qualification authority")
         if self.qualification_authority_binding_hash != self._qualification_authority_digest():
             raise RuntimeError("production manifest qualification authority hash is invalid")
+
+    def verify_qualification_artifacts(self) -> None:
+        artifact_hashes = dict(self.artifact_file_hashes)
+        artifact_sizes = dict(self.artifact_file_sizes)
+        for label, name, digest in (
+            (
+                "expected population",
+                self.expected_population_file,
+                self.expected_population_sha256,
+            ),
+            ("first-row event", self.first_row_event_file, self.first_row_event_sha256),
+            (
+                "qualification health",
+                self.qualification_health_file,
+                self.qualification_health_sha256,
+            ),
+        ):
+            if (name is None) != (digest is None):
+                raise RuntimeError(f"manifest {label} binding is incomplete")
+            if name is not None and (
+                artifact_hashes.get(name) != digest or name not in artifact_sizes
+            ):
+                raise RuntimeError(f"manifest {label} binding differs from artifact closure")
 
     def stamp_hashes(self, ctx, runs_dir: Path) -> None:
         """Record the run's contract/content hashes + dataset fingerprint from the RunContext and
@@ -301,6 +347,79 @@ class RunManifest(BaseModel):
             runs_dir=runs_dir,
         )
 
+    def bind_expected_population(self, protocol_path: Path, runs_dir: Path) -> None:
+        """Freeze the canonical U6 population protocol before any row exists.
+
+        The protocol validator owns semantic/statistical completeness.  The
+        manifest owns ordering and byte identity: a later protocol, even with
+        equivalent-looking rows, requires a fresh run.
+        """
+        from lab.qualification.canonical import canonical_json_bytes
+        from lab.qualification.health import (
+            ExpectedPopulationProtocol,
+            u6_load_bearing_dependencies,
+        )
+
+        protocol_path = Path(protocol_path)
+        if protocol_path.resolve().parent != Path(runs_dir).resolve():
+            raise ValueError("expected-population protocol must live beside its run manifest")
+        payload = normalized_file_bytes(protocol_path)
+        protocol = ExpectedPopulationProtocol.model_validate_json(payload)
+        if canonical_json_bytes(protocol) + b"\n" != payload:
+            raise ValueError("expected-population protocol is not canonical JSON")
+        if protocol.run_id != self.run_id:
+            raise ValueError("expected-population run_id differs from manifest")
+        if self.experiment_spec_hash != protocol.experiment_spec_sha256:
+            raise ValueError("expected population and manifest experiment spec disagree")
+        executing_repo = Path(__file__).resolve().parent.parent
+        if protocol.load_bearing_dependencies != u6_load_bearing_dependencies(executing_repo):
+            raise RuntimeError("expected-population dependencies moved before the first row")
+        digest = hashlib.sha256(payload).hexdigest()
+        proposed = (protocol_path.name, digest)
+        current = (self.expected_population_file, self.expected_population_sha256)
+        if any(current) and current != proposed:
+            raise RuntimeError("expected population moved; start a fresh run_id")
+        if self.cell_files and current != proposed:
+            raise RuntimeError("cannot bind expected population after the first cell")
+        hashes = dict(self.artifact_file_hashes)
+        sizes = dict(self.artifact_file_sizes)
+        hashes[protocol_path.name] = digest
+        sizes[protocol_path.name] = len(payload)
+        self.artifact_file_hashes = tuple(sorted(hashes.items()))
+        self.artifact_file_sizes = tuple(sorted(sizes.items()))
+        self.expected_population_file, self.expected_population_sha256 = proposed
+        if self.qualification_authority_binding_hash is not None:
+            self.qualification_authority_binding_hash = self._qualification_authority_digest()
+        self.save(runs_dir)
+
+    def bind_qualification_health(self, health_path: Path, runs_dir: Path) -> None:
+        """Bind an immutable U6 health result; analyzers still recompute it."""
+        from lab.qualification.canonical import canonical_json_bytes
+        from lab.qualification.health import QualificationHealthArtifact
+
+        health_path = Path(health_path)
+        payload = normalized_file_bytes(health_path)
+        health = QualificationHealthArtifact.model_validate_json(payload)
+        if canonical_json_bytes(health) + b"\n" != payload:
+            raise ValueError("qualification health artifact is not canonical JSON")
+        if health.run_id != self.run_id:
+            raise ValueError("qualification health run_id differs from manifest")
+        if health.expected_population_sha256 != self.expected_population_sha256:
+            raise ValueError("qualification health population authority differs from manifest")
+        digest = hashlib.sha256(payload).hexdigest()
+        proposed = (health_path.name, digest)
+        current = (self.qualification_health_file, self.qualification_health_sha256)
+        if any(current) and current != proposed:
+            raise RuntimeError("qualification health artifact moved")
+        hashes = dict(self.artifact_file_hashes)
+        sizes = dict(self.artifact_file_sizes)
+        hashes[health_path.name] = digest
+        sizes[health_path.name] = len(payload)
+        self.artifact_file_hashes = tuple(sorted(hashes.items()))
+        self.artifact_file_sizes = tuple(sorted(sizes.items()))
+        self.qualification_health_file, self.qualification_health_sha256 = proposed
+        self.save(runs_dir)
+
     @staticmethod
     def path_for(run_id: str, runs_dir: Path) -> Path:
         return runs_dir / f"manifest_{run_id}.json"
@@ -322,12 +441,23 @@ class RunManifest(BaseModel):
                 raise RuntimeError(
                     "production manifest qualification authority moved after binding"
                 )
+        self.verify_qualification_artifacts()
         runs_dir.mkdir(parents=True, exist_ok=True)
         payload = (self.model_dump_json(indent=2) + "\n").encode("utf-8")
         atomic_write(self.path_for(self.run_id, runs_dir), payload)
 
     def add_cell(self, cell_path: Path, runs_dir: Path) -> None:
         """Append a completed cell's filename and re-persist (crash-safe incremental write)."""
+        protocol = None
+        if self.expected_population_file is not None:
+            from lab.qualification.health import ExpectedPopulationProtocol
+
+            protocol_path = runs_dir / self.expected_population_file
+            protocol = ExpectedPopulationProtocol.model_validate_json(protocol_path.read_bytes())
+            if cell_path.name not in protocol.declared_files:
+                raise RuntimeError(
+                    f"cell {cell_path.name!r} is absent from the frozen expected population"
+                )
         if cell_path.name not in self.cell_files:
             self.cell_files.append(cell_path.name)
         payload = normalized_file_bytes(cell_path)
@@ -337,6 +467,56 @@ class RunManifest(BaseModel):
         sizes[cell_path.name] = len(payload)
         self.cell_file_hashes = tuple(sorted(hashes.items()))
         self.cell_file_sizes = tuple(sorted(sizes.items()))
+        if protocol is not None and payload and self.first_row_event_sha256 is None:
+            from lab.qualification.canonical import canonical_json_bytes, sha256_bytes
+            from lab.qualification.health import FirstRowEvent
+            from lab.qualification.store import atomic_write
+            from lab.trace import TraceRecord
+
+            first_line = payload.splitlines(keepends=True)[0]
+            if not first_line.endswith(b"\n"):
+                raise RuntimeError("first persisted row is torn")
+            row_payload = first_line[:-1]
+            row = TraceRecord.model_validate_json(row_payload)
+            if canonical_json_bytes(row) != row_payload:
+                raise RuntimeError("first persisted row is noncanonical")
+            stable_event = {
+                "run_id": self.run_id,
+                "expected_row_sha256": protocol.first_expected_row_sha256,
+                "row_sha256": sha256_bytes(row_payload),
+                "expected_population_sha256": self.expected_population_sha256,
+                "experiment_spec_sha256": self.experiment_spec_hash,
+                "dependency_digest": protocol.first_row_dependency_digest,
+            }
+            event_name = (
+                "qualification_first_row_"
+                f"{hashlib.sha256(self.run_id.encode()).hexdigest()[:16]}.json"
+            )
+            event_path = runs_dir / event_name
+            if event_path.exists():
+                event_payload = event_path.read_bytes()
+                event = FirstRowEvent.model_validate_json(event_payload)
+                if canonical_json_bytes(event) + b"\n" != event_payload:
+                    raise RuntimeError("first-row recovery event is noncanonical")
+                for key, value in stable_event.items():
+                    if getattr(event, key) != value:
+                        raise RuntimeError("first-row recovery event has divergent authority")
+            else:
+                event = FirstRowEvent(
+                    **stable_event,
+                    observed_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                )
+                event_payload = canonical_json_bytes(event) + b"\n"
+                atomic_write(event_path, event_payload)
+            event_sha = sha256_bytes(event_payload)
+            artifact_hashes = dict(self.artifact_file_hashes)
+            artifact_sizes = dict(self.artifact_file_sizes)
+            artifact_hashes[event_name] = event_sha
+            artifact_sizes[event_name] = len(event_payload)
+            self.artifact_file_hashes = tuple(sorted(artifact_hashes.items()))
+            self.artifact_file_sizes = tuple(sorted(artifact_sizes.items()))
+            self.first_row_event_file = event_name
+            self.first_row_event_sha256 = event_sha
         self.save(runs_dir)
 
     def add_artifact(self, artifact_path: Path, runs_dir: Path) -> None:
@@ -359,6 +539,7 @@ class RunManifest(BaseModel):
             )
         manifest = cls.model_validate(json.loads(path.read_text()))
         manifest.verify_qualification_authority()
+        manifest.verify_qualification_artifacts()
         if manifest.execution_mode is not None:
             hashes = dict(manifest.cell_file_hashes)
             sizes = dict(manifest.cell_file_sizes)

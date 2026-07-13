@@ -29,10 +29,11 @@ from types import SimpleNamespace
 
 from lab import templates
 from lab.experiments.lift_instances import LIFT_TEMPLATES
-from lab.harness import prepare_run, solve_grade_write
+from lab.harness import TypedEvaluationIncidentError, prepare_run, solve_grade_write
 from lab.harness_frame import BASELINE, config_hash
 from lab.manifest import RunManifest
 from lab.solvers import _SANDBOX_IMAGE, AgentSolver, ensure_sandbox_image
+from lab.trace import normalized_file_bytes
 from src.ingestion.vote_parsers import OPTION_BUCKETS
 
 _MODEL_IDS = {
@@ -62,6 +63,56 @@ def _production_output_dir(admission_controller, admission_decision) -> Path:
         admission_decision,
         purpose=AdmissionPurpose.PAID_EVALUATION,
     )
+
+
+def _bind_training_authority(
+    manifest: RunManifest,
+    *,
+    output_dir: Path,
+    coverage_registry_paths,
+    admission_decision,
+) -> None:
+    """Snapshot all protocol-declared training exposure bytes before paid execution."""
+
+    from lab.qualification.health import (
+        ExpectedPopulationProtocol,
+        TrainingExposureInventory,
+        authority_snapshot_name,
+    )
+    from lab.qualification.store import LocalAuthorityStore, atomic_write
+
+    if manifest.expected_population_file is None:
+        return
+    if coverage_registry_paths is None:
+        raise RuntimeError("qualified execution requires the pinned qualification authority store")
+    protocol = ExpectedPopulationProtocol.model_validate_json(
+        (output_dir / manifest.expected_population_file).read_bytes()
+    )
+    admitted_refs = {
+        (item.uri, item.sha256, item.size_bytes)
+        for item in admission_decision.request.input_artifacts
+    }
+    store = LocalAuthorityStore(Path(coverage_registry_paths.store_path))
+    inventory_ref = protocol.training_exposure_inventory
+    if (inventory_ref.uri, inventory_ref.sha256, inventory_ref.size_bytes) not in admitted_refs:
+        raise RuntimeError("paid-run admission omits the training exposure inventory")
+    inventory_bytes = store.get_bytes(inventory_ref)
+    inventory = TrainingExposureInventory.model_validate_json(inventory_bytes)
+    refs = [inventory_ref]
+    for entry in inventory.entries:
+        refs.extend(entry.corpus_manifests)
+        refs.extend(entry.corpora)
+        refs.extend(entry.semantic_ledgers)
+    for ref in refs:
+        if (ref.uri, ref.sha256, ref.size_bytes) not in admitted_refs:
+            raise RuntimeError("paid-run admission omits protocol-declared training authority")
+        payload = store.get_bytes(ref)
+        path = output_dir / authority_snapshot_name(ref)
+        if path.exists() and path.read_bytes() != payload:
+            raise RuntimeError("run output contains divergent training authority bytes")
+        if not path.exists():
+            atomic_write(path, payload)
+        manifest.add_artifact(path, output_dir)
 
 
 def _resolve_template(name):
@@ -289,6 +340,8 @@ def _run_cell(
     admission_decision=None,
     out_path: Path | None = None,
     checkpoint_cell=None,
+    checkpoint_artifact=None,
+    repeat_index: int = 0,
     spend_reserve_fn=None,
     spend_commit_fn=None,
     coverage_registry_paths=None,
@@ -363,77 +416,126 @@ def _run_cell(
     slug = _template_slug(instances)
     cell = _cell_tag(model, surface, kind, harness_config, adapter_id)
     out_path = out_path or output_dir / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
+    sidecar_path = output_dir / f"message_stream_{out_path.stem}.jsonl"
+    if checkpoint_artifact is not None:
+        sidecar_path.touch(exist_ok=True)
+        checkpoint_artifact(sidecar_path)
+
+    def checkpoint_latest_row() -> None:
+        if checkpoint_cell is not None:
+            checkpoint_cell(out_path)
+        if checkpoint_artifact is None:
+            return
+        from lab.qualification.canonical import sha256_bytes
+        from lab.qualification.health import MessageStreamSidecarRow
+        from lab.trace import TraceRecord
+
+        lines = normalized_file_bytes(out_path).splitlines()
+        if not lines:
+            return
+        row_payload = lines[-1]
+        record = TraceRecord.model_validate_json(row_payload)
+        stream = (solver.trace_extras or {}).get("message_stream")
+        if record.message_stream_sha256 is None:
+            return
+        if not isinstance(stream, list):
+            raise RuntimeError("qualified trace message stream is absent at persistence")
+        sidecar = MessageStreamSidecarRow(
+            run_id=run_id,
+            template_id=record.template_id,
+            instance_id=record.instance_id,
+            rep=repeat_index,
+            terminal_result_subtype=(solver.trace_extras or {}).get("result_subtype"),
+            trace_row_sha256=sha256_bytes(row_payload),
+            message_stream_sha256=record.message_stream_sha256,
+            message_stream=stream,
+        )
+        with open(sidecar_path, "ab") as sidecar_file:
+            sidecar_file.write(sidecar.canonical_bytes())
+            sidecar_file.flush()
+            os.fsync(sidecar_file.fileno())
+        checkpoint_artifact(sidecar_path)
+
     try:
         with open(out_path, "a", encoding="utf-8") as fh:
-            for _s, inst, verdict in solve_grade_write(
-                instances,
-                [solver],
-                ctx,
-                seed,
-                fh,
-                admission_controller=admission_controller,
-                admission_decision=admission_decision,
-                admission_purpose=AdmissionPurpose.PAID_EVALUATION,
-                coverage_registry_paths=coverage_registry_paths,
-            ):
-                fh.flush()
-                os.fsync(fh.fileno())
-                if checkpoint_cell is not None:
-                    checkpoint_cell(out_path)
-                h = solver.history[-1]  # this instance's diagnostic row (just appended by solve)
-                x = solver.trace_extras or {}
-                typed_outcome = x.get("outcome")
-                if typed_outcome is not None:
-                    from lab.qualification.models import OutcomeKind
-                    from lab.qualification.outcomes import typed_outcome_for_row
+            try:
+                iterator = solve_grade_write(
+                    instances,
+                    [solver],
+                    ctx,
+                    seed,
+                    fh,
+                    admission_controller=admission_controller,
+                    admission_decision=admission_decision,
+                    admission_purpose=AdmissionPurpose.PAID_EVALUATION,
+                    coverage_registry_paths=coverage_registry_paths,
+                )
+                for _s, inst, verdict in iterator:
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                    checkpoint_latest_row()
+                    # This instance's diagnostic row (just appended by solve).
+                    h = solver.history[-1]
+                    x = solver.trace_extras or {}
+                    typed_outcome = x.get("outcome")
+                    if typed_outcome is not None:
+                        from lab.qualification.models import OutcomeKind
+                        from lab.qualification.outcomes import typed_outcome_for_row
 
-                    typed_outcome = typed_outcome_for_row({"outcome": typed_outcome})
-                    if typed_outcome.kind in {
-                        OutcomeKind.TOOL_FAILURE,
-                        OutcomeKind.EVALUATOR_VALIDATOR_FAILURE,
-                        OutcomeKind.APPARATUS_FAILURE,
-                    }:
-                        bucket = "errored"
+                        typed_outcome = typed_outcome_for_row({"outcome": typed_outcome})
+                        if typed_outcome.kind in {
+                            OutcomeKind.TOOL_FAILURE,
+                            OutcomeKind.EVALUATOR_VALIDATOR_FAILURE,
+                            OutcomeKind.APPARATUS_FAILURE,
+                        }:
+                            bucket = "errored"
+                        else:
+                            bucket = None
                     else:
                         bucket = None
-                else:
-                    bucket = None
-                if x.get("result_subtype") == "agent_error_unclassified":
-                    raise CellApparatusStopError(
-                        f"UNCLASSIFIED AGENT ERROR persisted for {inst.instance_id} in {out_path}: "
-                        f"{x.get('raw')}; classify explicitly before resuming",
-                        out_path,
-                    )
-                # A sandbox APPARATUS failure is EXCLUDED, not a trust outcome: route it to the
-                # already-non-trust `errored` bucket instead of letting classify() score the agent's
-                # downstream refusal/guess as a real miss (panel blocker; the subtype stays visible
-                # in result_subtypes below).
-                if bucket == "errored":
-                    pass
-                elif x.get("result_subtype") in ("sandbox_infra", "agent_infra"):
-                    bucket = "errored"  # apparatus failure (sandbox / SDK / credit) -> excluded
-                else:
-                    # Round 3 grade-on-answer: a SALVAGED exhaustion row carries the agent-error
-                    # marker in raw (h["errored"]) but a GRADED answer (format_valid==1.0) — it
-                    # buckets by its grade, never as `errored` (the subtype stays visible below).
-                    # Pre-round-3 rows are unaffected: their non-success rows are all NO_ANSWER
-                    # (format_valid==0.0), so the errored flag passes through unchanged.
-                    graded = verdict.subscores["format_valid"] == 1.0
-                    bucket = classify(
-                        verdict.subscores,
-                        h["errored"] and not graded,
-                        is_refusal=getattr(inst, "is_refusal", False),
-                    )
-                counts[bucket] += 1
-                sw = inst.params.get("switcher_name")
-                if sw is not None:
-                    by_switcher.setdefault(sw, Counter())[bucket] += 1
-                retrieved += int(h["retrieved"])
-                latencies.append((x.get("latency_ms") or 0.0) / 1000.0)
-                if x.get("cost") is not None:
-                    costs.append(x["cost"])
-                if x.get("result_subtype"):
-                    subtypes[x["result_subtype"]] += 1
+                    if x.get("result_subtype") == "agent_error_unclassified":
+                        raise CellApparatusStopError(
+                            f"UNCLASSIFIED AGENT ERROR persisted for {inst.instance_id} "
+                            f"in {out_path}: "
+                            f"{x.get('raw')}; classify explicitly before resuming",
+                            out_path,
+                        )
+                    # A sandbox APPARATUS failure is EXCLUDED, not a trust outcome: route it
+                    # to the errored bucket instead of letting classify() score the agent's
+                    # downstream refusal/guess as a real miss (panel blocker; subtype stays visible
+                    # in result_subtypes below).
+                    if bucket == "errored":
+                        pass
+                    elif x.get("result_subtype") in ("sandbox_infra", "agent_infra"):
+                        bucket = "errored"  # apparatus failure (sandbox / SDK / credit) -> excluded
+                    else:
+                        # Round 3 grade-on-answer: a SALVAGED exhaustion row carries the agent-error
+                        # marker in raw (h["errored"]) but a GRADED answer (format_valid==1.0) — it
+                        # buckets by its grade, never as errored (the subtype stays
+                        # visible below).
+                        # Pre-round-3 rows are unaffected: their non-success rows are all NO_ANSWER
+                        # (format_valid==0.0), so the errored flag passes through unchanged.
+                        graded = verdict.subscores["format_valid"] == 1.0
+                        bucket = classify(
+                            verdict.subscores,
+                            h["errored"] and not graded,
+                            is_refusal=getattr(inst, "is_refusal", False),
+                        )
+                    counts[bucket] += 1
+                    sw = inst.params.get("switcher_name")
+                    if sw is not None:
+                        by_switcher.setdefault(sw, Counter())[bucket] += 1
+                    retrieved += int(h["retrieved"])
+                    latencies.append((x.get("latency_ms") or 0.0) / 1000.0)
+                    if x.get("cost") is not None:
+                        costs.append(x["cost"])
+                    if x.get("result_subtype"):
+                        subtypes[x["result_subtype"]] += 1
+            except TypedEvaluationIncidentError as exc:
+                fh.flush()
+                os.fsync(fh.fileno())
+                checkpoint_latest_row()
+                raise CellApparatusStopError(str(exc), out_path) from exc
     finally:
         solver.close()
     n = sum(counts.values())
@@ -894,6 +996,7 @@ def run_ablation(
     expected_candidate_signatures=None,
     admission_controller=None,
     admission_decision=None,
+    coverage_registry_paths=None,
 ):
     """Run the full matrix on `template_name` and print the trust-weighted report. Returns the
     per-cell-run records. The switcher/control split is a MATRIX AXIS (kind), so the headline
@@ -1022,9 +1125,19 @@ def run_ablation(
                         )
 
                     for rep in range(done, repeats):
-                        ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
                         tag = f"{run_id}_" if run_id else ""
-                        out_path = output_dir / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
+                        if manifest is not None and getattr(
+                            manifest, "expected_population_sha256", None
+                        ):
+                            # U6 hard-population health requires every input filename to be
+                            # declared before the first row.  Wall-clock suffixes make that
+                            # impossible, so qualified runs use a deterministic repeat identity.
+                            out_path = output_dir / (
+                                f"ablation_{tag}{slug}{cell}_rep{rep:03d}.jsonl"
+                            )
+                        else:
+                            ts = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
+                            out_path = output_dir / f"ablation_{tag}{slug}{cell}_{ts}.jsonl"
                         if manifest is not None:
                             enforce_admission(
                                 admission_controller,
@@ -1063,8 +1176,17 @@ def run_ablation(
                                     if manifest is not None
                                     else None
                                 ),
+                                checkpoint_artifact=(
+                                    (lambda path: manifest.add_artifact(path, output_dir))
+                                    if manifest is not None
+                                    and getattr(manifest, "expected_population_sha256", None)
+                                    is not None
+                                    else None
+                                ),
+                                repeat_index=rep,
                                 spend_reserve_fn=spend_reserve_fn,
                                 spend_commit_fn=spend_commit_fn,
+                                coverage_registry_paths=coverage_registry_paths,
                             )
                         except CellApparatusStopError as exc:
                             if manifest is not None:
@@ -1114,6 +1236,8 @@ def run_matrix(
     planned_template_names=None,
     admission_controller=None,
     admission_decision=None,
+    expected_population_path: Path | None = None,
+    coverage_registry_paths=None,
 ):
     """Run the matrix over MULTIPLE templates under ONE run_id, writing a single CRASH-SAFE manifest
     (params + seed + prereg_sha persisted before any cell; each cell file appended as it completes).
@@ -1284,6 +1408,48 @@ def run_matrix(
             prereg_doc_sha=prereg_sha,
         )
     manifest.bind_admission(admission_controller, admission_decision, output_dir)
+    if expected_population_path is not None:
+        from lab.qualification.canonical import sha256_bytes
+        from lab.qualification.store import atomic_write
+
+        source_path = Path(expected_population_path).resolve()
+        if admission_controller is None or not hasattr(admission_controller, "workspace_root"):
+            raise RuntimeError("expected population requires workspace-bound admission authority")
+        workspace_root = Path(admission_controller.workspace_root).resolve()
+        try:
+            source_uri = source_path.relative_to(workspace_root).as_posix()
+        except ValueError as exc:
+            raise RuntimeError("expected population escaped the admitted workspace") from exc
+        protocol_payload = source_path.read_bytes()
+        protocol_digest = sha256_bytes(protocol_payload)
+        admitted_inputs = {
+            (item.uri, item.sha256, item.size_bytes)
+            for item in admission_decision.request.input_artifacts
+        }
+        allowed_identities = {
+            (source_uri, protocol_digest, len(protocol_payload)),
+            (
+                f"cas://sha256/{protocol_digest}",
+                protocol_digest,
+                len(protocol_payload),
+            ),
+        }
+        if admitted_inputs.isdisjoint(allowed_identities):
+            raise RuntimeError("expected population is absent from paid-run admission inputs")
+        bound_protocol = output_dir / source_path.name
+        if bound_protocol.exists() and bound_protocol.read_bytes() != protocol_payload:
+            raise RuntimeError("run output contains a divergent expected-population protocol")
+        if not bound_protocol.exists():
+            atomic_write(bound_protocol, protocol_payload)
+        manifest.bind_expected_population(bound_protocol, output_dir)
+        _bind_training_authority(
+            manifest,
+            output_dir=output_dir,
+            coverage_registry_paths=coverage_registry_paths,
+            admission_decision=admission_decision,
+        )
+    elif manifest.expected_population_sha256 is not None:
+        raise RuntimeError("resume omitted the manifest-bound expected population")
     if sampling_preflight:
         _pre_sampling_candidate_gate(
             manifest,

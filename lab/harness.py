@@ -66,6 +66,10 @@ def _load_admitted_coverage_registry(paths, admission_decision):
         return None
     if not isinstance(paths, CoverageRegistryPaths):
         raise CoverageCertificateError("coverage registry paths are invalid")
+    if paths.authority_commit is not None:
+        raise CoverageCertificateError(
+            "runtime coverage cannot select historical dependency authority"
+        )
     executing_repo = Path(__file__).resolve().parent.parent
     if paths.repo.resolve() != executing_repo:
         raise CoverageCertificateError(

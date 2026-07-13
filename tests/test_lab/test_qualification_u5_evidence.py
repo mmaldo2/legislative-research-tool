@@ -18,6 +18,7 @@ from lab.qualification.coverage import (
 from lab.qualification.source_snapshot import canonical_document_bytes
 from lab.qualification.store import LocalAuthorityStore
 from lab.qualification.u5_evidence import U5EvidenceManifest, U5EvidenceRoot
+from lab.qualification.u6_evidence import U5_COMMIT_SHA
 from lab.qualification.verify_u5 import (
     U5VerificationError,
     create_portable_bundle,
@@ -441,7 +442,12 @@ def test_checked_in_u5_closure_verifies_and_loads_from_empty_store(tmp_path):
     assert U5_ROOT.is_file() and U5_BUNDLE.is_file()
     store = LocalAuthorityStore(tmp_path / "checked-u5-store")
     restore_portable_bundle(U5_BUNDLE, store, U5_ROOT)
-    root, manifest, report = verify_u5_evidence_root(U5_ROOT, store, repo=REPO)
+    root, manifest, report = verify_u5_evidence_root(
+        U5_ROOT,
+        store,
+        repo=REPO,
+        authority_commit=U5_COMMIT_SHA,
+    )
     assert root.qualification_state.value == "draft" and not root.claim_eligible
     assert len(manifest.coverage_bindings) == 53
     assert report.record_deletion_implications_rejected == 122364
@@ -450,5 +456,6 @@ def test_checked_in_u5_closure_verifies_and_loads_from_empty_store(tmp_path):
         bundle_path=U5_BUNDLE,
         store_path=tmp_path / "checked-u5-runtime-store",
         repo=REPO,
+        authority_commit=U5_COMMIT_SHA,
     )
     assert registry.root_sha256 == sha256_bytes(U5_ROOT.read_bytes())

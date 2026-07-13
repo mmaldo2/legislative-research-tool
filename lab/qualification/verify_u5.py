@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import io
+import re
+import subprocess
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -26,6 +30,74 @@ from .u5_evidence import (
 
 class U5VerificationError(ValueError):
     pass
+
+
+def _git_archive_dependency_bytes(
+    repo: Path,
+    authority_commit: str,
+    paths: tuple[str, ...],
+    *,
+    error_type: type[ValueError],
+    authority_name: str,
+) -> dict[str, bytes]:
+    requested = tuple(paths)
+    if not requested or len(requested) != len(set(requested)):
+        raise error_type(f"{authority_name} historical dependency paths are empty or duplicate")
+    proc = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "archive",
+            "--format=tar",
+            authority_commit,
+            "--",
+            *requested,
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if proc.returncode:
+        raise error_type(f"{authority_name} historical dependency archive failed")
+    observed: dict[str, bytes] = {}
+    try:
+        with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
+            for member in archive:
+                if member.isdir():
+                    continue
+                if not member.isfile():
+                    raise error_type(
+                        f"{authority_name} historical dependency archive contains a non-file member"
+                    )
+                if member.name in observed:
+                    raise error_type(
+                        f"{authority_name} historical dependency archive contains duplicate members"
+                    )
+                source = archive.extractfile(member)
+                if source is None:
+                    raise error_type(
+                        f"{authority_name} historical dependency archive member is unreadable"
+                    )
+                observed[member.name] = source.read()
+    except (tarfile.TarError, OSError) as exc:
+        raise error_type(f"{authority_name} malformed historical dependency archive") from exc
+    if set(observed) != set(requested):
+        raise error_type(
+            f"{authority_name} historical archive does not contain the exact dependency set"
+        )
+    return observed
+
+
+def _historical_dependency_bytes(
+    repo: Path, authority_commit: str, paths: tuple[str, ...]
+) -> dict[str, bytes]:
+    return _git_archive_dependency_bytes(
+        repo,
+        authority_commit,
+        paths,
+        error_type=U5VerificationError,
+        authority_name="U5",
+    )
 
 
 def _load_model(store: LocalAuthorityStore, ref: ArtifactRef, model_type):
@@ -112,6 +184,7 @@ def verify_u5_evidence_root(
     store: LocalAuthorityStore,
     *,
     repo: Path = Path.cwd(),
+    authority_commit: str | None = None,
 ) -> tuple[U5EvidenceRoot, U5EvidenceManifest, U5VerificationReport]:
     root_payload = root_path.read_bytes()
     root = U5EvidenceRoot.model_validate_json(root_payload)
@@ -124,30 +197,47 @@ def verify_u5_evidence_root(
     mutations = _load_model(store, manifest.mutation_report, U5MutationReport)
     _load_model(store, manifest.outcome_contract, U5OutcomeContract)
     inventory = _load_model(store, manifest.dependency_inventory, U5DependencyInventory)
+    if authority_commit is not None and not re.fullmatch(r"[0-9a-f]{40}", authority_commit):
+        raise U5VerificationError("historical U5 authority must be an exact commit SHA")
+    historical = (
+        _historical_dependency_bytes(
+            repo, authority_commit, tuple(item.path for item in inventory.files)
+        )
+        if authority_commit is not None
+        else {}
+    )
     for item in inventory.files:
-        if (repo / item.path).read_bytes() != store.get_bytes(item.artifact):
+        adopted = store.get_bytes(item.artifact)
+        if authority_commit is None:
+            observed = (repo / item.path).read_bytes()
+        else:
+            observed = historical[item.path]
+        # The adopted build ran on Windows; the commit stores canonical LF blobs.
+        # Match semantic bytes without letting a line-ending checkout accident move authority.
+        if observed.replace(b"\r\n", b"\n") != adopted.replace(b"\r\n", b"\n"):
             raise U5VerificationError(f"U5 dependency {item.path!r} is stale or substituted")
     binding_ids = [item.candidate_id for item in manifest.coverage_bindings]
     if binding_ids != [item.candidate_id for item in assessments.items]:
         raise U5VerificationError("U5 binding and assessment populations differ")
 
-    with tempfile.TemporaryDirectory() as raw:
-        directory = Path(raw)
-        u4_root = directory / "u4-root.json"
-        u4_bundle = directory / "u4-bundle.zip"
-        u4_root.write_bytes(store.get_bytes(manifest.u4_root))
-        u4_bundle.write_bytes(store.get_bytes(manifest.u4_bundle))
-        rebuilt_store = LocalAuthorityStore(directory / "rebuilt-store")
-        rebuilt = build_u5_evidence(
-            repo=repo,
-            store=rebuilt_store,
-            u4_root_path=u4_root,
-            u4_bundle_path=u4_bundle,
-        )
-    if rebuilt.root != root or rebuilt.manifest != manifest:
-        raise U5VerificationError("offline U5 regeneration differs from adopted authority")
-    if rebuilt.relevant_records_checked != mutations.record_deletion_implications_checked:
-        raise U5VerificationError("U5 removal-sensitivity count differs on replay")
+    if authority_commit is None:
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            u4_root = directory / "u4-root.json"
+            u4_bundle = directory / "u4-bundle.zip"
+            u4_root.write_bytes(store.get_bytes(manifest.u4_root))
+            u4_bundle.write_bytes(store.get_bytes(manifest.u4_bundle))
+            rebuilt_store = LocalAuthorityStore(directory / "rebuilt-store")
+            rebuilt = build_u5_evidence(
+                repo=repo,
+                store=rebuilt_store,
+                u4_root_path=u4_root,
+                u4_bundle_path=u4_bundle,
+            )
+        if rebuilt.root != root or rebuilt.manifest != manifest:
+            raise U5VerificationError("offline U5 regeneration differs from adopted authority")
+        if rebuilt.relevant_records_checked != mutations.record_deletion_implications_checked:
+            raise U5VerificationError("U5 removal-sensitivity count differs on replay")
     report = U5VerificationReport(
         record_deletion_implications_rejected=mutations.record_deletion_implications_rejected
     )

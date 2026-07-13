@@ -62,12 +62,16 @@ def _implementation_digest(obj: object) -> str:
         return _normalized_file_digest(Path(module.__file__))
 
 
-def _lab_file_version(*relative_paths: str, descriptor: object) -> str:
+def _lab_file_version(
+    *relative_paths: str,
+    descriptor: object,
+    implementation_tree: str | None = None,
+) -> str:
     lab_dir = Path(__file__).resolve().parents[1]
     return _version(
         {
             "descriptor": descriptor,
-            "implementation_tree": _implementation_tree_digest(),
+            "implementation_tree": implementation_tree or _implementation_tree_digest(),
             "files": {
                 path: _normalized_file_digest(lab_dir / path) for path in sorted(relative_paths)
             },
@@ -138,6 +142,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 version=_lab_file_version(
                     "solvers.py",
                     "harness_frame.py",
+                    implementation_tree=implementation_tree,
                     descriptor={
                         "implementation_tree": implementation_tree,
                         "schema": schema,
@@ -157,6 +162,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 version=_lab_file_version(
                     "../src/llm/tools.py",
                     "../src/api/chat.py",
+                    implementation_tree=implementation_tree,
                     descriptor={
                         "definition": definition,
                         "implementation_tree": implementation_tree,
@@ -178,6 +184,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                     "experiments/requirements-tinker.txt",
                     "../pyproject.toml",
                     "../uv.lock",
+                    implementation_tree=implementation_tree,
                     descriptor={
                         "backend": backend,
                         "contract": "lab-backend/v1",
@@ -198,6 +205,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                     "harness_mechanisms.py",
                     "../src/llm/tools.py",
                     "../src/api/chat.py",
+                    implementation_tree=implementation_tree,
                     descriptor={
                         "surface": surface,
                         "contract": "lab-surface/v1",
@@ -216,6 +224,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 name="legislative-postgres",
                 version=_lab_file_version(
                     "../src/database.py",
+                    implementation_tree=implementation_tree,
                     descriptor={"contract": "legislative-source/v1"},
                 ),
             ),
@@ -226,6 +235,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                     "harness.py",
                     "templates.py",
                     "experiments/lift_instances.py",
+                    implementation_tree=implementation_tree,
                     descriptor={"contract": "trusted-gold/v1"},
                 ),
             ),
@@ -235,6 +245,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 version=_lab_file_version(
                     "graders.py",
                     "solvers.py",
+                    implementation_tree=implementation_tree,
                     descriptor={"contract": "lab-evaluator/v1"},
                 ),
             ),
@@ -243,6 +254,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 name="grounding-contract",
                 version=_lab_file_version(
                     "grounding.py",
+                    implementation_tree=implementation_tree,
                     descriptor={"contract": "lab-grounding/v1"},
                 ),
             ),
@@ -251,6 +263,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 name="lift-analysis",
                 version=_lab_file_version(
                     "experiments/lift_analysis.py",
+                    implementation_tree=implementation_tree,
                     descriptor={"contract": "lift-analysis/v1"},
                 ),
             ),
@@ -263,6 +276,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 name=adapter_id,
                 version=_lab_file_version(
                     "experiments/arm_registry.py",
+                    implementation_tree=implementation_tree,
                     descriptor={"adapter_id": adapter_id, "record": adapter},
                 ),
             )
@@ -277,6 +291,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                     "ablation.py",
                     "solvers.py",
                     "openmodel_driver.py",
+                    implementation_tree=implementation_tree,
                     descriptor={"model_id": model_id, "contract": "model-identity/v1"},
                 ),
             )
@@ -289,6 +304,7 @@ def expected_components() -> tuple[ComponentIdentity, ...]:
                 version=_lab_file_version(
                     "harness_frame.py",
                     "harness_mechanisms.py",
+                    implementation_tree=implementation_tree,
                     descriptor=canonical_dict(config),
                 ),
             )
@@ -352,8 +368,7 @@ def bootstrap_draft_portfolio(
                 ("phase1_candidate", True),
                 ("qualification_envelope", "lift.pairwise2_118house"),
             )
-            if component.kind == ComponentKind.TASK
-            and component.name == "lift.pairwise2_118house"
+            if component.kind == ComponentKind.TASK and component.name == "lift.pairwise2_118house"
             else (),
         )
         current = registry.current(component)

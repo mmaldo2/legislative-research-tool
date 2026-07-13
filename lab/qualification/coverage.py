@@ -46,6 +46,10 @@ class CoverageRegistryPaths:
     bundle_path: Path
     store_path: Path
     repo: Path
+    # Successor qualification units may verify an immutable predecessor against
+    # the exact commit that produced it. Runtime generation must reject this
+    # escape hatch and verify against the executing tree instead.
+    authority_commit: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,9 @@ class ResolvedPairwiseCoverageAuthority:
 class VerifiedCoverageBinding:
     authority: ResolvedPairwiseCoverageAuthority
     expectation: PairwiseCoverageExpectation
+    # Independently recomputed U5 item authority. Replay must never grade a
+    # persisted row against its own mutable gold payload.
+    expected_answer: dict[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -131,7 +138,12 @@ class VerifiedCoverageRegistry:
 
 
 def load_verified_u5_coverage_registry(
-    *, root_path: Path, bundle_path: Path, store_path: Path, repo: Path
+    *,
+    root_path: Path,
+    bundle_path: Path,
+    store_path: Path,
+    repo: Path,
+    authority_commit: str | None = None,
 ) -> VerifiedCoverageRegistry:
     """Restore and fully verify an adopted U5 closure before exposing any binding."""
     from .canonical import canonical_json_bytes, sha256_bytes
@@ -141,7 +153,17 @@ def load_verified_u5_coverage_registry(
 
     store = LocalAuthorityStore(store_path)
     restore_portable_bundle(bundle_path, store, root_path)
-    root, manifest, _ = verify_u5_evidence_root(root_path, store, repo=repo.resolve())
+    root, manifest, _ = verify_u5_evidence_root(
+        root_path,
+        store,
+        repo=repo.resolve(),
+        authority_commit=authority_commit,
+    )
+    from .u5_evidence import U5CoverageAssessmentSet
+
+    assessment_payload = store.get_bytes(manifest.assessments)
+    assessment_set = U5CoverageAssessmentSet.model_validate_json(assessment_payload)
+    assessment_by_id = {item.candidate_id: item for item in assessment_set.items}
     bindings: dict[str, VerifiedCoverageBinding] = {}
     for item in manifest.coverage_bindings:
         certificate_payload = store.get_bytes(item.certificate)
@@ -167,6 +189,7 @@ def load_verified_u5_coverage_registry(
         bindings[item.candidate_id] = VerifiedCoverageBinding(
             authority=authority,
             expectation=expectation_from_authority(authority),
+            expected_answer=dict(assessment_by_id[item.candidate_id].recomputed_answer),
         )
     if len(bindings) != 53:
         raise CoverageCertificateError("adopted U5 closure lacks the exact candidate population")

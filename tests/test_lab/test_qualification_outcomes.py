@@ -171,6 +171,7 @@ def _pair_fixture():
     binding = VerifiedCoverageBinding(
         authority=authority,
         expectation=expectation_from_authority(authority),
+        expected_answer={"agreements": 1, "shared_events": 1},
     )
     return inst, trajectory, binding
 
@@ -190,9 +191,18 @@ def _wire_admission(monkeypatch):
 
 
 def _wire_coverage(monkeypatch, binding):
+    registry_token = object()
     monkeypatch.setattr(
         "lab.harness._resolve_verified_coverage_binding",
         lambda *_args, **_kwargs: (binding, "5" * 64),
+    )
+    monkeypatch.setattr(
+        "lab.harness._load_admitted_coverage_registry",
+        lambda *_args, **_kwargs: registry_token,
+    )
+    monkeypatch.setattr(
+        "lab.experiments.sft_corpus._admitted_pairwise_binding",
+        lambda _row, _coverage, registry: binding if registry is registry_token else None,
     )
 
 
@@ -241,6 +251,34 @@ def test_production_writer_persists_success_coverage_and_outcome(monkeypatch):
     from lab.experiments.sft_corpus import training_reward_for_row
 
     assert training_reward_for_row(json.loads(fh.getvalue())) == 1
+
+
+def test_training_reward_rejects_self_consistent_persisted_gold_tamper(monkeypatch):
+    from lab.experiments.sft_corpus import training_reward_for_row
+    from lab.harness import solve_grade_write
+
+    _wire_admission(monkeypatch)
+    inst, trajectory, binding = _pair_fixture()
+    _wire_coverage(monkeypatch, binding)
+    solver = _ScriptedSolver({"agreements": 1, "shared_events": 1}, trajectory)
+    fh = io.StringIO()
+    list(
+        solve_grade_write(
+            [inst],
+            [solver],
+            RunContext("g", "c", {}),
+            42,
+            fh,
+        )
+    )
+    row = json.loads(fh.getvalue())
+    forged = {"agreements": 0, "shared_events": 1}
+    row["gold"] = forged
+    row["answer"] = forged
+    row["verdict"]["subscores"]["answer_correct"] = 1.0
+    row["verdict"]["subscores"]["grounded"] = 0.0
+
+    assert training_reward_for_row(row) is None
 
 
 @pytest.mark.parametrize(

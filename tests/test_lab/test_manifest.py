@@ -291,6 +291,55 @@ def test_classify_agent_error_turns_budget_vs_infra():
     assert _classify_agent_error("brand-new SDK failure wording") == "agent_error_unclassified"
 
 
+def test_u6_population_binding_and_first_row_event_are_irreversible(tmp_path):
+    from lab.qualification.canonical import canonical_json_bytes
+    from lab.qualification.health import FirstRowEvent
+    from tests.test_lab.test_qualification_health import _protocol, _row
+
+    row = _row()
+    protocol = _protocol(row)
+    expected_path = tmp_path / "expected.json"
+    expected_path.write_bytes(protocol.canonical_bytes())
+    manifest = RunManifest(
+        run_id=protocol.run_id,
+        params={},
+        rollout_seed=7,
+        experiment_spec_hash=protocol.experiment_spec_sha256,
+    )
+    manifest.bind_expected_population(expected_path, tmp_path)
+    assert manifest.expected_population_sha256 is not None
+    assert not manifest.cell_files
+    assert manifest.first_row_event_file is None
+
+    undeclared = tmp_path / "undeclared.jsonl"
+    undeclared.write_bytes(canonical_json_bytes(row) + bytes((10,)))
+    with pytest.raises(RuntimeError, match="absent from the frozen expected population"):
+        manifest.add_cell(undeclared, tmp_path)
+
+    cell = tmp_path / protocol.declared_files[0]
+    cell.write_bytes(canonical_json_bytes(row) + bytes((10,)))
+    manifest.add_cell(cell, tmp_path)
+    event_path = tmp_path / manifest.first_row_event_file
+    event_payload = event_path.read_bytes()
+    event = FirstRowEvent.model_validate_json(event_payload)
+    assert event.expected_row_sha256 == protocol.first_expected_row_sha256
+    assert event.row_sha256 != event.expected_row_sha256
+
+    # Re-checkpointing the same durable first row cannot rewrite the irreversible boundary.
+    manifest.add_cell(cell, tmp_path)
+    assert event_path.read_bytes() == event_payload
+    loaded = RunManifest.load(protocol.run_id, tmp_path)
+    assert loaded.first_row_event_sha256 == manifest.first_row_event_sha256
+
+    moved = protocol.model_copy(
+        update={"multiplicity_policy": "changed after data"}
+    )
+    moved_path = tmp_path / "moved.json"
+    moved_path.write_bytes(moved.canonical_bytes())
+    with pytest.raises(RuntimeError, match="expected population moved"):
+        manifest.bind_expected_population(moved_path, tmp_path)
+
+
 def test_model_matches_alias_snapshot_equivalence():
     from lab.solvers import _model_matches
 

@@ -1,5 +1,6 @@
 """Trace round-trip + validation tests for lab/trace.py (no Postgres needed)."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -42,6 +43,12 @@ class TestRoundTrip:
             write_trace(rec, fh)
         line = path.read_text(encoding="utf-8").strip()
         assert TraceRecord.model_validate_json(line) == rec
+        assert line == json.dumps(
+            rec.model_dump(mode="json"),
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        )
 
     def test_record_shape(self):
         rec = _record()
@@ -83,6 +90,17 @@ class TestValidation:
                 content_hash="b",
                 dataset_fingerprint={},
             )
+
+    def test_unknown_row_and_verdict_fields_are_rejected(self):
+        row = _record().model_dump(mode="json")
+        row["self_asserted_health"] = True
+        with pytest.raises(ValidationError, match="extra"):
+            TraceRecord.model_validate(row)
+
+        row.pop("self_asserted_health")
+        row["verdict"]["trusted"] = True
+        with pytest.raises(ValidationError, match="extra"):
+            TraceRecord.model_validate(row)
 
 
 class TestDuckDBReadSide:

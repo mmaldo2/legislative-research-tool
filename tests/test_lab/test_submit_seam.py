@@ -18,8 +18,10 @@ from lab.graders import REFUSAL
 from lab.harness_frame import MISSING, parse_refused
 from lab.solvers import (
     NO_ANSWER,
+    SUBMIT_SCHEMAS,
     SubmitPersistenceError,
     _map_submit_args,
+    _native_shape,
     _salvage_answer,
     assert_submit_persistence,
     validate_submit_args,
@@ -257,3 +259,52 @@ class TestPersistenceInvariant:
         assert _map_submit_args(dict(args), grader="set_match", template_id=PARTY) == ["R"]
         feedback = validate_submit_args(PARTY, "set_match", dict(args))
         assert feedback is not None and "null" in feedback
+
+
+def _generated_substantive_args(template_id: str) -> dict:
+    values = {}
+    for name, schema in SUBMIT_SCHEMAS[template_id].items():
+        if name == "refused":
+            continue
+        if schema["type"] == "integer":
+            values[name] = 1
+        elif schema["type"] == "array":
+            values[name] = []
+        elif name == "answer":
+            values[name] = "yea"
+        elif name == "result":
+            values[name] = "Passed"
+        elif name == "party":
+            values[name] = "R"
+        else:
+            values[name] = "value"
+    return values
+
+
+@pytest.mark.parametrize("template_id", sorted(SUBMIT_SCHEMAS))
+def test_every_registered_submit_schema_has_equivalent_strict_seam_coverage(template_id):
+    """R21 generated wall: every admitted schema crosses the same mapper/validator contract."""
+
+    grader = _native_shape(template_id)
+    substantive = _generated_substantive_args(template_id)
+    for refused in (False, "false", "False"):
+        args = {**substantive, "refused": refused}
+        assert validate_submit_args(template_id, grader, dict(args)) is None
+        assert _map_submit_args(dict(args), grader=grader, template_id=template_id) != NO_ANSWER
+        assert validate_submit_args(template_id, "refusal_correct", dict(args)) is None
+        assert (
+            _map_submit_args(
+                dict(args), grader="refusal_correct", template_id=template_id
+            )
+            != NO_ANSWER
+        )
+    for malformed in (None, 0, 1, "", "maybe", [], {}):
+        args = {**substantive, "refused": malformed}
+        assert validate_submit_args(template_id, grader, dict(args)) is not None
+        # Malformed type cannot erase a substantive answer during forensic replay.
+        assert _map_submit_args(dict(args), grader=grader, template_id=template_id) != NO_ANSWER
+    assert validate_submit_args(template_id, grader, {"wrong_key": 1}) is not None
+    assert (
+        _map_submit_args({"wrong_key": 1}, grader=grader, template_id=template_id)
+        == NO_ANSWER
+    )

@@ -11,7 +11,12 @@ import json as _json
 from pathlib import Path
 
 from lab.experiments.lift_analysis import graded_correct
+from lab.qualification.canonical import canonical_json_bytes
 from lab.scoring import training_reward
+
+
+def _canonical_jsonl(rows) -> bytes:
+    return b"".join(canonical_json_bytes(row) + b"\n" for row in rows)
 
 
 def _publish_immutable(path: Path, payload: bytes) -> None:
@@ -141,7 +146,6 @@ def _training_reward_for_row(row: dict, coverage_registry) -> int | None:
     remove_constant_reward_groups). Everything else scores through `scoring.training_reward`
     on the two persisted subscore scalars. Property tie (pinned in tests):
     `training_reward_for_row(row) == 1 ⟺ graded_correct(row) is True ∧ grounded == 1.0`."""
-    from lab.qualification.models import CoverageAssessmentStatus
     from lab.qualification.outcomes import (
         coverage_assessment_for_row,
         typed_outcome_for_row,
@@ -171,6 +175,14 @@ def _training_reward_for_row(row: dict, coverage_registry) -> int | None:
         binding = _admitted_pairwise_binding(row, persisted_coverage, coverage_registry)
         if binding is None:
             return None
+        authoritative_gold = binding.expected_answer
+        if authoritative_gold is None:
+            return None
+        try:
+            if canonical_json_bytes(row.get("gold")) != canonical_json_bytes(authoritative_gold):
+                return None
+        except (TypeError, ValueError):
+            return None
         from lab.graders import grade
         from lab.grounding import ground_answer
         from lab.qualification.coverage import assess_pairwise_coverage
@@ -184,7 +196,10 @@ def _training_reward_for_row(row: dict, coverage_registry) -> int | None:
                 expectation=binding.expectation,
             )
             replayed_verdict = grade(
-                row["grader"], row["gold"], row["answer"], is_refusal=row["is_refusal"]
+                row["grader"],
+                authoritative_gold,
+                row["answer"],
+                is_refusal=row["is_refusal"],
             )
             replayed_grounded = ground_answer(
                 row["template_id"],
@@ -195,10 +210,7 @@ def _training_reward_for_row(row: dict, coverage_registry) -> int | None:
             )
         except (KeyError, TypeError, ValueError):
             return None
-        if (
-            replayed_coverage != persisted_coverage
-            or replayed_coverage.status != CoverageAssessmentStatus.COMPLETE
-        ):
+        if replayed_coverage != persisted_coverage:
             return None
         persisted_subscores = row["verdict"]["subscores"]
         replayed_answer_correct = replayed_verdict.subscores.get("answer_correct")
@@ -662,6 +674,7 @@ def export_corpus(
     )
     scan_hits: list[str] = []
     kept_rows: list[dict] = []
+    semantic_population_ledger: list[dict] = []
     datum_hash = hashlib.sha256()
     for key in sorted(selected):
         side = sidecars.get(key)
@@ -693,6 +706,28 @@ def export_corpus(
             continue
         datum_hash.update(_json.dumps([tokens, w], separators=(",", ":")).encode())
         tallies["kept"] += 1
+        source_row = trace_by_key[key]
+        if view["template_id"] == "lift.pairwise2_118house":
+            from lab.qualification.health import (
+                pairwise_construction_tuple,
+                pairwise_semantic_entity_keys,
+            )
+
+            semantic_entity_keys = pairwise_semantic_entity_keys(source_row["params"])
+            construction_tuple = pairwise_construction_tuple(source_row["params"])
+        else:
+            # Out-of-envelope tasks remain DRAFT and cannot support certification;
+            # never fabricate a generic semantic identity for them.
+            semantic_entity_keys = ()
+            construction_tuple = ()
+        semantic_population_ledger.append(
+            {
+                "key": list(key),
+                "template_id": view["template_id"],
+                "semantic_entity_keys": list(semantic_entity_keys),
+                "construction_tuple": list(construction_tuple),
+            }
+        )
         kept_rows.append(
             {
                 "key": list(key),
@@ -702,6 +737,8 @@ def export_corpus(
                 "n_trainable": sum(w),
                 "messages": turns,
                 "prompt": prompt,
+                "semantic_entity_keys": list(semantic_entity_keys),
+                "construction_tuple": list(construction_tuple),
                 "system_text_sha8": hashlib.sha256(system_text.encode()).hexdigest()[:8],
             }
         )
@@ -712,7 +749,46 @@ def export_corpus(
     import tinker_cookbook as _cb
 
     corpus_path = out_dir / f"corpus_{run_id}.jsonl"
-    corpus_payload = "".join(_json.dumps(row) + "\n" for row in kept_rows).encode("utf-8")
+    corpus_payload = _canonical_jsonl(kept_rows)
+    semantic_population_ledger = sorted(
+        semantic_population_ledger,
+        key=lambda item: (item["template_id"], item["construction_tuple"], item["key"]),
+    )
+    semantic_population_payload = _json.dumps(
+        semantic_population_ledger, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    from lab.qualification.health import SemanticPopulationEntry, SemanticPopulationLedger
+
+    semantic_entries = tuple(
+        sorted(
+            (
+                SemanticPopulationEntry(
+                    source_row_key=tuple(item["key"]),
+                    template_id=item["template_id"],
+                    semantic_entity_keys=tuple(item["semantic_entity_keys"]),
+                    construction_tuple=tuple(item["construction_tuple"]),
+                )
+                for item in semantic_population_ledger
+                if item["template_id"] == "lift.pairwise2_118house"
+            ),
+            key=canonical_json_bytes,
+        )
+    )
+    semantic_ledger_artifact = None
+    semantic_ledger_path = None
+    semantic_ledger_payload = None
+    if semantic_entries:
+        semantic_ledger = SemanticPopulationLedger(
+            source_id=f"training-corpus:{run_id}", entries=semantic_entries
+        )
+        semantic_ledger_payload = semantic_ledger.canonical_bytes()
+        semantic_ledger_path = out_dir / f"semantic_population_{run_id}.json"
+        semantic_ledger_artifact = {
+            "uri": semantic_ledger_path.name,
+            "sha256": hashlib.sha256(semantic_ledger_payload).hexdigest(),
+            "size_bytes": len(semantic_ledger_payload),
+            "media_type": "application/json",
+        }
     corpus_manifest = {
         "artifact": f"corpus_manifest_{run_id}",
         "source_run_id": run_id,
@@ -732,6 +808,10 @@ def export_corpus(
         "module_hashes": module_hashes(),
         "corpus_path": corpus_path.name,
         "corpus_sha256": hashlib.sha256(corpus_payload).hexdigest(),
+        "corpus_size_bytes": len(corpus_payload),
+        "semantic_population_ledger": semantic_population_ledger,
+        "semantic_population_sha256": hashlib.sha256(semantic_population_payload).hexdigest(),
+        "semantic_population_artifact": semantic_ledger_artifact,
         "execution_mode": admission_decision.request.execution_mode.value,
         "export_admission_digest": admission_decision.authorization_digest,
         "experiment_spec_hash": admission_decision.request.experiment_spec_hash,
@@ -742,9 +822,7 @@ def export_corpus(
         ],
     }
     mpath = out_dir / f"corpus_manifest_{run_id}.json"
-    manifest_payload = (
-        _json.dumps(corpus_manifest, indent=2, default=str, sort_keys=True) + "\n"
-    ).encode("utf-8")
+    manifest_payload = canonical_json_bytes(corpus_manifest) + bytes((10,))
 
     def _revalidate():
         enforce_admission(
@@ -753,6 +831,9 @@ def export_corpus(
             purpose=AdmissionPurpose.TRAINING_EXPORT,
         )
 
+    if semantic_ledger_path is not None and semantic_ledger_payload is not None:
+        _revalidate()
+        _publish_immutable(semantic_ledger_path, semantic_ledger_payload)
     _publish_corpus_bundle(
         corpus_path,
         corpus_payload,
