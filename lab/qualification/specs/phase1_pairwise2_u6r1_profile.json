@@ -1,0 +1,29 @@
+{
+  "analysis_only": true,
+  "canary_population": 1,
+  "canary_runtime_mode": "production",
+  "claim_eligible": false,
+  "execution_mode": "qualification_only",
+  "hard_breach_mutations": 20,
+  "implementation_commit_sha": "5d5ece2f17584a18514c385478e90a8cde0c940e",
+  "paid_cost_usd": 0.0,
+  "provider_calls": 0,
+  "retained_blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "schema_version": "phase1-pairwise2-u6-successor-profile/v1",
+  "successor_sequence": [
+    "complete_u7",
+    "complete_u8",
+    "complete_u9",
+    "only_then_round6_claim_eligible_evaluation"
+  ],
+  "task_id": "lift.pairwise2_118house",
+  "u5_bundle_path": "lab/qualification/portable/phase1_pairwise2_u5r1_draft.zip",
+  "u5_bundle_sha256": "94f2f0891cd08ed90e3826ff33534090cb356e619d57c473a2b39830dc10cd8d",
+  "u5_evidence_commit_sha": "3bb6a318dffdf243f753fcd9d35eb6f74dc5e399",
+  "u5_manifest_sha256": "e41128d012333d09cfe6049f9978ed5185bb7b4f917400d90cfdba2558dcedd9",
+  "u5_root_path": "lab/qualification/registry/phase1_pairwise2_u5r1_draft.json",
+  "u5_root_sha256": "95d7cf7e455826cb134aebf538b390d0794247d3621423f3446c520478dcfa22"
+}
