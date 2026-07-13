@@ -1,0 +1,19 @@
+{
+  "analysis_only": true,
+  "blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "claim_eligible": false,
+  "evidence_manifest": {
+    "media_type": "application/json",
+    "sha256": "e41128d012333d09cfe6049f9978ed5185bb7b4f917400d90cfdba2558dcedd9",
+    "size_bytes": 60559,
+    "uri": "cas://sha256/e41128d012333d09cfe6049f9978ed5185bb7b4f917400d90cfdba2558dcedd9"
+  },
+  "execution_mode": "qualification_only",
+  "qualification_state": "draft",
+  "schema_version": "phase1-pairwise2-u5-successor-root/v1",
+  "task_id": "lift.pairwise2_118house",
+  "u4_root_sha256": "82973fa07fc11faaedf429393f391d856cf16b6a9ac13ea24425e6ecaa8ca1b6"
+}
