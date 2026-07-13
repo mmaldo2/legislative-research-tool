@@ -35,6 +35,7 @@ U5_ROOT = REPO / "lab/qualification/registry/phase1_pairwise2_u5_draft.json"
 U5_BUNDLE = REPO / "lab/qualification/portable/phase1_pairwise2_u5_draft.zip"
 U6_ROOT = REPO / "lab/qualification/registry/phase1_pairwise2_u6_draft.json"
 U6_BUNDLE = REPO / "lab/qualification/portable/phase1_pairwise2_u6_draft.zip"
+U6_EVIDENCE_COMMIT_SHA = "5965e558a49bcfa95fda39aa42a842d685976481"
 
 
 @pytest.fixture(scope="module")
@@ -130,7 +131,12 @@ def test_checked_in_u6_closure_verifies_from_empty_store(tmp_path):
     assert U6_ROOT.is_file() and U6_BUNDLE.is_file()
     empty = LocalAuthorityStore(tmp_path / "checked-store")
     restore_portable_bundle(U6_BUNDLE, empty, U6_ROOT)
-    _, manifest, report = verify_u6_evidence_root(U6_ROOT, empty, repo=REPO)
+    _, manifest, report = verify_u6_evidence_root(
+        U6_ROOT,
+        empty,
+        repo=REPO,
+        authority_commit=U6_EVIDENCE_COMMIT_SHA,
+    )
     assert manifest.analysis_only and not manifest.claim_eligible
     assert report.hard_breach_mutations_killed == 20
 

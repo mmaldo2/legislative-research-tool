@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
@@ -171,6 +172,22 @@ def verify_u6_evidence_root(
     repo = repo.resolve()
     if authority_commit is not None and not re.fullmatch(r"[0-9a-f]{40}", authority_commit):
         raise U6VerificationError("historical U6 authority must be an exact commit SHA")
+    if authority_commit is not None:
+        try:
+            committed_root = subprocess.run(
+                [
+                    "git",
+                    "show",
+                    f"{authority_commit}:lab/qualification/registry/phase1_pairwise2_u6_draft.json",
+                ],
+                cwd=repo,
+                check=True,
+                capture_output=True,
+            ).stdout
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise U6VerificationError("historical U6 committed root is unavailable") from exc
+        if committed_root != root_path.read_bytes():
+            raise U6VerificationError("historical U6 root differs from its authority commit")
     root, manifest = _closure_models(root_path, store)
     if root.blockers != manifest.blockers or root.successor_sequence != manifest.successor_sequence:
         raise U6VerificationError("U6 root and manifest routing disagree")

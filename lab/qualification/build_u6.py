@@ -299,14 +299,33 @@ def _build_canary(
     u5_root_path: Path,
     u5_bundle_path: Path,
     u5_manifest: U5EvidenceManifest,
+    *,
+    registry_loader=load_verified_u5_coverage_registry,
+    authority_commit: str | None = U5_COMMIT_SHA,
+    verified_registry=None,
+    expected_registry_root_sha256: str | None = None,
+    expected_registry_manifest_sha256: str | None = None,
 ) -> _CanaryMaterials:
-    registry = load_verified_u5_coverage_registry(
-        root_path=u5_root_path,
-        bundle_path=u5_bundle_path,
-        store_path=store.root,
-        repo=repo,
-        authority_commit=U5_COMMIT_SHA,
-    )
+    if verified_registry is None:
+        registry_args = dict(
+            root_path=u5_root_path,
+            bundle_path=u5_bundle_path,
+            store_path=store.root,
+            repo=repo,
+        )
+        if authority_commit is not None:
+            registry_args["authority_commit"] = authority_commit
+        registry = registry_loader(**registry_args)
+    else:
+        if (
+            not isinstance(verified_registry, VerifiedCoverageRegistry)
+            or expected_registry_root_sha256 is None
+            or expected_registry_manifest_sha256 is None
+            or verified_registry.root_sha256 != expected_registry_root_sha256
+            or verified_registry.manifest_sha256 != expected_registry_manifest_sha256
+        ):
+            raise U6BuildError("preverified coverage registry differs from pinned authority")
+        registry = verified_registry
     binding_ref = u5_manifest.coverage_bindings[0]
     binding = registry.resolve(binding_ref.candidate_id)
     raw_trace = json.loads(store.get_bytes(binding_ref.u4_trace))
