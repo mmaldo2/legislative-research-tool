@@ -1,0 +1,22 @@
+{
+  "analysis_only": true,
+  "claim_eligible": false,
+  "execution_mode": "qualification_only",
+  "heldout_answerable_population": 23,
+  "implementation_commit_sha": "362735b2b0b65ad45daf3bc580eb770544770339",
+  "resolved_u3_blocker": "production_public_tool_preflight_missing",
+  "retained_blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "schema_version": "phase1-pairwise2-u4-successor-profile/v1",
+  "selected_ambiguity_population": 7,
+  "selected_answerable_population": 30,
+  "task_id": "lift.pairwise2_118house",
+  "u3_bundle_path": "lab/qualification/portable/phase1_pairwise2_u3r1_draft.zip",
+  "u3_bundle_sha256": "211c083453ee0936f69f4f82ee8bd9ea7112f3c4a3e1720a365542da81e1dfbb",
+  "u3_evidence_commit_sha": "ab49110be85335523ac90bab554acf1da44ea966",
+  "u3_manifest_sha256": "12e8bdc02e01d7318c6945151f8e53c36f93102a14a086d015fd49d7fc628890",
+  "u3_root_path": "lab/qualification/registry/phase1_pairwise2_u3r1_draft.json",
+  "u3_root_sha256": "e247ef74697a9f3bcb9d418b524ec354cb67cd1c4db36bbfe6381c8d1e48097e"
+}
