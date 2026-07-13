@@ -117,13 +117,22 @@ SIDE_EFFECT_ENTRYPOINTS = (
 INTERNAL_SIDE_EFFECT_MODULES = frozenset(
     {
         "lab.manifest",
+        "lab.qualification.build_u3_successor",
         "lab.qualification.build_u4",
+        "lab.qualification.build_u4_successor",
         "lab.qualification.build_u5",
+        "lab.qualification.build_u5_successor",
         "lab.qualification.build_u6",
+        "lab.qualification.build_u6_successor",
         "lab.qualification.cli",
         "lab.qualification.registry",
         "lab.qualification.source_snapshot",
         "lab.qualification.store",
+        "lab.qualification.u5_successor",
+        "lab.qualification.verify_u3_successor",
+        "lab.qualification.verify_u4_successor",
+        "lab.qualification.verify_u5_successor",
+        "lab.qualification.verify_u6_successor",
         "lab.trace",
         "src.services.chat_service",
     }

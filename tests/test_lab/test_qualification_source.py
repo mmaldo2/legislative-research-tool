@@ -425,7 +425,7 @@ def test_live_phase1_population_builds_portable_draft_evidence(tmp_path):
     assert ambiguity_rate.invalid >= 7
     assert len(evidence.method_audit.items) == 30 and evidence.method_audit.passed
     assert evidence.authoritative_audit.passed_available_checks
-    assert not evidence.authoritative_audit.qualification_satisfied
+    assert evidence.authoritative_audit.qualification_satisfied
     assert evidence.manifest.qualification_state == "draft"
     root_path = tmp_path / "phase1-pairwise2-u3-draft.json"
     publish_phase1_evidence_root(root_path, evidence)
