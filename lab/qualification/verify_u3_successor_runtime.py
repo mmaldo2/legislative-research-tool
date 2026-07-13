@@ -12,8 +12,6 @@ import re
 import subprocess
 from pathlib import Path
 
-from lab.trace import normalized_file_bytes
-
 from .canonical import sha256_bytes
 from .source_snapshot import canonical_document_bytes
 from .store import LocalAuthorityStore
@@ -41,6 +39,10 @@ RUNTIME_AUDIT_PATHS = (
 
 class U3SuccessorRuntimeAuditError(ValueError):
     """Raised when adopted evidence or current runtime authority differs."""
+
+
+def _normalized_file_bytes(path: Path) -> bytes:
+    return path.read_bytes().replace(b"\r\n", b"\n")
 
 
 def _full_commit(value: str, label: str) -> str:
@@ -107,7 +109,7 @@ def _verify_audit_commit(repo: Path, audit_commit: str) -> None:
     for relative in RUNTIME_AUDIT_PATHS:
         committed = _git_show(repo, audit_commit, relative)
         try:
-            current = normalized_file_bytes(repo / relative)
+            current = _normalized_file_bytes(repo / relative)
         except OSError as exc:
             raise U3SuccessorRuntimeAuditError(
                 f"runtime audit file {relative!r} is missing"
@@ -153,7 +155,7 @@ def _verify_runtime_dependencies(
         committed = _git_show(repo, inventory.implementation_commit_sha, item.path)
         try:
             adopted = store.get_bytes(item.artifact)
-            current = normalized_file_bytes(repo / item.path)
+            current = _normalized_file_bytes(repo / item.path)
         except Exception as exc:
             raise U3SuccessorRuntimeAuditError(
                 f"cannot load all three authorities for dependency {item.path!r}"
