@@ -65,6 +65,51 @@ def _production_output_dir(admission_controller, admission_decision) -> Path:
     )
 
 
+def _reject_round6_on_legacy_matrix_runner(admission_controller, admission_decision) -> None:
+    """Keep the frozen U7r2 contract off the resumable legacy cell runner.
+
+    Round 6 requires its compiler-produced request envelopes and append-only experiment ledger.
+    The generic matrix runner writes per-cell files and supports resume, so accepting the same
+    spec here would silently bypass U7's ordering, retry, and attempt-history predicates.
+    """
+
+    import json
+
+    from lab.qualification.admission import snapshot_input_artifacts
+
+    request = admission_decision.request
+    spec_refs = tuple(
+        item for item in request.input_artifacts if item.sha256 == request.experiment_spec_hash
+    )
+    if len(spec_refs) != 1:
+        raise RuntimeError(
+            "admitted experiment spec bytes differ from the request identity or are duplicated"
+        )
+    spec_ref = spec_refs[0]
+    if "://" in spec_ref.uri:
+        raise RuntimeError(
+            "legacy matrix admission requires a local, snapshot-verifiable experiment spec"
+        )
+    root = Path(admission_controller.workspace_root).resolve()
+    path = root / spec_ref.uri
+    payload = snapshot_input_artifacts(admission_controller, admission_decision, (path,))[path]
+    if len(payload) > 2_000_000:
+        raise RuntimeError("admitted experiment spec is too large to inspect safely")
+    if not payload.lstrip().startswith(b"{"):
+        raise RuntimeError("admitted experiment spec is not an inspectable JSON object")
+    try:
+        value = json.loads(payload)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("admitted experiment spec is malformed JSON") from exc
+    if not isinstance(value, dict):
+        raise RuntimeError("admitted experiment spec must be a JSON object")
+    if value.get("schema_version") == "round6-experiment-contract/u7r2":
+        raise RuntimeError(
+            "Round-6 U7r2 cannot execute through the resumable legacy matrix runner; "
+            "use the compiler/registry/ledger executor after U8 and U9 successor admission"
+        )
+
+
 def _bind_training_authority(
     manifest: RunManifest,
     *,
@@ -1283,6 +1328,7 @@ def run_matrix(
         purpose=AdmissionPurpose.PAID_EVALUATION,
         actual=actual_components,
     )
+    _reject_round6_on_legacy_matrix_runner(admission_controller, admission_decision)
     # seam-audit H2: a REGISTERED adapter_id must point at its registered weights — the
     # id names the arm in cell tags, rows, and analyses; the path selects what actually
     # runs. Unregistered ids (checkpoint probes on fresh lineages) pass with a shape check.

@@ -112,6 +112,20 @@ class RunManifest(BaseModel):
     first_row_event_sha256: str | None = None
     qualification_health_file: str | None = None
     qualification_health_sha256: str | None = None
+    round6_registry_start_file: str | None = None
+    round6_registry_start_sha256: str | None = None
+    round6_run_start_file: str | None = None
+    round6_run_start_sha256: str | None = None
+    round6_execution_environment_file: str | None = None
+    round6_execution_environment_sha256: str | None = None
+    round6_attempt_registry_file: str | None = None
+    round6_attempt_registry_sha256: str | None = None
+    round6_run_ledger_file: str | None = None
+    round6_run_ledger_sha256: str | None = None
+    round6_event_journal_hashes: tuple[tuple[str, str], ...] = ()
+    round6_event_checkpoint_hashes: tuple[tuple[str, str], ...] = ()
+    round6_execution_receipt_file: str | None = None
+    round6_execution_receipt_sha256: str | None = None
     resolved_qualification_closure_hash: str | None = None
     qualification_authority_binding_hash: str | None = None
     cell_files: list[str] = Field(default_factory=list)
@@ -125,6 +139,12 @@ class RunManifest(BaseModel):
         "expected_population_sha256",
         "first_row_event_sha256",
         "qualification_health_sha256",
+        "round6_registry_start_sha256",
+        "round6_run_start_sha256",
+        "round6_execution_environment_sha256",
+        "round6_attempt_registry_sha256",
+        "round6_run_ledger_sha256",
+        "round6_execution_receipt_sha256",
         "resolved_qualification_closure_hash",
         "qualification_authority_binding_hash",
     )
@@ -137,7 +157,15 @@ class RunManifest(BaseModel):
         return value
 
     @field_validator(
-        "expected_population_file", "first_row_event_file", "qualification_health_file"
+        "expected_population_file",
+        "first_row_event_file",
+        "qualification_health_file",
+        "round6_registry_start_file",
+        "round6_run_start_file",
+        "round6_execution_environment_file",
+        "round6_attempt_registry_file",
+        "round6_run_ledger_file",
+        "round6_execution_receipt_file",
     )
     @classmethod
     def _artifact_basename(cls, value: str | None) -> str | None:
@@ -152,21 +180,34 @@ class RunManifest(BaseModel):
             return tuple(sorted(value.items()))
         return value
 
-    @field_validator("cell_file_hashes", "artifact_file_hashes", mode="before")
+    @field_validator(
+        "cell_file_hashes",
+        "artifact_file_hashes",
+        "round6_event_journal_hashes",
+        "round6_event_checkpoint_hashes",
+        mode="before",
+    )
     @classmethod
     def _canonical_cell_hashes(cls, value):
         if isinstance(value, dict):
             return tuple(sorted(value.items()))
         return value
 
-    @field_validator("cell_file_hashes", "artifact_file_hashes")
+    @field_validator(
+        "cell_file_hashes",
+        "artifact_file_hashes",
+        "round6_event_journal_hashes",
+        "round6_event_checkpoint_hashes",
+    )
     @classmethod
     def _full_cell_hashes(cls, value: tuple[tuple[str, str], ...]):
         if value != tuple(sorted(set(value))):
             raise ValueError("cell_file_hashes must be sorted and unique")
         for name, digest in value:
-            if Path(name).name != name or len(digest) != 64 or any(
-                char not in "0123456789abcdef" for char in digest
+            if (
+                Path(name).name != name
+                or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)
             ):
                 raise ValueError("cell_file_hashes contains an invalid name or SHA-256")
         return value
@@ -220,6 +261,9 @@ class RunManifest(BaseModel):
                 "experiment_spec_hash": self.experiment_spec_hash,
                 "expected_population_sha256": self.expected_population_sha256,
                 "resolved_qualification_closure_hash": self.resolved_qualification_closure_hash,
+                "round6_registry_start_sha256": self.round6_registry_start_sha256,
+                "round6_run_start_sha256": self.round6_run_start_sha256,
+                "round6_execution_environment_sha256": (self.round6_execution_environment_sha256),
             }
         )
 
@@ -251,6 +295,36 @@ class RunManifest(BaseModel):
                 self.qualification_health_file,
                 self.qualification_health_sha256,
             ),
+            (
+                "Round-6 registry start",
+                self.round6_registry_start_file,
+                self.round6_registry_start_sha256,
+            ),
+            (
+                "Round-6 run start",
+                self.round6_run_start_file,
+                self.round6_run_start_sha256,
+            ),
+            (
+                "Round-6 execution environment",
+                self.round6_execution_environment_file,
+                self.round6_execution_environment_sha256,
+            ),
+            (
+                "Round-6 attempt registry",
+                self.round6_attempt_registry_file,
+                self.round6_attempt_registry_sha256,
+            ),
+            (
+                "Round-6 run ledger",
+                self.round6_run_ledger_file,
+                self.round6_run_ledger_sha256,
+            ),
+            (
+                "Round-6 execution receipt",
+                self.round6_execution_receipt_file,
+                self.round6_execution_receipt_sha256,
+            ),
         ):
             if (name is None) != (digest is None):
                 raise RuntimeError(f"manifest {label} binding is incomplete")
@@ -258,6 +332,13 @@ class RunManifest(BaseModel):
                 artifact_hashes.get(name) != digest or name not in artifact_sizes
             ):
                 raise RuntimeError(f"manifest {label} binding differs from artifact closure")
+        for label, entries in (
+            ("Round-6 event journals", self.round6_event_journal_hashes),
+            ("Round-6 event checkpoints", self.round6_event_checkpoint_hashes),
+        ):
+            for name, digest in entries:
+                if artifact_hashes.get(name) != digest or name not in artifact_sizes:
+                    raise RuntimeError(f"manifest {label} differ from artifact closure")
 
     def stamp_hashes(self, ctx, runs_dir: Path) -> None:
         """Record the run's contract/content hashes + dataset fingerprint from the RunContext and
@@ -390,6 +471,249 @@ class RunManifest(BaseModel):
         self.expected_population_file, self.expected_population_sha256 = proposed
         if self.qualification_authority_binding_hash is not None:
             self.qualification_authority_binding_hash = self._qualification_authority_digest()
+        self.save(runs_dir)
+
+    def bind_round6_pre_request_authority(
+        self,
+        registry_start_path: Path,
+        run_start_path: Path,
+        execution_environment_path: Path,
+        runs_dir: Path,
+    ) -> None:
+        """Persist the experiment/run roots before any Round-6 provider interaction.
+
+        Both objects must already be content-addressed inputs to the production admission.
+        This method refuses recovery after a spend reservation, cell append, or first-row event;
+        the authority cannot be reconstructed after observing model behavior.
+        """
+
+        from lab.qualification.admission import AdmissionPurpose, enforce_admission
+        from lab.qualification.canonical import canonical_json_bytes, sha256_bytes
+        from lab.qualification.experiment_spec import ExecutionEnvironmentClosure
+        from lab.qualification.round6_execution import ExperimentRegistryStart, RunStart
+
+        if self.execution_mode != ExecutionMode.PRODUCTION:
+            raise RuntimeError("Round-6 pre-request authority requires production admission")
+        if self._admission_controller is None or self._admission_decision is None:
+            raise RuntimeError("Round-6 pre-request authority lacks retained admission")
+        self._admission_decision = enforce_admission(
+            self._admission_controller,
+            self._admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
+        root = Path(runs_dir).resolve()
+        paths = (
+            Path(registry_start_path),
+            Path(run_start_path),
+            Path(execution_environment_path),
+        )
+        if any(path.resolve().parent != root for path in paths):
+            raise ValueError("Round-6 authority files must live beside the run manifest")
+        if self.cell_files or self.first_row_event_sha256 is not None:
+            raise RuntimeError("cannot reconstruct Round-6 authority after a persisted row")
+        if any(path.stat().st_size for path in root.glob("spend_*.jsonl")):
+            raise RuntimeError("cannot bind Round-6 authority after a spend reservation")
+
+        registry_payload = paths[0].read_bytes()
+        run_payload = paths[1].read_bytes()
+        environment_payload = paths[2].read_bytes()
+        registry = ExperimentRegistryStart.model_validate_json(registry_payload)
+        run_start = RunStart.model_validate_json(run_payload)
+        environment = ExecutionEnvironmentClosure.model_validate_json(environment_payload)
+        if canonical_json_bytes(registry) + b"\n" != registry_payload:
+            raise ValueError("Round-6 registry start is not canonical JSON")
+        if canonical_json_bytes(run_start) + b"\n" != run_payload:
+            raise ValueError("Round-6 run start is not canonical JSON")
+        if canonical_json_bytes(environment) + b"\n" != environment_payload:
+            raise ValueError("Round-6 execution environment is not canonical JSON")
+        if (
+            registry.experiment_spec_sha256 != self.experiment_spec_hash
+            or run_start.experiment_spec_sha256 != self.experiment_spec_hash
+            or environment.experiment_spec_sha256 != self.experiment_spec_hash
+            or registry.execution_environment_sha256 != environment.closure_sha256
+            or run_start.execution_environment_sha256 != environment.closure_sha256
+            or run_start.registry_start_sha256 != registry.digest()
+            or run_start.run_id != self.run_id
+            or run_start.expected_request_count != registry.expected_request_count
+            or run_start.expected_request_set_sha256 != registry.expected_request_set_sha256
+        ):
+            raise RuntimeError("Round-6 pre-request authority differs from the manifest or spec")
+        admitted = {
+            (item.sha256, item.size_bytes)
+            for item in self._admission_decision.request.input_artifacts
+        }
+        for payload, label in (
+            (registry_payload, "registry"),
+            (run_payload, "run start"),
+            (environment_payload, "execution environment"),
+        ):
+            if (sha256_bytes(payload), len(payload)) not in admitted:
+                raise RuntimeError(f"Round-6 {label} was not retained by production admission")
+
+        proposed = (
+            (paths[0].name, sha256_bytes(registry_payload)),
+            (paths[1].name, sha256_bytes(run_payload)),
+            (paths[2].name, sha256_bytes(environment_payload)),
+        )
+        current = (
+            (self.round6_registry_start_file, self.round6_registry_start_sha256),
+            (self.round6_run_start_file, self.round6_run_start_sha256),
+            (
+                self.round6_execution_environment_file,
+                self.round6_execution_environment_sha256,
+            ),
+        )
+        if any(any(item) for item in current) and current != proposed:
+            raise RuntimeError("Round-6 pre-request authority moved; use a fresh experiment ID")
+        hashes = dict(self.artifact_file_hashes)
+        sizes = dict(self.artifact_file_sizes)
+        for path, (_, digest), payload in zip(
+            paths,
+            proposed,
+            (registry_payload, run_payload, environment_payload),
+            strict=True,
+        ):
+            hashes[path.name] = digest
+            sizes[path.name] = len(payload)
+        self.artifact_file_hashes = tuple(sorted(hashes.items()))
+        self.artifact_file_sizes = tuple(sorted(sizes.items()))
+        (
+            self.round6_registry_start_file,
+            self.round6_registry_start_sha256,
+        ) = proposed[0]
+        self.round6_run_start_file, self.round6_run_start_sha256 = proposed[1]
+        (
+            self.round6_execution_environment_file,
+            self.round6_execution_environment_sha256,
+        ) = proposed[2]
+        self.qualification_authority_binding_hash = self._qualification_authority_digest()
+        self.save(runs_dir)
+
+    def bind_round6_execution_closure(
+        self,
+        attempt_registry_path: Path,
+        ledger_paths: tuple[Path, ...],
+        journal_paths: tuple[Path, ...],
+        execution_receipt_path: Path,
+        expected_requests,
+        runs_dir: Path,
+    ) -> None:
+        """Validate and bind the complete attempt history after its terminal event."""
+
+        from lab.qualification.canonical import canonical_json_bytes, sha256_bytes
+        from lab.qualification.round6_execution import (
+            ExecutionValidationReceipt,
+            ExperimentAttemptRegistry,
+            ExperimentRegistryStart,
+            RunLedger,
+            RunStart,
+            load_event_journal,
+            validate_round6_execution,
+        )
+
+        if (
+            self.round6_registry_start_sha256 is None
+            or self.round6_run_start_sha256 is None
+            or self.round6_execution_environment_sha256 is None
+            or self.round6_execution_environment_file is None
+        ):
+            raise RuntimeError("Round-6 completion lacks the pre-request manifest authority")
+        root = Path(runs_dir).resolve()
+        ledger_paths = tuple(Path(path) for path in ledger_paths)
+        journal_paths = tuple(Path(path) for path in journal_paths)
+        checkpoint_paths = tuple(
+            path.with_name(path.name + ".checkpoint.json") for path in journal_paths
+        )
+        all_paths = (
+            Path(attempt_registry_path),
+            *ledger_paths,
+            *journal_paths,
+            *checkpoint_paths,
+            Path(execution_receipt_path),
+        )
+        if (
+            not ledger_paths
+            or len(journal_paths) != len(ledger_paths)
+            or any(path.resolve().parent != root for path in all_paths)
+        ):
+            raise ValueError("Round-6 execution artifacts must live beside the run manifest")
+        payloads = tuple(path.read_bytes() for path in all_paths)
+        registry = ExperimentAttemptRegistry.model_validate_json(payloads[0])
+        ledgers = tuple(RunLedger.model_validate_json(path.read_bytes()) for path in ledger_paths)
+        receipt = ExecutionValidationReceipt.model_validate_json(payloads[-1])
+        models = (registry, *ledgers, receipt)
+        model_payloads = (payloads[0], *(path.read_bytes() for path in ledger_paths), payloads[-1])
+        for model, payload in zip(models, model_payloads, strict=True):
+            if canonical_json_bytes(model) + b"\n" != payload:
+                raise ValueError("Round-6 execution closure contains noncanonical JSON")
+        journal_snapshots = tuple(load_event_journal(path) for path in journal_paths)
+        if tuple(item.to_run_ledger() for item in journal_snapshots) != ledgers:
+            raise RuntimeError("Round-6 derived ledgers differ from durable event journals")
+        derived = validate_round6_execution(registry, ledgers, tuple(expected_requests))
+        if derived != receipt:
+            raise RuntimeError(
+                "Round-6 execution receipt differs from the complete attempt history"
+            )
+        bound_registry_payload = (root / self.round6_registry_start_file).read_bytes()
+        bound_run_payload = (root / self.round6_run_start_file).read_bytes()
+        bound_environment_payload = (root / self.round6_execution_environment_file).read_bytes()
+        bound_registry = ExperimentRegistryStart.model_validate_json(bound_registry_payload)
+        bound_run_start = RunStart.model_validate_json(bound_run_payload)
+        if sha256_bytes(bound_environment_payload) != self.round6_execution_environment_sha256:
+            raise RuntimeError("Round-6 execution environment moved after pre-request binding")
+        if (
+            ledgers[0].start.run_id != self.run_id
+            or receipt.run_id != ledgers[-1].start.run_id
+            or receipt.experiment_spec_sha256 != self.experiment_spec_hash
+            or receipt.registry_start_sha256 != bound_registry.digest()
+            or ledgers[0].start != bound_run_start
+            or receipt.execution_environment_sha256 != bound_registry.execution_environment_sha256
+        ):
+            raise RuntimeError("Round-6 execution closure differs from pre-request authority")
+
+        hashes = dict(self.artifact_file_hashes)
+        sizes = dict(self.artifact_file_sizes)
+        for path, payload in zip(all_paths, payloads, strict=True):
+            hashes[path.name] = sha256_bytes(payload)
+            sizes[path.name] = len(payload)
+        proposed_journals = tuple(
+            sorted((path.name, sha256_bytes(path.read_bytes())) for path in journal_paths)
+        )
+        proposed_checkpoints = tuple(
+            sorted((path.name, sha256_bytes(path.read_bytes())) for path in checkpoint_paths)
+        )
+        proposed_closure = (
+            all_paths[0].name,
+            sha256_bytes(payloads[0]),
+            ledger_paths[-1].name,
+            sha256_bytes(ledger_paths[-1].read_bytes()),
+            all_paths[-1].name,
+            sha256_bytes(payloads[-1]),
+            proposed_journals,
+            proposed_checkpoints,
+        )
+        current_closure = (
+            self.round6_attempt_registry_file,
+            self.round6_attempt_registry_sha256,
+            self.round6_run_ledger_file,
+            self.round6_run_ledger_sha256,
+            self.round6_execution_receipt_file,
+            self.round6_execution_receipt_sha256,
+            self.round6_event_journal_hashes,
+            self.round6_event_checkpoint_hashes,
+        )
+        if any(current_closure[:6]) and current_closure != proposed_closure:
+            raise RuntimeError("Round-6 terminal execution closure cannot be rebound")
+        self.artifact_file_hashes = tuple(sorted(hashes.items()))
+        self.artifact_file_sizes = tuple(sorted(sizes.items()))
+        self.round6_attempt_registry_file = all_paths[0].name
+        self.round6_attempt_registry_sha256 = sha256_bytes(payloads[0])
+        self.round6_run_ledger_file = ledger_paths[-1].name
+        self.round6_run_ledger_sha256 = sha256_bytes(ledger_paths[-1].read_bytes())
+        self.round6_event_journal_hashes = proposed_journals
+        self.round6_event_checkpoint_hashes = proposed_checkpoints
+        self.round6_execution_receipt_file = all_paths[-1].name
+        self.round6_execution_receipt_sha256 = sha256_bytes(payloads[-1])
         self.save(runs_dir)
 
     def bind_qualification_health(self, health_path: Path, runs_dir: Path) -> None:

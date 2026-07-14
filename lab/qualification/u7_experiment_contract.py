@@ -101,6 +101,9 @@ U6_DEPENDENCY_PATHS = tuple(
 U7_DEPENDENCY_PATHS = tuple(
     sorted(
         (
+            ".gitattributes",
+            "pyproject.toml",
+            "uv.lock",
             "lab/ablation.py",
             "lab/harness_frame.py",
             "lab/harness_mechanisms.py",
@@ -112,6 +115,8 @@ U7_DEPENDENCY_PATHS = tuple(
             "lab/qualification/experiment_spec.py",
             "lab/qualification/models.py",
             "lab/qualification/reporting.py",
+            "lab/qualification/round6_analysis.py",
+            "lab/qualification/round6_execution.py",
             "lab/qualification/store.py",
             "lab/qualification/u7_experiment_contract.py",
             "lab/qualification/verify_u7_experiment_contract.py",
@@ -119,9 +124,14 @@ U7_DEPENDENCY_PATHS = tuple(
             "tests/test_lab/test_claim_reporting.py",
             "tests/test_lab/test_harness_frame.py",
             "tests/test_lab/test_manifest.py",
+            "tests/test_lab/test_qualification_admission.py",
             "tests/test_lab/test_qualification_experiment_spec.py",
             "tests/test_lab/test_qualification_reporting.py",
+            "tests/test_lab/test_qualification_round6_analysis.py",
+            "tests/test_lab/test_qualification_round6_execution.py",
             "tests/test_lab/test_qualification_u7_contract.py",
+            "tests/test_lab/test_round6_legacy_runner_gate.py",
+            "tests/test_lab/test_round6_manifest_binding.py",
         )
     )
 )
@@ -207,7 +217,7 @@ class U6PredecessorDescriptor(AuthorityModel):
 
 
 class U7DependencyInventory(AuthorityModel):
-    schema_version: Literal["phase1-pairwise2-u7-dependencies/v1"]
+    schema_version: Literal["phase1-pairwise2-u7-dependencies/v2"]
     implementation_commit_sha: str
     files: tuple[NamedArtifactRef, ...]
 
@@ -226,13 +236,18 @@ class U7DependencyInventory(AuthorityModel):
 class U7ExperimentProfile(AuthorityModel):
     """Small governing envelope around the full executable experiment spec."""
 
-    schema_version: Literal["phase1-pairwise2-u7-experiment-profile/v1"]
+    schema_version: Literal["phase1-pairwise2-u7-experiment-profile/v2"]
     task_id: Literal["lift.pairwise2_118house"] = TASK_ID
     implementation_commit_sha: str
     spec_commit_sha: str
     spec_path: str = Field(min_length=1)
     spec_file_sha256: str
     spec_semantic_sha256: str
+    prereg_path: str = Field(min_length=1)
+    prereg_commit_sha: str
+    prereg_file_sha256: str
+    schedule_path: str = Field(min_length=1)
+    schedule_file_sha256: str
     predecessor_evidence_commit_sha: Literal[U6_EVIDENCE_COMMIT_SHA]
     predecessor_root_sha256: Literal[U6_ROOT_SHA256]
     predecessor_manifest_sha256: Literal[U6_MANIFEST_SHA256]
@@ -248,12 +263,17 @@ class U7ExperimentProfile(AuthorityModel):
     analysis_only: Literal[True] = True
     claim_eligible: Literal[False] = False
 
-    @field_validator("implementation_commit_sha", "spec_commit_sha")
+    @field_validator("implementation_commit_sha", "spec_commit_sha", "prereg_commit_sha")
     @classmethod
     def _commits(cls, value: str):
         return _commit(value, "U7 profile commit identity")
 
-    @field_validator("spec_file_sha256", "spec_semantic_sha256")
+    @field_validator(
+        "spec_file_sha256",
+        "spec_semantic_sha256",
+        "prereg_file_sha256",
+        "schedule_file_sha256",
+    )
     @classmethod
     def _hashes(cls, value: str):
         return _digest(value, "U7 profile spec identity")
@@ -285,15 +305,19 @@ class U7MutationReport(AuthorityModel):
 
 
 class U7EvidenceManifest(AuthorityModel):
-    schema_version: Literal["phase1-pairwise2-u7-experiment-contract-evidence/v1"]
+    schema_version: Literal["phase1-pairwise2-u7-experiment-contract-evidence/v2"]
     task_id: Literal["lift.pairwise2_118house"] = TASK_ID
     implementation_commit_sha: str
     spec_commit_sha: str
     profile_commit_sha: str
     spec_path: str = Field(min_length=1)
     profile_path: str = Field(min_length=1)
+    prereg_path: str = Field(min_length=1)
+    schedule_path: str = Field(min_length=1)
     spec: ArtifactRef
     profile: ArtifactRef
+    prereg: ArtifactRef
+    schedule: ArtifactRef
     compiled_plan: ArtifactRef
     claim_mapping: ArtifactRef
     mutation_report: ArtifactRef
@@ -326,7 +350,7 @@ class U7EvidenceManifest(AuthorityModel):
 
 
 class U7EvidenceRoot(AuthorityModel):
-    schema_version: Literal["phase1-pairwise2-u7-experiment-contract-root/v1"]
+    schema_version: Literal["phase1-pairwise2-u7-experiment-contract-root/v2"]
     task_id: Literal["lift.pairwise2_118house"] = TASK_ID
     evidence_manifest: ArtifactRef
     predecessor: U6PredecessorDescriptor
@@ -497,18 +521,25 @@ def build_u7_dependency_inventory(
     for relative in U7_DEPENDENCY_PATHS:
         committed = git_show(repo, implementation_commit_sha, relative)
         current = (repo / relative).read_bytes()
-        if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
+        if committed != current:
             raise U7ContractError(
                 f"U7 runtime dependency {relative} differs from implementation commit"
             )
+        media_type = (
+            "text/x-python"
+            if relative.endswith(".py")
+            else "application/toml"
+            if relative.endswith(".toml") or relative == "uv.lock"
+            else "text/plain"
+        )
         files.append(
             NamedArtifactRef(
                 name=relative,
-                artifact=store.put_bytes(committed, media_type="text/x-python"),
+                artifact=store.put_bytes(committed, media_type=media_type),
             )
         )
     return U7DependencyInventory(
-        schema_version="phase1-pairwise2-u7-dependencies/v1",
+        schema_version="phase1-pairwise2-u7-dependencies/v2",
         implementation_commit_sha=implementation_commit_sha,
         files=tuple(files),
     )
@@ -523,7 +554,7 @@ def verify_u7_dependencies(
         current = (repo / item.name).read_bytes()
         if adopted != committed:
             raise U7ContractError(f"U7 dependency {item.name} is substituted")
-        if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
+        if committed != current:
             raise U7ContractError(
                 f"U7 runtime dependency {item.name} differs from implementation commit"
             )
@@ -533,14 +564,21 @@ def verify_u7_commit_order(
     repo: Path,
     implementation_commit_sha: str,
     spec_commit_sha: str,
+    prereg_commit_sha: str,
     profile_commit_sha: str,
     evidence_commit_sha: str = "HEAD",
 ) -> None:
-    for value in (implementation_commit_sha, spec_commit_sha, profile_commit_sha):
+    for value in (
+        implementation_commit_sha,
+        spec_commit_sha,
+        prereg_commit_sha,
+        profile_commit_sha,
+    ):
         _commit(value, "U7 commit")
     verify_ancestor(repo, U6_EVIDENCE_COMMIT_SHA, implementation_commit_sha)
     verify_ancestor(repo, implementation_commit_sha, spec_commit_sha)
-    verify_ancestor(repo, spec_commit_sha, profile_commit_sha)
+    verify_ancestor(repo, spec_commit_sha, prereg_commit_sha)
+    verify_ancestor(repo, prereg_commit_sha, profile_commit_sha)
     verify_ancestor(repo, profile_commit_sha, evidence_commit_sha)
 
 
@@ -659,24 +697,22 @@ def build_u7_evidence(
 ) -> BuiltU7Evidence:
     repo = repo.resolve()
     predecessor = verify_historical_u6_predecessor(repo)
-    verify_u7_commit_order(
-        repo,
-        implementation_commit_sha,
-        spec_commit_sha,
-        profile_commit_sha,
-        evidence_commit_sha,
-    )
     spec_bytes = git_show(repo, spec_commit_sha, spec_path)
     profile_bytes = git_show(repo, profile_commit_sha, profile_path)
     current_spec = (repo / spec_path).read_bytes()
     current_profile = (repo / profile_path).read_bytes()
-    if current_spec.replace(b"\r\n", b"\n") != spec_bytes.replace(b"\r\n", b"\n"):
+    if current_spec != spec_bytes:
         raise U7ContractError("U7 spec differs from its governing commit")
-    if current_profile.replace(b"\r\n", b"\n") != profile_bytes.replace(b"\r\n", b"\n"):
+    if current_profile != profile_bytes:
         raise U7ContractError("U7 profile differs from its governing commit")
     # A committed byte blob is not enough: parse both governing documents through their
     # strict schemas and require their canonical representation.
-    from .experiment_spec import BASE_MODEL_ID, Round6ExperimentSpec, compile_round6_plan
+    from .experiment_spec import (
+        BASE_MODEL_ID,
+        Round6ExperimentSpec,
+        authenticate_experiment_authority,
+        compile_round6_plan,
+    )
 
     spec = Round6ExperimentSpec.model_validate_json(spec_bytes)
     if spec_bytes != canonical_document_bytes(spec):
@@ -684,20 +720,45 @@ def build_u7_evidence(
     profile = U7ExperimentProfile.model_validate_json(profile_bytes)
     if profile_bytes != canonical_document_bytes(profile):
         raise U7ContractError("U7 experiment profile is not canonical")
+    verify_u7_commit_order(
+        repo,
+        implementation_commit_sha,
+        spec_commit_sha,
+        profile.prereg_commit_sha,
+        profile_commit_sha,
+        evidence_commit_sha,
+    )
+    authenticated_spec, authenticated_spec_bytes, schedule_bytes, authority = (
+        authenticate_experiment_authority(
+            repo,
+            governing_spec_commit_sha=spec_commit_sha,
+            governing_spec_path=spec_path,
+        )
+    )
+    prereg_bytes = git_show(repo, profile.prereg_commit_sha, profile.prereg_path)
+    current_prereg = (repo / profile.prereg_path).read_bytes()
+    if current_prereg != prereg_bytes:
+        raise U7ContractError("U7 preregistration differs from its governing commit")
+    if authenticated_spec != spec or authenticated_spec_bytes != spec_bytes:
+        raise U7ContractError("U7 authenticated spec differs from the evidence spec")
     if (
         profile.implementation_commit_sha != implementation_commit_sha
         or profile.spec_commit_sha != spec_commit_sha
         or profile.spec_path != spec_path
         or profile.spec_file_sha256 != sha256_bytes(spec_bytes)
         or profile.spec_semantic_sha256 != spec.digest()
+        or profile.prereg_file_sha256 != sha256_bytes(prereg_bytes)
+        or profile.schedule_path != spec.randomization.schedule.path
+        or profile.schedule_file_sha256 != sha256_bytes(schedule_bytes)
         or profile.blockers != predecessor.blockers
     ):
         raise U7ContractError("U7 profile differs from its spec, implementation, or predecessor")
     compiled_plan = compile_round6_plan(
         spec,
+        schedule_payload=schedule_bytes,
+        authority=authority,
         base_model_id=BASE_MODEL_ID,
         adapter_binding=None,
-        expected_spec_sha256=profile.spec_semantic_sha256,
     )
     if compiled_plan.runnable or compiled_plan.claim_eligible:
         raise U7ContractError("U7 compiler produced a runnable or claim-eligible plan")
@@ -713,14 +774,18 @@ def build_u7_evidence(
         spec_bytes=spec_bytes,
     )
     manifest = U7EvidenceManifest(
-        schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v1",
+        schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v2",
         implementation_commit_sha=implementation_commit_sha,
         spec_commit_sha=spec_commit_sha,
         profile_commit_sha=profile_commit_sha,
         spec_path=spec_path,
         profile_path=profile_path,
+        prereg_path=profile.prereg_path,
+        schedule_path=spec.randomization.schedule.path,
         spec=store.put_bytes(spec_bytes),
         profile=store.put_bytes(profile_bytes),
+        prereg=store.put_bytes(prereg_bytes),
+        schedule=store.put_bytes(schedule_bytes),
         compiled_plan=_stored_document(store, compiled_plan),
         claim_mapping=_stored_document(store, spec.claim_license),
         mutation_report=_stored_document(store, mutation_report),
@@ -731,7 +796,7 @@ def build_u7_evidence(
     )
     manifest_ref = _stored_document(store, manifest)
     root = U7EvidenceRoot(
-        schema_version="phase1-pairwise2-u7-experiment-contract-root/v1",
+        schema_version="phase1-pairwise2-u7-experiment-contract-root/v2",
         evidence_manifest=manifest_ref,
         predecessor=predecessor,
         blockers=U7_BLOCKERS,

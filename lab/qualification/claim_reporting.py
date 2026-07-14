@@ -12,9 +12,9 @@ from .admission import (
     enforce_admission,
     snapshot_input_artifacts,
 )
-from .canonical import sha256_digest
+from .canonical import sha256_bytes, sha256_digest
 from .models import ExecutionMode
-from .reporting import LicensedAnalysisEnvelope
+from .reporting import LicensedAnalysisEnvelope, verify_claim_eligibility_receipt
 from .store import atomic_write
 
 
@@ -24,8 +24,10 @@ def publish_claim(
     claim_license: dict,
     admission_controller=None,
     admission_decision=None,
+    analysis_admission_controller=None,
+    analysis_admission_decision=None,
 ) -> dict:
-    """Publish only the exact claim licensed by an admitted production analysis artifact."""
+    """Publish an exact claim only after independently re-deriving analysis eligibility."""
     decision = enforce_admission(
         admission_controller,
         admission_decision,
@@ -50,6 +52,18 @@ def publish_claim(
         raise AdmissionDeniedError(
             "claim input lacks positive exact eligibility provenance"
         ) from exc
+    verified_receipt = verify_claim_eligibility_receipt(
+        envelope.eligibility_receipt,
+        admission_controller=analysis_admission_controller,
+        admission_decision=analysis_admission_decision,
+    )
+    if (
+        Path(analysis_admission_controller.workspace_root).resolve()
+        != Path(admission_controller.workspace_root).resolve()
+    ):
+        raise AdmissionDeniedError("analysis and claim admissions use different workspaces")
+    if envelope.analysis_admission_digest != analysis_admission_decision.authorization_digest:
+        raise AdmissionDeniedError("analysis envelope does not bind its exact analysis admission")
     if analysis.get("run_id") != request.run_id:
         raise AdmissionDeniedError("claim and analysis run identities disagree")
     if analysis.get("experiment_spec_hash") != request.experiment_spec_hash:
@@ -68,9 +82,12 @@ def publish_claim(
         "schema_version": "licensed-claim/v1",
         "run_id": request.run_id,
         "experiment_spec_hash": request.experiment_spec_hash,
+        "execution_environment_sha256": envelope.execution_environment_sha256,
         "execution_mode": ExecutionMode.PRODUCTION.value,
         "claim_license": claim_license,
-        "source_analysis_sha256": request.input_artifacts[0].sha256,
+        "source_analysis_sha256": sha256_bytes(payloads[analysis_path.resolve()]),
+        "analysis_admission_digest": envelope.analysis_admission_digest,
+        "eligibility_receipt_sha256": sha256_digest(verified_receipt),
         "claim_admission_digest": decision.authorization_digest,
     }
     report["claim_payload_sha256"] = sha256_digest(report)

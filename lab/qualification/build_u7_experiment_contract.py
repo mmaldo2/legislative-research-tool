@@ -12,6 +12,7 @@ from .u7_experiment_contract import build_u7_evidence, canonical_document_bytes
 from .verify_u7_experiment_contract import (
     create_u7_delta_bundle,
     restore_u7_delta_bundle,
+    verify_u7_evidence_root,
 )
 
 
@@ -46,6 +47,12 @@ def build_and_write_u7_evidence(
     with tempfile.TemporaryDirectory() as raw:
         clean_store = LocalAuthorityStore(Path(raw) / "store")
         restore_u7_delta_bundle(bundle_path, clean_store, root_path)
+        verify_u7_evidence_root(
+            root_path,
+            clean_store,
+            repo=repo,
+            evidence_commit_sha=evidence_commit_sha,
+        )
     return sha256_bytes(root_bytes), sha256_bytes(bundle_path.read_bytes())
 
 

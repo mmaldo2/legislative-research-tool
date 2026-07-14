@@ -51,9 +51,7 @@ EXPIRES_AT = "2026-08-10T00:00:00Z"
 
 def _draft_request(tmp_path, *, purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE, external=False):
     registry = QualificationRegistry(tmp_path / "registry")
-    events = bootstrap_draft_portfolio(
-        registry, actor="test", timestamp="2026-07-10T00:00:00Z"
-    )
+    events = bootstrap_draft_portfolio(registry, actor="test", timestamp="2026-07-10T00:00:00Z")
     event = next(item for item in events if item.component.kind == ComponentKind.TASK)
     task = event.component
     request = AdmissionRequest(
@@ -171,8 +169,17 @@ def _public_key_bytes(private: Ed25519PrivateKey) -> bytes:
     )
 
 
-def _trusted_production_setup(tmp_path, *, qualify=True):
+def _trusted_production_setup(tmp_path, *, qualify=True, spec_schema="experiment-spec/v1"):
     """Build authority using the same typed evidence/signature path as production."""
+    spec_payload = canonical_json_bytes({"schema_version": spec_schema})
+    spec_path = tmp_path / "experiment-spec.json"
+    spec_path.parent.mkdir(parents=True, exist_ok=True)
+    spec_path.write_bytes(spec_payload)
+    spec_ref = ArtifactRef(
+        uri="experiment-spec.json",
+        sha256=sha256_bytes(spec_payload),
+        size_bytes=len(spec_payload),
+    )
     registry = QualificationRegistry(tmp_path / "trusted-registry")
     components = {
         ComponentKind.BACKEND: ComponentIdentity(
@@ -386,9 +393,10 @@ def _trusted_production_setup(tmp_path, *, qualify=True):
         components=requested_components,
         output_namespace="lab/runs/r6-qualified",
         external_interaction=True,
-        experiment_spec_hash="a" * 64,
+        experiment_spec_hash=spec_ref.sha256,
         spec_committed=True,
         repository_clean=True,
+        input_artifacts=(spec_ref,),
         trusted_heads=trusted_heads,
         trust_policy_sha256=trust_ref.sha256,
         run_id="r6-qualified",
@@ -398,10 +406,23 @@ def _trusted_production_setup(tmp_path, *, qualify=True):
         clock=lambda: NOW,
         trusted_heads=trusted_heads,
         pinned_trust_policy_sha256=trust_ref.sha256,
-        allowed_spec_hashes=("a" * 64,),
+        allowed_spec_hashes=(spec_ref.sha256,),
         repository_clean_check=lambda: True,
+        workspace_root=tmp_path,
     )
     return controller, request, components, records, events
+
+
+def test_paid_evaluation_rejects_u7_draft_contract_before_external_work(tmp_path):
+    controller, request, *_ = _trusted_production_setup(
+        tmp_path, spec_schema="round6-experiment-contract/u7r2"
+    )
+    calls: list[str] = []
+
+    with pytest.raises(AdmissionDeniedError, match="U8/U9 successor promotion"):
+        controller.authorize(request)
+
+    assert calls == []
 
 
 def _signed_production_setup(tmp_path, monkeypatch, *, qualify=True):
@@ -440,7 +461,12 @@ def _signed_production_setup(tmp_path, monkeypatch, *, qualify=True):
         sha256=sha256_bytes(spec.read_bytes()),
         size_bytes=spec.stat().st_size,
     )
-    request = request.model_copy(update={"experiment_spec_hash": spec_ref.sha256})
+    request = request.model_copy(
+        update={
+            "experiment_spec_hash": spec_ref.sha256,
+            "input_artifacts": (spec_ref,),
+        }
+    )
     authority_dir = tmp_path / "external-authority"
     authority_dir.mkdir()
     request_path = authority_dir / "admission-request-v1.json"
@@ -516,9 +542,12 @@ def test_signed_controller_authority_fields_cannot_be_retargeted(tmp_path, monke
     with pytest.raises(AttributeError, match="immutable"):
         controller.clock = lambda: EVIDENCE_AT
 
-    assert enforce_admission(
-        controller, decision, purpose=AdmissionPurpose.PAID_EVALUATION
-    ).authorization_digest == decision.authorization_digest
+    assert (
+        enforce_admission(
+            controller, decision, purpose=AdmissionPurpose.PAID_EVALUATION
+        ).authorization_digest
+        == decision.authorization_digest
+    )
 
 
 def test_runtime_identity_must_match_signed_component_names(tmp_path, monkeypatch):
@@ -606,9 +635,7 @@ def test_stale_trusted_head_or_record_denies_paid_admission(tmp_path, stale_part
     task = components[ComponentKind.TASK]
     if stale_part == "head":
         trusted = tuple(
-            item.model_copy(update={"event_hash": "0" * 64})
-            if item.component == task
-            else item
+            item.model_copy(update={"event_hash": "0" * 64}) if item.component == task else item
             for item in request.trusted_heads
         )
         stale_request = request.model_copy(update={"trusted_heads": trusted})
@@ -784,9 +811,7 @@ def test_signed_draft_checkpoint_allows_diagnostic_but_not_production(tmp_path, 
         controller.authorize(production)
 
 
-def test_signed_revalidation_rejects_expiry_and_git_head_after_authorization(
-    tmp_path, monkeypatch
-):
+def test_signed_revalidation_rejects_expiry_and_git_head_after_authorization(tmp_path, monkeypatch):
     from lab.qualification import production_authority
 
     controller, request, *_rest = _signed_production_setup(tmp_path / "expiry", monkeypatch)

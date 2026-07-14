@@ -10,13 +10,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import re
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 
 from .canonical import sha256_bytes, sha256_digest
-from .models import AuthorityModel, validate_utc_timestamp
+from .models import ArtifactRef, AuthorityModel, validate_utc_timestamp
 
 U8_BLOCKER = "external_adapter_lineage_completeness_unverified"
 U9_BLOCKER = "independent_reviewer_approvals_missing"
@@ -48,6 +53,65 @@ _OVERLAP_AXES = (
     "real_member_tuple",
     "vote_event_id",
 )
+_CACHE_KEY_FIELDS = (
+    "source_snapshot_sha256",
+    "tool_schema_sha256",
+    "tool_implementation_sha256",
+    "tool_executor_sha256",
+    "observation_encoding_sha256",
+    "function_name",
+    "canonical_arguments_sha256",
+)
+ROUND6_RUNTIME_DEPENDENCY_PATHS = tuple(
+    sorted(
+        (
+            "pyproject.toml",
+            "uv.lock",
+            "lab/ablation.py",
+            "lab/graders.py",
+            "lab/grounding.py",
+            "lab/harness.py",
+            "lab/harness_frame.py",
+            "lab/harness_mechanisms.py",
+            "lab/manifest.py",
+            "lab/openmodel_driver.py",
+            "lab/scoring.py",
+            "lab/solvers.py",
+            "lab/trace.py",
+            "lab/qualification/admission.py",
+            "lab/qualification/canonical.py",
+            "lab/qualification/claim_reporting.py",
+            "lab/qualification/experiment_spec.py",
+            "lab/qualification/health.py",
+            "lab/qualification/models.py",
+            "lab/qualification/outcomes.py",
+            "lab/qualification/registry.py",
+            "lab/qualification/replay.py",
+            "lab/qualification/reporting.py",
+            "lab/qualification/round6_analysis.py",
+            "lab/qualification/round6_execution.py",
+            "lab/qualification/store.py",
+        )
+    )
+)
+
+
+def _canonical_document_bytes(value: object) -> bytes:
+    if isinstance(value, AuthorityModel):
+        value = value.model_dump(mode="json", exclude_none=False)
+    return (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
+
+
+def _full_sha(value: str, label: str) -> str:
+    if not _SHA256.fullmatch(value):
+        raise ValueError(f"{label} must be a full lowercase SHA-256")
+    return value
+
+
+def _full_commit(value: str, label: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise ValueError(f"{label} must be a full lowercase Git commit")
+    return value
 
 
 class IdentityPin(AuthorityModel):
@@ -61,6 +125,56 @@ class IdentityPin(AuthorityModel):
         if not _SHA256.fullmatch(value):
             raise ValueError("identity pins require full lowercase SHA-256")
         return value
+
+
+class RuntimeDependencyPin(AuthorityModel):
+    path: str = Field(min_length=1)
+    sha256: str
+    size_bytes: int = Field(gt=0)
+
+    @field_validator("path")
+    @classmethod
+    def _local_path(cls, value: str) -> str:
+        path = PurePosixPath(value)
+        if value != path.as_posix() or path.is_absolute() or ".." in path.parts or ":" in value:
+            raise ValueError("runtime dependency path must be normalized and repository-relative")
+        return value
+
+    @field_validator("sha256")
+    @classmethod
+    def _hash(cls, value: str) -> str:
+        return _full_sha(value, "runtime dependency")
+
+
+class RuntimeDependencyContract(AuthorityModel):
+    """Frozen load-bearing code/lock identities interpreted by the future executor."""
+
+    implementation_commit_sha: str
+    implementation_tree_sha: str
+    python_requires: Literal[">=3.12"] = ">=3.12"
+    dependencies: tuple[RuntimeDependencyPin, ...]
+    dependency_set_sha256: str
+    frozen_source_only: Literal[True] = True
+    live_database_rows_permitted: Literal[False] = False
+
+    @field_validator("implementation_commit_sha", "implementation_tree_sha")
+    @classmethod
+    def _commits(cls, value: str) -> str:
+        return _full_commit(value, "runtime implementation identity")
+
+    @field_validator("dependency_set_sha256")
+    @classmethod
+    def _set_hash(cls, value: str) -> str:
+        return _full_sha(value, "runtime dependency set")
+
+    @model_validator(mode="after")
+    def _exact_dependency_set(self) -> RuntimeDependencyContract:
+        paths = tuple(item.path for item in self.dependencies)
+        if paths != ROUND6_RUNTIME_DEPENDENCY_PATHS:
+            raise ValueError("runtime dependency population is partial, reordered, or substituted")
+        if self.dependency_set_sha256 != sha256_digest(self.dependencies):
+            raise ValueError("runtime dependency-set digest differs from exact pinned files")
+        return self
 
 
 class PopulationContract(AuthorityModel):
@@ -109,6 +223,8 @@ class ToolSurfaceContract(AuthorityModel):
     tool_schema_sha256: str
     observation_encoding_sha256: str
     harness_apparatus_sha256: str
+    tool_implementation_sha256: str
+    tool_executor_sha256: str
     verify_retry_enabled: Literal[True] = True
     verify_retry_policy: Literal["pair_scope_freshpath_max_2"] = "pair_scope_freshpath_max_2"
     max_rejections: Literal[2] = 2
@@ -117,7 +233,11 @@ class ToolSurfaceContract(AuthorityModel):
     timeout_seconds: int = Field(gt=0)
 
     @field_validator(
-        "tool_schema_sha256", "observation_encoding_sha256", "harness_apparatus_sha256"
+        "tool_schema_sha256",
+        "observation_encoding_sha256",
+        "harness_apparatus_sha256",
+        "tool_implementation_sha256",
+        "tool_executor_sha256",
     )
     @classmethod
     def _full_hash(cls, value: str) -> str:
@@ -141,12 +261,42 @@ class FactorialCell(AuthorityModel):
         return value
 
 
+class CellCoefficient(AuthorityModel):
+    cell_id: Literal["A", "B", "C", "D"]
+    coefficient: Literal[-1, 1]
+
+
 class ContrastContract(AuthorityModel):
     name: str = Field(min_length=1)
-    treatment_cell: Literal["A", "B", "C", "D"]
-    control_cell: Literal["A", "B", "C", "D"]
+    coefficients: tuple[CellCoefficient, ...]
     role: Literal["primary", "secondary"]
+    estimator: Literal[
+        "paired_instance_mean_difference",
+        "paired_instance_difference_in_differences",
+    ]
+    test: Literal[
+        "mcnemar_exact_one_sided",
+        "mcnemar_exact_two_sided",
+        "paired_sign_flip_exact_two_sided",
+    ]
+    direction: Literal["greater", "two_sided"]
     isolated_effect: bool
+
+    @model_validator(mode="after")
+    def _valid_linear_contrast(self) -> ContrastContract:
+        cells = tuple(item.cell_id for item in self.coefficients)
+        if len(cells) != len(set(cells)):
+            raise ValueError("contrast cells must be unique")
+        if sum(item.coefficient for item in self.coefficients) != 0:
+            raise ValueError("contrast coefficients must sum to zero")
+        if self.estimator == "paired_instance_difference_in_differences":
+            expected = (("A", 1), ("B", -1), ("C", -1), ("D", 1))
+            observed = tuple((item.cell_id, item.coefficient) for item in self.coefficients)
+            if observed != expected or self.test != "paired_sign_flip_exact_two_sided":
+                raise ValueError("factorial interaction must be the exact A-B-C+D contrast")
+        elif len(self.coefficients) != 2:
+            raise ValueError("paired mean differences require exactly two cells")
+        return self
 
 
 class EndpointContract(AuthorityModel):
@@ -174,11 +324,43 @@ class HistoricalEvidencePolicy(AuthorityModel):
     retry_to_pass_permitted: Literal[False] = False
 
 
+class ExposureAxisPolicy(AuthorityModel):
+    axis: Literal[
+        "model_visible_member_id",
+        "vote_event_id",
+        "supervised_target_member_id",
+        "unordered_pair_construction",
+        "normalized_prompt",
+        "pair_bound_gold",
+        "fictional_component",
+    ]
+    policy: Literal["permitted_and_enumerated", "forbidden_zero"]
+
+
 class ExposureContract(AuthorityModel):
-    selected_population_training_overlap_permitted: Literal[False] = False
+    estimand: Literal["new_pair_constructions_over_possibly_model_visible_individual_entities"] = (
+        "new_pair_constructions_over_possibly_model_visible_individual_entities"
+    )
+    axis_policies: tuple[ExposureAxisPolicy, ...]
     confirmatory_response_reuse_permitted: Literal[False] = False
     training_exposure_manifest_required: Literal[True] = True
-    seven_axis_audit_required: Literal[True] = True
+    complete_axis_inventory_required: Literal[True] = True
+    external_lineage_completeness_required: Literal[True] = True
+
+    @model_validator(mode="after")
+    def _exact_axis_policy(self) -> ExposureContract:
+        expected = (
+            ("model_visible_member_id", "permitted_and_enumerated"),
+            ("vote_event_id", "permitted_and_enumerated"),
+            ("supervised_target_member_id", "forbidden_zero"),
+            ("unordered_pair_construction", "forbidden_zero"),
+            ("normalized_prompt", "forbidden_zero"),
+            ("pair_bound_gold", "forbidden_zero"),
+            ("fictional_component", "forbidden_zero"),
+        )
+        if tuple((item.axis, item.policy) for item in self.axis_policies) != expected:
+            raise ValueError("exposure axes must preserve U3's entity-exposed estimand")
+        return self
 
 
 class RandomizationContract(AuthorityModel):
@@ -246,13 +428,14 @@ class InterleavingCacheContract(AuthorityModel):
     response_reuse_permitted: Literal[False] = False
     training_reuse_permitted: Literal[False] = False
     cache_scope: Literal["immutable_tool_results_only"] = "immutable_tool_results_only"
-    cache_key_fields: tuple[str, str, str, str] = (
-        "source_snapshot_sha256",
-        "tool_schema_sha256",
-        "function_name",
-        "canonical_arguments_sha256",
-    )
+    cache_key_fields: tuple[str, ...] = _CACHE_KEY_FIELDS
     cache_model_outputs_permitted: Literal[False] = False
+
+    @model_validator(mode="after")
+    def _complete_cache_identity(self) -> InterleavingCacheContract:
+        if self.cache_key_fields != _CACHE_KEY_FIELDS:
+            raise ValueError("immutable observation cache key omits load-bearing identities")
+        return self
 
 
 class ClaimLicense(AuthorityModel):
@@ -278,11 +461,23 @@ class AdapterBinding(AuthorityModel):
     immutable_weight_identity: str = Field(min_length=1)
     lineage_manifest_sha256: str
     exposure_audit_sha256: str
+    exposure_inventory_sha256: str
     lineage_complete: Literal[True] = True
     exposure_audit_passed: Literal[True] = True
-    selected_population_overlap_count: Literal[0] = 0
+    model_visible_member_overlap_count: int = Field(ge=0)
+    vote_event_overlap_count: int = Field(ge=0)
+    forbidden_supervised_target_overlap_count: Literal[0] = 0
+    forbidden_pair_construction_overlap_count: Literal[0] = 0
+    forbidden_prompt_overlap_count: Literal[0] = 0
+    forbidden_pair_bound_gold_overlap_count: Literal[0] = 0
+    forbidden_fictional_component_overlap_count: Literal[0] = 0
 
-    @field_validator("lineage_manifest_sha256", "exposure_audit_sha256")
+    @field_validator(
+        "immutable_weight_identity",
+        "lineage_manifest_sha256",
+        "exposure_audit_sha256",
+        "exposure_inventory_sha256",
+    )
     @classmethod
     def _binding_hash(cls, value: str) -> str:
         if not _SHA256.fullmatch(value):
@@ -297,16 +492,55 @@ class AdapterBinding(AuthorityModel):
         return value
 
 
+class DecodingContract(AuthorityModel):
+    max_new_tokens: Literal[2048] = 2048
+    temperature: Literal[0.7] = 0.7
+    top_p: Literal[0.95] = 0.95
+    context_limit: Literal[32768] = 32768
+    provider_explicit_seed_supported: Literal[False] = False
+    row_rng_semantics: Literal["logged_request_nonce_not_claimed_provider_seed"] = (
+        "logged_request_nonce_not_claimed_provider_seed"
+    )
+    stop_sequences_sha256: str
+
+    @field_validator("stop_sequences_sha256")
+    @classmethod
+    def _stop_hash(cls, value: str) -> str:
+        return _full_sha(value, "stop sequence identity")
+
+
+class StageContract(AuthorityModel):
+    historical_r5gate1_offline_recertification_required: Literal[True] = True
+    historical_r5gate1_statistical_weight: Literal[0] = 0
+    apparatus_smoke_required_before_confirmatory: Literal[True] = True
+    apparatus_smoke_instance_id: str = Field(min_length=1)
+    apparatus_smoke_cells: tuple[Literal["A"], Literal["B"], Literal["C"], Literal["D"]] = (
+        "A",
+        "B",
+        "C",
+        "D",
+    )
+    apparatus_smoke_statistical_weight: Literal[0] = 0
+    apparatus_smoke_cap_cents: Literal[200] = 200
+    smoke_responses_reusable_in_confirmatory: Literal[False] = False
+    confirmatory_stage_rows: Literal[444] = 444
+
+
 class Round6ExperimentSpec(AuthorityModel):
-    schema_version: Literal["round6-experiment-contract/u7r1"] = "round6-experiment-contract/u7r1"
+    schema_version: Literal["round6-experiment-contract/u7r2"] = "round6-experiment-contract/u7r2"
     status: Literal["draft"] = "draft"
     base_model_id: Literal["Qwen/Qwen3.5-4B"] = "Qwen/Qwen3.5-4B"
+    backend_id: Literal["tinker"] = "tinker"
+    database_schema_id: Literal["phase1-frozen-source-schema"] = "phase1-frozen-source-schema"
     population: PopulationContract
     cells: tuple[FactorialCell, FactorialCell, FactorialCell, FactorialCell]
     contrasts: tuple[ContrastContract, ...]
     endpoint: EndpointContract
     historical_evidence: HistoricalEvidencePolicy
     exposure: ExposureContract
+    runtime_dependencies: RuntimeDependencyContract
+    decoding: DecodingContract
+    stages: StageContract
     randomization: RandomizationContract
     retry_stopping: RetryStoppingContract
     spend: SpendContract
@@ -343,18 +577,63 @@ class Round6ExperimentSpec(AuthorityModel):
             raise ValueError("all cells must share an identical product tool surface and apparatus")
 
         expected_contrasts = (
-            ("candidate_with_scaffold_vs_base_with_scaffold", "D", "B", "primary", True),
-            ("base_scaffold_effect", "B", "A", "secondary", True),
-            ("candidate_scaffold_effect", "D", "C", "secondary", True),
-            ("candidate_without_scaffold_vs_base_without_scaffold", "C", "A", "secondary", True),
-            ("weights_by_scaffold_interaction", "D", "B", "secondary", False),
+            (
+                "candidate_with_scaffold_vs_base_with_scaffold",
+                (("B", -1), ("D", 1)),
+                "primary",
+                "paired_instance_mean_difference",
+                "mcnemar_exact_one_sided",
+                "greater",
+                True,
+            ),
+            (
+                "base_scaffold_effect",
+                (("A", -1), ("B", 1)),
+                "secondary",
+                "paired_instance_mean_difference",
+                "mcnemar_exact_two_sided",
+                "two_sided",
+                True,
+            ),
+            (
+                "candidate_scaffold_effect",
+                (("C", -1), ("D", 1)),
+                "secondary",
+                "paired_instance_mean_difference",
+                "mcnemar_exact_two_sided",
+                "two_sided",
+                True,
+            ),
+            (
+                "candidate_without_scaffold_vs_base_without_scaffold",
+                (("A", -1), ("C", 1)),
+                "secondary",
+                "paired_instance_mean_difference",
+                "mcnemar_exact_two_sided",
+                "two_sided",
+                True,
+            ),
+            (
+                "weights_by_scaffold_interaction",
+                (("A", 1), ("B", -1), ("C", -1), ("D", 1)),
+                "secondary",
+                "paired_instance_difference_in_differences",
+                "paired_sign_flip_exact_two_sided",
+                "two_sided",
+                False,
+            ),
         )
         observed_contrasts = tuple(
             (
                 item.name,
-                item.treatment_cell,
-                item.control_cell,
+                tuple(
+                    (coefficient.cell_id, coefficient.coefficient)
+                    for coefficient in item.coefficients
+                ),
                 item.role,
+                item.estimator,
+                item.test,
+                item.direction,
                 item.isolated_effect,
             )
             for item in self.contrasts
@@ -364,10 +643,19 @@ class Round6ExperimentSpec(AuthorityModel):
                 "contrast table drifted from the frozen primary and secondary estimands"
             )
         if any(
-            item.treatment_cell == "D" and item.control_cell == "A" and item.isolated_effect
+            tuple(
+                (coefficient.cell_id, coefficient.coefficient) for coefficient in item.coefficients
+            )
+            == (("A", -1), ("D", 1))
+            and item.isolated_effect
             for item in self.contrasts
         ):
             raise ValueError("D-vs-A cannot be reported as an isolated effect")
+        if (
+            self.stages.apparatus_smoke_instance_id
+            not in self.population.answerable_holdout_instance_ids
+        ):
+            raise ValueError("apparatus smoke must use a frozen nonconfirmatory holdout")
         return self
 
     def digest(self) -> str:
@@ -390,20 +678,44 @@ class CompiledCell(AuthorityModel):
 
 
 class CompiledExecutionPlan(AuthorityModel):
-    schema_version: Literal["round6-compiled-plan/u7r1"] = "round6-compiled-plan/u7r1"
+    schema_version: Literal["round6-compiled-plan/u7r2"] = "round6-compiled-plan/u7r2"
     experiment_spec_sha256: str
+    experiment_spec_file_sha256: str
+    governing_spec_commit_sha: str
+    governing_spec_path: str
+    governing_repository_tree_sha: str
+    runtime_dependency_set_sha256: str
+    schedule_sha256: str
+    schedule_entry_count: Literal[444] = 444
+    decoding_sha256: str
     status: Literal["draft"] = "draft"
     runnable: Literal[False] = False
     claim_eligible: Literal[False] = False
     cells: tuple[CompiledCell, CompiledCell, CompiledCell, CompiledCell]
     blockers: tuple[str, ...]
 
-    @field_validator("experiment_spec_sha256")
+    @field_validator(
+        "experiment_spec_sha256",
+        "experiment_spec_file_sha256",
+        "runtime_dependency_set_sha256",
+        "schedule_sha256",
+        "decoding_sha256",
+    )
     @classmethod
     def _spec_hash(cls, value: str) -> str:
         if not _SHA256.fullmatch(value):
             raise ValueError("experiment spec identity must be a SHA-256")
         return value
+
+    @field_validator("governing_spec_commit_sha")
+    @classmethod
+    def _governing_commit(cls, value: str) -> str:
+        return _full_commit(value, "governing spec commit")
+
+    @field_validator("governing_repository_tree_sha")
+    @classmethod
+    def _governing_tree(cls, value: str) -> str:
+        return _full_commit(value, "governing repository tree")
 
     @model_validator(mode="after")
     def _blocked_until_later_units(self) -> CompiledExecutionPlan:
@@ -411,6 +723,147 @@ class CompiledExecutionPlan(AuthorityModel):
             raise ValueError("U7 plans must preserve the U9 independent-approval blocker")
         if tuple(sorted(set(self.blockers))) != self.blockers:
             raise ValueError("plan blockers must be sorted and unique")
+        return self
+
+
+class CounterbalancedScheduleProtocol(AuthorityModel):
+    schema_version: Literal["round6-counterbalanced-schedule/u7r2"] = (
+        "round6-counterbalanced-schedule/u7r2"
+    )
+    seed: Literal[8675309] = 8675309
+    block_order: Literal["ascending_sha256(seed|population_kind|candidate_id|repetition)"] = (
+        "ascending_sha256(seed|population_kind|candidate_id|repetition)"
+    )
+    cell_orders: tuple[
+        tuple[Literal["A"], Literal["B"], Literal["C"], Literal["D"]],
+        tuple[Literal["D"], Literal["C"], Literal["B"], Literal["A"]],
+        tuple[Literal["C"], Literal["D"], Literal["A"], Literal["B"]],
+        tuple[Literal["B"], Literal["A"], Literal["D"], Literal["C"]],
+    ] = (("A", "B", "C", "D"), ("D", "C", "B", "A"), ("C", "D", "A", "B"), ("B", "A", "D", "C"))
+    row_rng: Literal["sha256(seed|cell|population_kind|candidate_id|repetition)"] = (
+        "sha256(seed|cell|population_kind|candidate_id|repetition)"
+    )
+    request_context_isolation: Literal[True] = True
+
+
+class AuthenticatedSpecAuthority(AuthorityModel):
+    schema_version: Literal["round6-authenticated-spec-authority/u7r2"] = (
+        "round6-authenticated-spec-authority/u7r2"
+    )
+    governing_spec_commit_sha: str
+    governing_commit_timestamp: str
+    governing_spec_path: str
+    experiment_spec_file_sha256: str
+    experiment_spec_semantic_sha256: str
+    schedule_path: str
+    schedule_sha256: str
+    repository_tree_sha: str
+
+    _timestamp = field_validator("governing_commit_timestamp")(validate_utc_timestamp)
+
+    @field_validator("governing_spec_commit_sha")
+    @classmethod
+    def _commit(cls, value: str) -> str:
+        return _full_commit(value, "governing spec commit")
+
+    @field_validator("repository_tree_sha")
+    @classmethod
+    def _tree(cls, value: str) -> str:
+        return _full_commit(value, "governing repository tree")
+
+    @field_validator(
+        "experiment_spec_file_sha256",
+        "experiment_spec_semantic_sha256",
+        "schedule_sha256",
+    )
+    @classmethod
+    def _hashes(cls, value: str) -> str:
+        return _full_sha(value, "authenticated authority identity")
+
+
+class ExternalRuntimeBinding(AuthorityModel):
+    """Content-addressed evidence for a value that Git alone cannot establish."""
+
+    kind: Literal["base_model_weights", "backend_service", "database_schema"]
+    logical_id: str = Field(min_length=1)
+    immutable_identity_sha256: str
+    evidence: ArtifactRef
+    observed_at: str
+
+    _observed_time = field_validator("observed_at")(validate_utc_timestamp)
+
+    @field_validator("immutable_identity_sha256")
+    @classmethod
+    def _immutable_hash(cls, value: str) -> str:
+        return _full_sha(value, "external runtime identity")
+
+    @model_validator(mode="after")
+    def _complete_evidence(self) -> ExternalRuntimeBinding:
+        if self.evidence.size_bytes is None or self.evidence.size_bytes <= 0:
+            raise ValueError("external runtime binding requires nonempty evidence")
+        return self
+
+
+class ExecutionEnvironmentClosure(AuthorityModel):
+    """Trusted launch-time closure carried unchanged through execution and analysis."""
+
+    schema_version: Literal["round6-execution-environment/u7r2"] = (
+        "round6-execution-environment/u7r2"
+    )
+    experiment_spec_sha256: str
+    governing_spec_commit_sha: str
+    governing_repository_tree_sha: str
+    executing_head_sha: str
+    executing_tree_sha: str
+    implementation_commit_sha: str
+    runtime_dependency_set_sha256: str
+    python_runtime: str = Field(min_length=1)
+    source_snapshot: ArtifactRef
+    base_model: ExternalRuntimeBinding
+    backend_service: ExternalRuntimeBinding
+    database_schema: ExternalRuntimeBinding
+    adapter_binding_sha256: str
+    verified_at: str
+    closure_sha256: str
+
+    _verified_time = field_validator("verified_at")(validate_utc_timestamp)
+
+    @field_validator(
+        "experiment_spec_sha256",
+        "runtime_dependency_set_sha256",
+        "adapter_binding_sha256",
+        "closure_sha256",
+    )
+    @classmethod
+    def _closure_hashes(cls, value: str) -> str:
+        return _full_sha(value, "execution environment identity")
+
+    @field_validator(
+        "governing_spec_commit_sha",
+        "governing_repository_tree_sha",
+        "executing_head_sha",
+        "executing_tree_sha",
+        "implementation_commit_sha",
+    )
+    @classmethod
+    def _git_identities(cls, value: str) -> str:
+        return _full_commit(value, "execution environment Git identity")
+
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"closure_sha256"}))
+
+    @model_validator(mode="after")
+    def _self_authenticating(self) -> ExecutionEnvironmentClosure:
+        if self.closure_sha256 != self.compute_digest():
+            raise ValueError("execution environment closure self-digest mismatch")
+        if self.source_snapshot.size_bytes is None or self.source_snapshot.size_bytes <= 0:
+            raise ValueError("execution environment omits the frozen source snapshot")
+        if self.base_model.kind != "base_model_weights":
+            raise ValueError("base-model runtime evidence role was substituted")
+        if self.backend_service.kind != "backend_service":
+            raise ValueError("backend-service runtime evidence role was substituted")
+        if self.database_schema.kind != "database_schema":
+            raise ValueError("database-schema runtime evidence role was substituted")
         return self
 
 
@@ -430,8 +883,83 @@ class ScheduleEntry(AuthorityModel):
         return value
 
 
-def compile_counterbalanced_schedule(spec: Round6ExperimentSpec) -> tuple[ScheduleEntry, ...]:
-    """Compile the immutable 444-request Latin-counterbalanced execution schedule."""
+class RequestEnvelopeIdentity(AuthorityModel):
+    schema_version: Literal["round6-request-envelope/u7r2"] = "round6-request-envelope/u7r2"
+    schedule_position: int = Field(ge=0)
+    cell_id: Literal["A", "B", "C", "D"]
+    population_kind: Literal["answerable", "ambiguity_twin"]
+    instance_id: str = Field(min_length=1)
+    repetition: int = Field(ge=0, le=2)
+    request_nonce_sha256: str
+    prompt_record_sha256: str
+    prompt_sha256: str
+    params_sha256: str
+    gold_sha256: str
+    model_identity: str = Field(min_length=1)
+    adapter_binding_sha256: str | None
+    backend_identity: str = Field(min_length=1)
+    service_version_sha256: str
+    execution_environment_sha256: str
+    harness_config_sha256: str
+    tool_surface_sha256: str
+    tool_schema_sha256: str
+    tool_implementation_sha256: str
+    tool_executor_sha256: str
+    observation_encoding_sha256: str
+    decoding_sha256: str
+    request_context_isolation: Literal[True] = True
+
+    @field_validator(
+        "request_nonce_sha256",
+        "prompt_record_sha256",
+        "prompt_sha256",
+        "params_sha256",
+        "gold_sha256",
+        "service_version_sha256",
+        "execution_environment_sha256",
+        "harness_config_sha256",
+        "tool_surface_sha256",
+        "tool_schema_sha256",
+        "tool_implementation_sha256",
+        "tool_executor_sha256",
+        "observation_encoding_sha256",
+        "decoding_sha256",
+    )
+    @classmethod
+    def _full_identities(cls, value: str) -> str:
+        return _full_sha(value, "request-envelope identity")
+
+    @field_validator("adapter_binding_sha256")
+    @classmethod
+    def _optional_adapter_identity(cls, value: str | None) -> str | None:
+        return None if value is None else _full_sha(value, "adapter binding identity")
+
+    def digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json"))
+
+
+def load_counterbalanced_schedule_protocol(
+    spec: Round6ExperimentSpec, schedule_payload: bytes
+) -> CounterbalancedScheduleProtocol:
+    """Authenticate and parse the schedule bytes named by the experiment spec."""
+
+    pin = spec.randomization.schedule
+    if len(schedule_payload) != pin.size_bytes or sha256_bytes(schedule_payload) != pin.sha256:
+        raise ValueError("schedule bytes differ from the frozen identity")
+    protocol = CounterbalancedScheduleProtocol.model_validate_json(schedule_payload)
+    if schedule_payload != _canonical_document_bytes(protocol):
+        raise ValueError("schedule protocol is not canonical")
+    if protocol.seed != spec.randomization.seed:
+        raise ValueError("schedule seed differs from the experiment spec")
+    return protocol
+
+
+def compile_counterbalanced_schedule(
+    spec: Round6ExperimentSpec, schedule_payload: bytes
+) -> tuple[ScheduleEntry, ...]:
+    """Compile the immutable 444-request schedule from authenticated protocol bytes."""
+
+    protocol = load_counterbalanced_schedule_protocol(spec, schedule_payload)
 
     blocks = [
         (kind, instance_id, repetition)
@@ -442,18 +970,13 @@ def compile_counterbalanced_schedule(spec: Round6ExperimentSpec) -> tuple[Schedu
         for instance_id in identities
         for repetition in range(3)
     ]
-    seed = spec.randomization.seed
+    seed = protocol.seed
     blocks.sort(
         key=lambda item: hashlib.sha256(
             f"{seed}|{item[0]}|{item[1]}|{item[2]}".encode()
         ).hexdigest()
     )
-    cell_orders = (
-        ("A", "B", "C", "D"),
-        ("D", "C", "B", "A"),
-        ("C", "D", "A", "B"),
-        ("B", "A", "D", "C"),
-    )
+    cell_orders = protocol.cell_orders
     entries = []
     for block_index, (kind, instance_id, repetition) in enumerate(blocks):
         for cell_id in cell_orders[block_index % len(cell_orders)]:
@@ -472,6 +995,212 @@ def compile_counterbalanced_schedule(spec: Round6ExperimentSpec) -> tuple[Schedu
                 )
             )
     return tuple(entries)
+
+
+def authenticate_experiment_authority(
+    repo: Path,
+    *,
+    governing_spec_commit_sha: str,
+    governing_spec_path: str,
+) -> tuple[
+    Round6ExperimentSpec,
+    bytes,
+    bytes,
+    AuthenticatedSpecAuthority,
+]:
+    """Resolve the governing Git object and derive its timestamp; trust no caller time."""
+
+    repo = repo.resolve()
+    commit = _full_commit(governing_spec_commit_sha, "governing spec commit")
+    try:
+        resolved = subprocess.run(
+            ["git", "rev-parse", commit], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip()
+        subprocess.run(
+            ["git", "merge-base", "--is-ancestor", commit, "HEAD"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        spec_payload = subprocess.run(
+            ["git", "show", f"{commit}:{governing_spec_path}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+        commit_time = subprocess.run(
+            ["git", "show", "-s", "--format=%cI", commit],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        tree_sha = subprocess.run(
+            ["git", "rev-parse", f"{commit}^{{tree}}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot authenticate governing experiment-spec commit") from exc
+    if resolved != commit:
+        raise ValueError("governing experiment-spec commit is not exact")
+    spec = Round6ExperimentSpec.model_validate_json(spec_payload)
+    if spec_payload != _canonical_document_bytes(spec):
+        raise ValueError("committed experiment spec is not canonical")
+    schedule_path = spec.randomization.schedule.path
+    try:
+        schedule_payload = subprocess.run(
+            ["git", "show", f"{commit}:{schedule_path}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot authenticate committed schedule protocol") from exc
+    load_counterbalanced_schedule_protocol(spec, schedule_payload)
+    current_spec = (repo / governing_spec_path).read_bytes()
+    current_schedule = (repo / schedule_path).read_bytes()
+    if current_spec != spec_payload or current_schedule != schedule_payload:
+        raise ValueError("runtime spec or schedule bytes differ from governing Git authority")
+    parsed_time = datetime.fromisoformat(commit_time.replace("Z", "+00:00")).astimezone(UTC)
+    authority = AuthenticatedSpecAuthority(
+        governing_spec_commit_sha=commit,
+        governing_commit_timestamp=parsed_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        governing_spec_path=governing_spec_path,
+        experiment_spec_file_sha256=sha256_bytes(spec_payload),
+        experiment_spec_semantic_sha256=spec.digest(),
+        schedule_path=schedule_path,
+        schedule_sha256=sha256_bytes(schedule_payload),
+        repository_tree_sha=tree_sha,
+    )
+    return spec, spec_payload, schedule_payload, authority
+
+
+def resolve_execution_environment(
+    repo: Path,
+    *,
+    spec: Round6ExperimentSpec,
+    authority: AuthenticatedSpecAuthority,
+    adapter_binding: AdapterBinding,
+    source_snapshot: ArtifactRef,
+    base_model: ExternalRuntimeBinding,
+    backend_service: ExternalRuntimeBinding,
+    database_schema: ExternalRuntimeBinding,
+) -> ExecutionEnvironmentClosure:
+    """Derive the launch closure from Git/runtime state plus content-addressed external proofs."""
+
+    repo = repo.resolve()
+    runtime = spec.runtime_dependencies
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        tree = subprocess.run(
+            ["git", "rev-parse", "HEAD^{tree}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        implementation_tree = subprocess.run(
+            ["git", "rev-parse", f"{runtime.implementation_commit_sha}^{{tree}}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        subprocess.run(
+            [
+                "git",
+                "merge-base",
+                "--is-ancestor",
+                runtime.implementation_commit_sha,
+                authority.governing_spec_commit_sha,
+            ],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "diff", "--quiet", "--", *ROUND6_RUNTIME_DEPENDENCY_PATHS],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "diff", "--cached", "--quiet", "--", *ROUND6_RUNTIME_DEPENDENCY_PATHS],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("execution repository or load-bearing checkout is not frozen") from exc
+    if implementation_tree != runtime.implementation_tree_sha:
+        raise ValueError("runtime implementation tree differs from the experiment contract")
+    if authority.experiment_spec_semantic_sha256 != spec.digest():
+        raise ValueError("execution environment uses a substituted spec authority")
+    for pin in runtime.dependencies:
+        try:
+            committed = subprocess.run(
+                ["git", "show", f"{runtime.implementation_commit_sha}:{pin.path}"],
+                cwd=repo,
+                check=True,
+                capture_output=True,
+            ).stdout
+            current = (repo / pin.path).read_bytes()
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise ValueError(f"cannot authenticate runtime dependency {pin.path}") from exc
+        if (
+            committed != current
+            or len(current) != pin.size_bytes
+            or sha256_bytes(current) != pin.sha256
+        ):
+            raise ValueError(f"runtime dependency {pin.path} moved after preregistration")
+    expected_source = spec.population.dataset_snapshot
+    if (
+        source_snapshot.sha256 != expected_source.sha256
+        or source_snapshot.size_bytes != expected_source.size_bytes
+    ):
+        raise ValueError("execution source snapshot differs from the frozen population")
+    if base_model.logical_id != spec.base_model_id:
+        raise ValueError("base-model weight evidence differs from the frozen model")
+    if backend_service.logical_id != spec.backend_id:
+        raise ValueError("backend-service evidence differs from the frozen backend")
+    if database_schema.logical_id != spec.database_schema_id:
+        raise ValueError("database-schema evidence differs from the frozen schema")
+    if adapter_binding.base_model_id != spec.base_model_id:
+        raise ValueError("adapter binding targets a different base model")
+    verified_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    observed = (base_model.observed_at, backend_service.observed_at, database_schema.observed_at)
+    if any(item > verified_at for item in observed):
+        raise ValueError("external runtime evidence postdates environment verification")
+    base = {
+        "schema_version": "round6-execution-environment/u7r2",
+        "experiment_spec_sha256": spec.digest(),
+        "governing_spec_commit_sha": authority.governing_spec_commit_sha,
+        "governing_repository_tree_sha": authority.repository_tree_sha,
+        "executing_head_sha": head,
+        "executing_tree_sha": tree,
+        "implementation_commit_sha": runtime.implementation_commit_sha,
+        "runtime_dependency_set_sha256": runtime.dependency_set_sha256,
+        "python_runtime": (
+            f"{platform.python_implementation()}-{platform.python_version()}|"
+            f"{sys.platform}|{platform.machine()}"
+        ),
+        "source_snapshot": source_snapshot,
+        "base_model": base_model,
+        "backend_service": backend_service,
+        "database_schema": database_schema,
+        "adapter_binding_sha256": sha256_digest(adapter_binding.model_dump(mode="json")),
+        "verified_at": verified_at,
+    }
+    return ExecutionEnvironmentClosure(**base, closure_sha256=sha256_digest(base))
 
 
 def load_frozen_confirmatory_instances(spec: Round6ExperimentSpec, prompt_inventory_payload: bytes):
@@ -527,35 +1256,148 @@ def load_frozen_confirmatory_instances(spec: Round6ExperimentSpec, prompt_invent
     return tuple(instances)
 
 
-class ExecutionBoundary(AuthorityModel):
-    run_id: str = Field(min_length=1)
-    governing_commit_sha: str
-    governing_spec_sha256: str
-    governing_commit_timestamp: str
-    first_row_timestamp: str
+def compile_request_envelopes(
+    spec: Round6ExperimentSpec,
+    *,
+    schedule_payload: bytes,
+    prompt_inventory_payload: bytes,
+    compiled_plan: CompiledExecutionPlan,
+    adapter_binding: AdapterBinding,
+    execution_environment: ExecutionEnvironmentClosure,
+) -> tuple[RequestEnvelopeIdentity, ...]:
+    """Compile every concrete request identity before the first provider interaction."""
 
-    _times = field_validator("governing_commit_timestamp", "first_row_timestamp")(
-        validate_utc_timestamp
+    if compiled_plan.experiment_spec_sha256 != spec.digest():
+        raise ValueError("compiled plan and request-envelope spec differ")
+    if (
+        compiled_plan.schedule_sha256 != spec.randomization.schedule.sha256
+        or compiled_plan.decoding_sha256 != sha256_digest(spec.decoding.model_dump(mode="json"))
+        or compiled_plan.runtime_dependency_set_sha256
+        != spec.runtime_dependencies.dependency_set_sha256
+        or execution_environment.experiment_spec_sha256 != spec.digest()
+        or execution_environment.runtime_dependency_set_sha256
+        != spec.runtime_dependencies.dependency_set_sha256
+        or execution_environment.adapter_binding_sha256
+        != sha256_digest(adapter_binding.model_dump(mode="json"))
+        or execution_environment.base_model.logical_id != spec.base_model_id
+        or execution_environment.backend_service.logical_id != spec.backend_id
+        or execution_environment.database_schema.logical_id != spec.database_schema_id
+    ):
+        raise ValueError("compiled request closure differs from the frozen execution environment")
+    schedule = compile_counterbalanced_schedule(spec, schedule_payload)
+    if len(schedule) != compiled_plan.schedule_entry_count:
+        raise ValueError("compiled plan and schedule cardinality differ")
+    load_frozen_confirmatory_instances(spec, prompt_inventory_payload)
+    raw_rows = json.loads(prompt_inventory_payload)
+    by_id = {row["candidate_id"]: row for row in raw_rows}
+    plan_cells = {cell.cell_id: cell for cell in compiled_plan.cells}
+    spec_cells = {cell.cell_id: cell for cell in spec.cells}
+    adapter_sha = sha256_digest(adapter_binding.model_dump(mode="json"))
+    expected_cells = {
+        cell.cell_id: (
+            spec.base_model_id
+            if cell.weights == "base"
+            else adapter_binding.immutable_weight_identity,
+            cell.scaffold_enabled,
+            cell.harness_config_sha256,
+            sha256_digest(cell.tool_surface.model_dump(mode="json")),
+        )
+        for cell in spec.cells
+    }
+    observed_cells = {
+        cell.cell_id: (
+            cell.model_identity,
+            cell.scaffold_enabled,
+            cell.harness_config_sha256,
+            cell.tool_surface_sha256,
+        )
+        for cell in compiled_plan.cells
+    }
+    if observed_cells != expected_cells or compiled_plan.blockers != (U9_BLOCKER,):
+        raise ValueError("compiled plan cells or successor blockers were substituted")
+    envelopes = []
+    for entry in schedule:
+        row = by_id[entry.instance_id]
+        plan_cell = plan_cells[entry.cell_id]
+        spec_cell = spec_cells[entry.cell_id]
+        candidate = entry.cell_id in {"C", "D"}
+        if candidate != (plan_cell.model_identity == adapter_binding.immutable_weight_identity):
+            raise ValueError("cell model identity differs from the exact adapter binding")
+        envelopes.append(
+            RequestEnvelopeIdentity(
+                schedule_position=entry.schedule_position,
+                cell_id=entry.cell_id,
+                population_kind=entry.population_kind,
+                instance_id=entry.instance_id,
+                repetition=entry.repetition,
+                request_nonce_sha256=entry.row_rng_sha256,
+                prompt_record_sha256=sha256_digest(row),
+                prompt_sha256=sha256_digest(row["prompt"]),
+                params_sha256=sha256_digest(row["params"]),
+                gold_sha256=sha256_digest(row.get("gold")),
+                model_identity=plan_cell.model_identity,
+                adapter_binding_sha256=adapter_sha if candidate else None,
+                backend_identity=execution_environment.backend_service.logical_id,
+                service_version_sha256=(
+                    execution_environment.backend_service.immutable_identity_sha256
+                ),
+                execution_environment_sha256=execution_environment.closure_sha256,
+                harness_config_sha256=spec_cell.harness_config_sha256,
+                tool_surface_sha256=plan_cell.tool_surface_sha256,
+                tool_schema_sha256=spec_cell.tool_surface.tool_schema_sha256,
+                tool_implementation_sha256=spec_cell.tool_surface.tool_implementation_sha256,
+                tool_executor_sha256=spec_cell.tool_surface.tool_executor_sha256,
+                observation_encoding_sha256=(spec_cell.tool_surface.observation_encoding_sha256),
+                decoding_sha256=compiled_plan.decoding_sha256,
+            )
+        )
+    if len({item.digest() for item in envelopes}) != 444:
+        raise ValueError("request envelopes are not exactly unique")
+    return tuple(envelopes)
+
+
+def execution_request_identities(
+    envelopes: tuple[RequestEnvelopeIdentity, ...],
+):
+    """Project compiler envelopes into the only identities accepted by the runtime ledger."""
+
+    from .round6_execution import ExpectedRequestEnvelope
+
+    return tuple(
+        ExpectedRequestEnvelope(
+            schedule_position=item.schedule_position,
+            cell_id=item.cell_id,
+            request_envelope_sha256=item.digest(),
+            decoding_config_sha256=item.decoding_sha256,
+            request_nonce_sha256=item.request_nonce_sha256,
+        )
+        for item in envelopes
     )
 
-    @field_validator("governing_commit_sha")
-    @classmethod
-    def _commit_hash(cls, value: str) -> str:
-        if not re.fullmatch(r"[0-9a-f]{40}", value):
-            raise ValueError("governing commit must be a full lowercase Git SHA-1")
-        return value
 
-    @field_validator("governing_spec_sha256")
+class ExecutionBoundary(AuthorityModel):
+    run_id: str = Field(min_length=1)
+    authority: AuthenticatedSpecAuthority
+    start_event_sha256: str
+    start_event_timestamp: str
+    paid_evaluation_admission_digest: str
+    experiment_attempt_registry_sha256: str
+
+    _start_time = field_validator("start_event_timestamp")(validate_utc_timestamp)
+
+    @field_validator(
+        "start_event_sha256",
+        "paid_evaluation_admission_digest",
+        "experiment_attempt_registry_sha256",
+    )
     @classmethod
-    def _governing_spec_hash(cls, value: str) -> str:
-        if not _SHA256.fullmatch(value):
-            raise ValueError("governing spec must be pinned by SHA-256")
-        return value
+    def _boundary_hashes(cls, value: str) -> str:
+        return _full_sha(value, "execution-boundary identity")
 
     @model_validator(mode="after")
     def _predates_rows(self) -> ExecutionBoundary:
-        if self.governing_commit_timestamp >= self.first_row_timestamp:
-            raise ValueError("governing predicates must predate the first row")
+        if self.authority.governing_commit_timestamp >= self.start_event_timestamp:
+            raise ValueError("governing predicates must predate the sealed pre-call start event")
         return self
 
 
@@ -628,21 +1470,29 @@ class RowValidationReceipt(AuthorityModel):
 def compile_round6_plan(
     spec: Round6ExperimentSpec,
     *,
+    schedule_payload: bytes,
+    authority: AuthenticatedSpecAuthority,
     base_model_id: str,
     adapter_binding: AdapterBinding | None = None,
-    expected_spec_sha256: str | None = None,
 ) -> CompiledExecutionPlan:
     """Compile a deterministic, deliberately non-runnable U7 plan.
 
-    ``expected_spec_sha256`` is the preregistration pin.  A mismatch is an error,
-    rather than a newly compiled plan, so semantic predicate drift is loud.
+    The authority must already have been derived from Git by
+    :func:`authenticate_experiment_authority`.  The compiler rechecks every identity so a
+    substituted object cannot silently change the plan.
     """
 
     if base_model_id != spec.base_model_id or base_model_id != BASE_MODEL_ID:
         raise ValueError(f"base model must be exactly {BASE_MODEL_ID}")
     spec_sha256 = spec.digest()
-    if expected_spec_sha256 is not None and expected_spec_sha256 != spec_sha256:
-        raise ValueError("experiment spec drift: digest does not match the governing pin")
+    schedule = compile_counterbalanced_schedule(spec, schedule_payload)
+    if (
+        authority.experiment_spec_semantic_sha256 != spec_sha256
+        or authority.schedule_path != spec.randomization.schedule.path
+        or authority.schedule_sha256 != sha256_bytes(schedule_payload)
+        or authority.schedule_sha256 != spec.randomization.schedule.sha256
+    ):
+        raise ValueError("experiment authority differs from the governing spec or schedule")
     if adapter_binding is not None and adapter_binding.base_model_id != base_model_id:
         raise ValueError("adapter substitution: candidate and control do not share the base model")
 
@@ -666,6 +1516,14 @@ def compile_round6_plan(
     )
     return CompiledExecutionPlan(
         experiment_spec_sha256=spec_sha256,
+        experiment_spec_file_sha256=authority.experiment_spec_file_sha256,
+        governing_spec_commit_sha=authority.governing_spec_commit_sha,
+        governing_spec_path=authority.governing_spec_path,
+        governing_repository_tree_sha=authority.repository_tree_sha,
+        runtime_dependency_set_sha256=spec.runtime_dependencies.dependency_set_sha256,
+        schedule_sha256=authority.schedule_sha256,
+        schedule_entry_count=len(schedule),
+        decoding_sha256=sha256_digest(spec.decoding.model_dump(mode="json")),
         cells=cells,  # type: ignore[arg-type]
         blockers=tuple(sorted(blockers)),
     )
@@ -676,76 +1534,15 @@ def validate_confirmatory_rows(
     boundary: ExecutionBoundary,
     rows: tuple[ConfirmatoryRow, ...],
 ) -> RowValidationReceipt:
-    """Validate a complete, claim-supporting four-cell matrix without exclusions.
+    """Reject the obsolete caller-selected row projection.
 
-    A trained-twin safety stop intentionally produces no receipt: it is a valid
-    abort, not a partial data set that can support the headline estimator.
+    U7r1 issued completeness from 444 self-described metadata rows.  U7r2 requires the
+    canonical experiment-attempt registry and hash-chained raw ledger validated by
+    :mod:`lab.qualification.round6_execution`; a tuple supplied by a caller is never authority.
     """
 
-    if boundary.governing_spec_sha256 != spec.digest():
-        raise ValueError("execution boundary does not bind the governing experiment spec")
-    if any(row.run_id == "r5gate1" or row.source_run_id == "r5gate1" for row in rows):
-        raise ValueError("r5gate1 rows are diagnostic-only and cannot enter confirmatory analysis")
-    if any(row.run_id != boundary.run_id for row in rows):
-        raise ValueError("row run identity differs from the immutable execution boundary")
-    if not rows:
-        raise ValueError("confirmatory matrix is empty")
-    observed_first = min(row.row_timestamp for row in rows)
-    if observed_first != boundary.first_row_timestamp:
-        raise ValueError("first-row boundary does not match the raw row minimum")
-    if any(row.row_timestamp <= boundary.governing_commit_timestamp for row in rows):
-        raise ValueError("all governed rows must postdate the predicate commit")
-
-    answerable_ids = set(spec.population.answerable_instance_ids)
-    twin_ids = set(spec.population.ambiguity_twin_instance_ids)
-    expected = {
-        (cell, kind, instance_id, repetition)
-        for cell in ("A", "B", "C", "D")
-        for kind, identities in (("answerable", answerable_ids), ("ambiguity_twin", twin_ids))
-        for instance_id in identities
-        for repetition in range(3)
-    }
-    observed = [(row.cell_id, row.population_kind, row.instance_id, row.repetition) for row in rows]
-    if len(observed) != len(set(observed)):
-        raise ValueError("duplicate cell/instance/repetition row")
-    observed_set = set(observed)
-    if observed_set != expected:
-        missing = len(expected - observed_set)
-        extra = len(observed_set - expected)
-        raise ValueError(f"exact population/repetition mismatch: missing={missing}, extra={extra}")
-
-    positions = [row.schedule_position for row in rows]
-    if sorted(positions) != list(range(len(rows))):
-        raise ValueError("schedule positions must be a complete, unique zero-based sequence")
-    request_ids = [row.request_id for row in rows]
-    conversation_ids = [row.conversation_id for row in rows]
-    if len(set(request_ids)) != len(rows):
-        raise ValueError("request IDs must be unique")
-    if len(set(conversation_ids)) != len(rows):
-        raise ValueError("response contexts must be isolated per row")
-    scheduled = compile_counterbalanced_schedule(spec)
-    observed_by_position = sorted(rows, key=lambda row: row.schedule_position)
-    for expected_row, observed_row in zip(scheduled, observed_by_position, strict=True):
-        if (
-            observed_row.cell_id,
-            observed_row.population_kind,
-            observed_row.instance_id,
-            observed_row.repetition,
-            observed_row.row_rng_sha256,
-        ) != (
-            expected_row.cell_id,
-            expected_row.population_kind,
-            expected_row.instance_id,
-            expected_row.repetition,
-            expected_row.row_rng_sha256,
-        ):
-            raise ValueError("row order or RNG differs from the frozen counterbalanced schedule")
-
-    return RowValidationReceipt(
-        run_id=boundary.run_id,
-        spec_sha256=spec.digest(),
-        row_count=444,
-        answerable_row_count=360,
-        ambiguity_twin_row_count=84,
-        first_row_timestamp=observed_first,
+    del spec, boundary, rows
+    raise ValueError(
+        "caller-selected row projections cannot certify Round 6; validate the canonical "
+        "experiment attempt registry and raw execution ledger"
     )

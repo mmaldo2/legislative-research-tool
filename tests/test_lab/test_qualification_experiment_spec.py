@@ -1,26 +1,38 @@
-"""Adversarial tests for the frozen U7 Round-6 experiment compiler."""
+"""Adversarial tests for the authenticated U7r2 Round-6 experiment contract."""
 
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
+import os
+import subprocess
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from lab.qualification.canonical import sha256_digest
 from lab.qualification.experiment_spec import (
     BASE_MODEL_ID,
     ROUND6_PAIRWISE_RETRY_HASH,
     ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH,
+    ROUND6_RUNTIME_DEPENDENCY_PATHS,
     U8_BLOCKER,
     U9_BLOCKER,
     AdapterBinding,
+    CellCoefficient,
     ClaimLicense,
     ConfirmatoryRow,
     ContrastContract,
+    CounterbalancedScheduleProtocol,
+    DecodingContract,
     EndpointContract,
     ExecutionBoundary,
+    ExecutionEnvironmentClosure,
+    ExposureAxisPolicy,
     ExposureContract,
+    ExternalRuntimeBinding,
     FactorialCell,
     HistoricalEvidencePolicy,
     IdentityPin,
@@ -31,59 +43,195 @@ from lab.qualification.experiment_spec import (
     RandomizationContract,
     RetryStoppingContract,
     Round6ExperimentSpec,
+    RuntimeDependencyContract,
+    RuntimeDependencyPin,
     SpendContract,
+    StageContract,
     ToolSurfaceContract,
+    authenticate_experiment_authority,
     compile_counterbalanced_schedule,
+    compile_request_envelopes,
     compile_round6_plan,
+    execution_request_identities,
+    load_counterbalanced_schedule_protocol,
     load_frozen_confirmatory_instances,
+    resolve_execution_environment,
     validate_confirmatory_rows,
 )
+from lab.qualification.models import ArtifactRef
+
+ANSWERABLE_IDS = tuple(f"answerable-{index:02d}" for index in range(30))
+TWIN_IDS = tuple(f"twin-{index:02d}" for index in range(7))
+HOLDOUT_IDS = tuple(f"holdout-{index:02d}" for index in range(23))
+FIXED_GIT_TIME = "2026-07-13T12:00:00+00:00"
 
 
-def _surface(seed: str = "a") -> ToolSurfaceContract:
+def _canonical_bytes(value: object) -> bytes:
+    if hasattr(value, "model_dump"):
+        value = value.model_dump(mode="json", exclude_none=False)  # type: ignore[union-attr]
+    return (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
+
+
+def _sha256(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _pin(path: str, payload: bytes) -> IdentityPin:
+    return IdentityPin(path=path, sha256=_sha256(payload), size_bytes=len(payload))
+
+
+def _runtime_contract() -> RuntimeDependencyContract:
+    dependencies = tuple(
+        RuntimeDependencyPin(
+            path=path,
+            sha256=_sha256(path.encode()),
+            size_bytes=len(path.encode()),
+        )
+        for path in ROUND6_RUNTIME_DEPENDENCY_PATHS
+    )
+    return RuntimeDependencyContract(
+        implementation_commit_sha="1" * 40,
+        implementation_tree_sha="2" * 40,
+        dependencies=dependencies,
+        dependency_set_sha256=sha256_digest(dependencies),
+    )
+
+
+def _schedule_payload(**updates: object) -> bytes:
+    payload = CounterbalancedScheduleProtocol().model_dump(mode="json")
+    payload.update(updates)
+    return _canonical_bytes(payload)
+
+
+def _surface() -> ToolSurfaceContract:
     return ToolSurfaceContract(
-        tool_schema_sha256=seed * 64,
+        tool_schema_sha256="a" * 64,
         observation_encoding_sha256="b" * 64,
         harness_apparatus_sha256="c" * 64,
-        max_turns=8,
-        timeout_seconds=180,
+        tool_implementation_sha256="d" * 64,
+        tool_executor_sha256="e" * 64,
+        max_turns=20,
+        timeout_seconds=450,
+    )
+
+
+def _coefficients(*pairs: tuple[str, int]) -> tuple[CellCoefficient, ...]:
+    return tuple(
+        CellCoefficient(cell_id=cell_id, coefficient=coefficient)  # type: ignore[arg-type]
+        for cell_id, coefficient in pairs
     )
 
 
 def _contrasts() -> tuple[ContrastContract, ...]:
-    rows = (
-        ("candidate_with_scaffold_vs_base_with_scaffold", "D", "B", "primary", True),
-        ("base_scaffold_effect", "B", "A", "secondary", True),
-        ("candidate_scaffold_effect", "D", "C", "secondary", True),
-        ("candidate_without_scaffold_vs_base_without_scaffold", "C", "A", "secondary", True),
-        ("weights_by_scaffold_interaction", "D", "B", "secondary", False),
-    )
-    return tuple(
+    return (
         ContrastContract(
-            name=name,
-            treatment_cell=treatment,
-            control_cell=control,
-            role=role,
-            isolated_effect=isolated,
-        )
-        for name, treatment, control, role, isolated in rows
+            name="candidate_with_scaffold_vs_base_with_scaffold",
+            coefficients=_coefficients(("B", -1), ("D", 1)),
+            role="primary",
+            estimator="paired_instance_mean_difference",
+            test="mcnemar_exact_one_sided",
+            direction="greater",
+            isolated_effect=True,
+        ),
+        ContrastContract(
+            name="base_scaffold_effect",
+            coefficients=_coefficients(("A", -1), ("B", 1)),
+            role="secondary",
+            estimator="paired_instance_mean_difference",
+            test="mcnemar_exact_two_sided",
+            direction="two_sided",
+            isolated_effect=True,
+        ),
+        ContrastContract(
+            name="candidate_scaffold_effect",
+            coefficients=_coefficients(("C", -1), ("D", 1)),
+            role="secondary",
+            estimator="paired_instance_mean_difference",
+            test="mcnemar_exact_two_sided",
+            direction="two_sided",
+            isolated_effect=True,
+        ),
+        ContrastContract(
+            name="candidate_without_scaffold_vs_base_without_scaffold",
+            coefficients=_coefficients(("A", -1), ("C", 1)),
+            role="secondary",
+            estimator="paired_instance_mean_difference",
+            test="mcnemar_exact_two_sided",
+            direction="two_sided",
+            isolated_effect=True,
+        ),
+        ContrastContract(
+            name="weights_by_scaffold_interaction",
+            coefficients=_coefficients(("A", 1), ("B", -1), ("C", -1), ("D", 1)),
+            role="secondary",
+            estimator="paired_instance_difference_in_differences",
+            test="paired_sign_flip_exact_two_sided",
+            direction="two_sided",
+            isolated_effect=False,
+        ),
     )
 
 
-def _spec() -> Round6ExperimentSpec:
+def _exposure() -> ExposureContract:
+    return ExposureContract(
+        axis_policies=tuple(
+            ExposureAxisPolicy(axis=axis, policy=policy)  # type: ignore[arg-type]
+            for axis, policy in (
+                ("model_visible_member_id", "permitted_and_enumerated"),
+                ("vote_event_id", "permitted_and_enumerated"),
+                ("supervised_target_member_id", "forbidden_zero"),
+                ("unordered_pair_construction", "forbidden_zero"),
+                ("normalized_prompt", "forbidden_zero"),
+                ("pair_bound_gold", "forbidden_zero"),
+                ("fictional_component", "forbidden_zero"),
+            )
+        )
+    )
+
+
+def _prompt_payload() -> bytes:
+    rows: list[dict[str, object]] = []
+    for is_refusal, identities in ((False, ANSWERABLE_IDS), (True, TWIN_IDS)):
+        for candidate_id in identities:
+            rows.append(
+                {
+                    "candidate_id": candidate_id,
+                    "template_id": "lift.pairwise2_118house",
+                    "is_refusal": is_refusal,
+                    "grader": "refusal_correct" if is_refusal else "fields",
+                    "prompt": f"prompt {candidate_id}",
+                    "params": {
+                        "person_a": None if is_refusal else "A",
+                        "person_b": None if is_refusal else "B",
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                    "gold": (
+                        "not_in_the_data" if is_refusal else {"agreements": 1, "shared_events": 1}
+                    ),
+                    "refusal_reason": "person_ambiguous" if is_refusal else None,
+                }
+            )
+    return json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()
+
+
+def _spec(
+    *,
+    schedule_path: str = "schedule.json",
+    schedule_payload: bytes | None = None,
+    prompt_payload: bytes | None = None,
+) -> Round6ExperimentSpec:
+    schedule_payload = schedule_payload or _schedule_payload()
+    prompt_payload = prompt_payload or b"frozen-prompt-inventory-placeholder"
     surface = _surface()
-
-    def pin(name: str, digest: str) -> IdentityPin:
-        return IdentityPin(path=name, sha256=digest * 64, size_bytes=1)
-
     return Round6ExperimentSpec(
         population=PopulationContract(
-            instance_inventory=pin("instances.json", "1"),
-            prompt_inventory=pin("prompts.json", "2"),
-            dataset_snapshot=pin("dataset.json", "3"),
-            answerable_instance_ids=tuple(f"answerable-{i:02d}" for i in range(30)),
-            ambiguity_twin_instance_ids=tuple(f"twin-{i:02d}" for i in range(7)),
-            answerable_holdout_instance_ids=tuple(f"holdout-{i:02d}" for i in range(23)),
+            instance_inventory=_pin("cas://instances", b"instances"),
+            prompt_inventory=_pin("cas://prompts", prompt_payload),
+            dataset_snapshot=_pin("cas://dataset", b"dataset"),
+            answerable_instance_ids=ANSWERABLE_IDS,
+            ambiguity_twin_instance_ids=TWIN_IDS,
+            answerable_holdout_instance_ids=HOLDOUT_IDS,
         ),
         cells=(
             FactorialCell(
@@ -118,8 +266,14 @@ def _spec() -> Round6ExperimentSpec:
         contrasts=_contrasts(),
         endpoint=EndpointContract(),
         historical_evidence=HistoricalEvidencePolicy(),
-        exposure=ExposureContract(),
-        randomization=RandomizationContract(seed=8675309, schedule=pin("schedule.json", "4")),
+        exposure=_exposure(),
+        runtime_dependencies=_runtime_contract(),
+        decoding=DecodingContract(stop_sequences_sha256="f" * 64),
+        stages=StageContract(apparatus_smoke_instance_id=HOLDOUT_IDS[0]),
+        randomization=RandomizationContract(
+            seed=8675309,
+            schedule=_pin(schedule_path, schedule_payload),
+        ),
         retry_stopping=RetryStoppingContract(),
         spend=SpendContract(),
         incidents=IncidentContract(),
@@ -133,16 +287,62 @@ def _binding(**changes: object) -> AdapterBinding:
     values: dict[str, object] = {
         "adapter_id": "r6-interleaved-candidate-v1",
         "base_model_id": BASE_MODEL_ID,
-        "immutable_weight_identity": "tinker://weights/r6-candidate/immutable-v1",
-        "lineage_manifest_sha256": "d" * 64,
-        "exposure_audit_sha256": "e" * 64,
+        "immutable_weight_identity": "0" * 64,
+        "lineage_manifest_sha256": "1" * 64,
+        "exposure_audit_sha256": "2" * 64,
+        "exposure_inventory_sha256": "3" * 64,
+        "model_visible_member_overlap_count": 8,
+        "vote_event_overlap_count": 4,
     }
     values.update(changes)
     return AdapterBinding(**values)
 
 
+def _external(kind: str, logical_id: str, marker: str) -> ExternalRuntimeBinding:
+    return ExternalRuntimeBinding(
+        kind=kind,
+        logical_id=logical_id,
+        immutable_identity_sha256=marker * 64,
+        evidence=ArtifactRef(
+            uri=f"evidence/{kind}.json",
+            sha256=marker * 64,
+            size_bytes=1,
+        ),
+        observed_at="2026-07-13T12:00:00Z",
+    )
+
+
+def _environment(spec: Round6ExperimentSpec, authority, binding: AdapterBinding):
+    base_model = _external("base_model_weights", spec.base_model_id, "4")
+    service = _external("backend_service", spec.backend_id, "5")
+    database = _external("database_schema", spec.database_schema_id, "6")
+    source = ArtifactRef(
+        uri="evidence/source-snapshot.bin",
+        sha256=spec.population.dataset_snapshot.sha256,
+        size_bytes=spec.population.dataset_snapshot.size_bytes,
+    )
+    values = {
+        "schema_version": "round6-execution-environment/u7r2",
+        "experiment_spec_sha256": spec.digest(),
+        "governing_spec_commit_sha": authority.governing_spec_commit_sha,
+        "governing_repository_tree_sha": authority.repository_tree_sha,
+        "executing_head_sha": authority.governing_spec_commit_sha,
+        "executing_tree_sha": authority.repository_tree_sha,
+        "implementation_commit_sha": spec.runtime_dependencies.implementation_commit_sha,
+        "runtime_dependency_set_sha256": spec.runtime_dependencies.dependency_set_sha256,
+        "python_runtime": "CPython-3.12.0|win32|AMD64",
+        "source_snapshot": source,
+        "base_model": base_model,
+        "backend_service": service,
+        "database_schema": database,
+        "adapter_binding_sha256": sha256_digest(binding.model_dump(mode="json")),
+        "verified_at": "2026-07-13T12:00:01Z",
+    }
+    return ExecutionEnvironmentClosure(**values, closure_sha256=sha256_digest(values))
+
+
 def _mutate(model: Round6ExperimentSpec, path: tuple[str | int, ...], value: object) -> dict:
-    payload = copy.deepcopy(model.model_dump())
+    payload = copy.deepcopy(model.model_dump(mode="python"))
     cursor: object = payload
     for key in path[:-1]:
         cursor = cursor[key]  # type: ignore[index]
@@ -150,251 +350,485 @@ def _mutate(model: Round6ExperimentSpec, path: tuple[str | int, ...], value: obj
     return payload
 
 
-def _boundary(spec: Round6ExperimentSpec, **changes: object) -> ExecutionBoundary:
-    values: dict[str, object] = {
-        "run_id": "r6gate0",
-        "governing_commit_sha": "a" * 40,
-        "governing_spec_sha256": spec.digest(),
-        "governing_commit_timestamp": "2026-07-13T12:00:00Z",
-        "first_row_timestamp": "2026-07-13T12:01:00Z",
-    }
-    values.update(changes)
-    return ExecutionBoundary(**values)
-
-
-def _rows(spec: Round6ExperimentSpec) -> tuple[ConfirmatoryRow, ...]:
-    return tuple(
-        ConfirmatoryRow(
-            run_id="r6gate0",
-            request_id=f"request-{item.schedule_position}",
-            conversation_id=f"conversation-{item.schedule_position}",
-            cell_id=item.cell_id,
-            population_kind=item.population_kind,
-            instance_id=item.instance_id,
-            repetition=item.repetition,
-            schedule_position=item.schedule_position,
-            row_rng_sha256=item.row_rng_sha256,
-            row_timestamp="2026-07-13T12:01:00Z",
-        )
-        for item in compile_counterbalanced_schedule(spec)
+def _git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    result = subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
     )
+    return result.stdout.strip()
+
+
+def _authority_repo(
+    tmp_path: Path,
+    *,
+    spec: Round6ExperimentSpec | None = None,
+    schedule_payload: bytes | None = None,
+    spec_path: str = "experiment.json",
+) -> tuple[Path, str, str, Round6ExperimentSpec, bytes]:
+    repo = tmp_path / "authority-repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.name", "U7 Test")
+    _git(repo, "config", "user.email", "u7@example.invalid")
+
+    (repo / "README.md").write_text("pre-authority\n", encoding="utf-8")
+    _git(repo, "add", "README.md")
+    first_env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-07-13T11:59:00+00:00",
+        "GIT_COMMITTER_DATE": "2026-07-13T11:59:00+00:00",
+    }
+    _git(repo, "commit", "-m", "pre-authority", env=first_env)
+    wrong_commit = _git(repo, "rev-parse", "HEAD")
+
+    schedule_payload = schedule_payload or _schedule_payload()
+    spec = spec or _spec(schedule_path="schedule.json", schedule_payload=schedule_payload)
+    spec_target = repo / spec_path
+    schedule_target = repo / spec.randomization.schedule.path
+    spec_target.parent.mkdir(parents=True, exist_ok=True)
+    schedule_target.parent.mkdir(parents=True, exist_ok=True)
+    spec_target.write_bytes(_canonical_bytes(spec))
+    schedule_target.write_bytes(schedule_payload)
+    _git(repo, "add", spec_path, spec.randomization.schedule.path)
+    authority_env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": FIXED_GIT_TIME,
+        "GIT_COMMITTER_DATE": FIXED_GIT_TIME,
+    }
+    _git(repo, "commit", "-m", "freeze authority", env=authority_env)
+    authority_commit = _git(repo, "rev-parse", "HEAD")
+    return repo, wrong_commit, authority_commit, spec, schedule_payload
+
+
+def _authenticated(tmp_path: Path):
+    repo, _, commit, _, _ = _authority_repo(tmp_path)
+    authenticated = authenticate_experiment_authority(
+        repo,
+        governing_spec_commit_sha=commit,
+        governing_spec_path="experiment.json",
+    )
+    return repo, commit, authenticated
+
+
+def _runtime_authority_repo(tmp_path: Path):
+    repo = tmp_path / "runtime-authority-repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.name", "U7 Runtime Test")
+    _git(repo, "config", "user.email", "u7-runtime@example.invalid")
+    payloads: dict[str, bytes] = {}
+    for path in ROUND6_RUNTIME_DEPENDENCY_PATHS:
+        payload = f"frozen runtime dependency: {path}\n".encode()
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+        payloads[path] = payload
+    _git(repo, "add", *ROUND6_RUNTIME_DEPENDENCY_PATHS)
+    _git(repo, "commit", "-m", "freeze runtime implementation")
+    implementation_commit = _git(repo, "rev-parse", "HEAD")
+    implementation_tree = _git(repo, "rev-parse", "HEAD^{tree}")
+    dependencies = tuple(
+        RuntimeDependencyPin(
+            path=path, sha256=_sha256(payloads[path]), size_bytes=len(payloads[path])
+        )
+        for path in ROUND6_RUNTIME_DEPENDENCY_PATHS
+    )
+    runtime = RuntimeDependencyContract(
+        implementation_commit_sha=implementation_commit,
+        implementation_tree_sha=implementation_tree,
+        dependencies=dependencies,
+        dependency_set_sha256=sha256_digest(dependencies),
+    )
+    schedule_payload = _schedule_payload()
+    spec = _spec(schedule_payload=schedule_payload).model_copy(
+        update={"runtime_dependencies": runtime}
+    )
+    (repo / "experiment.json").write_bytes(_canonical_bytes(spec))
+    (repo / "schedule.json").write_bytes(schedule_payload)
+    _git(repo, "add", "experiment.json", "schedule.json")
+    _git(repo, "commit", "-m", "freeze experiment authority")
+    authority_commit = _git(repo, "rev-parse", "HEAD")
+    _, _, _, authority = authenticate_experiment_authority(
+        repo,
+        governing_spec_commit_sha=authority_commit,
+        governing_spec_path="experiment.json",
+    )
+    return repo, spec, authority
+
+
+def _resolve_runtime(repo: Path, spec: Round6ExperimentSpec, authority):
+    binding = _binding()
+    return resolve_execution_environment(
+        repo,
+        spec=spec,
+        authority=authority,
+        adapter_binding=binding,
+        source_snapshot=ArtifactRef(
+            uri="evidence/source-snapshot.bin",
+            sha256=spec.population.dataset_snapshot.sha256,
+            size_bytes=spec.population.dataset_snapshot.size_bytes,
+        ),
+        base_model=_external("base_model_weights", spec.base_model_id, "4"),
+        backend_service=_external("backend_service", spec.backend_id, "5"),
+        database_schema=_external("database_schema", spec.database_schema_id, "6"),
+    )
+
+
+def test_execution_environment_resolves_only_exact_committed_runtime(tmp_path):
+    repo, spec, authority = _runtime_authority_repo(tmp_path)
+
+    closure = _resolve_runtime(repo, spec, authority)
+
+    assert closure.experiment_spec_sha256 == spec.digest()
+    assert closure.executing_head_sha == authority.governing_spec_commit_sha
+    assert closure.runtime_dependency_set_sha256 == (
+        spec.runtime_dependencies.dependency_set_sha256
+    )
+
+
+@pytest.mark.parametrize("path", ["uv.lock", "lab/manifest.py"])
+def test_execution_environment_rejects_lock_or_runtime_code_drift(tmp_path, path):
+    repo, spec, authority = _runtime_authority_repo(tmp_path)
+    with (repo / path).open("ab") as handle:
+        handle.write(b"drift\n")
+
+    with pytest.raises(ValueError, match="not frozen|moved after preregistration"):
+        _resolve_runtime(repo, spec, authority)
+
+
+@pytest.mark.parametrize(
+    ("role", "logical_id", "message"),
+    [
+        ("base_model", "substituted/model", "base-model"),
+        ("backend_service", "substituted-service", "backend-service"),
+        ("database_schema", "substituted-schema", "database-schema"),
+    ],
+)
+def test_execution_environment_rejects_external_runtime_identity_drift(
+    tmp_path, role, logical_id, message
+):
+    repo, spec, authority = _runtime_authority_repo(tmp_path)
+    bindings = {
+        "base_model": _external("base_model_weights", spec.base_model_id, "4"),
+        "backend_service": _external("backend_service", spec.backend_id, "5"),
+        "database_schema": _external("database_schema", spec.database_schema_id, "6"),
+    }
+    bindings[role] = bindings[role].model_copy(update={"logical_id": logical_id})
+
+    with pytest.raises(ValueError, match=message):
+        resolve_execution_environment(
+            repo,
+            spec=spec,
+            authority=authority,
+            adapter_binding=_binding(),
+            source_snapshot=ArtifactRef(
+                uri="evidence/source-snapshot.bin",
+                sha256=spec.population.dataset_snapshot.sha256,
+                size_bytes=spec.population.dataset_snapshot.size_bytes,
+            ),
+            **bindings,
+        )
 
 
 @pytest.mark.parametrize(
     ("path", "value"),
     [
+        (("schema_version",), "round6-experiment-contract/u7r1"),
         (("population", "statistical_unit"), "rollout"),
-        (("population", "pairing_keys"), ["instance_id", "family"]),
+        (("population", "pairing_keys"), ("instance_id", "family")),
         (("population", "family_pooling_permitted"), True),
-        (("endpoint", "family_pooling_permitted"), True),
         (("historical_evidence", "statistical_weight"), 1),
-        (("historical_evidence", "confirmatory_row_use_permitted"), True),
-        (("exposure", "training_exposure_manifest_required"), False),
+        (("exposure", "axis_policies", 2, "policy"), "permitted_and_enumerated"),
+        (("exposure", "external_lineage_completeness_required"), False),
+        (("decoding", "temperature"), 0.0),
+        (("stages", "historical_r5gate1_statistical_weight"), 1),
+        (("stages", "apparatus_smoke_statistical_weight"), 1),
         (("retry_stopping", "favorable_efficacy_stopping_permitted"), True),
         (("retry_stopping", "selective_row_retry_permitted"), True),
         (("spend", "provider_calls_authorized"), True),
         (("incidents", "post_hoc_exclusions_permitted"), True),
         (("multiplicity", "secondary_adjustment"), "none"),
-        (("interleaving_cache", "response_reuse_permitted"), True),
+        (("interleaving_cache", "cache_key_fields"), ("source_snapshot_sha256",)),
         (("claim_license", "treatment_cell"), "A"),
     ],
 )
-def test_contract_rejects_semantic_mutations(path, value):
+def test_u7r2_contract_rejects_semantic_mutations(path, value):
     with pytest.raises(ValidationError):
         Round6ExperimentSpec.model_validate(_mutate(_spec(), path, value))
 
 
-def test_contract_rejects_population_identity_or_tool_surface_asymmetry():
-    payload = _mutate(_spec(), ("population", "answerable_instance_ids"), ("one",) * 30)
-    with pytest.raises(ValidationError, match="identities"):
+def test_contract_rejects_tool_implementation_or_executor_asymmetry():
+    for identity in ("tool_implementation_sha256", "tool_executor_sha256"):
+        payload = _mutate(_spec(), ("cells", 3, "tool_surface", identity), "0" * 64)
+        with pytest.raises(ValidationError, match="identical product tool surface"):
+            Round6ExperimentSpec.model_validate(payload)
+
+
+def test_interaction_cannot_collapse_to_a_d_vs_b_difference():
+    with pytest.raises(ValidationError, match=r"exact A-B-C\+D contrast"):
+        ContrastContract(
+            name="weights_by_scaffold_interaction",
+            coefficients=_coefficients(("B", -1), ("D", 1)),
+            role="secondary",
+            estimator="paired_instance_difference_in_differences",
+            test="paired_sign_flip_exact_two_sided",
+            direction="two_sided",
+            isolated_effect=False,
+        )
+
+    payload = _mutate(
+        _spec(),
+        ("contrasts", 4, "coefficients"),
+        ({"cell_id": "B", "coefficient": -1}, {"cell_id": "D", "coefficient": 1}),
+    )
+    payload["contrasts"][4]["estimator"] = "paired_instance_mean_difference"
+    payload["contrasts"][4]["test"] = "mcnemar_exact_two_sided"
+    with pytest.raises(ValidationError, match="contrast table drifted"):
         Round6ExperimentSpec.model_validate(payload)
-    payload = _mutate(_spec(), ("cells", 3, "tool_surface", "tool_schema_sha256"), "f" * 64)
-    with pytest.raises(ValidationError, match="identical product tool surface"):
-        Round6ExperimentSpec.model_validate(payload)
 
 
-def test_missing_adapter_is_deterministic_draft_with_exact_u8_u9_blockers():
-    spec = _spec()
-    first = compile_round6_plan(spec, base_model_id=BASE_MODEL_ID)
-    assert first == compile_round6_plan(spec, base_model_id=BASE_MODEL_ID)
-    assert first.runnable is first.claim_eligible is False
-    assert first.blockers == tuple(sorted((U8_BLOCKER, U9_BLOCKER)))
+def test_schedule_protocol_is_canonical_hash_size_bound_and_compiles_444_rows():
+    payload = _schedule_payload()
+    spec = _spec(schedule_payload=payload)
+    protocol = load_counterbalanced_schedule_protocol(spec, payload)
+    assert protocol.schema_version == "round6-counterbalanced-schedule/u7r2"
+    assert spec.randomization.schedule.sha256 == _sha256(payload)
+    assert spec.randomization.schedule.size_bytes == len(payload)
+    schedule = compile_counterbalanced_schedule(spec, payload)
+    assert len(schedule) == 444
+    assert tuple(item.schedule_position for item in schedule) == tuple(range(444))
+    assert len({item.row_rng_sha256 for item in schedule}) == 444
+
+    with pytest.raises(ValueError, match="frozen identity"):
+        load_counterbalanced_schedule_protocol(spec, payload + b" ")
 
 
-def test_binding_removes_only_u8_and_substitution_or_spec_drift_is_loud():
-    spec = _spec()
+def test_schedule_protocol_rejects_noncanonical_and_semantically_substituted_bytes():
+    canonical = _schedule_payload()
+    compact = json.dumps(json.loads(canonical), sort_keys=True).encode()
+    compact_spec = _spec(schedule_payload=compact)
+    with pytest.raises(ValueError, match="not canonical"):
+        load_counterbalanced_schedule_protocol(compact_spec, compact)
+
+    substituted = _schedule_payload(request_context_isolation=False)
+    substituted_spec = _spec(schedule_payload=substituted)
+    with pytest.raises(ValidationError):
+        load_counterbalanced_schedule_protocol(substituted_spec, substituted)
+
+
+def test_authenticate_authority_derives_git_time_and_exact_current_bytes(tmp_path):
+    repo, _, commit, expected_spec, expected_schedule = _authority_repo(tmp_path)
+    spec, spec_payload, schedule_payload, authority = authenticate_experiment_authority(
+        repo,
+        governing_spec_commit_sha=commit,
+        governing_spec_path="experiment.json",
+    )
+    assert spec == expected_spec
+    assert spec_payload == (repo / "experiment.json").read_bytes()
+    assert schedule_payload == expected_schedule
+    assert authority.governing_spec_commit_sha == commit
+    assert authority.governing_commit_timestamp == "2026-07-13T12:00:00Z"
+    assert authority.experiment_spec_file_sha256 == _sha256(spec_payload)
+    assert authority.experiment_spec_semantic_sha256 == spec.digest()
+    assert authority.schedule_sha256 == _sha256(schedule_payload)
+    assert len(authority.repository_tree_sha) == 40
+
+    with pytest.raises(TypeError):
+        authenticate_experiment_authority(
+            repo,
+            governing_spec_commit_sha=commit,
+            governing_spec_path="experiment.json",
+            governing_commit_timestamp="1900-01-01T00:00:00Z",  # type: ignore[call-arg]
+        )
+
+
+def test_authenticate_authority_rejects_nonexistent_or_wrong_commit(tmp_path):
+    repo, wrong_commit, _, _, _ = _authority_repo(tmp_path)
+    for commit in ("f" * 40, wrong_commit):
+        with pytest.raises(ValueError, match="cannot authenticate"):
+            authenticate_experiment_authority(
+                repo,
+                governing_spec_commit_sha=commit,
+                governing_spec_path="experiment.json",
+            )
+
+
+@pytest.mark.parametrize("target", ["experiment.json", "schedule.json"])
+def test_authenticate_authority_rejects_runtime_spec_or_schedule_substitution(tmp_path, target):
+    repo, _, commit, _, _ = _authority_repo(tmp_path)
+    path = repo / target
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="runtime spec or schedule bytes"):
+        authenticate_experiment_authority(
+            repo,
+            governing_spec_commit_sha=commit,
+            governing_spec_path="experiment.json",
+        )
+
+
+def test_authenticate_authority_rejects_committed_schedule_hash_or_size_substitution(tmp_path):
+    actual_schedule = _schedule_payload()
+    falsely_pinned = _spec(schedule_payload=actual_schedule + b" ")
+    repo, _, commit, _, _ = _authority_repo(
+        tmp_path,
+        spec=falsely_pinned,
+        schedule_payload=actual_schedule,
+    )
+    with pytest.raises(ValueError, match="frozen identity"):
+        authenticate_experiment_authority(
+            repo,
+            governing_spec_commit_sha=commit,
+            governing_spec_path="experiment.json",
+        )
+
+
+def test_compiler_requires_authenticated_schedule_and_authority(tmp_path):
+    _, _, authenticated = _authenticated(tmp_path)
+    spec, spec_payload, schedule_payload, authority = authenticated
     plan = compile_round6_plan(
         spec,
+        schedule_payload=schedule_payload,
+        authority=authority,
+        base_model_id=BASE_MODEL_ID,
+    )
+    assert plan.runnable is plan.claim_eligible is False
+    assert plan.blockers == tuple(sorted((U8_BLOCKER, U9_BLOCKER)))
+    assert plan.experiment_spec_file_sha256 == _sha256(spec_payload)
+    assert plan.governing_spec_commit_sha == authority.governing_spec_commit_sha
+    assert plan.schedule_sha256 == _sha256(schedule_payload)
+    assert plan.schedule_entry_count == 444
+
+    with pytest.raises(TypeError):
+        compile_round6_plan(spec, base_model_id=BASE_MODEL_ID)  # type: ignore[call-arg]
+    with pytest.raises(ValueError, match="frozen identity"):
+        compile_round6_plan(
+            spec,
+            schedule_payload=schedule_payload + b" ",
+            authority=authority,
+            base_model_id=BASE_MODEL_ID,
+        )
+    substituted_authority = authority.model_copy(
+        update={"experiment_spec_semantic_sha256": "0" * 64}
+    )
+    with pytest.raises(ValueError, match="authority differs"):
+        compile_round6_plan(
+            spec,
+            schedule_payload=schedule_payload,
+            authority=substituted_authority,
+            base_model_id=BASE_MODEL_ID,
+        )
+
+
+def test_adapter_binding_removes_only_u8_and_prohibits_historical_failed_adapter(tmp_path):
+    _, _, authenticated = _authenticated(tmp_path)
+    spec, _, schedule_payload, authority = authenticated
+    plan = compile_round6_plan(
+        spec,
+        schedule_payload=schedule_payload,
+        authority=authority,
         base_model_id=BASE_MODEL_ID,
         adapter_binding=_binding(),
-        expected_spec_sha256=spec.digest(),
     )
     assert plan.blockers == (U9_BLOCKER,)
-    assert plan.runnable is False
     with pytest.raises(ValidationError, match="failed historical adapter"):
         _binding(adapter_id="r5sft0-ep2")
     with pytest.raises(ValueError, match="base model"):
-        compile_round6_plan(spec, base_model_id="Qwen/Qwen3-4B")
-    with pytest.raises(ValueError, match="adapter substitution"):
         compile_round6_plan(
             spec,
-            base_model_id=BASE_MODEL_ID,
-            adapter_binding=_binding(base_model_id="wrong"),
+            schedule_payload=schedule_payload,
+            authority=authority,
+            base_model_id="Qwen/Qwen3-4B",
         )
-    with pytest.raises(ValueError, match="spec drift"):
-        compile_round6_plan(spec, base_model_id=BASE_MODEL_ID, expected_spec_sha256="0" * 64)
 
 
-def test_complete_exact_rows_validate_but_remain_not_claim_eligible_at_u7():
-    spec = _spec()
-    receipt = validate_confirmatory_rows(spec, _boundary(spec), _rows(spec))
-    assert receipt.row_count == 444
-    assert receipt.answerable_row_count == 360
-    assert receipt.ambiguity_twin_row_count == 84
-    assert receipt.complete is True
-    assert receipt.claim_eligible is False
-
-
-def test_prompt_inventory_loader_materializes_exact_candidate_ids_and_rejects_substitution():
-    spec = _spec()
-    rows = []
-    for is_refusal, identities in (
-        (False, spec.population.answerable_instance_ids),
-        (True, spec.population.ambiguity_twin_instance_ids),
-    ):
-        for candidate_id in identities:
-            rows.append(
-                {
-                    "candidate_id": candidate_id,
-                    "template_id": "lift.pairwise2_118house",
-                    "is_refusal": is_refusal,
-                    "grader": "refusal_correct" if is_refusal else "fields",
-                    "prompt": f"prompt {candidate_id}",
-                    "params": {
-                        "person_a": None if is_refusal else "A",
-                        "person_b": None if is_refusal else "B",
-                        "congress": "118",
-                        "chamber": "house",
-                    },
-                    "gold": "not_in_the_data"
-                    if is_refusal
-                    else {
-                        "agreements": 1,
-                        "shared_events": 1,
-                    },
-                    "refusal_reason": "person_ambiguous" if is_refusal else None,
-                }
-            )
-    payload = json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()
-    pin = IdentityPin(
-        path="cas://prompt",
-        sha256=__import__("hashlib").sha256(payload).hexdigest(),
-        size_bytes=len(payload),
+def test_request_envelopes_bind_every_concrete_request_identity(tmp_path):
+    prompt_payload = _prompt_payload()
+    schedule_payload = _schedule_payload()
+    spec = _spec(schedule_payload=schedule_payload, prompt_payload=prompt_payload)
+    repo, _, commit, _, _ = _authority_repo(
+        tmp_path,
+        spec=spec,
+        schedule_payload=schedule_payload,
     )
-    bound = spec.model_copy(
-        update={"population": spec.population.model_copy(update={"prompt_inventory": pin})}
+    spec, _, schedule_payload, authority = authenticate_experiment_authority(
+        repo,
+        governing_spec_commit_sha=commit,
+        governing_spec_path="experiment.json",
     )
-    instances = load_frozen_confirmatory_instances(bound, payload)
+    binding = _binding()
+    plan = compile_round6_plan(
+        spec,
+        schedule_payload=schedule_payload,
+        authority=authority,
+        base_model_id=BASE_MODEL_ID,
+        adapter_binding=binding,
+    )
+    envelopes = compile_request_envelopes(
+        spec,
+        schedule_payload=schedule_payload,
+        prompt_inventory_payload=prompt_payload,
+        compiled_plan=plan,
+        adapter_binding=binding,
+        execution_environment=_environment(spec, authority, binding),
+    )
+    assert len(envelopes) == 444
+    assert len({item.digest() for item in envelopes}) == 444
+    assert all(item.adapter_binding_sha256 is None for item in envelopes if item.cell_id in "AB")
+    assert all(
+        item.adapter_binding_sha256 is not None for item in envelopes if item.cell_id in "CD"
+    )
+    runtime_identities = execution_request_identities(envelopes)
+    assert len(runtime_identities) == 444
+    assert tuple(item.schedule_position for item in runtime_identities) == tuple(range(444))
+    assert runtime_identities[0].request_envelope_sha256 == envelopes[0].digest()
+
+
+def test_prompt_inventory_loader_preserves_exact_candidate_population_and_rejects_substitution():
+    payload = _prompt_payload()
+    spec = _spec(prompt_payload=payload)
+    instances = load_frozen_confirmatory_instances(spec, payload)
     assert tuple(item.instance_id for item in instances) == tuple(
-        sorted(
-            (*spec.population.answerable_instance_ids, *spec.population.ambiguity_twin_instance_ids)
-        )
+        sorted((*ANSWERABLE_IDS, *TWIN_IDS))
     )
+
     moved = json.loads(payload)
     moved[0]["candidate_id"] = "substituted"
     moved_payload = json.dumps(moved, sort_keys=True, separators=(",", ":")).encode()
     with pytest.raises(ValueError, match="identity"):
-        load_frozen_confirmatory_instances(bound, moved_payload)
+        load_frozen_confirmatory_instances(spec, moved_payload)
 
 
-@pytest.mark.parametrize("mutation", ["missing", "extra", "duplicate", "schedule", "rng"])
-def test_row_validator_rejects_missing_extra_duplicate_or_schedule_mutations(mutation):
-    spec = _spec()
-    rows = list(_rows(spec))
-    if mutation == "missing":
-        rows.pop()
-    elif mutation == "extra":
-        payload = rows[-1].model_dump()
-        payload.update(
-            request_id="extra",
-            conversation_id="extra",
-            instance_id="not-selected",
-            schedule_position=len(rows),
-            row_rng_sha256="f" * 64,
-        )
-        rows.append(ConfirmatoryRow.model_validate(payload))
-    elif mutation == "duplicate":
-        payload = rows[-1].model_dump()
-        payload.update(
-            request_id="duplicate",
-            conversation_id="duplicate",
-            schedule_position=len(rows),
-            row_rng_sha256="f" * 64,
-        )
-        rows.append(ConfirmatoryRow.model_validate(payload))
-    elif mutation == "schedule":
-        payload = rows[-1].model_dump()
-        payload["schedule_position"] = 0
-        rows[-1] = ConfirmatoryRow.model_validate(payload)
-    else:
-        payload = rows[-1].model_dump()
-        payload["row_rng_sha256"] = "f" * 64
-        rows[-1] = ConfirmatoryRow.model_validate(payload)
-    with pytest.raises(ValueError, match="population|duplicate|schedule"):
-        validate_confirmatory_rows(spec, _boundary(spec), tuple(rows))
-
-
-def test_row_validator_rejects_historical_rows_boundary_drift_and_context_reuse():
-    spec = _spec()
-    rows = list(_rows(spec))
-    payload = rows[0].model_dump()
-    payload["run_id"] = "r5gate1"
-    rows[0] = ConfirmatoryRow.model_validate(payload)
-    with pytest.raises(ValueError, match="diagnostic-only"):
-        validate_confirmatory_rows(spec, _boundary(spec), tuple(rows))
-
-    with pytest.raises(ValueError, match="governing experiment spec"):
-        validate_confirmatory_rows(
-            spec, _boundary(spec, governing_spec_sha256="0" * 64), _rows(spec)
-        )
-    rows = list(_rows(spec))
-    payload = rows[1].model_dump()
-    payload["conversation_id"] = rows[0].conversation_id
-    rows[1] = ConfirmatoryRow.model_validate(payload)
-    with pytest.raises(ValueError, match="contexts"):
-        validate_confirmatory_rows(spec, _boundary(spec), tuple(rows))
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("statistical_unit", "rollout"),
-        ("pairing_keys", ["instance_id", "family"]),
-        ("resumed", True),
-        ("replacement_row", True),
-        ("partial_completion_observed", True),
-        ("training_contamination_detected", True),
-        ("apparatus_failure", True),
-        ("accepted_ack_persistence_consistent", False),
-        ("analysis_included", False),
-        ("response_reused", True),
-    ],
-)
-def test_row_schema_rejects_unit_pairing_resume_exposure_and_exclusion_mutations(field, value):
-    payload = _rows(_spec())[0].model_dump()
-    payload[field] = value
-    with pytest.raises(ValidationError):
-        ConfirmatoryRow.model_validate(payload)
-
-
-def test_boundary_requires_predicates_before_first_row_and_exact_first_row():
-    spec = _spec()
-    with pytest.raises(ValidationError, match="predate"):
-        _boundary(spec, governing_commit_timestamp="2026-07-13T12:01:00Z")
-    with pytest.raises(ValueError, match="first-row"):
-        validate_confirmatory_rows(
-            spec, _boundary(spec, first_row_timestamp="2026-07-13T12:00:30Z"), _rows(spec)
-        )
+def test_caller_selected_confirmatory_row_projections_always_reject(tmp_path):
+    _, _, authenticated = _authenticated(tmp_path)
+    spec, _, schedule_payload, authority = authenticated
+    schedule = compile_counterbalanced_schedule(spec, schedule_payload)
+    boundary = ExecutionBoundary(
+        run_id="r6gate0",
+        authority=authority,
+        start_event_sha256="5" * 64,
+        start_event_timestamp="2026-07-13T12:01:00Z",
+        paid_evaluation_admission_digest="6" * 64,
+        experiment_attempt_registry_sha256="7" * 64,
+    )
+    row = ConfirmatoryRow(
+        run_id="r6gate0",
+        request_id="caller-selected",
+        conversation_id="caller-selected",
+        cell_id=schedule[0].cell_id,
+        population_kind=schedule[0].population_kind,
+        instance_id=schedule[0].instance_id,
+        repetition=schedule[0].repetition,
+        schedule_position=schedule[0].schedule_position,
+        row_rng_sha256=schedule[0].row_rng_sha256,
+        row_timestamp="2026-07-13T12:02:00Z",
+    )
+    for rows in ((), (row,)):
+        with pytest.raises(ValueError, match="caller-selected row projections cannot certify"):
+            validate_confirmatory_rows(spec, boundary, rows)
 
 
 def test_models_are_strict_frozen_and_extra_forbidden():

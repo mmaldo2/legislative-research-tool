@@ -1,0 +1,6 @@
+*.py text eol=lf
+*.toml text eol=lf
+uv.lock text eol=lf
+lab/qualification/** text eol=lf
+tests/test_lab/** text eol=lf
+docs/plans/** text eol=lf

@@ -63,6 +63,8 @@ def reachable_u7_refs(root_path: Path, store: LocalAuthorityStore) -> tuple[Arti
             root.evidence_manifest,
             manifest.spec,
             manifest.profile,
+            manifest.prereg,
+            manifest.schedule,
             manifest.compiled_plan,
             manifest.claim_mapping,
             manifest.mutation_report,
@@ -77,9 +79,7 @@ def reachable_u7_refs(root_path: Path, store: LocalAuthorityStore) -> tuple[Arti
     return tuple(refs[digest] for digest in sorted(refs))
 
 
-def create_u7_delta_bundle(
-    root_path: Path, store: LocalAuthorityStore, bundle_path: Path
-) -> None:
+def create_u7_delta_bundle(root_path: Path, store: LocalAuthorityStore, bundle_path: Path) -> None:
     refs = reachable_u7_refs(root_path, store)
     if not refs:
         raise U7VerificationError("cannot create an empty U7 delta")
@@ -160,22 +160,32 @@ def verify_u7_evidence_root(
 
     spec_bytes = store.get_bytes(manifest.spec)
     profile_bytes = store.get_bytes(manifest.profile)
+    prereg_bytes = store.get_bytes(manifest.prereg)
+    schedule_bytes = store.get_bytes(manifest.schedule)
     if spec_bytes != git_show(repo, manifest.spec_commit_sha, manifest.spec_path):
         raise U7VerificationError("U7 spec differs from its governing commit")
     if profile_bytes != git_show(repo, manifest.profile_commit_sha, manifest.profile_path):
         raise U7VerificationError("U7 profile differs from its governing commit")
+    profile = U7ExperimentProfile.model_validate_json(profile_bytes)
+    if prereg_bytes != git_show(repo, profile.prereg_commit_sha, manifest.prereg_path):
+        raise U7VerificationError("U7 preregistration differs from its governing commit")
+    if schedule_bytes != git_show(repo, manifest.spec_commit_sha, manifest.schedule_path):
+        raise U7VerificationError("U7 schedule differs from its governing commit")
     current_spec = (repo / manifest.spec_path).read_bytes()
     current_profile = (repo / manifest.profile_path).read_bytes()
-    if current_spec.replace(b"\r\n", b"\n") != spec_bytes.replace(b"\r\n", b"\n"):
+    if current_spec != spec_bytes:
         raise U7VerificationError("U7 runtime spec differs from its governing commit")
-    if current_profile.replace(b"\r\n", b"\n") != profile_bytes.replace(b"\r\n", b"\n"):
+    if current_profile != profile_bytes:
         raise U7VerificationError("U7 runtime profile differs from its governing commit")
+    if (repo / manifest.prereg_path).read_bytes() != prereg_bytes:
+        raise U7VerificationError("U7 runtime preregistration differs from its governing commit")
+    if (repo / manifest.schedule_path).read_bytes() != schedule_bytes:
+        raise U7VerificationError("U7 runtime schedule differs from its governing commit")
     from .experiment_spec import ClaimLicense, CompiledExecutionPlan, Round6ExperimentSpec
 
     spec = Round6ExperimentSpec.model_validate_json(spec_bytes)
     if spec_bytes != canonical_document_bytes(spec):
         raise U7VerificationError("noncanonical U7 experiment spec")
-    profile = U7ExperimentProfile.model_validate_json(profile_bytes)
     if profile_bytes != canonical_document_bytes(profile):
         raise U7VerificationError("noncanonical U7 experiment profile")
     compiled = _load_document(store, manifest.compiled_plan, CompiledExecutionPlan)
@@ -187,6 +197,10 @@ def verify_u7_evidence_root(
         or profile.spec_path != manifest.spec_path
         or profile.spec_file_sha256 != sha256_bytes(spec_bytes)
         or profile.spec_semantic_sha256 != spec.digest()
+        or profile.prereg_path != manifest.prereg_path
+        or profile.prereg_file_sha256 != sha256_bytes(prereg_bytes)
+        or profile.schedule_path != manifest.schedule_path
+        or profile.schedule_file_sha256 != sha256_bytes(schedule_bytes)
         or compiled.experiment_spec_sha256 != spec.digest()
         or compiled.blockers != tuple(sorted(U7_BLOCKERS))
         or compiled.runnable
@@ -200,6 +214,7 @@ def verify_u7_evidence_root(
             repo,
             manifest.implementation_commit_sha,
             manifest.spec_commit_sha,
+            profile.prereg_commit_sha,
             manifest.profile_commit_sha,
             evidence_commit_sha,
         )

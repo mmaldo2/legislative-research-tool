@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import warnings
 from collections.abc import Callable
@@ -381,17 +382,20 @@ class AdmissionController:
             workspace_root=str(self.workspace_root),
         )
 
-    def _authorize_production(
-        self, request: AdmissionRequest, issued_at: str
-    ) -> AdmissionDecision:
+    def _authorize_production(self, request: AdmissionRequest, issued_at: str) -> AdmissionDecision:
         if request.purpose == AdmissionPurpose.QUALIFICATION_EVIDENCE:
             raise AdmissionDeniedError("qualification evidence is never a production purpose")
-        if request.purpose in {
-            AdmissionPurpose.TRAINING_EXPORT,
-            AdmissionPurpose.TRAINING,
-            AdmissionPurpose.CONFIRMATORY_ANALYSIS,
-            AdmissionPurpose.CLAIM_GENERATION,
-        } and not request.input_artifacts:
+        if (
+            request.purpose
+            in {
+                AdmissionPurpose.PAID_EVALUATION,
+                AdmissionPurpose.TRAINING_EXPORT,
+                AdmissionPurpose.TRAINING,
+                AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+                AdmissionPurpose.CLAIM_GENERATION,
+            }
+            and not request.input_artifacts
+        ):
             raise AdmissionDeniedError("this production purpose requires exact input artifacts")
         if self._is_qualification_namespace(request.output_namespace):
             raise AdmissionDeniedError(
@@ -411,6 +415,8 @@ class AdmissionController:
             raise AdmissionDeniedError(
                 "production admission requires a committed clean experiment spec"
             )
+        if request.purpose == AdmissionPurpose.PAID_EVALUATION:
+            self._reject_unpromoted_round6_spec(request)
         active_trust = self.registry._trust_policy_ref
         if (
             active_trust is None
@@ -498,6 +504,40 @@ class AdmissionController:
             workspace_root=str(self.workspace_root),
         )
 
+    def _reject_unpromoted_round6_spec(self, request: AdmissionRequest) -> None:
+        """Authenticate the paid-evaluation spec and keep U7's draft contract non-runnable."""
+
+        refs = tuple(
+            item for item in request.input_artifacts if item.sha256 == request.experiment_spec_hash
+        )
+        if len(refs) != 1:
+            raise AdmissionDeniedError(
+                "paid evaluation must bind exactly one local experiment-spec artifact"
+            )
+        ref = refs[0]
+        if "://" in ref.uri or ref.size_bytes is None:
+            raise AdmissionDeniedError(
+                "paid evaluation requires a local snapshot-verifiable experiment spec"
+            )
+        path = _confined_workspace_path(self, ref.uri)
+        try:
+            payload = path.read_bytes()
+        except OSError as exc:
+            raise AdmissionDeniedError("paid-evaluation experiment spec is unreadable") from exc
+        if len(payload) != ref.size_bytes or sha256_bytes(payload) != ref.sha256:
+            raise AdmissionDeniedError("paid-evaluation experiment spec bytes moved")
+        try:
+            decoded = json.loads(payload)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise AdmissionDeniedError("paid-evaluation experiment spec is malformed") from exc
+        if not isinstance(decoded, dict) or not isinstance(decoded.get("schema_version"), str):
+            raise AdmissionDeniedError("paid-evaluation experiment spec lacks a schema identity")
+        if decoded["schema_version"] == "round6-experiment-contract/u7r2":
+            raise AdmissionDeniedError(
+                "U7r2 is a qualified draft contract, not paid-execution authority; "
+                "U8/U9 successor promotion is required"
+            )
+
     def _signed_repository_is_clean(self) -> bool:
         from .production_authority import verify_repository_clean
 
@@ -568,14 +608,11 @@ def enforce_admission(
         raise AdmissionDeniedError("admission decision came from a different authority")
     if decision.workspace_root != str(controller.workspace_root):
         raise AdmissionDeniedError("admission workspace root moved")
-    if (
-        decision.request.execution_mode == ExecutionMode.PRODUCTION
-        and (
-            not decision.authority_bundle_digest
-            or decision.authority_bundle_digest != controller.authority_bundle_digest
-            or decision.authority_source != "signed"
-            or controller.authority_source != "signed"
-        )
+    if decision.request.execution_mode == ExecutionMode.PRODUCTION and (
+        not decision.authority_bundle_digest
+        or decision.authority_bundle_digest != controller.authority_bundle_digest
+        or decision.authority_source != "signed"
+        or controller.authority_source != "signed"
     ):
         raise AdmissionDeniedError("production admission lacks factory-verified authority")
     return controller.revalidate(decision)
@@ -763,8 +800,10 @@ def verify_input_artifact_payloads(
         for item in expected
     )
     expected_paths = tuple(path for path, _item in resolved_expected)
-    if not expected or len(actual_paths) != len(expected_paths) or len(set(actual_paths)) != len(
-        actual_paths
+    if (
+        not expected
+        or len(actual_paths) != len(expected_paths)
+        or len(set(actual_paths)) != len(actual_paths)
     ):
         raise AdmissionDeniedError("admission input artifact multiplicity mismatch")
     by_path = dict(resolved_expected)
@@ -806,9 +845,7 @@ def snapshot_manifest_artifacts(
 
     from lab.manifest import RunManifest
 
-    manifest_path = _confined_workspace_path(
-        controller, Path(manifest_path), allow_absolute=True
-    )
+    manifest_path = _confined_workspace_path(controller, Path(manifest_path), allow_absolute=True)
     manifest_payload = manifest_path.read_bytes()
     try:
         manifest = RunManifest.model_validate(json.loads(manifest_payload))

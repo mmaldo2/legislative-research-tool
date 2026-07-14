@@ -32,6 +32,7 @@ from lab.qualification.verify_u7_experiment_contract import (
     U7VerificationError,
     create_u7_delta_bundle,
     restore_u7_delta_bundle,
+    verify_u7_evidence_root,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -75,26 +76,54 @@ def _closure(tmp_path):
         for path in U7_DEPENDENCY_PATHS
     )
     inventory = U7DependencyInventory(
-        schema_version="phase1-pairwise2-u7-dependencies/v1",
+        schema_version="phase1-pairwise2-u7-dependencies/v2",
         implementation_commit_sha="a" * 40,
         files=files,
     )
     inventory_ref = store.put_bytes(canonical_document_bytes(inventory))
     spec_ref = store.put_bytes(b'{"spec":"frozen"}\n')
-    profile_ref = store.put_bytes(b'{"profile":"draft"}\n')
+    prereg_ref = store.put_bytes(b"frozen preregistration\n")
+    schedule_ref = store.put_bytes(b'{"schedule":"frozen"}\n')
+    profile = U7ExperimentProfile(
+        schema_version="phase1-pairwise2-u7-experiment-profile/v2",
+        implementation_commit_sha="a" * 40,
+        spec_commit_sha="b" * 40,
+        spec_path="lab/qualification/specs/u7.json",
+        spec_file_sha256=spec_ref.sha256,
+        spec_semantic_sha256="1" * 64,
+        prereg_path="docs/plans/u7-prereg.md",
+        prereg_commit_sha="d" * 40,
+        prereg_file_sha256=prereg_ref.sha256,
+        schedule_path="lab/qualification/specs/u7-schedule.json",
+        schedule_file_sha256=schedule_ref.sha256,
+        predecessor_evidence_commit_sha=U6_EVIDENCE_COMMIT_SHA,
+        predecessor_root_sha256=U6_ROOT_SHA256,
+        predecessor_manifest_sha256=(
+            "85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650"
+        ),
+        predecessor_bundle_sha256=U6_BUNDLE_SHA256,
+        base_model_id="Qwen/Qwen3.5-4B",
+        blockers=U7_BLOCKERS,
+        successor_sequence=U7_SUCCESSOR_SEQUENCE,
+    )
+    profile_ref = store.put_bytes(canonical_document_bytes(profile))
     compiled_ref = store.put_bytes(b'{"compiled":"draft"}\n')
     claim_ref = store.put_bytes(b'{"claim":"diagnostic"}\n')
     mutation_ref = store.put_bytes(b'{"mutations":"killed"}\n')
     predecessor = _predecessor()
     manifest = U7EvidenceManifest(
-        schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v1",
+        schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v2",
         implementation_commit_sha="a" * 40,
         spec_commit_sha="b" * 40,
         profile_commit_sha="c" * 40,
         spec_path="lab/qualification/specs/u7.json",
         profile_path="lab/qualification/specs/u7-profile.json",
+        prereg_path=profile.prereg_path,
+        schedule_path=profile.schedule_path,
         spec=spec_ref,
         profile=profile_ref,
+        prereg=prereg_ref,
+        schedule=schedule_ref,
         compiled_plan=compiled_ref,
         claim_mapping=claim_ref,
         mutation_report=mutation_ref,
@@ -105,7 +134,7 @@ def _closure(tmp_path):
     )
     manifest_ref = store.put_bytes(canonical_document_bytes(manifest))
     root = U7EvidenceRoot(
-        schema_version="phase1-pairwise2-u7-experiment-contract-root/v1",
+        schema_version="phase1-pairwise2-u7-experiment-contract-root/v2",
         evidence_manifest=manifest_ref,
         predecessor=predecessor,
         blockers=U7_BLOCKERS,
@@ -113,7 +142,51 @@ def _closure(tmp_path):
     )
     root_path = tmp_path / "root.json"
     root_path.write_bytes(canonical_document_bytes(root))
-    return store, root_path
+    return store, root_path, manifest, profile
+
+
+def _install_git_authority(
+    tmp_path,
+    store,
+    manifest,
+    profile,
+    monkeypatch,
+):
+    repo = tmp_path / "repo"
+    authority = {
+        (manifest.spec_commit_sha, manifest.spec_path): store.get_bytes(manifest.spec),
+        (manifest.profile_commit_sha, manifest.profile_path): store.get_bytes(manifest.profile),
+        (profile.prereg_commit_sha, manifest.prereg_path): store.get_bytes(manifest.prereg),
+        (manifest.spec_commit_sha, manifest.schedule_path): store.get_bytes(manifest.schedule),
+    }
+    for (_, relative), payload in authority.items():
+        path = repo / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+
+    def fake_git_show(_repo, commit, path):
+        return authority[(commit, path)]
+
+    monkeypatch.setattr("lab.qualification.verify_u7_experiment_contract.git_show", fake_git_show)
+    monkeypatch.setattr(
+        "lab.qualification.verify_u7_experiment_contract.verify_historical_u6_predecessor",
+        lambda _repo: manifest.predecessor,
+    )
+    return repo
+
+
+def _root_with_manifest(tmp_path, store, manifest, label):
+    manifest_ref = store.put_bytes(canonical_document_bytes(manifest))
+    root = U7EvidenceRoot(
+        schema_version="phase1-pairwise2-u7-experiment-contract-root/v2",
+        evidence_manifest=manifest_ref,
+        predecessor=manifest.predecessor,
+        blockers=manifest.blockers,
+        successor_sequence=manifest.successor_sequence,
+    )
+    root_path = tmp_path / f"root-{label}.json"
+    root_path.write_bytes(canonical_document_bytes(root))
+    return root_path
 
 
 def test_historical_u6_is_authenticated_from_git_and_kept_scalar_only():
@@ -131,18 +204,23 @@ def test_predecessor_and_u7_models_are_fail_closed():
         _predecessor(blockers=U7_BLOCKERS[:1])
     with pytest.raises(ValidationError, match="dependency paths are partial"):
         U7DependencyInventory(
-            schema_version="phase1-pairwise2-u7-dependencies/v1",
+            schema_version="phase1-pairwise2-u7-dependencies/v2",
             implementation_commit_sha="a" * 40,
             files=(NamedArtifactRef(name=U7_DEPENDENCY_PATHS[0], artifact=_fake_ref()),),
         )
     with pytest.raises(ValidationError, match="exact U6 blocker"):
         U7ExperimentProfile(
-            schema_version="phase1-pairwise2-u7-experiment-profile/v1",
+            schema_version="phase1-pairwise2-u7-experiment-profile/v2",
             implementation_commit_sha="a" * 40,
             spec_commit_sha="b" * 40,
             spec_path="spec",
             spec_file_sha256="1" * 64,
             spec_semantic_sha256="2" * 64,
+            prereg_path="prereg",
+            prereg_commit_sha="d" * 40,
+            prereg_file_sha256="3" * 64,
+            schedule_path="schedule",
+            schedule_file_sha256="4" * 64,
             predecessor_evidence_commit_sha=U6_EVIDENCE_COMMIT_SHA,
             predecessor_root_sha256=U6_ROOT_SHA256,
             predecessor_manifest_sha256="85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650",
@@ -153,26 +231,120 @@ def test_predecessor_and_u7_models_are_fail_closed():
         )
     with pytest.raises(ValidationError, match="exact U6 blocker"):
         U7EvidenceManifest(
-            schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v1",
+            schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v2",
             implementation_commit_sha="a" * 40,
             spec_commit_sha="b" * 40,
             profile_commit_sha="c" * 40,
             spec_path="spec",
             profile_path="profile",
+            prereg_path="prereg",
+            schedule_path="schedule",
             spec=_fake_ref("1" * 64),
             profile=_fake_ref("2" * 64),
-            compiled_plan=_fake_ref("3" * 64),
-            claim_mapping=_fake_ref("4" * 64),
-            mutation_report=_fake_ref("5" * 64),
-            dependency_inventory=_fake_ref("6" * 64),
+            prereg=_fake_ref("3" * 64),
+            schedule=_fake_ref("4" * 64),
+            compiled_plan=_fake_ref("5" * 64),
+            claim_mapping=_fake_ref("6" * 64),
+            mutation_report=_fake_ref("7" * 64),
+            dependency_inventory=_fake_ref("8" * 64),
             predecessor=_predecessor(),
             blockers=U7_BLOCKERS[:1],
             successor_sequence=U7_SUCCESSOR_SEQUENCE,
         )
 
 
+@pytest.mark.parametrize(
+    ("model_name", "field"),
+    [
+        ("profile", "prereg_path"),
+        ("profile", "prereg_commit_sha"),
+        ("profile", "prereg_file_sha256"),
+        ("profile", "schedule_path"),
+        ("profile", "schedule_file_sha256"),
+        ("manifest", "prereg_path"),
+        ("manifest", "prereg"),
+        ("manifest", "schedule_path"),
+        ("manifest", "schedule"),
+    ],
+)
+def test_v2_models_require_complete_preregistration_and_schedule_authority(
+    tmp_path, model_name, field
+):
+    _, _, manifest, profile = _closure(tmp_path)
+    model = profile if model_name == "profile" else manifest
+    payload = model.model_dump(mode="python")
+    payload.pop(field)
+
+    with pytest.raises(ValidationError, match=field):
+        type(model).model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [
+        ("prereg", "preregistration differs from its governing commit"),
+        ("schedule", "schedule differs from its governing commit"),
+    ],
+)
+def test_verifier_rejects_substituted_preregistration_or_schedule_artifact(
+    tmp_path, monkeypatch, field, message
+):
+    store, _, manifest, profile = _closure(tmp_path)
+    repo = _install_git_authority(tmp_path, store, manifest, profile, monkeypatch)
+    substitute = store.put_bytes(f"substituted {field}\n".encode())
+    mutated = manifest.model_copy(update={field: substitute})
+    root = _root_with_manifest(tmp_path, store, mutated, field)
+
+    with pytest.raises(U7VerificationError, match=message):
+        verify_u7_evidence_root(root, store, repo=repo)
+
+
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [
+        ("prereg", "runtime preregistration differs from its governing commit"),
+        ("schedule", "runtime schedule differs from its governing commit"),
+    ],
+)
+def test_verifier_rejects_crlf_drift_in_raw_preregistration_or_schedule_bytes(
+    tmp_path, monkeypatch, field, message
+):
+    store, root, manifest, profile = _closure(tmp_path)
+    repo = _install_git_authority(tmp_path, store, manifest, profile, monkeypatch)
+    relative = manifest.prereg_path if field == "prereg" else manifest.schedule_path
+    runtime = repo / relative
+    runtime.write_bytes(runtime.read_bytes().replace(b"\n", b"\r\n"))
+
+    with pytest.raises(U7VerificationError, match=message):
+        verify_u7_evidence_root(root, store, repo=repo)
+
+
+@pytest.mark.parametrize("field", ["prereg", "schedule"])
+def test_delta_closure_requires_exact_preregistration_and_schedule_members(tmp_path, field):
+    store, root, manifest, _ = _closure(tmp_path)
+    bundle = tmp_path / "complete.zip"
+    create_u7_delta_bundle(root, store, bundle)
+    ref = getattr(manifest, field)
+    target = f"sha256/{ref.sha256[:2]}/{ref.sha256}"
+    with zipfile.ZipFile(bundle) as source:
+        members = [(info.filename, source.read(info)) for info in source.infolist()]
+    assert target in {name for name, _ in members}
+
+    missing = tmp_path / f"missing-{field}.zip"
+    with zipfile.ZipFile(missing, "w") as archive:
+        for name, payload in members:
+            if name != target:
+                archive.writestr(name, payload)
+    with pytest.raises(U7VerificationError, match="incomplete|not exact"):
+        restore_u7_delta_bundle(
+            missing,
+            LocalAuthorityStore(tmp_path / f"missing-{field}-store"),
+            root,
+        )
+
+
 def test_delta_is_deterministic_restores_empty_store_and_excludes_u6(tmp_path):
-    store, root = _closure(tmp_path)
+    store, root, _, _ = _closure(tmp_path)
     first, second = tmp_path / "one.zip", tmp_path / "two.zip"
     create_u7_delta_bundle(root, store, first)
     create_u7_delta_bundle(root, store, second)
@@ -186,7 +358,7 @@ def test_delta_is_deterministic_restores_empty_store_and_excludes_u6(tmp_path):
 
 
 def test_delta_rejects_extra_missing_duplicate_and_tampered_members(tmp_path):
-    store, root = _closure(tmp_path)
+    store, root, _, _ = _closure(tmp_path)
     bundle = tmp_path / "bundle.zip"
     create_u7_delta_bundle(root, store, bundle)
     with zipfile.ZipFile(bundle) as source:
@@ -243,7 +415,7 @@ def test_dependency_verification_uses_implementation_commit_and_rejects_runtime_
             )
         )
     inventory = U7DependencyInventory(
-        schema_version="phase1-pairwise2-u7-dependencies/v1",
+        schema_version="phase1-pairwise2-u7-dependencies/v2",
         implementation_commit_sha="a" * 40,
         files=tuple(files),
     )
