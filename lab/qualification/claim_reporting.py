@@ -14,6 +14,7 @@ from .admission import (
 )
 from .canonical import sha256_digest
 from .models import ExecutionMode
+from .reporting import LicensedAnalysisEnvelope
 from .store import atomic_write
 
 
@@ -43,18 +44,17 @@ def publish_claim(
         analysis = json.loads(payloads[analysis_path.resolve()])
     except (OSError, ValueError) as exc:
         raise AdmissionDeniedError("claim input is not a readable JSON analysis artifact") from exc
-    if (
-        analysis.get("analysis_only") is not True
-        or analysis.get("claim_eligible") is not False
-        or analysis.get("execution_mode") != ExecutionMode.PRODUCTION.value
-        or not analysis.get("analysis_admission_digest")
-    ):
-        raise AdmissionDeniedError("claim input lacks production analysis provenance")
+    try:
+        envelope = LicensedAnalysisEnvelope.model_validate(analysis)
+    except ValueError as exc:
+        raise AdmissionDeniedError(
+            "claim input lacks positive exact eligibility provenance"
+        ) from exc
     if analysis.get("run_id") != request.run_id:
         raise AdmissionDeniedError("claim and analysis run identities disagree")
     if analysis.get("experiment_spec_hash") != request.experiment_spec_hash:
         raise AdmissionDeniedError("claim and analysis experiment specs disagree")
-    if analysis.get("claim_license") != claim_license:
+    if envelope.claim_license != claim_license:
         raise AdmissionDeniedError("requested claim is absent from the analysis claim license")
     required_license = {"claim_id", "text", "inference_population"}
     if not isinstance(claim_license, dict) or not required_license.issubset(claim_license):

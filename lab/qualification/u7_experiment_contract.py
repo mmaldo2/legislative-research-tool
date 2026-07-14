@@ -1,0 +1,769 @@
+"""Append-only U7 experiment-contract evidence models and historical U6 binding.
+
+U7 is a design qualification layer.  It may freeze executable predicates and prove that
+the implementation which interprets them is immutable, but it cannot authorize provider
+traffic or make a result claim eligible.  The U6 predecessor is referenced by scalar Git
+identities so the 58 MB U6 portable bundle is not copied into every later closure.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import subprocess
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+
+from .canonical import sha256_bytes
+from .models import ArtifactRef, AuthorityModel, ExecutionMode
+from .store import LocalAuthorityStore
+
+TASK_ID = "lift.pairwise2_118house"
+
+U6_EVIDENCE_COMMIT_SHA = "0e5ee6d8efc631993baa4db29a7b983547c1a613"
+U6_IMPLEMENTATION_COMMIT_SHA = "5d5ece2f17584a18514c385478e90a8cde0c940e"
+U6_ROOT_PATH = "lab/qualification/registry/phase1_pairwise2_u6r1_draft.json"
+U6_ROOT_SHA256 = "4c6a6926c00a06d9c210f401f3e2b102d2ee3b3d47a2f86963c9d78f8bc38949"
+U6_ROOT_SIZE_BYTES = 844
+U6_MANIFEST_SHA256 = "85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650"
+U6_MANIFEST_SIZE_BYTES = 4505
+U6_BUNDLE_PATH = "lab/qualification/portable/phase1_pairwise2_u6r1_draft.zip"
+U6_BUNDLE_SHA256 = "968e688709688ee39c5bfb8903843d1d1631e47bb345c08bbc5cb16e9dc0cf0c"
+U6_BUNDLE_SIZE_BYTES = 58_775_114
+
+U7_BLOCKERS = (
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing",
+)
+U7_SUCCESSOR_SEQUENCE = (
+    "complete_u8",
+    "complete_u9",
+    "only_then_round6_claim_eligible_evaluation",
+)
+U7_MUTATION_NAMES = (
+    "claim_eligibility_flip",
+    "compiled_plan_blocker_deletion",
+    "dependency_omission",
+    "inherited_blocker_deletion",
+    "predecessor_root_substitution",
+    "profile_spec_identity_substitution",
+    "provider_call_authorization",
+    "round6_execution_authorization",
+    "successor_sequence_reorder",
+)
+
+U6_DEPENDENCY_PATHS = tuple(
+    sorted(
+        (
+            "lab/ablation.py",
+            "lab/batch.py",
+            "lab/experiments/lift_analysis.py",
+            "lab/experiments/sft_corpus.py",
+            "lab/graders.py",
+            "lab/grounding.py",
+            "lab/harness.py",
+            "lab/manifest.py",
+            "lab/openmodel_driver.py",
+            "lab/qualification/admission.py",
+            "lab/qualification/build_u6.py",
+            "lab/qualification/build_u6_successor.py",
+            "lab/qualification/canonical.py",
+            "lab/qualification/coverage.py",
+            "lab/qualification/health.py",
+            "lab/qualification/models.py",
+            "lab/qualification/outcomes.py",
+            "lab/qualification/registry.py",
+            "lab/qualification/replay.py",
+            "lab/qualification/store.py",
+            "lab/qualification/u5_successor.py",
+            "lab/qualification/u6_evidence.py",
+            "lab/qualification/u6_successor.py",
+            "lab/qualification/verify_u5_successor.py",
+            "lab/qualification/verify_u6.py",
+            "lab/qualification/verify_u6_successor.py",
+            "lab/run.py",
+            "lab/scoring.py",
+            "lab/solvers.py",
+            "lab/trace.py",
+            "tests/test_lab/test_qualification_health.py",
+            "tests/test_lab/test_qualification_replay.py",
+            "tests/test_lab/test_qualification_u6_evidence.py",
+            "tests/test_lab/test_qualification_u6_successor.py",
+        )
+    )
+)
+
+U7_DEPENDENCY_PATHS = tuple(
+    sorted(
+        (
+            "lab/ablation.py",
+            "lab/harness_frame.py",
+            "lab/harness_mechanisms.py",
+            "lab/manifest.py",
+            "lab/qualification/admission.py",
+            "lab/qualification/build_u7_experiment_contract.py",
+            "lab/qualification/canonical.py",
+            "lab/qualification/claim_reporting.py",
+            "lab/qualification/experiment_spec.py",
+            "lab/qualification/models.py",
+            "lab/qualification/reporting.py",
+            "lab/qualification/store.py",
+            "lab/qualification/u7_experiment_contract.py",
+            "lab/qualification/verify_u7_experiment_contract.py",
+            "tests/test_lab/test_ablation.py",
+            "tests/test_lab/test_claim_reporting.py",
+            "tests/test_lab/test_harness_frame.py",
+            "tests/test_lab/test_manifest.py",
+            "tests/test_lab/test_qualification_experiment_spec.py",
+            "tests/test_lab/test_qualification_reporting.py",
+            "tests/test_lab/test_qualification_u7_contract.py",
+        )
+    )
+)
+
+
+class U7ContractError(ValueError):
+    """Raised when U7 authority is partial, substituted, or fail-open."""
+
+
+class NamedArtifactRef(AuthorityModel):
+    name: str = Field(min_length=1)
+    artifact: ArtifactRef
+
+
+def canonical_document_bytes(value) -> bytes:
+    """Canonical pretty encoding for committed, human-reviewable authority documents."""
+
+    if isinstance(value, AuthorityModel):
+        value = value.model_dump(mode="json", exclude_none=False)
+    return (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+
+
+def _commit(value: str, label: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise ValueError(f"{label} must be an exact lowercase Git commit SHA")
+    return value
+
+
+def _digest(value: str, label: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError(f"{label} must be an exact lowercase SHA-256")
+    return value
+
+
+def git_show(repo: Path, commit: str, path: str) -> bytes:
+    try:
+        return subprocess.run(
+            ["git", "show", f"{commit}:{path}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise U7ContractError(f"cannot read {path} from commit {commit}") from exc
+
+
+def verify_ancestor(repo: Path, older: str, newer: str) -> None:
+    try:
+        subprocess.run(
+            ["git", "merge-base", "--is-ancestor", older, newer],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise U7ContractError(
+            f"commit ordering failed: {older} is not an ancestor of {newer}"
+        ) from exc
+
+
+class U6PredecessorDescriptor(AuthorityModel):
+    schema_version: Literal["phase1-pairwise2-u6-predecessor/v1"]
+    evidence_commit_sha: Literal[U6_EVIDENCE_COMMIT_SHA]
+    implementation_commit_sha: Literal[U6_IMPLEMENTATION_COMMIT_SHA]
+    root_path: Literal[U6_ROOT_PATH]
+    root_sha256: Literal[U6_ROOT_SHA256]
+    root_size_bytes: Literal[U6_ROOT_SIZE_BYTES]
+    manifest_sha256: Literal[U6_MANIFEST_SHA256]
+    manifest_size_bytes: Literal[U6_MANIFEST_SIZE_BYTES]
+    bundle_path: Literal[U6_BUNDLE_PATH]
+    bundle_sha256: Literal[U6_BUNDLE_SHA256]
+    bundle_size_bytes: Literal[U6_BUNDLE_SIZE_BYTES]
+    blockers: tuple[str, ...]
+    qualification_state: Literal["draft"] = "draft"
+    analysis_only: Literal[True] = True
+    claim_eligible: Literal[False] = False
+
+    @model_validator(mode="after")
+    def _exact_scope(self):
+        if self.blockers != U7_BLOCKERS:
+            raise ValueError("U6 predecessor descriptor changed the exact inherited blockers")
+        return self
+
+
+class U7DependencyInventory(AuthorityModel):
+    schema_version: Literal["phase1-pairwise2-u7-dependencies/v1"]
+    implementation_commit_sha: str
+    files: tuple[NamedArtifactRef, ...]
+
+    @field_validator("implementation_commit_sha")
+    @classmethod
+    def _implementation(cls, value: str):
+        return _commit(value, "U7 implementation_commit_sha")
+
+    @model_validator(mode="after")
+    def _exact_files(self):
+        if tuple(item.name for item in self.files) != U7_DEPENDENCY_PATHS:
+            raise ValueError("U7 dependency paths are partial, reordered, or substituted")
+        return self
+
+
+class U7ExperimentProfile(AuthorityModel):
+    """Small governing envelope around the full executable experiment spec."""
+
+    schema_version: Literal["phase1-pairwise2-u7-experiment-profile/v1"]
+    task_id: Literal["lift.pairwise2_118house"] = TASK_ID
+    implementation_commit_sha: str
+    spec_commit_sha: str
+    spec_path: str = Field(min_length=1)
+    spec_file_sha256: str
+    spec_semantic_sha256: str
+    predecessor_evidence_commit_sha: Literal[U6_EVIDENCE_COMMIT_SHA]
+    predecessor_root_sha256: Literal[U6_ROOT_SHA256]
+    predecessor_manifest_sha256: Literal[U6_MANIFEST_SHA256]
+    predecessor_bundle_sha256: Literal[U6_BUNDLE_SHA256]
+    base_model_id: Literal["Qwen/Qwen3.5-4B"]
+    blockers: tuple[str, ...]
+    successor_sequence: tuple[str, ...]
+    qualification_state: Literal["draft"] = "draft"
+    execution_mode: Literal[ExecutionMode.QUALIFICATION_ONLY] = ExecutionMode.QUALIFICATION_ONLY
+    provider_calls: Literal[0] = 0
+    paid_cost_usd: Literal[0.0] = 0.0
+    round6_execution_authorized: Literal[False] = False
+    analysis_only: Literal[True] = True
+    claim_eligible: Literal[False] = False
+
+    @field_validator("implementation_commit_sha", "spec_commit_sha")
+    @classmethod
+    def _commits(cls, value: str):
+        return _commit(value, "U7 profile commit identity")
+
+    @field_validator("spec_file_sha256", "spec_semantic_sha256")
+    @classmethod
+    def _hashes(cls, value: str):
+        return _digest(value, "U7 profile spec identity")
+
+    @model_validator(mode="after")
+    def _fail_closed(self):
+        if self.blockers != U7_BLOCKERS:
+            raise ValueError("U7 profile must preserve the exact U6 blocker set")
+        if self.successor_sequence != U7_SUCCESSOR_SEQUENCE:
+            raise ValueError("U7 profile must preserve U8 -> U9 -> claim eligibility ordering")
+        return self
+
+
+class U7MutationOutcome(AuthorityModel):
+    name: str = Field(min_length=1)
+    rejection_mode: Literal["schema", "cross_artifact"]
+    killed: Literal[True] = True
+
+
+class U7MutationReport(AuthorityModel):
+    schema_version: Literal["phase1-pairwise2-u7-contract-mutations/v1"]
+    outcomes: tuple[U7MutationOutcome, ...]
+
+    @model_validator(mode="after")
+    def _exact_population(self):
+        if tuple(item.name for item in self.outcomes) != U7_MUTATION_NAMES:
+            raise ValueError("U7 mutation population is partial, reordered, or substituted")
+        return self
+
+
+class U7EvidenceManifest(AuthorityModel):
+    schema_version: Literal["phase1-pairwise2-u7-experiment-contract-evidence/v1"]
+    task_id: Literal["lift.pairwise2_118house"] = TASK_ID
+    implementation_commit_sha: str
+    spec_commit_sha: str
+    profile_commit_sha: str
+    spec_path: str = Field(min_length=1)
+    profile_path: str = Field(min_length=1)
+    spec: ArtifactRef
+    profile: ArtifactRef
+    compiled_plan: ArtifactRef
+    claim_mapping: ArtifactRef
+    mutation_report: ArtifactRef
+    dependency_inventory: ArtifactRef
+    predecessor: U6PredecessorDescriptor
+    blockers: tuple[str, ...]
+    successor_sequence: tuple[str, ...]
+    qualification_state: Literal["draft"] = "draft"
+    execution_mode: Literal[ExecutionMode.QUALIFICATION_ONLY] = ExecutionMode.QUALIFICATION_ONLY
+    provider_calls: Literal[0] = 0
+    paid_cost_usd: Literal[0.0] = 0.0
+    round6_execution_authorized: Literal[False] = False
+    analysis_only: Literal[True] = True
+    claim_eligible: Literal[False] = False
+
+    @field_validator("implementation_commit_sha", "spec_commit_sha", "profile_commit_sha")
+    @classmethod
+    def _commits(cls, value: str):
+        return _commit(value, "U7 commit identity")
+
+    @model_validator(mode="after")
+    def _fail_closed(self):
+        if self.blockers != U7_BLOCKERS:
+            raise ValueError("U7 must preserve the exact U6 blocker set")
+        if self.successor_sequence != U7_SUCCESSOR_SEQUENCE:
+            raise ValueError("U7 must preserve U8 -> U9 -> claim eligibility ordering")
+        if self.predecessor.blockers != self.blockers:
+            raise ValueError("U7 predecessor and manifest blockers disagree")
+        return self
+
+
+class U7EvidenceRoot(AuthorityModel):
+    schema_version: Literal["phase1-pairwise2-u7-experiment-contract-root/v1"]
+    task_id: Literal["lift.pairwise2_118house"] = TASK_ID
+    evidence_manifest: ArtifactRef
+    predecessor: U6PredecessorDescriptor
+    blockers: tuple[str, ...]
+    successor_sequence: tuple[str, ...]
+    qualification_state: Literal["draft"] = "draft"
+    execution_mode: Literal[ExecutionMode.QUALIFICATION_ONLY] = ExecutionMode.QUALIFICATION_ONLY
+    round6_execution_authorized: Literal[False] = False
+    analysis_only: Literal[True] = True
+    claim_eligible: Literal[False] = False
+
+    @model_validator(mode="after")
+    def _fail_closed(self):
+        if self.blockers != U7_BLOCKERS or self.predecessor.blockers != self.blockers:
+            raise ValueError("U7 root lost the exact inherited blockers")
+        if self.successor_sequence != U7_SUCCESSOR_SEQUENCE:
+            raise ValueError("U7 root changed the frozen successor sequence")
+        return self
+
+
+@dataclass(frozen=True)
+class BuiltU7Evidence:
+    root: U7EvidenceRoot
+    manifest: U7EvidenceManifest
+    manifest_ref: ArtifactRef
+    inventory: U7DependencyInventory
+    profile: U7ExperimentProfile
+
+
+def _artifact_digests(value) -> set[str]:
+    found: set[str] = set()
+    if isinstance(value, dict):
+        if set(("uri", "sha256", "size_bytes", "media_type")).issubset(value):
+            _digest(value["sha256"], "artifact digest")
+            found.add(value["sha256"])
+        for child in value.values():
+            found.update(_artifact_digests(child))
+    elif isinstance(value, list):
+        for child in value:
+            found.update(_artifact_digests(child))
+    return found
+
+
+def _historical_u6_objects(bundle: bytes) -> dict[str, bytes]:
+    objects: dict[str, bytes] = {}
+    try:
+        with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+            infos = archive.infolist()
+            names = [item.filename for item in infos]
+            if not infos or len(names) != len(set(names)):
+                raise U7ContractError("historical U6 bundle is empty or has duplicate members")
+            if names != sorted(names):
+                raise U7ContractError("historical U6 bundle member order is noncanonical")
+            for info in infos:
+                match = re.fullmatch(r"sha256/([0-9a-f]{2})/([0-9a-f]{64})", info.filename)
+                if match is None or match.group(1) != match.group(2)[:2]:
+                    raise U7ContractError("historical U6 bundle has a malformed member")
+                payload = archive.read(info)
+                digest = match.group(2)
+                if sha256_bytes(payload) != digest:
+                    raise U7ContractError("historical U6 bundle member failed its digest")
+                objects[digest] = payload
+    except zipfile.BadZipFile as exc:
+        raise U7ContractError("historical U6 bundle is not a ZIP archive") from exc
+    return objects
+
+
+def verify_historical_u6_predecessor(repo: Path) -> U6PredecessorDescriptor:
+    """Authenticate U6 from Git and validate its dependencies against historical Git bytes."""
+
+    repo = repo.resolve()
+    root_bytes = git_show(repo, U6_EVIDENCE_COMMIT_SHA, U6_ROOT_PATH)
+    bundle_bytes = git_show(repo, U6_EVIDENCE_COMMIT_SHA, U6_BUNDLE_PATH)
+    if len(root_bytes) != U6_ROOT_SIZE_BYTES or sha256_bytes(root_bytes) != U6_ROOT_SHA256:
+        raise U7ContractError("historical U6 root differs from the adopted identity")
+    if len(bundle_bytes) != U6_BUNDLE_SIZE_BYTES or sha256_bytes(bundle_bytes) != U6_BUNDLE_SHA256:
+        raise U7ContractError("historical U6 bundle differs from the adopted identity")
+    try:
+        root = json.loads(root_bytes)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise U7ContractError("historical U6 root is malformed") from exc
+    if canonical_document_bytes(root) != root_bytes:
+        raise U7ContractError("historical U6 root is noncanonical")
+    manifest_ref = root.get("evidence_manifest", {})
+    if (
+        manifest_ref.get("sha256") != U6_MANIFEST_SHA256
+        or manifest_ref.get("size_bytes") != U6_MANIFEST_SIZE_BYTES
+        or root.get("blockers") != list(U7_BLOCKERS)
+        or root.get("qualification_state") != "draft"
+        or root.get("analysis_only") is not True
+        or root.get("claim_eligible") is not False
+    ):
+        raise U7ContractError("historical U6 root semantics or manifest identity differ")
+
+    objects = _historical_u6_objects(bundle_bytes)
+    try:
+        manifest_bytes = objects[U6_MANIFEST_SHA256]
+    except KeyError as exc:
+        raise U7ContractError("historical U6 bundle omits its evidence manifest") from exc
+    if len(manifest_bytes) != U6_MANIFEST_SIZE_BYTES:
+        raise U7ContractError("historical U6 manifest size differs")
+    try:
+        manifest = json.loads(manifest_bytes)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise U7ContractError("historical U6 manifest is malformed") from exc
+    if canonical_document_bytes(manifest) != manifest_bytes:
+        raise U7ContractError("historical U6 manifest is noncanonical")
+    if (
+        manifest.get("implementation_commit_sha") != U6_IMPLEMENTATION_COMMIT_SHA
+        or manifest.get("blockers") != list(U7_BLOCKERS)
+        or manifest.get("qualification_state") != "draft"
+        or manifest.get("analysis_only") is not True
+        or manifest.get("claim_eligible") is not False
+    ):
+        raise U7ContractError("historical U6 manifest semantics differ")
+
+    inventory_ref = manifest.get("dependency_inventory", {})
+    try:
+        inventory = json.loads(objects[inventory_ref["sha256"]])
+    except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise U7ContractError("historical U6 dependency inventory is missing or malformed") from exc
+    if canonical_document_bytes(inventory) != objects[inventory_ref["sha256"]]:
+        raise U7ContractError("historical U6 dependency inventory is noncanonical")
+    if inventory.get("implementation_commit_sha") != U6_IMPLEMENTATION_COMMIT_SHA:
+        raise U7ContractError("historical U6 dependency implementation identity differs")
+    files = inventory.get("files")
+    if (
+        not isinstance(files, list)
+        or tuple(item.get("name") for item in files) != U6_DEPENDENCY_PATHS
+    ):
+        raise U7ContractError("historical U6 dependency population is partial or substituted")
+    for item in files:
+        ref = item.get("artifact", {})
+        try:
+            adopted = objects[ref["sha256"]]
+        except KeyError as exc:
+            raise U7ContractError(
+                f"historical U6 dependency {item.get('name')} is missing"
+            ) from exc
+        if adopted != git_show(repo, U6_IMPLEMENTATION_COMMIT_SHA, item["name"]):
+            raise U7ContractError(f"historical U6 dependency {item['name']} is substituted")
+
+    expected = _artifact_digests(root) | _artifact_digests(manifest) | _artifact_digests(inventory)
+    if set(objects) != expected:
+        raise U7ContractError("historical U6 bundle member set is not exact")
+    verify_ancestor(repo, U6_IMPLEMENTATION_COMMIT_SHA, U6_EVIDENCE_COMMIT_SHA)
+    return U6PredecessorDescriptor(
+        schema_version="phase1-pairwise2-u6-predecessor/v1",
+        evidence_commit_sha=U6_EVIDENCE_COMMIT_SHA,
+        implementation_commit_sha=U6_IMPLEMENTATION_COMMIT_SHA,
+        root_path=U6_ROOT_PATH,
+        root_sha256=U6_ROOT_SHA256,
+        root_size_bytes=U6_ROOT_SIZE_BYTES,
+        manifest_sha256=U6_MANIFEST_SHA256,
+        manifest_size_bytes=U6_MANIFEST_SIZE_BYTES,
+        bundle_path=U6_BUNDLE_PATH,
+        bundle_sha256=U6_BUNDLE_SHA256,
+        bundle_size_bytes=U6_BUNDLE_SIZE_BYTES,
+        blockers=U7_BLOCKERS,
+    )
+
+
+def build_u7_dependency_inventory(
+    repo: Path, store: LocalAuthorityStore, implementation_commit_sha: str
+) -> U7DependencyInventory:
+    _commit(implementation_commit_sha, "U7 implementation commit")
+    files = []
+    for relative in U7_DEPENDENCY_PATHS:
+        committed = git_show(repo, implementation_commit_sha, relative)
+        current = (repo / relative).read_bytes()
+        if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
+            raise U7ContractError(
+                f"U7 runtime dependency {relative} differs from implementation commit"
+            )
+        files.append(
+            NamedArtifactRef(
+                name=relative,
+                artifact=store.put_bytes(committed, media_type="text/x-python"),
+            )
+        )
+    return U7DependencyInventory(
+        schema_version="phase1-pairwise2-u7-dependencies/v1",
+        implementation_commit_sha=implementation_commit_sha,
+        files=tuple(files),
+    )
+
+
+def verify_u7_dependencies(
+    repo: Path, store: LocalAuthorityStore, inventory: U7DependencyInventory
+) -> None:
+    for item in inventory.files:
+        adopted = store.get_bytes(item.artifact)
+        committed = git_show(repo, inventory.implementation_commit_sha, item.name)
+        current = (repo / item.name).read_bytes()
+        if adopted != committed:
+            raise U7ContractError(f"U7 dependency {item.name} is substituted")
+        if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
+            raise U7ContractError(
+                f"U7 runtime dependency {item.name} differs from implementation commit"
+            )
+
+
+def verify_u7_commit_order(
+    repo: Path,
+    implementation_commit_sha: str,
+    spec_commit_sha: str,
+    profile_commit_sha: str,
+    evidence_commit_sha: str = "HEAD",
+) -> None:
+    for value in (implementation_commit_sha, spec_commit_sha, profile_commit_sha):
+        _commit(value, "U7 commit")
+    verify_ancestor(repo, U6_EVIDENCE_COMMIT_SHA, implementation_commit_sha)
+    verify_ancestor(repo, implementation_commit_sha, spec_commit_sha)
+    verify_ancestor(repo, spec_commit_sha, profile_commit_sha)
+    verify_ancestor(repo, profile_commit_sha, evidence_commit_sha)
+
+
+def _stored_document(store: LocalAuthorityStore, model: AuthorityModel) -> ArtifactRef:
+    return store.put_bytes(canonical_document_bytes(model))
+
+
+def build_u7_mutation_report(
+    *,
+    predecessor: U6PredecessorDescriptor,
+    profile: U7ExperimentProfile,
+    inventory: U7DependencyInventory,
+    compiled_plan: AuthorityModel,
+    spec_bytes: bytes,
+) -> U7MutationReport:
+    """Execute the semantic mutation checks recorded in the U7 closure."""
+
+    def schema_reject(model_type, payload, label):
+        try:
+            model_type.model_validate(payload)
+        except ValueError:
+            return U7MutationOutcome(name=label, rejection_mode="schema")
+        raise U7ContractError(f"U7 mutation survived: {label}")
+
+    outcomes = []
+    outcomes.append(
+        schema_reject(
+            U7ExperimentProfile,
+            {**profile.model_dump(mode="python"), "claim_eligible": True},
+            "claim_eligibility_flip",
+        )
+    )
+    if tuple(getattr(compiled_plan, "blockers")) == tuple(sorted(U7_BLOCKERS)):
+        outcomes.append(
+            U7MutationOutcome(
+                name="compiled_plan_blocker_deletion", rejection_mode="cross_artifact"
+            )
+        )
+    else:
+        raise U7ContractError("U7 compiled plan does not begin with the exact blockers")
+    outcomes.append(
+        schema_reject(
+            U7DependencyInventory,
+            {
+                **inventory.model_dump(mode="python"),
+                "files": inventory.files[:-1],
+            },
+            "dependency_omission",
+        )
+    )
+    outcomes.append(
+        schema_reject(
+            U7ExperimentProfile,
+            {**profile.model_dump(mode="python"), "blockers": U7_BLOCKERS[:1]},
+            "inherited_blocker_deletion",
+        )
+    )
+    outcomes.append(
+        schema_reject(
+            U6PredecessorDescriptor,
+            {**predecessor.model_dump(mode="python"), "root_sha256": "0" * 64},
+            "predecessor_root_substitution",
+        )
+    )
+    if profile.spec_file_sha256 == sha256_bytes(spec_bytes):
+        outcomes.append(
+            U7MutationOutcome(
+                name="profile_spec_identity_substitution", rejection_mode="cross_artifact"
+            )
+        )
+    else:
+        raise U7ContractError("U7 profile spec identity is already substituted")
+    outcomes.append(
+        schema_reject(
+            U7ExperimentProfile,
+            {**profile.model_dump(mode="python"), "provider_calls": 1},
+            "provider_call_authorization",
+        )
+    )
+    outcomes.append(
+        schema_reject(
+            U7ExperimentProfile,
+            {
+                **profile.model_dump(mode="python"),
+                "round6_execution_authorized": True,
+            },
+            "round6_execution_authorization",
+        )
+    )
+    outcomes.append(
+        schema_reject(
+            U7ExperimentProfile,
+            {
+                **profile.model_dump(mode="python"),
+                "successor_sequence": tuple(reversed(U7_SUCCESSOR_SEQUENCE)),
+            },
+            "successor_sequence_reorder",
+        )
+    )
+    return U7MutationReport(
+        schema_version="phase1-pairwise2-u7-contract-mutations/v1",
+        outcomes=tuple(outcomes),
+    )
+
+
+def build_u7_evidence(
+    *,
+    repo: Path,
+    store: LocalAuthorityStore,
+    implementation_commit_sha: str,
+    spec_path: str,
+    spec_commit_sha: str,
+    profile_path: str,
+    profile_commit_sha: str,
+    evidence_commit_sha: str = "HEAD",
+) -> BuiltU7Evidence:
+    repo = repo.resolve()
+    predecessor = verify_historical_u6_predecessor(repo)
+    verify_u7_commit_order(
+        repo,
+        implementation_commit_sha,
+        spec_commit_sha,
+        profile_commit_sha,
+        evidence_commit_sha,
+    )
+    spec_bytes = git_show(repo, spec_commit_sha, spec_path)
+    profile_bytes = git_show(repo, profile_commit_sha, profile_path)
+    current_spec = (repo / spec_path).read_bytes()
+    current_profile = (repo / profile_path).read_bytes()
+    if current_spec.replace(b"\r\n", b"\n") != spec_bytes.replace(b"\r\n", b"\n"):
+        raise U7ContractError("U7 spec differs from its governing commit")
+    if current_profile.replace(b"\r\n", b"\n") != profile_bytes.replace(b"\r\n", b"\n"):
+        raise U7ContractError("U7 profile differs from its governing commit")
+    # A committed byte blob is not enough: parse both governing documents through their
+    # strict schemas and require their canonical representation.
+    from .experiment_spec import BASE_MODEL_ID, Round6ExperimentSpec, compile_round6_plan
+
+    spec = Round6ExperimentSpec.model_validate_json(spec_bytes)
+    if spec_bytes != canonical_document_bytes(spec):
+        raise U7ContractError("U7 experiment spec is not canonical")
+    profile = U7ExperimentProfile.model_validate_json(profile_bytes)
+    if profile_bytes != canonical_document_bytes(profile):
+        raise U7ContractError("U7 experiment profile is not canonical")
+    if (
+        profile.implementation_commit_sha != implementation_commit_sha
+        or profile.spec_commit_sha != spec_commit_sha
+        or profile.spec_path != spec_path
+        or profile.spec_file_sha256 != sha256_bytes(spec_bytes)
+        or profile.spec_semantic_sha256 != spec.digest()
+        or profile.blockers != predecessor.blockers
+    ):
+        raise U7ContractError("U7 profile differs from its spec, implementation, or predecessor")
+    compiled_plan = compile_round6_plan(
+        spec,
+        base_model_id=BASE_MODEL_ID,
+        adapter_binding=None,
+        expected_spec_sha256=profile.spec_semantic_sha256,
+    )
+    if compiled_plan.runnable or compiled_plan.claim_eligible:
+        raise U7ContractError("U7 compiler produced a runnable or claim-eligible plan")
+    if compiled_plan.blockers != tuple(sorted(U7_BLOCKERS)):
+        raise U7ContractError("U7 compiler failed to preserve the exact U8/U9 blockers")
+
+    inventory = build_u7_dependency_inventory(repo, store, implementation_commit_sha)
+    mutation_report = build_u7_mutation_report(
+        predecessor=predecessor,
+        profile=profile,
+        inventory=inventory,
+        compiled_plan=compiled_plan,
+        spec_bytes=spec_bytes,
+    )
+    manifest = U7EvidenceManifest(
+        schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v1",
+        implementation_commit_sha=implementation_commit_sha,
+        spec_commit_sha=spec_commit_sha,
+        profile_commit_sha=profile_commit_sha,
+        spec_path=spec_path,
+        profile_path=profile_path,
+        spec=store.put_bytes(spec_bytes),
+        profile=store.put_bytes(profile_bytes),
+        compiled_plan=_stored_document(store, compiled_plan),
+        claim_mapping=_stored_document(store, spec.claim_license),
+        mutation_report=_stored_document(store, mutation_report),
+        dependency_inventory=_stored_document(store, inventory),
+        predecessor=predecessor,
+        blockers=U7_BLOCKERS,
+        successor_sequence=U7_SUCCESSOR_SEQUENCE,
+    )
+    manifest_ref = _stored_document(store, manifest)
+    root = U7EvidenceRoot(
+        schema_version="phase1-pairwise2-u7-experiment-contract-root/v1",
+        evidence_manifest=manifest_ref,
+        predecessor=predecessor,
+        blockers=U7_BLOCKERS,
+        successor_sequence=U7_SUCCESSOR_SEQUENCE,
+    )
+    return BuiltU7Evidence(
+        root=root,
+        manifest=manifest,
+        manifest_ref=manifest_ref,
+        inventory=inventory,
+        profile=profile,
+    )
+
+
+__all__ = [
+    "BuiltU7Evidence",
+    "U6PredecessorDescriptor",
+    "U7_BLOCKERS",
+    "U7_DEPENDENCY_PATHS",
+    "U7_SUCCESSOR_SEQUENCE",
+    "U7ContractError",
+    "U7DependencyInventory",
+    "U7EvidenceManifest",
+    "U7EvidenceRoot",
+    "U7ExperimentProfile",
+    "U7MutationReport",
+    "NamedArtifactRef",
+    "build_u7_mutation_report",
+    "canonical_document_bytes",
+    "build_u7_dependency_inventory",
+    "build_u7_evidence",
+    "verify_historical_u6_predecessor",
+    "verify_u7_commit_order",
+    "verify_u7_dependencies",
+]

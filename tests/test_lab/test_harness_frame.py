@@ -254,3 +254,32 @@ def test_render_scaffolds_concatenates_and_fails_open():
     assert all(feedback_violation(e["result"]) is None for e in events)  # sanitized payloads
     text2, _ = hf.render_scaffolds((ok,), "other-template")
     assert text2 == ""  # template-keyed: no scaffold, empty text
+
+
+def test_round6_pairwise_configs_are_matched_except_static_scaffold():
+    plain = canonical_dict(hf.ROUND6_PAIRWISE_RETRY)
+    scaffolded = canonical_dict(hf.ROUND6_PAIRWISE_SCAFFOLD_RETRY)
+    assert plain["pre_submit_validators"] == scaffolded["pre_submit_validators"]
+    assert plain["max_rejections"] == scaffolded["max_rejections"] == 2
+    assert plain["min_retry_headroom_s"] == scaffolded["min_retry_headroom_s"] == 150.0
+    assert plain["method_scaffolds"] == []
+    assert scaffolded["method_scaffolds"] == [
+        {"name": "pairwise2_method_recipe", "params": {}}
+    ]
+    assert config_hash(hf.ROUND6_PAIRWISE_RETRY) == hf.ROUND6_PAIRWISE_RETRY_HASH
+    assert (
+        config_hash(hf.ROUND6_PAIRWISE_SCAFFOLD_RETRY)
+        == hf.ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH
+    )
+
+
+def test_pairwise2_scaffold_is_static_and_template_scoped():
+    resolved = hf.resolve_scaffolds(hf.ROUND6_PAIRWISE_SCAFFOLD_RETRY)
+    first, events = hf.render_scaffolds(resolved, "lift.pairwise2_118house")
+    second, events2 = hf.render_scaffolds(resolved, "lift.pairwise2_118house")
+    unrelated, events3 = hf.render_scaffolds(resolved, "lift.member_briefing5_118house")
+    assert first == second
+    assert "stable vote-event identifier" in first
+    assert "Never align two arrays by position" in first
+    assert unrelated == ""
+    assert events == events2 == events3 == []

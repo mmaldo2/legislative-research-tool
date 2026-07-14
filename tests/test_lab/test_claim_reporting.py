@@ -6,12 +6,17 @@ import pytest
 from lab.qualification import claim_reporting
 from lab.qualification.admission import AdmissionDeniedError
 from lab.qualification.canonical import sha256_bytes
+from lab.qualification.experiment_spec import (
+    ROUND6_CLAIM_ID,
+    ROUND6_CLAIM_TEXT,
+    ROUND6_INFERENCE_POPULATION,
+)
 from lab.qualification.models import ArtifactRef, ExecutionMode
 
 LICENSE = {
-    "claim_id": "pairwise2-qualified",
-    "text": "The trained arm improved on the qualified pairwise2 population.",
-    "inference_population": "qualified pairwise2 items under the frozen specification",
+    "claim_id": ROUND6_CLAIM_ID,
+    "text": ROUND6_CLAIM_TEXT,
+    "inference_population": ROUND6_INFERENCE_POPULATION,
 }
 
 
@@ -41,10 +46,31 @@ def _analysis(tmp_path, **updates):
         "run_id": "claim0",
         "experiment_spec_hash": "a" * 64,
         "execution_mode": "production",
-        "analysis_only": True,
-        "claim_eligible": False,
+        "schema_version": "round6-licensed-analysis/v1",
+        "analysis_only": False,
+        "claim_eligible": True,
         "analysis_admission_digest": "c" * 64,
         "claim_license": LICENSE,
+        "declared_analysis_id": "primary-d-vs-b",
+        "eligibility_receipt": {
+            "schema_version": "round6-claim-eligibility-receipt/v1",
+            "state": "licensed_analysis_pass",
+            "u7_contract_qualified": True,
+            "u8_external_lineage_passed": True,
+            "u9_independent_approvals_passed": True,
+            "apparatus_smoke_passed": True,
+            "production_admitted": True,
+            "exact_population_complete": True,
+            "replay_passed": True,
+            "health_passed": True,
+            "overlap_gate_passed": True,
+            "predicate_ordering_passed": True,
+            "licensed_analysis_passed": True,
+            "blockers": [],
+            "incidents": [],
+            "analysis_id": "primary-d-vs-b",
+            "claim_id": "pairwise2-adapter-lift-v1",
+        },
     }
     payload.update(updates)
     path = tmp_path / "analysis.json"
@@ -85,10 +111,10 @@ def test_claim_publisher_requires_separate_admission_and_exact_licensed_analysis
 @pytest.mark.parametrize(
     "updates, message",
     [
-        ({"claim_eligible": True}, "provenance"),
+        ({"claim_eligible": False}, "provenance"),
         ({"run_id": "other"}, "run identities"),
         ({"experiment_spec_hash": "d" * 64}, "experiment specs"),
-        ({"claim_license": {**LICENSE, "text": "broader claim"}}, "claim license"),
+        ({"claim_license": {**LICENSE, "text": "broader claim"}}, "eligibility provenance"),
     ],
 )
 def test_claim_publisher_rejects_unlicensed_or_mismatched_analysis(
