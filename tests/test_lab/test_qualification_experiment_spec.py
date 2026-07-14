@@ -545,6 +545,7 @@ def test_execution_environment_rejects_external_runtime_identity_drift(
         (("exposure", "axis_policies", 2, "policy"), "permitted_and_enumerated"),
         (("exposure", "external_lineage_completeness_required"), False),
         (("decoding", "temperature"), 0.0),
+        (("decoding", "stop_sequence_identity_status"), "caller_attested"),
         (("stages", "historical_r5gate1_statistical_weight"), 1),
         (("stages", "apparatus_smoke_statistical_weight"), 1),
         (("retry_stopping", "favorable_efficacy_stopping_permitted"), True),

@@ -501,6 +501,9 @@ class DecodingContract(AuthorityModel):
     row_rng_semantics: Literal["logged_request_nonce_not_claimed_provider_seed"] = (
         "logged_request_nonce_not_claimed_provider_seed"
     )
+    stop_sequence_identity_status: Literal["requires_promoted_runtime_attestation"] = (
+        "requires_promoted_runtime_attestation"
+    )
     stop_sequences_sha256: str
 
     @field_validator("stop_sequences_sha256")
