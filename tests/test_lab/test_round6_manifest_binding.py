@@ -28,6 +28,7 @@ from lab.qualification.round6_execution import (
     RunStart,
     append_event_journal,
     create_event_journal,
+    event_journal_path,
     validate_round6_execution,
 )
 from tests.test_lab.test_qualification_admission import (
@@ -111,6 +112,8 @@ def _environment(**updates: object) -> ExecutionEnvironmentClosure:
         "executing_tree_sha": "4" * 40,
         "implementation_commit_sha": "5" * 40,
         "runtime_dependency_set_sha256": "6" * 64,
+        "u7_runtime_dependency_set_sha256": None,
+        "promotion_authority_sha256": None,
         "python_runtime": "CPython-3.12.0|win32|AMD64",
         "source_snapshot": ArtifactRef(
             uri="runtime/source-snapshot.bin",
@@ -120,6 +123,8 @@ def _environment(**updates: object) -> ExecutionEnvironmentClosure:
         "base_model": _external_runtime("base_model_weights", "base", "8"),
         "backend_service": _external_runtime("backend_service", "backend", "9"),
         "database_schema": _external_runtime("database_schema", "database", "a"),
+        "renderer_name": "qwen3_5_disable_thinking",
+        "resolved_stop_sequences": (248046,),
         "adapter_binding_sha256": "b" * 64,
         "verified_at": "2026-07-13T12:00:00Z",
     }
@@ -413,8 +418,8 @@ def _closure_files(
         for index, item in enumerate(ledgers)
     )
     journal_paths = []
-    for index, item in enumerate(ledgers):
-        journal_path = runs_dir / f"round6-event-journal-{index}.jsonl"
+    for item in ledgers:
+        journal_path = event_journal_path(runs_dir, item.start)
         checkpoint = create_event_journal(journal_path, item.start)
         for event in item.events:
             checkpoint = append_event_journal(journal_path, event, checkpoint)

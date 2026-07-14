@@ -3,6 +3,7 @@
 import subprocess
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
@@ -20,6 +21,7 @@ from lab.qualification.u7_experiment_contract import (
     U7_DEPENDENCY_PATHS,
     U7_SUCCESSOR_SEQUENCE,
     NamedArtifactRef,
+    U3PopulationAuthority,
     U6PredecessorDescriptor,
     U7ContractError,
     U7DependencyInventory,
@@ -27,6 +29,7 @@ from lab.qualification.u7_experiment_contract import (
     U7EvidenceRoot,
     U7ExperimentProfile,
     canonical_document_bytes,
+    require_u3_population_lineage,
     verify_historical_u6_predecessor,
     verify_u7_dependencies,
 )
@@ -66,6 +69,51 @@ def _fake_ref(digest="a" * 64):
         size_bytes=1,
         media_type="application/json",
     )
+
+
+def _fake_u3_population():
+    ids = tuple(f"{index:064x}" for index in range(1, 61))
+    return U3PopulationAuthority(
+        schema_version="phase1-pairwise2-u3-population-authority/v1",
+        evidence_commit_sha="e" * 40,
+        root_sha256="1" * 64,
+        manifest_sha256="2" * 64,
+        bundle_sha256="3" * 64,
+        instance_inventory=_fake_ref("4" * 64),
+        prompt_inventory=_fake_ref("5" * 64),
+        dataset_snapshot=_fake_ref("6" * 64),
+        answerable_instance_ids=ids[:30],
+        ambiguity_twin_instance_ids=ids[30:37],
+        answerable_holdout_instance_ids=ids[37:],
+    )
+
+
+def test_u3_population_lineage_rejects_a_relabelled_spec_population():
+    authority = _fake_u3_population()
+
+    def pin(ref):
+        return SimpleNamespace(path=ref.uri, sha256=ref.sha256, size_bytes=ref.size_bytes)
+
+    population = SimpleNamespace(
+        instance_inventory=pin(authority.instance_inventory),
+        prompt_inventory=pin(authority.prompt_inventory),
+        dataset_snapshot=pin(authority.dataset_snapshot),
+        answerable_instance_ids=authority.answerable_instance_ids,
+        ambiguity_twin_instance_ids=authority.ambiguity_twin_instance_ids,
+        answerable_holdout_instance_ids=(
+            "f" * 64,
+            *authority.answerable_holdout_instance_ids[1:],
+        ),
+    )
+    spec = SimpleNamespace(
+        population=population,
+        stages=SimpleNamespace(
+            apparatus_smoke_instance_id=authority.answerable_holdout_instance_ids[0]
+        ),
+    )
+
+    with pytest.raises(U7ContractError, match="population lineage"):
+        require_u3_population_lineage(spec, authority)
 
 
 def _closure(tmp_path):
@@ -141,6 +189,7 @@ def _closure(tmp_path):
         mutation_report=mutation_ref,
         dependency_inventory=inventory_ref,
         predecessor=predecessor,
+        u3_population=_fake_u3_population(),
         blockers=U7_BLOCKERS,
         successor_sequence=U7_SUCCESSOR_SEQUENCE,
     )
@@ -187,8 +236,8 @@ def _install_git_authority(
 
     monkeypatch.setattr("lab.qualification.verify_u7_experiment_contract.git_show", fake_git_show)
     monkeypatch.setattr(
-        "lab.qualification.verify_u7_experiment_contract.verify_historical_u6_predecessor",
-        lambda _repo: manifest.predecessor,
+        "lab.qualification.verify_u7_experiment_contract.verify_historical_u6_lineage",
+        lambda _repo: (manifest.predecessor, manifest.u3_population),
     )
     return repo
 
@@ -274,6 +323,7 @@ def test_predecessor_and_u7_models_are_fail_closed():
             mutation_report=_fake_ref("9" * 64),
             dependency_inventory=_fake_ref("0" * 64),
             predecessor=_predecessor(),
+            u3_population=_fake_u3_population(),
             blockers=U7_BLOCKERS[:1],
             successor_sequence=U7_SUCCESSOR_SEQUENCE,
         )

@@ -58,6 +58,17 @@ def _receipt(**updates):
             "execution_environment": _ref("execution-environment.json", "e"),
             "graded_rows": _ref("rows.jsonl", "2"),
             "row_validation": _ref("row-validation.json", "3"),
+            "confirmatory_expected_requests": _unique_ref(
+                "confirmatory-expected-requests.json"
+            ),
+            "confirmatory_registry": _unique_ref("confirmatory-registry.json"),
+            "confirmatory_ledgers": (_unique_ref("confirmatory-ledger.jsonl"),),
+            "confirmatory_artifact_bundle": _unique_ref(
+                "confirmatory-artifact-bundle.json"
+            ),
+            "confirmatory_health_artifact": _unique_ref(
+                "confirmatory-health.json"
+            ),
             "apparatus_smoke": _ref("apparatus-smoke.json", "8"),
             "apparatus_smoke_prompt": _unique_ref("apparatus-smoke-prompt.txt"),
             "apparatus_smoke_gold": _unique_ref("apparatus-smoke-gold.json"),

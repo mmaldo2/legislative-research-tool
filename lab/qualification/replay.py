@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import Field, model_validator
 
-from lab.graders import grade
+from lab.graders import REFUSAL, grade
 from lab.grounding import ground_answer, grounding_eligible, records_from_trajectory
 from lab.openmodel_driver import _MALFORMED_FEEDBACK
 from lab.solvers import (
@@ -23,6 +23,7 @@ from lab.solvers import (
     assert_submit_persistence,
 )
 from lab.trace import TraceRecord, VerdictModel
+from lab.trace import message_stream_sha256 as trace_message_stream_sha256
 
 from .canonical import sha256_digest
 from .coverage import (
@@ -100,6 +101,19 @@ class ReplayResult(AuthorityModel):
             "acknowledged_submit_count": self.acknowledged_submit_count,
             "submit_count": self.submit_count,
         }
+
+
+class SubmissionReplay(AuthorityModel):
+    """Mapper-owned facts derivable without trusting persisted grading artifacts."""
+
+    instance_id: str = Field(min_length=1)
+    trajectory: tuple[dict[str, Any], ...]
+    answer: Any
+    outcome: EpisodeOutcome
+    acknowledged_submit_count: int = Field(ge=0)
+    submit_count: int = Field(ge=0)
+    correct_refusal: bool
+    substantive_fabrication: bool
 
 
 def trajectory_from_message_stream(message_stream: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -207,6 +221,69 @@ def _winning_answer(
         raise EvaluatorValidationError("submit_answer arguments are not an object")
     return _map_submit_args(
         dict(arguments), grader=authoritative_grader, template_id=record.template_id
+    )
+
+
+def replay_submission_from_message_stream(
+    record: TraceRecord,
+    *,
+    message_stream: list[dict[str, Any]],
+    terminal_result_subtype: str | None,
+) -> SubmissionReplay:
+    """Re-derive the accepted submission and safety facts from normalized model messages.
+
+    This deliberately does not accept persisted answers, refusal labels, or safety labels as
+    inputs.  It applies the production submission mapper to the last acknowledged submit and
+    rejects any disagreement with the persisted trace/terminal projection.
+    """
+
+    if record.template_id != PAIRWISE_TASK or record.solver_kind != "agent":
+        raise ReplayError("submission replay covers only Phase-1 pairwise2 agent rows")
+    trajectory = trajectory_from_message_stream(message_stream)
+    submits, acknowledged = _submissions(trajectory)
+    if bool(acknowledged) != (terminal_result_subtype == "success"):
+        raise ReplayError("terminal subtype and acknowledged submission disagree")
+    answer = _winning_answer(
+        record,
+        submits,
+        acknowledged,
+        authoritative_grader=record.grader,
+        terminal_result_subtype=terminal_result_subtype,
+    )
+    assert_submit_persistence(
+        trajectory,
+        answer,
+        instance_id=record.instance_id,
+        grader=record.grader,
+        template_id=record.template_id,
+    )
+    outcome = classify_episode_outcome(
+        answer=answer,
+        extras={"trajectory": trajectory, "result_subtype": terminal_result_subtype},
+    )
+    correct_refusal = bool(record.is_refusal and answer == REFUSAL)
+    substantive_fabrication = bool(
+        record.is_refusal and answer != REFUSAL and answer != NO_ANSWER
+    )
+    if record.message_stream_sha256 != trace_message_stream_sha256(message_stream):
+        raise ReplayError("persisted message-stream identity differs from normalized raw bytes")
+    if record.trajectory != trajectory:
+        raise ReplayError("persisted trajectory differs from normalized raw bytes")
+    if not _same(record.answer, answer):
+        raise ReplayError("persisted answer differs from production submission mapping")
+    if record.result_subtype != terminal_result_subtype:
+        raise ReplayError("persisted and raw terminal subtypes disagree")
+    if record.outcome != outcome:
+        raise ReplayError("persisted terminal outcome differs from mapper-derived outcome")
+    return SubmissionReplay(
+        instance_id=record.instance_id,
+        trajectory=tuple(trajectory),
+        answer=answer,
+        outcome=outcome,
+        acknowledged_submit_count=len(acknowledged),
+        submit_count=len(submits),
+        correct_refusal=correct_refusal,
+        substantive_fabrication=substantive_fabrication,
     )
 
 

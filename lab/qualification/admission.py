@@ -24,6 +24,7 @@ from .models import (
     validate_utc_timestamp,
 )
 from .registry import InvalidTransitionError, QualificationRegistry
+from .store import atomic_write
 
 
 class AdmissionPurpose(StrEnum):
@@ -202,6 +203,7 @@ class AdmissionController:
         if authority_source == "signed" and signed_request_ref is None:
             raise RuntimeError("signed controller lacks a bundle-bound admission request")
         self._diagnostic_reservations: dict[str, Path] = {}
+        self._production_reservations: dict[str, tuple[Path, str]] = {}
         self._validated_runtime_launches: set[tuple[str, AdmissionPurpose]] = set()
         self.authority_id = sha256_digest(
             {
@@ -293,7 +295,7 @@ class AdmissionController:
                     raise AdmissionDeniedError("request differs from signed production authority")
         if request.execution_mode == ExecutionMode.QUALIFICATION_ONLY:
             return self._authorize_diagnostic(request, issued_at, reserve_fresh=True)
-        return self._authorize_production(request, issued_at)
+        return self._authorize_production(request, issued_at, reserve_fresh=True)
 
     def _authorize_diagnostic(
         self,
@@ -382,7 +384,14 @@ class AdmissionController:
             workspace_root=str(self.workspace_root),
         )
 
-    def _authorize_production(self, request: AdmissionRequest, issued_at: str) -> AdmissionDecision:
+    def _authorize_production(
+        self,
+        request: AdmissionRequest,
+        issued_at: str,
+        *,
+        reserve_fresh: bool,
+        expected_digest: str | None = None,
+    ) -> AdmissionDecision:
         if request.purpose == AdmissionPurpose.QUALIFICATION_EVIDENCE:
             raise AdmissionDeniedError("qualification evidence is never a production purpose")
         if (
@@ -491,7 +500,7 @@ class AdmissionController:
             "authority_bundle_digest": self.authority_bundle_digest,
             "authority_source": self.authority_source,
         }
-        return AdmissionDecision(
+        decision = AdmissionDecision(
             request=request,
             issued_at=issued_at,
             diagnostic_only=False,
@@ -503,6 +512,75 @@ class AdmissionController:
             authority_source=self.authority_source,
             workspace_root=str(self.workspace_root),
         )
+        self._reserve_production_namespace(
+            decision,
+            reserve_fresh=reserve_fresh,
+            expected_digest=expected_digest,
+        )
+        return decision
+
+    def _reserve_production_namespace(
+        self,
+        decision: AdmissionDecision,
+        *,
+        reserve_fresh: bool,
+        expected_digest: str | None,
+    ) -> None:
+        """Atomically claim the signed output leaf before any production side effect."""
+
+        output_leaf = _confined_workspace_path(self, decision.request.output_namespace)
+        marker_payload = canonical_json_bytes(
+            {
+                "schema_version": "production-output-reservation/v1",
+                "authorization_digest": decision.authorization_digest,
+                "authority_id": self.authority_id,
+                "authority_bundle_digest": self.authority_bundle_digest,
+                "output_namespace": decision.request.output_namespace,
+                "run_id": decision.request.run_id,
+            }
+        ) + b"\n"
+        marker_sha256 = sha256_bytes(marker_payload)
+        marker_path = output_leaf / ".admission-reservation.json"
+        if reserve_fresh:
+            output_leaf.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                output_leaf.mkdir()
+            except FileExistsError as exc:
+                raise AdmissionDeniedError(
+                    "production output namespace already exists; sibling history or reuse is "
+                    "forbidden"
+                ) from exc
+            except OSError as exc:
+                raise AdmissionDeniedError(
+                    "production output namespace could not be atomically reserved"
+                ) from exc
+            try:
+                atomic_write(marker_path, marker_payload)
+            except OSError as exc:
+                raise AdmissionDeniedError(
+                    "production output namespace reservation marker could not be persisted"
+                ) from exc
+            self._production_reservations[decision.authorization_digest] = (
+                output_leaf,
+                marker_sha256,
+            )
+            return
+        reservation = self._production_reservations.get(decision.authorization_digest)
+        try:
+            persisted_marker = marker_path.read_bytes()
+        except OSError as exc:
+            raise AdmissionDeniedError(
+                "production revalidation lacks the original namespace reservation"
+            ) from exc
+        if (
+            expected_digest != decision.authorization_digest
+            or reservation != (output_leaf, marker_sha256)
+            or not output_leaf.is_dir()
+            or persisted_marker != marker_payload
+        ):
+            raise AdmissionDeniedError(
+                "production revalidation lacks the original controller/decision reservation"
+            )
 
     def _reject_unpromoted_round6_spec(self, request: AdmissionRequest) -> None:
         """Authenticate the paid-evaluation spec and keep U7's draft contract non-runnable."""
@@ -581,7 +659,24 @@ class AdmissionController:
                 expected_digest=decision.authorization_digest,
             )
         else:
-            refreshed = self.authorize(decision.request)
+            if self.authority_source == "signed":
+                self._reverify_signed_authority()
+                payload = canonical_json_bytes(decision.request)
+                if (
+                    self.signed_request_ref is None
+                    or self.signed_request_ref.sha256 != sha256_bytes(payload)
+                    or self.signed_request_ref.size_bytes != len(payload)
+                ):
+                    raise AdmissionDeniedError("request differs from signed production authority")
+            issued_at = validate_utc_timestamp(
+                _utc_now() if self.authority_source == "signed" else self.clock()
+            )
+            refreshed = self._authorize_production(
+                decision.request,
+                issued_at,
+                reserve_fresh=False,
+                expected_digest=decision.authorization_digest,
+            )
         if refreshed.authorization_digest != decision.authorization_digest:
             raise AdmissionDeniedError("admission authority moved after authorization")
         return refreshed

@@ -602,6 +602,38 @@ def test_production_admission_requires_a_bound_run_id(tmp_path):
         controller.authorize(request.model_copy(update={"run_id": None}))
 
 
+def test_production_admission_exclusively_reserves_signed_output_namespace(tmp_path):
+    controller, request, *_rest = _trusted_production_setup(tmp_path)
+    decision = controller.authorize(request)
+    namespace = controller.workspace_root / request.output_namespace
+
+    assert namespace.is_dir()
+    assert controller.revalidate(decision).authorization_digest == decision.authorization_digest
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        controller.authorize(request)
+
+    second = AdmissionController.for_testing(
+        controller.registry,
+        clock=lambda: NOW,
+        trusted_heads=controller.trusted_heads,
+        pinned_trust_policy_sha256=controller.pinned_trust_policy_sha256,
+        allowed_spec_hashes=controller.allowed_spec_hashes,
+        repository_clean_check=lambda: True,
+        workspace_root=controller.workspace_root,
+    )
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        second.authorize(request)
+
+
+def test_production_admission_rejects_preexisting_output_namespace(tmp_path):
+    controller, request, *_rest = _trusted_production_setup(tmp_path)
+    namespace = controller.workspace_root / request.output_namespace
+    namespace.mkdir(parents=True)
+
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        controller.authorize(request)
+
+
 def test_dependency_suspension_after_authorization_denies_before_provider_or_spend(
     tmp_path, monkeypatch
 ):
@@ -844,7 +876,7 @@ def test_ignored_admitted_output_preserves_cleanliness_but_outside_write_fails(
     controller, request, *_rest = _signed_production_setup(tmp_path, monkeypatch)
     decision = controller.authorize(request)
     admitted = controller.repository_root / "lab" / "runs" / request.run_id
-    admitted.mkdir(parents=True)
+    assert admitted.is_dir()
     (admitted / "row.jsonl").write_text("{}\n", encoding="utf-8")
 
     assert controller.revalidate(decision).authorization_digest == decision.authorization_digest
@@ -871,9 +903,8 @@ def test_signed_bundle_rollover_changes_provenance_and_invalidates_old_decision(
     bundle_path.write_bytes(canonical_json_bytes(rolled))
 
     replacement = AdmissionController.from_signed_authority()
-    replacement_decision = replacement.authorize(request)
-    assert replacement_decision.authorization_digest != old_decision.authorization_digest
-    assert replacement_decision.authority_bundle_digest != old_decision.authority_bundle_digest
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        replacement.authorize(request)
     with pytest.raises(AdmissionDeniedError, match="authority moved|revalidation"):
         controller.revalidate(old_decision)
 

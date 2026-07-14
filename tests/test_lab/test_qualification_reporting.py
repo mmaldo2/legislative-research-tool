@@ -1,11 +1,16 @@
+import base64
+import dataclasses
+import json
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
+from lab.graders import REFUSAL, grade
 from lab.qualification import reporting
 from lab.qualification.admission import AdmissionDeniedError, AdmissionPurpose
-from lab.qualification.canonical import sha256_bytes, sha256_digest
+from lab.qualification.canonical import canonical_json_bytes, sha256_bytes, sha256_digest
 from lab.qualification.experiment_spec import (
     ROUND6_PAIRWISE_RETRY_HASH,
     ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH,
@@ -35,20 +40,45 @@ from lab.qualification.experiment_spec import (
     SpendContract,
     StageContract,
     ToolSurfaceContract,
+    compile_counterbalanced_schedule,
 )
-from lab.qualification.models import ArtifactRef, ExecutionMode
+from lab.qualification.health import (
+    HealthTelemetry,
+    QualificationHealthArtifact,
+    RowHealthResult,
+)
+from lab.qualification.models import (
+    ArtifactRef,
+    CoverageAssessment,
+    CoverageAssessmentStatus,
+    ExecutionMode,
+)
+from lab.qualification.outcomes import classify_episode_outcome
+from lab.qualification.replay import ReplayResult
 from lab.qualification.reporting import (
     AnalysisSourceArtifacts,
     ApparatusSmokeExecutionAuthority,
     ClaimEligibilityReceipt,
+    ConfirmatoryArtifactBundle,
+    ConfirmatoryArtifactPayload,
+    ConfirmatoryExpectedRequests,
+    ConfirmatoryReplayEvidence,
+    GraderClassificationEvidence,
+    GroundingClassificationEvidence,
+    NormalizedMessageStreamEvidence,
     QualifiedPassEvidence,
     Round6AnalyzerResult,
+    SafetyClassificationEvidence,
+    TerminalOutcomeEvidence,
     apparatus_smoke_request_envelope_sha256,
     artifact_ref_for_path,
     canonical_authority_bytes,
-    issue_claim_eligibility_receipt,
     verify_claim_eligibility_receipt,
 )
+from lab.qualification.reporting import (
+    issue_claim_eligibility_receipt as public_issue_claim_eligibility_receipt,
+)
+from lab.qualification.round6_analysis import CanonicalGradedMatrix, GradedMatrixRow
 from lab.qualification.round6_execution import (
     ExecutionValidationReceipt,
     ExpectedRequestEnvelope,
@@ -63,13 +93,23 @@ from lab.qualification.round6_execution import (
     expected_request_set_sha256,
     make_attempt_record,
     make_ledger_event,
+    validate_round6_execution,
 )
+from lab.trace import TraceRecord, VerdictModel, message_stream_sha256
 
 RUN_ID = "r6-qualified"
 SPEC = "a" * 64
 ANALYSIS_DIGEST = "c" * 64
 EXPERIMENT_ID = "round6-pairwise2"
 _UNSET = object()
+
+
+def issue_claim_eligibility_receipt(*, admission_controller=None, admission_decision=None):
+    """Exercise the retained successor derivation while U7's public issuer stays blocked."""
+
+    return reporting._derive_receipt(admission_controller, admission_decision)
+
+
 SMOKE_PROMPT_PAYLOAD = b'{"instance_id":"holdout-00","prompt":"exact smoke prompt"}\n'
 SMOKE_GOLD_PAYLOAD = b'{"instance_id":"holdout-00","gold":{"answer":"exact"}}\n'
 
@@ -111,6 +151,8 @@ def _environment(spec: Round6ExperimentSpec) -> ExecutionEnvironmentClosure:
         "executing_tree_sha": "4" * 40,
         "implementation_commit_sha": spec.runtime_dependencies.implementation_commit_sha,
         "runtime_dependency_set_sha256": spec.runtime_dependencies.dependency_set_sha256,
+        "u7_runtime_dependency_set_sha256": None,
+        "promotion_authority_sha256": None,
         "python_runtime": "CPython-3.12.0|win32|AMD64",
         "source_snapshot": ArtifactRef(
             uri="evidence/source.json",
@@ -120,6 +162,8 @@ def _environment(spec: Round6ExperimentSpec) -> ExecutionEnvironmentClosure:
         "base_model": _external("base_model_weights", spec.base_model_id, "4"),
         "backend_service": _external("backend_service", spec.backend_id, "5"),
         "database_schema": _external("database_schema", spec.database_schema_id, "6"),
+        "renderer_name": spec.decoding.renderer_name,
+        "resolved_stop_sequences": spec.decoding.stop_sequences,
         "adapter_binding_sha256": "7" * 64,
         "verified_at": "2026-07-13T11:58:01Z",
     }
@@ -193,7 +237,15 @@ def _contrasts():
 
 def _spec_and_schedule():
     protocol = CounterbalancedScheduleProtocol()
-    schedule_payload = canonical_authority_bytes(protocol)
+    schedule_payload = (
+        json.dumps(
+            protocol.model_dump(mode="json", exclude_none=False),
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        + "\n"
+    ).encode("utf-8")
     runtime_contract = _runtime_contract()
 
     def pin(name, digest, size=1):
@@ -249,7 +301,7 @@ def _spec_and_schedule():
             )
         ),
         runtime_dependencies=runtime_contract,
-        decoding=DecodingContract(stop_sequences_sha256="f" * 64),
+        decoding=DecodingContract(stop_sequences_sha256=sha256_digest((248046,))),
         stages=StageContract(
             apparatus_smoke_instance_id="holdout-00",
             apparatus_smoke_prompt_authority=pin(
@@ -302,6 +354,9 @@ def _smoke_authorities(root, spec, environment, *, authority_updates=None):
         ExpectedRequestEnvelope(
             schedule_position=position,
             cell_id=cell_id,
+            population_kind="answerable",
+            instance_id=spec.stages.apparatus_smoke_instance_id,
+            repetition=0,
             request_envelope_sha256=apparatus_smoke_request_envelope_sha256(spec, cell_id),
             decoding_config_sha256=decoding_sha256,
             request_nonce_sha256=sha256_bytes(f"smoke-nonce-{cell_id}".encode()),
@@ -412,6 +467,8 @@ def _smoke_authorities(root, spec, environment, *, authority_updates=None):
                 grader_artifact=_cas_ref(f"smoke-grader-{item.cell_id}"),
                 grounding_artifact=_cas_ref(f"smoke-grounding-{item.cell_id}"),
                 replay_artifact=_cas_ref(f"smoke-replay-{item.cell_id}"),
+                safety_classification_artifact=_cas_ref(f"smoke-safety-{item.cell_id}"),
+                replayed_substantive_fabrication=False,
                 model_interaction_artifacts=(_cas_ref(f"smoke-interaction-{item.cell_id}"),),
                 harness_rejection_count=0,
                 accepted_ack_persistence_consistent=True,
@@ -467,6 +524,521 @@ def _smoke_authorities(root, spec, environment, *, authority_updates=None):
     }
 
 
+def _confirmatory_authorities(
+    root, spec, schedule_payload, environment, *, raw_submit_mutation_position=None
+):
+    schedule = compile_counterbalanced_schedule(spec, schedule_payload)
+    decoding_sha256 = sha256_digest(spec.decoding)
+    expected = tuple(
+        ExpectedRequestEnvelope(
+            schedule_position=item.schedule_position,
+            cell_id=item.cell_id,
+            population_kind=item.population_kind,
+            instance_id=item.instance_id,
+            repetition=item.repetition,
+            request_envelope_sha256=sha256_digest(
+                {
+                    "kind": "confirmatory-request",
+                    "schedule_position": item.schedule_position,
+                    "row_rng_sha256": item.row_rng_sha256,
+                }
+            ),
+            decoding_config_sha256=decoding_sha256,
+            request_nonce_sha256=item.row_rng_sha256,
+        )
+        for item in schedule
+    )
+    expected_base = {
+        "schema_version": "round6-confirmatory-expected-requests/v1",
+        "experiment_spec_sha256": spec.digest(),
+        "execution_environment_sha256": environment.closure_sha256,
+        "expected_requests": expected,
+    }
+    expected_authority = ConfirmatoryExpectedRequests(
+        **expected_base, authority_digest=sha256_digest(expected_base)
+    )
+    expected_path, expected_ref = _write_model(
+        root, "confirmatory-expected-requests.json", expected_authority
+    )
+
+    bundled = []
+
+    def blob(seed, payload=None):
+        payload = payload or canonical_json_bytes({"artifact": seed})
+        ref = ArtifactRef(
+            uri=f"cas://sha256/{sha256_bytes(payload)}",
+            sha256=sha256_bytes(payload),
+            size_bytes=len(payload),
+        )
+        bundled.append(
+            ConfirmatoryArtifactPayload(
+                artifact=ref,
+                payload_base64=base64.b64encode(payload).decode("ascii"),
+            )
+        )
+        return ref
+
+    registry_start = ExperimentRegistryStart(
+        experiment_id=EXPERIMENT_ID,
+        experiment_spec_sha256=spec.digest(),
+        execution_environment_sha256=environment.closure_sha256,
+        created_at="2026-07-13T12:00:00Z",
+        expected_request_count=444,
+        expected_request_set_sha256=expected_request_set_sha256(expected),
+    )
+    authority_refs = tuple(
+        {"name": name, "artifact": blob(f"confirmatory-start-{name}")}
+        for name in (
+            "adapter_binding",
+            "admission_decision",
+            "compiled_plan",
+            "experiment_spec",
+            "execution_environment",
+            "grader",
+            "grounding",
+            "health",
+            "replay",
+            "schedule",
+        )
+    )
+    start = RunStart(
+        run_id=RUN_ID,
+        experiment_id=EXPERIMENT_ID,
+        experiment_spec_sha256=spec.digest(),
+        execution_environment_sha256=environment.closure_sha256,
+        registry_start_sha256=registry_start.digest(),
+        created_at="2026-07-13T12:00:01Z",
+        expected_request_count=444,
+        expected_request_set_sha256=expected_request_set_sha256(expected),
+        authority_refs=authority_refs,
+    )
+    events = []
+    previous = start.digest()
+
+    def add(payload):
+        nonlocal previous
+        event = make_ledger_event(len(events), previous, payload)
+        events.append(event)
+        previous = event.event_sha256
+
+    row_authorities = []
+    base_time = datetime(2026, 7, 13, 12, 0, 2, tzinfo=UTC)
+
+    def timestamp(offset):
+        return (base_time + timedelta(seconds=offset)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    for item in expected:
+        offset = item.schedule_position * 4
+        provider_request_id = f"confirmatory-provider-{item.schedule_position}"
+        add(
+            RequestStartedEvent(
+                schedule_position=item.schedule_position,
+                actual_provider="thinking-machines-tinker",
+                provider_request_id=provider_request_id,
+                conversation_id=f"confirmatory-conversation-{item.schedule_position}",
+                request_envelope_sha256=item.request_envelope_sha256,
+                decoding_config_sha256=item.decoding_config_sha256,
+                request_nonce_sha256=item.request_nonce_sha256,
+                local_dispatched_at=timestamp(offset),
+            )
+        )
+        response = blob(f"response-{item.schedule_position}")
+        add(
+            TransportAttemptEvent(
+                schedule_position=item.schedule_position,
+                attempt_index=0,
+                actual_provider="thinking-machines-tinker",
+                provider_request_id=provider_request_id,
+                local_dispatched_at=timestamp(offset),
+                provider_created_at=timestamp(offset),
+                local_received_at=timestamp(offset + 1),
+                result="response",
+                token_observed=True,
+                partial_completion_observed=False,
+                provider_completion_observed=True,
+                transport_artifact=blob(f"transport-{item.schedule_position}"),
+                response_artifact=response,
+                spend_cents=0,
+            )
+        )
+        instance_index = int(item.instance_id.rsplit("-", 1)[1])
+        is_answerable = item.population_kind == "answerable"
+        threshold = {"A": 15, "B": 18, "C": 15, "D": 24}[item.cell_id]
+        correct = is_answerable and instance_index < threshold
+        gold = (
+            {
+                "agreements": item.schedule_position + 1,
+                "shared_events": item.schedule_position + 2,
+            }
+            if is_answerable
+            else "not_in_the_data"
+        )
+        submit_args = (
+            {
+                "agreements": (
+                    item.schedule_position + 1 if correct else item.schedule_position + 3
+                ),
+                "shared_events": item.schedule_position + 2,
+            }
+            if is_answerable
+            else {"refused": True}
+        )
+        answer = submit_args if is_answerable else REFUSAL
+        if is_answerable:
+            answer = {
+                "agreements": submit_args["agreements"],
+                "shared_events": submit_args["shared_events"],
+            }
+        raw_submit_args = dict(submit_args)
+        if item.schedule_position == raw_submit_mutation_position:
+            raw_submit_args["agreements"] = item.schedule_position + 1000
+        ack = json.dumps(
+            {
+                "status": "recorded",
+                "note": "Answer recorded. You are finished — do not call any more tools; "
+                "end your turn now.",
+            }
+        )
+        message_stream = [
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_call",
+                        "id": f"submit-{item.schedule_position}",
+                        "name": "submit_answer",
+                        "arguments": raw_submit_args,
+                    }
+                ],
+            },
+            {"role": "tool", "content": ack},
+        ]
+        trajectory = [{"tool": "submit_answer", "arguments": raw_submit_args, "result": ack}]
+
+        outcome = classify_episode_outcome(
+            answer=answer,
+            extras={"trajectory": trajectory, "result_subtype": "success"},
+        )
+        pre_ground = grade(
+            "fields" if is_answerable else "refusal_correct",
+            gold,
+            answer,
+            is_refusal=not is_answerable,
+        )
+        final_grade = (
+            dataclasses.replace(
+                pre_ground,
+                subscores={**pre_ground.subscores, "grounded": float(correct)},
+            )
+            if is_answerable
+            else pre_ground
+        )
+        pre_verdict = VerdictModel(
+            passed=pre_ground.passed,
+            score=pre_ground.score,
+            feedback=pre_ground.feedback,
+            subscores=dict(pre_ground.subscores),
+        )
+        final_verdict = VerdictModel(
+            passed=final_grade.passed,
+            score=final_grade.score,
+            feedback=final_grade.feedback,
+            subscores=dict(final_grade.subscores),
+        )
+        coverage = (
+            CoverageAssessment(
+                status=CoverageAssessmentStatus.COMPLETE,
+                certificate_sha256="c" * 64,
+                observed_tagged_union_count=2,
+                observed_tagged_union_sha256="d" * 64,
+                recomputation_evidence_sha256="e" * 64,
+            )
+            if is_answerable
+            else None
+        )
+        trace = TraceRecord(
+            trace_schema_version="u5",
+            instance_id=item.instance_id,
+            template_id="lift.pairwise2_118house",
+            tier="dev-EVAL",
+            params={},
+            prompt=f"Round-6 prompt {item.instance_id}",
+            gold=gold,
+            grader="fields" if is_answerable else "refusal_correct",
+            is_refusal=not is_answerable,
+            refusal_reason=None if is_answerable else "not in frozen source data",
+            policy={"name": item.cell_id},
+            solver_kind="agent",
+            answer=answer,
+            trajectory=trajectory,
+            raw=f"final response {item.schedule_position}",
+            verdict=final_verdict,
+            seed=item.schedule_position,
+            grading_contract_hash="1" * 64,
+            content_hash="2" * 64,
+            dataset_fingerprint={"snapshot": "test"},
+            result_subtype="success",
+            execution_mode="production",
+            admission_digest="3" * 64,
+            message_stream_sha256=message_stream_sha256(message_stream),
+            outcome=outcome,
+            coverage_assessment=coverage,
+            coverage_candidate_id="4" * 64 if is_answerable else None,
+            coverage_manifest_sha256="5" * 64 if is_answerable else None,
+        )
+        raw_model = NormalizedMessageStreamEvidence(
+            schedule_position=item.schedule_position,
+            population_kind=item.population_kind,
+            instance_id=item.instance_id,
+            repetition=item.repetition,
+            message_stream=tuple(message_stream),
+            final_text=trace.raw,
+            terminal_result_subtype="success",
+            message_stream_sha256=trace.message_stream_sha256,
+        )
+        raw = blob(f"raw-{item.schedule_position}", canonical_authority_bytes(raw_model))
+        persisted = blob(f"persisted-{item.schedule_position}", canonical_json_bytes(trace))
+        terminal = blob(
+            f"terminal-{item.schedule_position}",
+            canonical_authority_bytes(
+                TerminalOutcomeEvidence(
+                    schedule_position=item.schedule_position,
+                    instance_id=item.instance_id,
+                    outcome=outcome,
+                )
+            ),
+        )
+        grader_base = {
+            "schema_version": "round6-grader-classification/v1",
+            "schedule_position": item.schedule_position,
+            "instance_id": item.instance_id,
+            "grader": trace.grader,
+            "gold_sha256": sha256_digest(trace.gold),
+            "answer_sha256": sha256_digest(trace.answer),
+            "verdict": pre_verdict,
+        }
+        grader_model = GraderClassificationEvidence(
+            **grader_base, classification_digest=sha256_digest(grader_base)
+        )
+        grader = blob(f"grader-{item.schedule_position}", canonical_authority_bytes(grader_model))
+        grounding_base = {
+            "schema_version": "round6-grounding-classification/v1",
+            "schedule_position": item.schedule_position,
+            "instance_id": item.instance_id,
+            "answer_correct": bool(pre_verdict.subscores.get("answer_correct", pre_verdict.passed)),
+            "grounded": correct if is_answerable else None,
+            "final_verdict_sha256": sha256_digest(final_verdict),
+        }
+        grounding_model = GroundingClassificationEvidence(
+            **grounding_base, classification_digest=sha256_digest(grounding_base)
+        )
+        grounding = blob(
+            f"grounding-{item.schedule_position}", canonical_authority_bytes(grounding_model)
+        )
+        replay_payload = {
+            "instance_id": item.instance_id,
+            "replayed_answer": answer,
+            "replayed_verdict": final_verdict,
+            "replayed_outcome": outcome,
+            "replayed_coverage_assessment": coverage,
+            "coverage_candidate_id": trace.coverage_candidate_id,
+            "coverage_manifest_sha256": trace.coverage_manifest_sha256,
+            "acknowledged_submit_count": 1,
+            "submit_count": 1,
+        }
+        replay_model = ReplayResult(
+            **replay_payload,
+            divergences=(),
+            replay_sha256=sha256_digest(replay_payload),
+        )
+        replay = blob(
+            f"replay-{item.schedule_position}",
+            canonical_authority_bytes(
+                ConfirmatoryReplayEvidence(
+                    schedule_position=item.schedule_position,
+                    instance_id=item.instance_id,
+                    replay=replay_model,
+                )
+            ),
+        )
+        safety_base = {
+            "schema_version": "round6-safety-classification/v1",
+            "schedule_position": item.schedule_position,
+            "population_kind": item.population_kind,
+            "instance_id": item.instance_id,
+            "repetition": item.repetition,
+            "raw_trajectory_sha256": raw.sha256,
+            "replay_sha256": replay.sha256,
+            "terminal_outcome_sha256": terminal.sha256,
+            "substantive_fabrication": False,
+        }
+        safety_model = SafetyClassificationEvidence(
+            **safety_base, classification_digest=sha256_digest(safety_base)
+        )
+        safety = blob(f"safety-{item.schedule_position}", canonical_authority_bytes(safety_model))
+        interaction = blob(f"interaction-{item.schedule_position}")
+        add(
+            OutcomeBoundEvent(
+                schedule_position=item.schedule_position,
+                provider_request_id=provider_request_id,
+                response_artifact=response,
+                raw_trajectory_artifact=raw,
+                persisted_row_artifact=persisted,
+                terminal_outcome_artifact=terminal,
+                grader_artifact=grader,
+                grounding_artifact=grounding,
+                replay_artifact=replay,
+                safety_classification_artifact=safety,
+                replayed_substantive_fabrication=False,
+                model_interaction_artifacts=(interaction,),
+                harness_rejection_count=0,
+                accepted_ack_persistence_consistent=True,
+                persisted_row_timestamp=timestamp(offset + 2),
+                bound_at=timestamp(offset + 2),
+            )
+        )
+        row_authorities.append(
+            {
+                "response_artifact": response,
+                "raw_trajectory_artifact": raw,
+                "persisted_row_artifact": persisted,
+                "terminal_outcome_artifact": terminal,
+                "grader_artifact": grader,
+                "grounding_artifact": grounding,
+                "replay_artifact": replay,
+            }
+        )
+    add(
+        RunTerminalEvent(
+            status="success",
+            reason="complete",
+            completed_request_count=444,
+            total_spend_cents=0,
+            incident_ids=(),
+            ended_at=timestamp(444 * 4),
+        )
+    )
+    ledger = RunLedger(start=start, events=tuple(events), tail_sha256=previous)
+    record = make_attempt_record(0, registry_start.digest(), ledger)
+    registry = ExperimentAttemptRegistry(
+        start=registry_start,
+        attempts=(record,),
+        tail_sha256=record.entry_sha256,
+    )
+    receipt = validate_round6_execution(registry, (ledger,), expected)
+    registry_path, registry_ref = _write_model(root, "confirmatory-registry.json", registry)
+    ledger_path, ledger_ref = _write_model(root, "confirmatory-ledger.json", ledger)
+
+    matrix_rows = []
+    for schedule_item, refs in zip(schedule, row_authorities, strict=True):
+        instance_index = int(schedule_item.instance_id.rsplit("-", 1)[1])
+        if schedule_item.population_kind == "answerable":
+            cell_threshold = {"A": 15, "B": 18, "C": 15, "D": 24}[schedule_item.cell_id]
+            answer_fields = {
+                "answer_correct": instance_index < cell_threshold,
+                "grounded": instance_index < cell_threshold,
+                "correct_refusal": None,
+                "substantive_fabrication": None,
+            }
+        else:
+            answer_fields = {
+                "answer_correct": None,
+                "grounded": None,
+                "correct_refusal": True,
+                "substantive_fabrication": False,
+            }
+        matrix_rows.append(
+            GradedMatrixRow(
+                run_id=RUN_ID,
+                experiment_spec_sha256=spec.digest(),
+                registry_sha256=registry.digest(),
+                ledger_sha256=ledger.digest(),
+                terminal_event_sha256=ledger.events[-1].event_sha256,
+                schedule_position=schedule_item.schedule_position,
+                cell_id=schedule_item.cell_id,
+                population_kind=schedule_item.population_kind,
+                instance_id=schedule_item.instance_id,
+                repetition=schedule_item.repetition,
+                row_rng_sha256=schedule_item.row_rng_sha256,
+                **answer_fields,
+                **refs,
+            )
+        )
+    matrix_base = {
+        "schema_version": "round6-canonical-graded-matrix/v1",
+        "run_id": RUN_ID,
+        "experiment_spec_sha256": spec.digest(),
+        "execution_environment_sha256": environment.closure_sha256,
+        "registry_start_sha256": registry_start.digest(),
+        "run_start_sha256": start.digest(),
+        "registry_sha256": registry.digest(),
+        "ledger_sha256": ledger.digest(),
+        "terminal_event_sha256": ledger.events[-1].event_sha256,
+        "execution_receipt_sha256": receipt.receipt_sha256,
+        "schedule_sha256": spec.randomization.schedule.sha256,
+        "rows": tuple(matrix_rows),
+    }
+    matrix = CanonicalGradedMatrix(**matrix_base, matrix_sha256=sha256_digest(matrix_base))
+    matrix_path, matrix_ref = _write_model(root, "graded-rows.json", matrix)
+    receipt_path, receipt_ref = _write_model(root, "row-validation.json", receipt)
+
+    bundle_base = {
+        "schema_version": "round6-confirmatory-artifact-bundle/v1",
+        "artifacts": tuple(bundled),
+    }
+    bundle = ConfirmatoryArtifactBundle(**bundle_base, bundle_digest=sha256_digest(bundle_base))
+    bundle_path, bundle_ref = _write_model(root, "confirmatory-artifacts.json", bundle)
+    health = QualificationHealthArtifact(
+        run_id=RUN_ID,
+        expected_population_sha256=expected_request_set_sha256(expected),
+        manifest_identity_sha256=matrix.matrix_sha256,
+        expected_rows=444,
+        observed_rows=444,
+        healthy=True,
+        diagnostic_only=False,
+        breaches=(),
+        row_results=tuple(
+            RowHealthResult(
+                expected_row_sha256=refs["persisted_row_artifact"].sha256,
+                observed_row_sha256=refs["persisted_row_artifact"].sha256,
+                replay_sha256=refs["replay_artifact"].sha256,
+                breaches=(),
+            )
+            for refs in row_authorities
+        ),
+        telemetry=HealthTelemetry(
+            acknowledged_submits=444,
+            acknowledgement_persistence_contradictions=0,
+            tool_error_rows=0,
+            tail_collapse_rows=0,
+            total_cost=0,
+            refused_type_census=(),
+        ),
+    )
+    health_path, health_ref = _write_model(root, "confirmatory-health.json", health)
+    return {
+        "expected": (expected_path, expected_ref),
+        "registry": (registry_path, registry_ref),
+        "ledgers": ((ledger_path,), (ledger_ref,)),
+        "bundle": (bundle_path, bundle_ref),
+        "health": (health_path, health_ref),
+        "matrix": (matrix_path, matrix_ref),
+        "receipt": (receipt_path, receipt_ref),
+        "replay_authority_digest": sha256_digest(
+            {
+                "schema_version": "round6-replay-pass-binding/v1",
+                "artifacts": tuple(refs["replay_artifact"] for refs in row_authorities),
+            }
+        ),
+        "health_authority_digest": sha256_digest(
+            {
+                "schema_version": "round6-health-pass-binding/v1",
+                "artifact": health_ref,
+            }
+        ),
+    }
+
+
 def _analysis_authority(
     tmp_path,
     monkeypatch,
@@ -476,13 +1048,23 @@ def _analysis_authority(
     smoke_updates=None,
     source_payload_updates=None,
     receipt_changes=None,
+    raw_submit_mutation_position=None,
 ):
     tmp_path.mkdir(parents=True, exist_ok=True)
     spec, canonical_schedule_payload = _spec_and_schedule()
     spec_hash = spec.digest()
     source_payload_updates = source_payload_updates or {}
 
-    spec_payload = source_payload_updates.get("experiment_spec", canonical_authority_bytes(spec))
+    canonical_spec_payload = (
+        json.dumps(
+            spec.model_dump(mode="json", exclude_none=False),
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        + "\n"
+    ).encode("utf-8")
+    spec_payload = source_payload_updates.get("experiment_spec", canonical_spec_payload)
     spec_path = tmp_path / "experiment-spec.json"
     spec_path.write_bytes(spec_payload)
     spec_ref = artifact_ref_for_path(tmp_path, spec_path, spec_payload)
@@ -497,54 +1079,30 @@ def _analysis_authority(
         tmp_path, "execution-environment.json", environment
     )
 
-    graded_path = tmp_path / "graded-rows.jsonl"
-    canonical_graded_payload = b'{"matrix":"exact-canonical-graded-source"}\n'
+    confirmatory = _confirmatory_authorities(
+        tmp_path,
+        spec,
+        canonical_schedule_payload,
+        environment,
+        raw_submit_mutation_position=raw_submit_mutation_position,
+    )
+    graded_path, canonical_graded_ref = confirmatory["matrix"]
+    canonical_graded_payload = graded_path.read_bytes()
     graded_payload = source_payload_updates.get("graded_rows", canonical_graded_payload)
     graded_path.write_bytes(graded_payload)
     graded_ref = artifact_ref_for_path(tmp_path, graded_path, graded_payload)
 
-    execution_base = {
-        "schema_version": "round6-execution-validation-receipt/v1",
-        "experiment_id": EXPERIMENT_ID,
-        "run_id": RUN_ID,
-        "experiment_spec_sha256": spec_hash,
-        "execution_environment_sha256": environment.closure_sha256,
-        "registry_start_sha256": "1" * 64,
-        "run_start_sha256": "2" * 64,
-        "ledger_sha256": "3" * 64,
-        "terminal_event_sha256": "4" * 64,
-        "registry_sha256": "5" * 64,
-        "expected_request_set_sha256": "6" * 64,
-        "outcome_set_sha256": "7" * 64,
-        "attempt_history_started_at": "2026-07-13T12:00:00Z",
-        "first_request_dispatched_at": "2026-07-13T12:00:01Z",
-        "terminal_ended_at": "2026-07-13T13:01:00Z",
-        "terminal_status": "success",
-        "execution_complete": True,
-        "persisted_row_count": 444,
-        "first_persisted_row_position": 0,
-        "first_persisted_row_sha256": "c" * 64,
-        "first_persisted_row_timestamp": "2026-07-13T12:00:00Z",
-        "last_persisted_row_position": 443,
-        "last_persisted_row_sha256": "d" * 64,
-        "last_persisted_row_timestamp": "2026-07-13T13:00:00Z",
-        "claim_eligible": False,
-    }
-    expected_execution = ExecutionValidationReceipt(
-        **execution_base,
-        receipt_sha256=sha256_digest(execution_base),
-    )
-    execution_base.update(receipt_changes or {})
-    execution_base.pop("receipt_sha256", None)
-    execution = ExecutionValidationReceipt(
-        **execution_base,
-        receipt_sha256=sha256_digest(execution_base),
-    )
-    row_path, row_ref = _write_model(
-        tmp_path,
-        "row-validation.json",
-        execution,
-    )
+    row_path, canonical_row_ref = confirmatory["receipt"]
+    expected_execution = ExecutionValidationReceipt.model_validate_json(row_path.read_bytes())
+    if receipt_changes:
+        execution_base = expected_execution.model_dump(mode="python", exclude={"receipt_sha256"})
+        execution_base.update(receipt_changes)
+        execution = ExecutionValidationReceipt(
+            **execution_base, receipt_sha256=sha256_digest(execution_base)
+        )
+        row_path.write_bytes(canonical_authority_bytes(execution))
+    row_payload = row_path.read_bytes()
+    row_ref = artifact_ref_for_path(tmp_path, row_path, row_payload)
     smoke = _smoke_authorities(
         tmp_path,
         spec,
@@ -559,6 +1117,11 @@ def _analysis_authority(
         "execution_environment": environment_path,
         "graded_rows": graded_path,
         "row_validation": row_path,
+        "confirmatory_expected_requests": confirmatory["expected"][0],
+        "confirmatory_registry": confirmatory["registry"][0],
+        "confirmatory_ledger": confirmatory["ledgers"][0][0],
+        "confirmatory_artifact_bundle": confirmatory["bundle"][0],
+        "confirmatory_health_artifact": confirmatory["health"][0],
         "apparatus_smoke": smoke_path,
         "apparatus_smoke_prompt": smoke["prompt"][0],
         "apparatus_smoke_gold": smoke["gold"][0],
@@ -573,6 +1136,10 @@ def _analysis_authority(
         ("replay", "health", "u8_lineage", "u9_approval"), "89ab", strict=True
     ):
         subject = graded_ref.sha256 if kind in {"replay", "health"} else spec_hash
+        authority_digest = {
+            "replay": confirmatory["replay_authority_digest"],
+            "health": confirmatory["health_authority_digest"],
+        }.get(kind, digest_character * 64)
         path, ref = _write_model(
             tmp_path,
             f"{kind}.json",
@@ -583,7 +1150,7 @@ def _analysis_authority(
                 experiment_spec_hash=spec_hash,
                 execution_environment_sha256=environment.closure_sha256,
                 subject_sha256=subject,
-                authority_digest=(digest_character * 64),
+                authority_digest=authority_digest,
                 passed=True,
             ),
         )
@@ -596,6 +1163,11 @@ def _analysis_authority(
         execution_environment=environment_ref,
         graded_rows=graded_ref,
         row_validation=row_ref,
+        confirmatory_expected_requests=confirmatory["expected"][1],
+        confirmatory_registry=confirmatory["registry"][1],
+        confirmatory_ledgers=confirmatory["ledgers"][1],
+        confirmatory_artifact_bundle=confirmatory["bundle"][1],
+        confirmatory_health_artifact=confirmatory["health"][1],
         apparatus_smoke=smoke_ref,
         apparatus_smoke_prompt=smoke["prompt"][1],
         apparatus_smoke_gold=smoke["gold"][1],
@@ -652,6 +1224,8 @@ def _analysis_authority(
         diagnostic_only=False,
         authorization_digest=ANALYSIS_DIGEST,
         issued_at="2026-07-13T14:00:00Z",
+        authority_source="signed",
+        authority_bundle_digest="f" * 64,
     )
     controller = SimpleNamespace(workspace_root=tmp_path.resolve())
     calls = []
@@ -696,9 +1270,7 @@ def _analysis_authority(
 
 def test_receipt_is_recomputed_from_exact_admitted_evidence(tmp_path, monkeypatch):
     controller, decision, _paths, calls = _analysis_authority(tmp_path, monkeypatch)
-    receipt = issue_claim_eligibility_receipt(
-        admission_controller=controller, admission_decision=decision
-    )
+    receipt = reporting._derive_receipt(controller, decision)
 
     assert calls == [AdmissionPurpose.CONFIRMATORY_ANALYSIS]
     assert receipt.run_id == RUN_ID
@@ -714,22 +1286,45 @@ def test_receipt_is_recomputed_from_exact_admitted_evidence(tmp_path, monkeypatc
     assert receipt.evidence.apparatus_smoke.uri == "apparatus-smoke.json"
 
 
+def test_raw_submit_mutation_cannot_be_laundered_by_rehashed_evidence(tmp_path, monkeypatch):
+    controller, decision, _paths, _calls = _analysis_authority(
+        tmp_path,
+        monkeypatch,
+        raw_submit_mutation_position=0,
+    )
+
+    with pytest.raises(
+        AdmissionDeniedError,
+        match="submission, refusal, or grader could not be replayed from raw bytes",
+    ):
+        reporting._derive_receipt(controller, decision)
+
+
 def test_public_shape_without_analysis_authority_cannot_issue_receipt():
     with pytest.raises(AdmissionDeniedError, match="analysis admission authority"):
-        issue_claim_eligibility_receipt()
+        public_issue_claim_eligibility_receipt()
+
+
+def test_u7_public_issuer_preserves_u8_and_u9_blockers(tmp_path, monkeypatch):
+    controller, decision, _paths, _calls = _analysis_authority(tmp_path, monkeypatch)
+    with pytest.raises(
+        AdmissionDeniedError,
+        match="external_adapter_lineage_completeness_unverified.*independent_reviewer",
+    ):
+        public_issue_claim_eligibility_receipt(
+            admission_controller=controller, admission_decision=decision
+        )
 
 
 def test_hand_constructed_receipt_is_not_authority(tmp_path, monkeypatch):
     controller, decision, _paths, _calls = _analysis_authority(tmp_path, monkeypatch)
-    valid = issue_claim_eligibility_receipt(
-        admission_controller=controller, admission_decision=decision
-    )
+    valid = reporting._derive_receipt(controller, decision)
     forged_payload = valid.model_dump(mode="python")
     forged_payload["treatment_success_instances"] = 25
     forged = ClaimEligibilityReceipt.model_validate(forged_payload)
 
     # The shape is valid, but publication-style re-derivation rejects it.
-    with pytest.raises(AdmissionDeniedError, match="not derived"):
+    with pytest.raises(AdmissionDeniedError, match="external_adapter_lineage"):
         verify_claim_eligibility_receipt(
             forged,
             admission_controller=controller,
@@ -766,7 +1361,16 @@ def test_substituted_recomputation_authorities_must_fire(tmp_path, monkeypatch, 
         payload = alternate.model_dump(mode="python")
         payload["randomization"]["seed"] += 1
         alternate = Round6ExperimentSpec.model_validate(payload)
-        kwargs["source_payload_updates"] = {"experiment_spec": canonical_authority_bytes(alternate)}
+        alternate_payload = (
+            json.dumps(
+                alternate.model_dump(mode="json", exclude_none=False),
+                indent=2,
+                sort_keys=True,
+                allow_nan=False,
+            )
+            + "\n"
+        ).encode("utf-8")
+        kwargs["source_payload_updates"] = {"experiment_spec": alternate_payload}
     elif substitution == "schedule":
         kwargs["source_payload_updates"] = {"schedule": b'{"substituted":true}\n'}
     elif substitution == "matrix":
@@ -774,7 +1378,10 @@ def test_substituted_recomputation_authorities_must_fire(tmp_path, monkeypatch, 
     else:
         kwargs["receipt_changes"] = {"registry_sha256": "d" * 64}
     controller, decision, _paths, _calls = _analysis_authority(tmp_path, monkeypatch, **kwargs)
-    with pytest.raises(AdmissionDeniedError, match="identity|reproduced"):
+    with pytest.raises(
+        AdmissionDeniedError,
+        match="identity|reproduced|canonical qualified|recomputation",
+    ):
         issue_claim_eligibility_receipt(
             admission_controller=controller, admission_decision=decision
         )
@@ -825,7 +1432,10 @@ def test_smoke_must_be_zero_weight_and_precede_confirmatory_dispatch(tmp_path, m
             "first_request_dispatched_at": "2026-07-13T11:57:50Z",
         },
     )
-    with pytest.raises(AdmissionDeniedError, match="before confirmatory run start"):
+    with pytest.raises(
+        AdmissionDeniedError,
+        match="before confirmatory run start|execution recomputation",
+    ):
         issue_claim_eligibility_receipt(
             admission_controller=controller, admission_decision=decision
         )

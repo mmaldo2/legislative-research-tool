@@ -27,7 +27,8 @@ from .u7_experiment_contract import (
     build_u7_evidence,
     canonical_document_bytes,
     git_show,
-    verify_historical_u6_predecessor,
+    require_u3_population_lineage,
+    verify_historical_u6_lineage,
     verify_u7_commit_order,
     verify_u7_dependencies,
 )
@@ -154,7 +155,7 @@ def verify_u7_evidence_root(
     ):
         raise U7VerificationError("U7 root and manifest authority disagree")
     try:
-        predecessor = verify_historical_u6_predecessor(repo)
+        predecessor, u3_population = verify_historical_u6_lineage(repo)
     except U7ContractError as exc:
         raise U7VerificationError(str(exc)) from exc
     if predecessor != root.predecessor:
@@ -206,6 +207,12 @@ def verify_u7_evidence_root(
     spec = Round6ExperimentSpec.model_validate_json(spec_bytes)
     if spec_bytes != canonical_document_bytes(spec):
         raise U7VerificationError("noncanonical U7 experiment spec")
+    try:
+        require_u3_population_lineage(spec, u3_population)
+    except U7ContractError as exc:
+        raise U7VerificationError(str(exc)) from exc
+    if manifest.u3_population != u3_population:
+        raise U7VerificationError("U7 embedded U3r1 population authority is substituted")
     if profile_bytes != canonical_document_bytes(profile):
         raise U7VerificationError("noncanonical U7 experiment profile")
     compiled = _load_document(store, manifest.compiled_plan, CompiledExecutionPlan)

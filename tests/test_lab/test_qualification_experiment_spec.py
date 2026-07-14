@@ -10,6 +10,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import ValidationError
 
 from lab.qualification.canonical import sha256_digest
@@ -42,6 +44,9 @@ from lab.qualification.experiment_spec import (
     InterleavingCacheContract,
     MultiplicityContract,
     PopulationContract,
+    PromotedRuntimeAuthority,
+    PromotionTrustAnchor,
+    PromotionVerifierReceipt,
     RandomizationContract,
     RetryStoppingContract,
     Round6ExperimentSpec,
@@ -51,11 +56,15 @@ from lab.qualification.experiment_spec import (
     StageContract,
     ToolSurfaceContract,
     authenticate_experiment_authority,
+    authenticate_promoted_runtime_authority,
+    authenticate_runtime_dependency_contract,
+    build_runtime_dependency_contract,
     compile_counterbalanced_schedule,
     compile_request_envelopes,
     compile_round6_plan,
     load_counterbalanced_schedule_protocol,
     load_frozen_confirmatory_instances,
+    promotion_trust_anchor_signing_payload,
     resolve_execution_environment,
     validate_confirmatory_rows,
 )
@@ -271,7 +280,7 @@ def _spec(
         historical_evidence=HistoricalEvidencePolicy(),
         exposure=_exposure(),
         runtime_dependencies=runtime_dependencies,
-        decoding=DecodingContract(stop_sequences_sha256="f" * 64),
+        decoding=DecodingContract(stop_sequences_sha256=sha256_digest((248046,))),
         stages=StageContract(
             apparatus_smoke_instance_id=HOLDOUT_IDS[0],
             apparatus_smoke_prompt_authority=_pin("smoke-prompt.json", b"smoke-prompt"),
@@ -337,11 +346,15 @@ def _environment(spec: Round6ExperimentSpec, authority, binding: AdapterBinding)
         "executing_tree_sha": authority.repository_tree_sha,
         "implementation_commit_sha": spec.runtime_dependencies.implementation_commit_sha,
         "runtime_dependency_set_sha256": spec.runtime_dependencies.dependency_set_sha256,
+        "u7_runtime_dependency_set_sha256": None,
+        "promotion_authority_sha256": None,
         "python_runtime": "CPython-3.12.0|win32|AMD64",
         "source_snapshot": source,
         "base_model": base_model,
         "backend_service": service,
         "database_schema": database,
+        "renderer_name": spec.decoding.renderer_name,
+        "resolved_stop_sequences": spec.decoding.stop_sequences,
         "adapter_binding_sha256": sha256_digest(binding.model_dump(mode="json")),
         "verified_at": "2026-07-13T12:00:01Z",
     }
@@ -382,8 +395,27 @@ def _authority_repo(
     _git(repo, "config", "user.name", "U7 Test")
     _git(repo, "config", "user.email", "u7@example.invalid")
 
-    (repo / "README.md").write_text("pre-authority\n", encoding="utf-8")
-    _git(repo, "add", "README.md")
+    pre_authority_paths = (
+        "README.md",
+        "alembic.ini",
+        "docker-compose.yml",
+        "lab/experiments/requirements-tinker.txt",
+        "lab/harness.py",
+        "lab/harness_frame.py",
+        "lab/harness_mechanisms.py",
+        "lab/solvers.py",
+        "lab/trace.py",
+        "migrations/env.py",
+        "pyproject.toml",
+        "src/config.py",
+        "src/ingestion/data/clerk_party_boundaries.json",
+        "uv.lock",
+    )
+    for path in pre_authority_paths:
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f"pre-authority: {path}\n", encoding="utf-8")
+    _git(repo, "add", *pre_authority_paths)
     first_env = {
         **os.environ,
         "GIT_AUTHOR_DATE": "2026-07-13T11:59:00+00:00",
@@ -391,9 +423,22 @@ def _authority_repo(
     }
     _git(repo, "commit", "-m", "pre-authority", env=first_env)
     wrong_commit = _git(repo, "rev-parse", "HEAD")
+    runtime = build_runtime_dependency_contract(repo, wrong_commit)
 
     schedule_payload = schedule_payload or _schedule_payload()
-    spec = spec or _spec(schedule_path="schedule.json", schedule_payload=schedule_payload)
+    if spec is None:
+        spec = _spec(
+            schedule_path="schedule.json",
+            schedule_payload=schedule_payload,
+            runtime_dependencies=runtime,
+        )
+    else:
+        payload = spec.model_dump(mode="python")
+        payload["runtime_dependencies"] = runtime.model_dump(mode="python")
+        apparatus_digest = runtime.harness_apparatus_digest()
+        for cell in payload["cells"]:
+            cell["tool_surface"]["harness_apparatus_sha256"] = apparatus_digest
+        spec = Round6ExperimentSpec.model_validate(payload)
     spec_target = repo / spec_path
     schedule_target = repo / spec.randomization.schedule.path
     spec_target.parent.mkdir(parents=True, exist_ok=True)
@@ -434,28 +479,49 @@ def _runtime_authority_repo(tmp_path: Path):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
         payloads[path] = payload
-    _git(repo, "add", *ROUND6_RUNTIME_DEPENDENCY_PATHS)
-    _git(repo, "commit", "-m", "freeze runtime implementation")
+    for path in (
+        "alembic.ini",
+        "docker-compose.yml",
+        "lab/experiments/requirements-tinker.txt",
+        "migrations/env.py",
+        "pyproject.toml",
+        "src/config.py",
+        "src/ingestion/data/clerk_party_boundaries.json",
+        "uv.lock",
+    ):
+        if path in payloads:
+            continue
+        payload = f"frozen runtime dependency: {path}\n".encode()
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+        payloads[path] = payload
+    coverage_path = "lab/qualification/coverage.py"
+    coverage_payload = b"# imported runtime dependency omitted by the legacy hand list\n"
+    coverage_target = repo / coverage_path
+    coverage_target.parent.mkdir(parents=True, exist_ok=True)
+    coverage_target.write_bytes(coverage_payload)
+    payloads[coverage_path] = coverage_payload
+    _git(repo, "add", *payloads)
+    runtime_env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-07-13T10:00:00+00:00",
+        "GIT_COMMITTER_DATE": "2026-07-13T10:00:00+00:00",
+    }
+    _git(repo, "commit", "-m", "freeze runtime implementation", env=runtime_env)
     implementation_commit = _git(repo, "rev-parse", "HEAD")
-    implementation_tree = _git(repo, "rev-parse", "HEAD^{tree}")
-    dependencies = tuple(
-        RuntimeDependencyPin(
-            path=path, sha256=_sha256(payloads[path]), size_bytes=len(payloads[path])
-        )
-        for path in ROUND6_RUNTIME_DEPENDENCY_PATHS
-    )
-    runtime = RuntimeDependencyContract(
-        implementation_commit_sha=implementation_commit,
-        implementation_tree_sha=implementation_tree,
-        dependencies=dependencies,
-        dependency_set_sha256=sha256_digest(dependencies),
-    )
+    runtime = build_runtime_dependency_contract(repo, implementation_commit)
     schedule_payload = _schedule_payload()
     spec = _spec(schedule_payload=schedule_payload, runtime_dependencies=runtime)
     (repo / "experiment.json").write_bytes(_canonical_bytes(spec))
     (repo / "schedule.json").write_bytes(schedule_payload)
     _git(repo, "add", "experiment.json", "schedule.json")
-    _git(repo, "commit", "-m", "freeze experiment authority")
+    authority_env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-07-13T11:00:00+00:00",
+        "GIT_COMMITTER_DATE": "2026-07-13T11:00:00+00:00",
+    }
+    _git(repo, "commit", "-m", "freeze experiment authority", env=authority_env)
     authority_commit = _git(repo, "rev-parse", "HEAD")
     _, _, _, authority = authenticate_experiment_authority(
         repo,
@@ -463,6 +529,164 @@ def _runtime_authority_repo(tmp_path: Path):
         governing_spec_path="experiment.json",
     )
     return repo, spec, authority
+
+
+def _promotion_fixture(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    science_drift: bool = False,
+    bad_signature: bool = False,
+    non_descendant_runtime: bool = False,
+    self_signed_anchor: bool = False,
+):
+    repo, spec, u7_authority = _runtime_authority_repo(tmp_path)
+    if non_descendant_runtime:
+        promoted_runtime = spec.runtime_dependencies
+    else:
+        promoted_code = repo / "lab/qualification/promoted_runtime.py"
+        promoted_code.write_text("# U8/U9 verifier implementation\n", encoding="utf-8")
+        _git(repo, "add", "lab/qualification/promoted_runtime.py")
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_DATE": "2026-07-13T12:00:00+00:00",
+            "GIT_COMMITTER_DATE": "2026-07-13T12:00:00+00:00",
+        }
+        _git(repo, "commit", "-m", "implement promoted verifier", env=env)
+        promoted_runtime = build_runtime_dependency_contract(repo, _git(repo, "rev-parse", "HEAD"))
+
+    evidence_payloads = {
+        "promotion/evidence/base-model.json": b'{"verified":"base-model"}\n',
+        "promotion/evidence/backend.json": b'{"verified":"backend"}\n',
+        "promotion/evidence/database.json": b'{"verified":"database"}\n',
+        "promotion/evidence/installed-lock.json": b'{"verified":"uv-lock"}\n',
+        "promotion/evidence/adapter-lineage.json": b'{"verified":"adapter-lineage"}\n',
+        "promotion/evidence/u9-approvals.json": b'{"verified":"independent-approvals"}\n',
+    }
+    pins = {}
+    for path, payload in evidence_payloads.items():
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+        pins[path] = _pin(path, payload)
+    from lab.qualification import production_authority
+
+    production_private = Ed25519PrivateKey.from_private_bytes(b"\x09" * 32)
+    production_public = production_private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    external_root_path = tmp_path / "external-production-root.pub"
+    external_root_path.write_text(production_public.hex(), encoding="ascii")
+    monkeypatch.setattr(production_authority, "DEFAULT_ROOT_KEY_PATH", external_root_path)
+    monkeypatch.setattr(
+        production_authority,
+        "PINNED_ROOT_PUBLIC_KEY_SHA256",
+        _sha256(production_public),
+    )
+
+    promotion_private = Ed25519PrivateKey.from_private_bytes(b"\x07" * 32)
+    promotion_public = promotion_private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    signer_path = "promotion/trust/promotion-signer.pub"
+    anchor_path = "promotion/trust/anchor.json"
+    signer_target = repo / signer_path
+    signer_target.parent.mkdir(parents=True, exist_ok=True)
+    signer_target.write_bytes(promotion_public)
+    unsigned_anchor = {
+        "schema_version": "round6-promotion-trust-anchor/v1",
+        "u7_governing_spec_commit_sha": u7_authority.governing_spec_commit_sha,
+        "u7_spec_file_sha256": u7_authority.experiment_spec_file_sha256,
+        "u7_spec_semantic_sha256": u7_authority.experiment_spec_semantic_sha256,
+        "promotion_signer_public_key": _pin(signer_path, promotion_public),
+        "issued_at": "2026-07-13T12:20:00Z",
+    }
+    placeholder = PromotionTrustAnchor(**unsigned_anchor, production_root_signature_hex="0" * 128)
+    anchor_signer = promotion_private if self_signed_anchor else production_private
+    anchor = PromotionTrustAnchor(
+        **unsigned_anchor,
+        production_root_signature_hex=anchor_signer.sign(
+            promotion_trust_anchor_signing_payload(placeholder)
+        ).hex(),
+    )
+    anchor_payload = _canonical_bytes(anchor)
+    (repo / anchor_path).write_bytes(anchor_payload)
+    _git(repo, "add", "promotion/trust")
+    anchor_env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-07-13T12:30:00+00:00",
+        "GIT_COMMITTER_DATE": "2026-07-13T12:30:00+00:00",
+    }
+    _git(repo, "commit", "-m", "seal promotion trust anchor", env=anchor_env)
+    anchor_commit = _git(repo, "rev-parse", "HEAD")
+    promotion_path = "promotion/authority.json"
+    receipt_path = "promotion/receipt.json"
+    signature_path = "promotion/receipt.sig"
+    promoted = PromotedRuntimeAuthority(
+        u7_governing_spec_commit_sha=u7_authority.governing_spec_commit_sha,
+        u7_governing_spec_path=u7_authority.governing_spec_path,
+        u7_spec_file_sha256=u7_authority.experiment_spec_file_sha256,
+        u7_spec_semantic_sha256=u7_authority.experiment_spec_semantic_sha256,
+        u7_schedule_sha256=("f" * 64 if science_drift else u7_authority.schedule_sha256),
+        promoted_runtime_dependencies=promoted_runtime,
+        base_model_identity_sha256="4" * 64,
+        backend_service_identity_sha256="5" * 64,
+        database_schema_identity_sha256="6" * 64,
+        base_model_evidence=pins["promotion/evidence/base-model.json"],
+        backend_service_evidence=pins["promotion/evidence/backend.json"],
+        database_schema_evidence=pins["promotion/evidence/database.json"],
+        installed_lock_attestation=pins["promotion/evidence/installed-lock.json"],
+        adapter_lineage_root=pins["promotion/evidence/adapter-lineage.json"],
+        u9_approval_root=pins["promotion/evidence/u9-approvals.json"],
+        adapter_binding_sha256=sha256_digest(_binding().model_dump(mode="json")),
+        trust_anchor_commit_sha=anchor_commit,
+        trust_anchor_path=anchor_path,
+        trust_anchor_file_sha256=_sha256(anchor_payload),
+        verifier_receipt_path=receipt_path,
+        signature_path=signature_path,
+    )
+    promoted_payload = _canonical_bytes(promoted)
+    receipt = PromotionVerifierReceipt(
+        promotion_authority_file_sha256=_sha256(promoted_payload),
+        u7_governing_spec_commit_sha=promoted.u7_governing_spec_commit_sha,
+        u7_spec_file_sha256=promoted.u7_spec_file_sha256,
+        u7_spec_semantic_sha256=promoted.u7_spec_semantic_sha256,
+        promoted_implementation_commit_sha=promoted_runtime.implementation_commit_sha,
+        promoted_runtime_dependency_set_sha256=promoted_runtime.dependency_set_sha256,
+        evidence_set_sha256=promoted.evidence_set_sha256(),
+        trust_root_sha256=anchor.promotion_signer_public_key.sha256,
+        verifier_implementation_commit_sha=promoted_runtime.implementation_commit_sha,
+        verified_at="2026-07-13T13:00:00Z",
+    )
+    receipt_payload = _canonical_bytes(receipt)
+    signature = promotion_private.sign(receipt_payload)
+    if bad_signature:
+        signature = b"x" * len(signature)
+    (repo / promotion_path).write_bytes(promoted_payload)
+    (repo / receipt_path).write_bytes(receipt_payload)
+    (repo / signature_path).write_bytes(signature)
+    _git(repo, "add", "promotion")
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-07-13T13:01:00+00:00",
+        "GIT_COMMITTER_DATE": "2026-07-13T13:01:00+00:00",
+    }
+    _git(repo, "commit", "-m", "promote verified runtime", env=env)
+    return repo, spec, u7_authority, _git(repo, "rev-parse", "HEAD"), promoted
+
+
+def _authenticate_promotion(repo, spec, authority, commit, **kwargs):
+    return authenticate_promoted_runtime_authority(
+        repo,
+        u7_spec=spec,
+        u7_authority=authority,
+        promotion_commit_sha=commit,
+        promotion_authority_path="promotion/authority.json",
+        verifier_receipt_path="promotion/receipt.json",
+        **kwargs,
+    )
 
 
 def _resolve_runtime(repo: Path, spec: Round6ExperimentSpec, authority):
@@ -480,6 +704,8 @@ def _resolve_runtime(repo: Path, spec: Round6ExperimentSpec, authority):
         base_model=_external("base_model_weights", spec.base_model_id, "4"),
         backend_service=_external("backend_service", spec.backend_id, "5"),
         database_schema=_external("database_schema", spec.database_schema_id, "6"),
+        renderer_name=spec.decoding.renderer_name,
+        resolved_stop_sequences=spec.decoding.stop_sequences,
     )
 
 
@@ -495,12 +721,151 @@ def test_execution_environment_cannot_self_attest_external_runtime_or_lock_match
         _resolve_runtime(repo, spec, authority)
 
 
+def test_execution_environment_rejects_resolved_stop_sequence_drift(tmp_path):
+    repo, spec, authority = _runtime_authority_repo(tmp_path)
+    with pytest.raises(ValueError, match="renderer or stop sequences"):
+        resolve_execution_environment(
+            repo,
+            spec=spec,
+            authority=authority,
+            adapter_binding=_binding(),
+            source_snapshot=ArtifactRef(
+                uri="evidence/source-snapshot.bin",
+                sha256=spec.population.dataset_snapshot.sha256,
+                size_bytes=spec.population.dataset_snapshot.size_bytes,
+            ),
+            base_model=_external("base_model_weights", spec.base_model_id, "4"),
+            backend_service=_external("backend_service", spec.backend_id, "5"),
+            database_schema=_external("database_schema", spec.database_schema_id, "6"),
+            renderer_name=spec.decoding.renderer_name,
+            resolved_stop_sequences=(248047,),
+        )
+
+
 def test_external_runtime_binding_rejects_caller_claim_of_verified_authority():
     payload = _external("backend_service", "tinker", "5").model_dump(mode="json")
     payload["authority_status"] = "verified"
 
     with pytest.raises(ValidationError, match="unverified_claim"):
         ExternalRuntimeBinding.model_validate(payload)
+
+
+def test_promoted_runtime_rejects_signed_science_or_predicate_drift(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(tmp_path, monkeypatch, science_drift=True)
+
+    with pytest.raises(ValueError, match="frozen U7 science authority"):
+        _authenticate_promotion(repo, spec, authority, commit)
+
+
+def test_promoted_runtime_rejects_stale_or_alternate_u7_base(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(tmp_path, monkeypatch)
+    alternate = spec.model_copy(
+        update={
+            "population": spec.population.model_copy(
+                update={
+                    "dataset_snapshot": spec.population.dataset_snapshot.model_copy(
+                        update={"sha256": "f" * 64}
+                    )
+                }
+            )
+        }
+    )
+
+    with pytest.raises(ValueError, match="frozen U7 science authority"):
+        _authenticate_promotion(repo, alternate, authority, commit)
+
+
+def test_promoted_runtime_rejects_unsigned_self_asserted_verifier_receipt(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(tmp_path, monkeypatch, bad_signature=True)
+
+    with pytest.raises(ValueError, match="signature is invalid"):
+        _authenticate_promotion(repo, spec, authority, commit)
+
+
+def test_same_commit_self_signed_promotion_key_cannot_become_trust_authority(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(
+        tmp_path, monkeypatch, self_signed_anchor=True
+    )
+
+    with pytest.raises(ValueError, match="production-root signature is invalid"):
+        _authenticate_promotion(repo, spec, authority, commit)
+
+
+def test_promoted_runtime_rejects_non_descendant_implementation(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(
+        tmp_path, monkeypatch, non_descendant_runtime=True
+    )
+
+    with pytest.raises(ValueError, match="must descend from U7"):
+        _authenticate_promotion(repo, spec, authority, commit)
+
+
+def test_promoted_runtime_rejects_authority_committed_after_first_row(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(tmp_path, monkeypatch)
+
+    with pytest.raises(ValueError, match="must predate the first governed row"):
+        _authenticate_promotion(
+            repo,
+            spec,
+            authority,
+            commit,
+            first_row_timestamp="2026-07-13T13:00:30Z",
+        )
+
+
+def test_signed_descendant_promotion_can_resolve_without_mutating_u7_spec(tmp_path, monkeypatch):
+    repo, spec, authority, commit, promoted = _promotion_fixture(tmp_path, monkeypatch)
+    receipt = _authenticate_promotion(repo, spec, authority, commit)
+
+    def external(kind: str, logical_id: str, identity: str, pin: IdentityPin):
+        return ExternalRuntimeBinding(
+            kind=kind,
+            logical_id=logical_id,
+            immutable_identity_sha256=identity,
+            evidence=ArtifactRef(uri=pin.path, sha256=pin.sha256, size_bytes=pin.size_bytes),
+            observed_at="2026-07-13T13:00:00Z",
+        )
+
+    closure = resolve_execution_environment(
+        repo,
+        spec=spec,
+        authority=authority,
+        adapter_binding=_binding(),
+        source_snapshot=ArtifactRef(
+            uri="evidence/source-snapshot.bin",
+            sha256=spec.population.dataset_snapshot.sha256,
+            size_bytes=spec.population.dataset_snapshot.size_bytes,
+        ),
+        base_model=external(
+            "base_model_weights",
+            spec.base_model_id,
+            promoted.base_model_identity_sha256,
+            promoted.base_model_evidence,
+        ),
+        backend_service=external(
+            "backend_service",
+            spec.backend_id,
+            promoted.backend_service_identity_sha256,
+            promoted.backend_service_evidence,
+        ),
+        database_schema=external(
+            "database_schema",
+            spec.database_schema_id,
+            promoted.database_schema_identity_sha256,
+            promoted.database_schema_evidence,
+        ),
+        renderer_name=spec.decoding.renderer_name,
+        resolved_stop_sequences=spec.decoding.stop_sequences,
+        promoted_authority=receipt,
+    )
+
+    assert closure.governing_spec_commit_sha == authority.governing_spec_commit_sha
+    assert closure.experiment_spec_sha256 == spec.digest()
+    assert (
+        closure.implementation_commit_sha
+        == promoted.promoted_runtime_dependencies.implementation_commit_sha
+    )
+    assert closure.promotion_authority_sha256 == receipt.authentication_sha256
 
 
 @pytest.mark.parametrize(
@@ -533,6 +898,8 @@ def test_fabricated_external_hashes_and_evidence_refs_never_verify_closure(
                 sha256=spec.population.dataset_snapshot.sha256,
                 size_bytes=spec.population.dataset_snapshot.size_bytes,
             ),
+            renderer_name=spec.decoding.renderer_name,
+            resolved_stop_sequences=spec.decoding.stop_sequences,
             **bindings,
         )
 
@@ -556,6 +923,55 @@ def test_execution_environment_rejects_clean_post_spec_runtime_commit(tmp_path):
 
     with pytest.raises(ValueError, match="not frozen"):
         _resolve_runtime(repo, spec, authority)
+
+
+def test_execution_environment_rejects_clean_post_spec_drift_in_transitive_runtime_file(tmp_path):
+    repo, spec, authority = _runtime_authority_repo(tmp_path)
+    target = repo / "lab/qualification/coverage.py"
+    target.write_bytes(target.read_bytes() + b"post-spec drift\n")
+    _git(repo, "add", "lab/qualification/coverage.py")
+    _git(repo, "commit", "-m", "post-spec transitive runtime drift")
+
+    with pytest.raises(ValueError, match="not frozen"):
+        _resolve_runtime(repo, spec, authority)
+
+
+def test_runtime_dependency_authentication_rejects_omitted_closure_member(tmp_path):
+    repo, spec, _ = _runtime_authority_repo(tmp_path)
+    runtime = spec.runtime_dependencies
+    dependencies = tuple(
+        pin for pin in runtime.dependencies if pin.path != "lab/qualification/coverage.py"
+    )
+    partial = runtime.model_copy(
+        update={
+            "dependencies": dependencies,
+            "dependency_set_sha256": sha256_digest(dependencies),
+        }
+    )
+
+    with pytest.raises(ValueError, match="partial, reordered, or substituted"):
+        authenticate_runtime_dependency_contract(repo, partial)
+
+
+def test_runtime_dependency_authentication_rejects_substituted_closure_member(tmp_path):
+    repo, spec, _ = _runtime_authority_repo(tmp_path)
+    runtime = spec.runtime_dependencies
+    dependencies = tuple(
+        pin.model_copy(update={"path": "lab/qualification/substitute.py"})
+        if pin.path == "lab/qualification/coverage.py"
+        else pin
+        for pin in runtime.dependencies
+    )
+    dependencies = tuple(sorted(dependencies, key=lambda pin: pin.path))
+    substituted = runtime.model_copy(
+        update={
+            "dependencies": dependencies,
+            "dependency_set_sha256": sha256_digest(dependencies),
+        }
+    )
+
+    with pytest.raises(ValueError, match="partial, reordered, or substituted"):
+        authenticate_runtime_dependency_contract(repo, substituted)
 
 
 @pytest.mark.parametrize(
@@ -588,6 +1004,8 @@ def test_execution_environment_rejects_external_runtime_identity_drift(
                 sha256=spec.population.dataset_snapshot.sha256,
                 size_bytes=spec.population.dataset_snapshot.size_bytes,
             ),
+            renderer_name=spec.decoding.renderer_name,
+            resolved_stop_sequences=spec.decoding.stop_sequences,
             **bindings,
         )
 

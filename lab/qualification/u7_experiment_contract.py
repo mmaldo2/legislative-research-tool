@@ -224,6 +224,51 @@ class U6PredecessorDescriptor(AuthorityModel):
         return self
 
 
+class U3PopulationAuthority(AuthorityModel):
+    """Exact U3r1 population recovered through the authenticated U6 -> U3 chain."""
+
+    schema_version: Literal["phase1-pairwise2-u3-population-authority/v1"]
+    evidence_commit_sha: str
+    root_sha256: str
+    manifest_sha256: str
+    bundle_sha256: str
+    instance_inventory: ArtifactRef
+    prompt_inventory: ArtifactRef
+    dataset_snapshot: ArtifactRef
+    answerable_instance_ids: tuple[str, ...]
+    ambiguity_twin_instance_ids: tuple[str, ...]
+    answerable_holdout_instance_ids: tuple[str, ...]
+
+    @field_validator("evidence_commit_sha")
+    @classmethod
+    def _evidence_commit(cls, value: str):
+        return _commit(value, "U3 population evidence commit")
+
+    @field_validator("root_sha256", "manifest_sha256", "bundle_sha256")
+    @classmethod
+    def _authority_digests(cls, value: str):
+        return _digest(value, "U3 population authority digest")
+
+    @model_validator(mode="after")
+    def _exact_population(self):
+        groups = (
+            (self.answerable_instance_ids, 30),
+            (self.ambiguity_twin_instance_ids, 7),
+            (self.answerable_holdout_instance_ids, 23),
+        )
+        for values, expected in groups:
+            if (
+                len(values) != expected
+                or values != tuple(sorted(set(values)))
+                or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in values)
+            ):
+                raise ValueError("authenticated U3r1 population is partial or substituted")
+        flattened = tuple(value for values, _ in groups for value in values)
+        if len(flattened) != len(set(flattened)):
+            raise ValueError("authenticated U3r1 population cohorts overlap")
+        return self
+
+
 class U7DependencyInventory(AuthorityModel):
     schema_version: Literal["phase1-pairwise2-u7-dependencies/v2"]
     implementation_commit_sha: str
@@ -341,6 +386,7 @@ class U7EvidenceManifest(AuthorityModel):
     mutation_report: ArtifactRef
     dependency_inventory: ArtifactRef
     predecessor: U6PredecessorDescriptor
+    u3_population: U3PopulationAuthority
     blockers: tuple[str, ...]
     successor_sequence: tuple[str, ...]
     qualification_state: Literal["draft"] = "draft"
@@ -529,6 +575,271 @@ def verify_historical_u6_predecessor(repo: Path) -> U6PredecessorDescriptor:
         bundle_size_bytes=U6_BUNDLE_SIZE_BYTES,
         blockers=U6_BLOCKERS,
     )
+
+
+def _canonical_historical_document(payload: bytes, label: str) -> dict:
+    try:
+        document = json.loads(payload)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise U7ContractError(f"historical {label} is malformed") from exc
+    if not isinstance(document, dict) or canonical_document_bytes(document) != payload:
+        raise U7ContractError(f"historical {label} is noncanonical")
+    return document
+
+
+def _historical_ref(document: dict, field: str, expected_sha256: str) -> dict:
+    ref = document.get(field)
+    if not isinstance(ref, dict) or ref.get("sha256") != expected_sha256:
+        raise U7ContractError(f"historical {field} identity is substituted")
+    return ref
+
+
+def _authenticate_nested_evidence(
+    *,
+    repo: Path,
+    parent_objects: dict[str, bytes],
+    parent_manifest: dict,
+    prefix: str,
+    evidence_commit_sha: str,
+    root_path: str,
+    root_sha256: str,
+    bundle_path: str,
+    bundle_sha256: str,
+    manifest_sha256: str,
+) -> tuple[dict, dict[str, bytes]]:
+    if (
+        parent_manifest.get(f"{prefix}_evidence_commit_sha") != evidence_commit_sha
+        or parent_manifest.get(f"{prefix}_root_sha256") != root_sha256
+        or parent_manifest.get(f"{prefix}_bundle_sha256") != bundle_sha256
+        or parent_manifest.get(f"{prefix}_manifest_sha256") != manifest_sha256
+    ):
+        raise U7ContractError(f"historical {prefix.upper()} scalar lineage is substituted")
+    root_ref = _historical_ref(parent_manifest, f"{prefix}_root", root_sha256)
+    bundle_ref = _historical_ref(parent_manifest, f"{prefix}_bundle", bundle_sha256)
+    try:
+        root_payload = parent_objects[root_ref["sha256"]]
+        bundle_payload = parent_objects[bundle_ref["sha256"]]
+    except KeyError as exc:
+        raise U7ContractError(f"historical {prefix.upper()} evidence is missing") from exc
+    if (
+        root_payload != git_show(repo, evidence_commit_sha, root_path)
+        or bundle_payload != git_show(repo, evidence_commit_sha, bundle_path)
+    ):
+        raise U7ContractError(
+            f"historical {prefix.upper()} evidence differs from its adopted commit"
+        )
+    root = _canonical_historical_document(root_payload, f"{prefix.upper()} root")
+    if _historical_ref(root, "evidence_manifest", manifest_sha256).get("sha256") != manifest_sha256:
+        raise U7ContractError(f"historical {prefix.upper()} root manifest differs")
+    objects = _historical_u6_objects(bundle_payload)
+    try:
+        manifest_payload = objects[manifest_sha256]
+    except KeyError as exc:
+        raise U7ContractError(
+            f"historical {prefix.upper()} bundle omits its evidence manifest"
+        ) from exc
+    return _canonical_historical_document(
+        manifest_payload, f"{prefix.upper()} evidence manifest"
+    ), objects
+
+
+def _artifact_from_historical_manifest(manifest: dict, field: str) -> ArtifactRef:
+    try:
+        return ArtifactRef.model_validate(manifest[field])
+    except (KeyError, ValueError) as exc:
+        raise U7ContractError(f"historical U3r1 {field} authority is missing") from exc
+
+
+def _u3_population_from_chain(
+    *,
+    evidence_commit_sha: str,
+    root_sha256: str,
+    manifest_sha256: str,
+    bundle_sha256: str,
+    manifest: dict,
+    objects: dict[str, bytes],
+) -> U3PopulationAuthority:
+    instance_inventory = _artifact_from_historical_manifest(manifest, "candidate_ledger")
+    prompt_inventory = _artifact_from_historical_manifest(manifest, "regenerated_items")
+    dataset_snapshot = _artifact_from_historical_manifest(manifest, "source_snapshot")
+    try:
+        ledger_payload = objects[instance_inventory.sha256]
+        prompt_payload = objects[prompt_inventory.sha256]
+    except KeyError as exc:
+        raise U7ContractError("historical U3r1 population artifacts are missing") from exc
+    ledger = _canonical_historical_document(ledger_payload, "U3r1 candidate ledger")
+    try:
+        prompts = json.loads(prompt_payload)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise U7ContractError("historical U3r1 prompt inventory is malformed") from exc
+    if canonical_document_bytes(prompts) != prompt_payload or not isinstance(prompts, list):
+        raise U7ContractError("historical U3r1 prompt inventory is noncanonical")
+    candidates = ledger.get("candidates")
+    if not isinstance(candidates, list):
+        raise U7ContractError("historical U3r1 candidate population is missing")
+    answerable = sorted(
+        item["candidate_id"]
+        for item in candidates
+        if item.get("construction_class") == "answerable_pair"
+        and item.get("disposition") == "accepted"
+        and item.get("selected") is True
+        and item.get("valid") is True
+    )
+    ambiguity = sorted(
+        item["candidate_id"]
+        for item in candidates
+        if item.get("construction_class") == "ambiguity_twin"
+        and item.get("disposition") == "accepted"
+        and item.get("selected") is True
+        and item.get("valid") is True
+    )
+    heldout_candidates = sorted(
+        (
+            (item.get("rank"), item.get("candidate_id"))
+            for item in candidates
+            if item.get("construction_class") == "answerable_pair"
+            and item.get("disposition") == "not_selected"
+            and item.get("selected") is False
+            and item.get("valid") is True
+        ),
+        key=lambda item: item[0],
+    )
+    heldout = sorted(candidate_id for _, candidate_id in heldout_candidates[:23])
+    prompt_ids = sorted(
+        item.get("candidate_id") for item in prompts if isinstance(item, dict)
+    )
+    if (
+        len(prompts) != 37
+        or prompt_ids != sorted((*answerable, *ambiguity))
+        or ledger.get("source_snapshot_sha256") != dataset_snapshot.sha256
+    ):
+        raise U7ContractError("historical U3r1 prompt/source population is substituted")
+    return U3PopulationAuthority(
+        schema_version="phase1-pairwise2-u3-population-authority/v1",
+        evidence_commit_sha=evidence_commit_sha,
+        root_sha256=root_sha256,
+        manifest_sha256=manifest_sha256,
+        bundle_sha256=bundle_sha256,
+        instance_inventory=instance_inventory,
+        prompt_inventory=prompt_inventory,
+        dataset_snapshot=dataset_snapshot,
+        answerable_instance_ids=tuple(answerable),
+        ambiguity_twin_instance_ids=tuple(ambiguity),
+        answerable_holdout_instance_ids=tuple(heldout),
+    )
+
+
+def verify_historical_u6_lineage(
+    repo: Path,
+) -> tuple[U6PredecessorDescriptor, U3PopulationAuthority]:
+    """Authenticate the adopted U6 -> U5 -> U4 -> U3 chain and recover U3 population."""
+
+    from .u4_successor import U3_BUNDLE_PATH, U3_ROOT_PATH
+    from .u5_successor import (
+        U4_BUNDLE_PATH,
+        U4_BUNDLE_SHA256,
+        U4_EVIDENCE_COMMIT_SHA,
+        U4_MANIFEST_SHA256,
+        U4_ROOT_PATH,
+        U4_ROOT_SHA256,
+    )
+    from .u6_successor import (
+        U5_BUNDLE_PATH,
+        U5_BUNDLE_SHA256,
+        U5_EVIDENCE_COMMIT_SHA,
+        U5_MANIFEST_SHA256,
+        U5_ROOT_PATH,
+        U5_ROOT_SHA256,
+    )
+    from .verify_u3_successor_runtime import (
+        U3_BUNDLE_SHA256,
+        U3_EVIDENCE_COMMIT_SHA,
+        U3_ROOT_SHA256,
+    )
+
+    repo = repo.resolve()
+    predecessor = verify_historical_u6_predecessor(repo)
+    u6_objects = _historical_u6_objects(
+        git_show(repo, U6_EVIDENCE_COMMIT_SHA, U6_BUNDLE_PATH)
+    )
+    u6_manifest = _canonical_historical_document(
+        u6_objects[U6_MANIFEST_SHA256], "U6 evidence manifest"
+    )
+    u5_manifest, u5_objects = _authenticate_nested_evidence(
+        repo=repo,
+        parent_objects=u6_objects,
+        parent_manifest=u6_manifest,
+        prefix="u5",
+        evidence_commit_sha=U5_EVIDENCE_COMMIT_SHA,
+        root_path=U5_ROOT_PATH,
+        root_sha256=U5_ROOT_SHA256,
+        bundle_path=U5_BUNDLE_PATH,
+        bundle_sha256=U5_BUNDLE_SHA256,
+        manifest_sha256=U5_MANIFEST_SHA256,
+    )
+    u4_manifest, u4_objects = _authenticate_nested_evidence(
+        repo=repo,
+        parent_objects=u5_objects,
+        parent_manifest=u5_manifest,
+        prefix="u4",
+        evidence_commit_sha=U4_EVIDENCE_COMMIT_SHA,
+        root_path=U4_ROOT_PATH,
+        root_sha256=U4_ROOT_SHA256,
+        bundle_path=U4_BUNDLE_PATH,
+        bundle_sha256=U4_BUNDLE_SHA256,
+        manifest_sha256=U4_MANIFEST_SHA256,
+    )
+    u3_manifest_sha256 = u4_manifest.get("u3_manifest_sha256")
+    if not isinstance(u3_manifest_sha256, str):
+        raise U7ContractError("historical U4 manifest omits its U3 manifest identity")
+    u3_manifest, u3_objects = _authenticate_nested_evidence(
+        repo=repo,
+        parent_objects=u4_objects,
+        parent_manifest=u4_manifest,
+        prefix="u3",
+        evidence_commit_sha=U3_EVIDENCE_COMMIT_SHA,
+        root_path=U3_ROOT_PATH,
+        root_sha256=U3_ROOT_SHA256,
+        bundle_path=U3_BUNDLE_PATH,
+        bundle_sha256=U3_BUNDLE_SHA256,
+        manifest_sha256=u3_manifest_sha256,
+    )
+    verify_ancestor(repo, U3_EVIDENCE_COMMIT_SHA, U4_EVIDENCE_COMMIT_SHA)
+    verify_ancestor(repo, U4_EVIDENCE_COMMIT_SHA, U5_EVIDENCE_COMMIT_SHA)
+    verify_ancestor(repo, U5_EVIDENCE_COMMIT_SHA, U6_EVIDENCE_COMMIT_SHA)
+    return predecessor, _u3_population_from_chain(
+        evidence_commit_sha=U3_EVIDENCE_COMMIT_SHA,
+        root_sha256=U3_ROOT_SHA256,
+        manifest_sha256=u3_manifest_sha256,
+        bundle_sha256=U3_BUNDLE_SHA256,
+        manifest=u3_manifest,
+        objects=u3_objects,
+    )
+
+
+def require_u3_population_lineage(spec, authority: U3PopulationAuthority) -> None:
+    """Fail closed unless a Round-6 spec is exactly the authenticated U3r1 population."""
+
+    population = spec.population
+    pins = (
+        (population.instance_inventory, authority.instance_inventory),
+        (population.prompt_inventory, authority.prompt_inventory),
+        (population.dataset_snapshot, authority.dataset_snapshot),
+    )
+    if (
+        any(
+            (pin.path, pin.sha256, pin.size_bytes)
+            != (artifact.uri, artifact.sha256, artifact.size_bytes)
+            for pin, artifact in pins
+        )
+        or population.answerable_instance_ids != authority.answerable_instance_ids
+        or population.ambiguity_twin_instance_ids != authority.ambiguity_twin_instance_ids
+        or population.answerable_holdout_instance_ids
+        != authority.answerable_holdout_instance_ids
+        or spec.stages.apparatus_smoke_instance_id
+        not in authority.answerable_holdout_instance_ids
+    ):
+        raise U7ContractError("Round-6 spec differs from authenticated U3r1 population lineage")
 
 
 def build_u7_dependency_inventory(
@@ -721,7 +1032,7 @@ def build_u7_evidence(
     evidence_commit_sha: str = "HEAD",
 ) -> BuiltU7Evidence:
     repo = repo.resolve()
-    predecessor = verify_historical_u6_predecessor(repo)
+    predecessor, u3_population = verify_historical_u6_lineage(repo)
     spec_bytes = git_show(repo, spec_commit_sha, spec_path)
     profile_bytes = git_show(repo, profile_commit_sha, profile_path)
     current_spec = (repo / spec_path).read_bytes()
@@ -742,6 +1053,7 @@ def build_u7_evidence(
     spec = Round6ExperimentSpec.model_validate_json(spec_bytes)
     if spec_bytes != canonical_document_bytes(spec):
         raise U7ContractError("U7 experiment spec is not canonical")
+    require_u3_population_lineage(spec, u3_population)
     profile = U7ExperimentProfile.model_validate_json(profile_bytes)
     if profile_bytes != canonical_document_bytes(profile):
         raise U7ContractError("U7 experiment profile is not canonical")
@@ -837,6 +1149,7 @@ def build_u7_evidence(
         mutation_report=_stored_document(store, mutation_report),
         dependency_inventory=_stored_document(store, inventory),
         predecessor=predecessor,
+        u3_population=u3_population,
         blockers=U7_BLOCKERS,
         successor_sequence=U7_SUCCESSOR_SEQUENCE,
     )
@@ -859,6 +1172,7 @@ def build_u7_evidence(
 
 __all__ = [
     "BuiltU7Evidence",
+    "U3PopulationAuthority",
     "U6PredecessorDescriptor",
     "U6_BLOCKERS",
     "U7_BLOCKERS",
@@ -875,6 +1189,8 @@ __all__ = [
     "canonical_document_bytes",
     "build_u7_dependency_inventory",
     "build_u7_evidence",
+    "require_u3_population_lineage",
+    "verify_historical_u6_lineage",
     "verify_historical_u6_predecessor",
     "verify_u7_commit_order",
     "verify_u7_dependencies",

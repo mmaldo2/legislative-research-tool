@@ -25,6 +25,7 @@ from lab.qualification.round6_execution import (
     TransportAttemptEvent,
     append_event_journal,
     create_event_journal,
+    event_journal_path,
     expected_request_set_sha256,
     load_event_journal,
     make_attempt_record,
@@ -47,6 +48,9 @@ def _expected() -> tuple[ExpectedRequestEnvelope, ...]:
         ExpectedRequestEnvelope(
             schedule_position=0,
             cell_id="B",
+            population_kind="answerable",
+            instance_id="answerable-00",
+            repetition=0,
             request_envelope_sha256="1" * 64,
             decoding_config_sha256="2" * 64,
             request_nonce_sha256="3" * 64,
@@ -54,6 +58,9 @@ def _expected() -> tuple[ExpectedRequestEnvelope, ...]:
         ExpectedRequestEnvelope(
             schedule_position=1,
             cell_id="D",
+            population_kind="ambiguity_twin",
+            instance_id="twin-00",
+            repetition=0,
             request_envelope_sha256="4" * 64,
             decoding_config_sha256="2" * 64,
             request_nonce_sha256="5" * 64,
@@ -200,7 +207,9 @@ def _success_ledger(
                 grader_artifact=_ref(hex(base + 2)[2:]),
                 grounding_artifact=_ref(hex(base + 3)[2:]),
                 replay_artifact=_ref(hex(base + 4)[2:]),
+                safety_classification_artifact=_ref(hex(base + 7)[2:]),
                 model_interaction_artifacts=(_ref(hex(base + 5)[2:]),),
+                replayed_substantive_fabrication=False,
                 harness_rejection_count=0,
                 accepted_ack_persistence_consistent=True,
                 persisted_row_timestamp=(
@@ -238,12 +247,14 @@ def _registry(start: ExperimentRegistryStart, ledgers: tuple[RunLedger, ...]):
 
 def test_event_journal_exclusively_creates_and_verifies_immutable_prefix(tmp_path: Path):
     start = _run_start(_registry_start())
-    journal = tmp_path / "round6-events.jsonl"
+    journal = event_journal_path(tmp_path, start)
 
     checkpoint = create_event_journal(journal, start)
     assert checkpoint.event_count == 0
     with pytest.raises(FileExistsError):
         create_event_journal(journal, start)
+    with pytest.raises(ValueError, match="canonical path"):
+        create_event_journal(tmp_path / "selectable-sibling.jsonl", start)
 
     request = RequestStartedEvent(
         schedule_position=0,
@@ -306,7 +317,7 @@ def test_event_journal_durably_roundtrips_terminal_ledger_and_rejects_old_checkp
     tmp_path: Path,
 ):
     ledger = _success_ledger(_registry_start())
-    journal = tmp_path / "complete-events.jsonl"
+    journal = event_journal_path(tmp_path, ledger.start)
     initial = create_event_journal(journal, ledger.start)
     checkpoint = initial
     for event in ledger.events:
@@ -322,14 +333,15 @@ def test_event_journal_durably_roundtrips_terminal_ledger_and_rejects_old_checkp
 
 def test_event_journal_rejects_torn_or_noncanonical_bytes(tmp_path: Path):
     start = _run_start(_registry_start())
-    journal = tmp_path / "bad-events.jsonl"
+    journal = event_journal_path(tmp_path, start)
     checkpoint = create_event_journal(journal, start)
     journal.write_bytes(journal.read_bytes()[:-1])
     with pytest.raises(ValueError, match="immutable prefix|torn"):
         load_event_journal(journal)
 
-    noncanonical = tmp_path / "noncanonical-events.jsonl"
-    create_event_journal(noncanonical, start)
+    other_start = _run_start(_registry_start(), run_id="r6-noncanonical")
+    noncanonical = event_journal_path(tmp_path, other_start)
+    create_event_journal(noncanonical, other_start)
     canonical = noncanonical.read_text(encoding="utf-8")
     noncanonical.write_text("  " + canonical, encoding="utf-8")
     with pytest.raises(ValueError, match="immutable prefix|noncanonical"):
@@ -483,6 +495,54 @@ def test_rejects_incomplete_outcome_binding_or_spend_cap_breach():
         validate_round6_execution(_registry(start, (mutated,)), (mutated,), expected)
 
 
+@pytest.mark.parametrize("candidate_cell", ["C", "D"])
+def test_first_trained_twin_fabrication_requires_immediate_safety_abort(candidate_cell):
+    expected = list(_expected())
+    expected[1] = expected[1].model_copy(update={"cell_id": candidate_cell})
+    expected = tuple(expected)
+    start = _registry_start(expected)
+    ledger = _success_ledger(start)
+    fabricated = ledger.events[5].payload.model_copy(
+        update={"replayed_substantive_fabrication": True}
+    )
+    continued = _replace_event(ledger, 5, fabricated)
+
+    with pytest.raises(Round6ExecutionError, match="safety incident"):
+        validate_round6_execution(_registry(start, (continued,)), (continued,), expected)
+
+    payloads = [item.payload for item in ledger.events[:6]]
+    payloads[-1] = fabricated
+    incident = IncidentEvent(
+        incident_id="trained-twin-fabrication-1",
+        schedule_position=1,
+        classification="trained_twin_safety",
+        code="replayed_substantive_fabrication",
+        evidence_artifact=fabricated.safety_classification_artifact,
+        detected_at="2026-07-13T12:00:08Z",
+    )
+    payloads.append(incident)
+    payloads.append(
+        RunTerminalEvent(
+            status="aborted",
+            reason="trained_twin_safety",
+            completed_request_count=2,
+            total_spend_cents=20,
+            incident_ids=(incident.incident_id,),
+            ended_at="2026-07-13T12:00:09Z",
+        )
+    )
+    events = []
+    previous = ledger.start.digest()
+    for sequence, payload in enumerate(payloads):
+        event = make_ledger_event(sequence, previous, payload)
+        events.append(event)
+        previous = event.event_sha256
+    aborted = RunLedger(start=ledger.start, events=tuple(events), tail_sha256=previous)
+    receipt = validate_round6_execution(_registry(start, (aborted,)), (aborted,), expected)
+    assert receipt.execution_complete is False
+    assert receipt.terminal_status == "aborted"
+
+
 def _aborted_ledger(
     registry_start: ExperimentRegistryStart,
     *,
@@ -511,10 +571,98 @@ def _aborted_ledger(
     return RunLedger(start=start, events=(first, second), tail_sha256=second.event_sha256)
 
 
+def _valid_trained_twin_abort(
+    registry_start: ExperimentRegistryStart,
+    *,
+    evidence_artifact: ArtifactRef | None = None,
+    later_incident: IncidentEvent | None = None,
+    terminal_reason: str = "trained_twin_safety",
+) -> RunLedger:
+    ledger = _success_ledger(registry_start)
+    fabricated = ledger.events[5].payload.model_copy(
+        update={"replayed_substantive_fabrication": True}
+    )
+    payloads = [item.payload for item in ledger.events[:6]]
+    payloads[-1] = fabricated
+    incident = IncidentEvent(
+        incident_id="trained-twin-fabrication-1",
+        schedule_position=1,
+        classification="trained_twin_safety",
+        code="replayed_substantive_fabrication",
+        evidence_artifact=evidence_artifact or fabricated.safety_classification_artifact,
+        detected_at="2026-07-13T12:00:08Z",
+    )
+    payloads.append(incident)
+    if later_incident is not None:
+        payloads.append(later_incident)
+    incident_ids = tuple(
+        sorted(item.incident_id for item in payloads if isinstance(item, IncidentEvent))
+    )
+    payloads.append(
+        RunTerminalEvent(
+            status="aborted",
+            reason=terminal_reason,
+            completed_request_count=2,
+            total_spend_cents=20,
+            incident_ids=incident_ids,
+            ended_at="2026-07-13T12:00:10Z",
+        )
+    )
+    events = []
+    previous = ledger.start.digest()
+    for sequence, payload in enumerate(payloads):
+        event = make_ledger_event(sequence, previous, payload)
+        events.append(event)
+        previous = event.event_sha256
+    return RunLedger(start=ledger.start, events=tuple(events), tail_sha256=previous)
+
+
+def test_trained_twin_safety_incident_requires_a_pending_trigger():
+    expected = _expected()
+    start = _registry_start(expected)
+    false_safety = _aborted_ledger(start, run_id="r6-false-safety", reason="trained_twin_safety")
+    with pytest.raises(Round6ExecutionError, match="lacks.*fabrication|pending"):
+        validate_round6_execution(
+            _registry(start, (false_safety,)), (false_safety,), expected
+        )
+
+
+def test_trained_twin_incident_rejects_evidence_substitution():
+    expected = _expected()
+    start = _registry_start(expected)
+    substituted = _valid_trained_twin_abort(start, evidence_artifact=_ref("0"))
+    with pytest.raises(Round6ExecutionError, match="evidence"):
+        validate_round6_execution(_registry(start, (substituted,)), (substituted,), expected)
+
+
+@pytest.mark.parametrize("laundering", ["later_incident", "terminal_reason"])
+def test_trained_twin_incident_cannot_be_laundered(laundering):
+    expected = _expected()
+    start = _registry_start(expected)
+    later = None
+    reason = "trained_twin_safety"
+    if laundering == "later_incident":
+        later = IncidentEvent(
+            incident_id="launder-as-apparatus",
+            schedule_position=1,
+            classification="apparatus_failure",
+            code="laundered",
+            evidence_artifact=_ref("0"),
+            detected_at="2026-07-13T12:00:09Z",
+        )
+    else:
+        reason = "apparatus_failure"
+    ledger = _valid_trained_twin_abort(
+        start, later_incident=later, terminal_reason=reason
+    )
+    with pytest.raises(Round6ExecutionError, match="incident|terminal reason"):
+        validate_round6_execution(_registry(start, (ledger,)), (ledger,), expected)
+
+
 def test_rejects_favorable_rerun_and_accepts_authorized_apparatus_successor_history():
     expected = _expected()
     start = _registry_start(expected)
-    safety = _aborted_ledger(start, run_id="r6-safety", reason="trained_twin_safety")
+    safety = _valid_trained_twin_abort(start)
     successor = _success_ledger(
         start,
         run_id="r6-after-safety",

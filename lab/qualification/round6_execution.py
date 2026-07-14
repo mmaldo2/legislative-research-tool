@@ -65,6 +65,9 @@ class ExpectedRequestEnvelope(AuthorityModel):
 
     schedule_position: int = Field(ge=0)
     cell_id: Literal["A", "B", "C", "D"]
+    population_kind: Literal["answerable", "ambiguity_twin"]
+    instance_id: str = Field(min_length=1)
+    repetition: int = Field(ge=0, le=2)
     request_envelope_sha256: str
     decoding_config_sha256: str
     request_nonce_sha256: str
@@ -265,7 +268,9 @@ class OutcomeBoundEvent(AuthorityModel):
     grader_artifact: ArtifactRef
     grounding_artifact: ArtifactRef
     replay_artifact: ArtifactRef
+    safety_classification_artifact: ArtifactRef
     model_interaction_artifacts: tuple[ArtifactRef, ...]
+    replayed_substantive_fabrication: bool
     harness_rejection_count: int = Field(ge=0, le=2)
     accepted_ack_persistence_consistent: Literal[True] = True
     persisted_row_timestamp: str
@@ -284,6 +289,7 @@ class OutcomeBoundEvent(AuthorityModel):
             self.grader_artifact,
             self.grounding_artifact,
             self.replay_artifact,
+            self.safety_classification_artifact,
             *self.model_interaction_artifacts,
         )
         for ref in refs:
@@ -484,6 +490,13 @@ def _event_journal_checkpoint_path(path: Path) -> Path:
     return path.with_name(path.name + ".checkpoint.json")
 
 
+def event_journal_path(output_namespace: Path, start: RunStart) -> Path:
+    """Return the sole journal path for a run inside its admitted output namespace."""
+
+    run_key = sha256_bytes(start.run_id.encode("utf-8"))[:16]
+    return Path(output_namespace) / f"round6-events-{run_key}.jsonl"
+
+
 def _persist_event_journal_checkpoint(
     path: Path, checkpoint: EventJournalCheckpoint, *, exclusive: bool
 ) -> None:
@@ -518,6 +531,8 @@ def create_event_journal(path: Path, start: RunStart) -> EventJournalCheckpoint:
     """Exclusively create and fsync a canonical journal before provider traffic."""
 
     path = Path(path)
+    if path != event_journal_path(path.parent, start):
+        raise ValueError("event journal differs from the canonical path for this run")
     checkpoint_path = _event_journal_checkpoint_path(path)
     if checkpoint_path.exists():
         raise FileExistsError(checkpoint_path)
@@ -857,11 +872,28 @@ def _validate_run_semantics(
     incidents: dict[str, IncidentEvent] = {}
     spend_by_cell = {cell: 0 for cell in _CELLS}
     incident_seen = False
+    pending_trained_twin_safety: tuple[int, ArtifactRef] | None = None
 
     for event in ledger.events[:-1]:
         payload = event.payload
-        if incident_seen and not isinstance(payload, IncidentEvent):
-            raise Round6ExecutionError("run contains a non-terminal event after an incident")
+        if pending_trained_twin_safety is not None:
+            pending_position, pending_evidence = pending_trained_twin_safety
+            if not (
+                isinstance(payload, IncidentEvent)
+                and payload.classification == "trained_twin_safety"
+                and payload.schedule_position == pending_position
+            ):
+                raise Round6ExecutionError(
+                    "first trained-twin fabrication was not followed immediately by its "
+                    "safety incident"
+                )
+            if payload.evidence_artifact != pending_evidence:
+                raise Round6ExecutionError(
+                    "trained-twin safety incident evidence differs from the triggering "
+                    "classification"
+                )
+        if incident_seen:
+            raise Round6ExecutionError("run contains an event after its terminal incident")
         if isinstance(payload, RequestStartedEvent):
             position = len(requests)
             if payload.schedule_position != position or position >= len(expected):
@@ -944,6 +976,7 @@ def _validate_run_semantics(
                 payload.grader_artifact.sha256,
                 payload.grounding_artifact.sha256,
                 payload.replay_artifact.sha256,
+                payload.safety_classification_artifact.sha256,
                 *(item.sha256 for item in payload.model_interaction_artifacts),
             }
             if artifact_hashes & seen_outcome_artifacts:
@@ -952,17 +985,38 @@ def _validate_run_semantics(
                 )
             seen_outcome_artifacts.update(artifact_hashes)
             outcomes[payload.schedule_position] = payload
+            expected_request = expected[payload.schedule_position]
+            if (
+                expected_request.cell_id in {"C", "D"}
+                and expected_request.population_kind == "ambiguity_twin"
+                and payload.replayed_substantive_fabrication
+            ):
+                pending_trained_twin_safety = (
+                    payload.schedule_position,
+                    payload.safety_classification_artifact,
+                )
         elif isinstance(payload, IncidentEvent):
             if payload.incident_id in incidents:
                 raise Round6ExecutionError("duplicate incident identity")
             if payload.schedule_position is not None and payload.schedule_position >= len(expected):
                 raise Round6ExecutionError("incident targets an undeclared request")
+            if payload.classification == "trained_twin_safety":
+                if pending_trained_twin_safety is None:
+                    raise Round6ExecutionError(
+                        "trained-twin safety incident lacks a pending replayed candidate-twin "
+                        "fabrication"
+                    )
+                pending_trained_twin_safety = None
             incidents[payload.incident_id] = payload
             incident_seen = True
         else:
             raise Round6ExecutionError("terminal event appeared before the ledger tail")
 
     terminal = ledger.terminal
+    if pending_trained_twin_safety is not None:
+        raise Round6ExecutionError(
+            "trained-twin fabrication reached terminal state without an immutable safety incident"
+        )
     for position, request in requests.items():
         group = attempts.get(position)
         if not group:
@@ -994,10 +1048,11 @@ def _validate_run_semantics(
         ):
             raise Round6ExecutionError("successful run is partial, incident-bearing, or projected")
     else:
-        if not incidents or terminal.reason not in {
-            incident.classification for incident in incidents.values()
-        }:
-            raise Round6ExecutionError("abort lacks a matching immutable incident")
+        if len(incidents) != 1:
+            raise Round6ExecutionError("abort must bind exactly one terminal incident")
+        incident = next(iter(incidents.values()))
+        if terminal.reason != incident.classification:
+            raise Round6ExecutionError("terminal reason differs from its immutable incident")
     return spend_by_cell
 
 
@@ -1184,6 +1239,7 @@ __all__ = [
     "TransportAttemptEvent",
     "append_event_journal",
     "create_event_journal",
+    "event_journal_path",
     "expected_request_set_sha256",
     "make_attempt_record",
     "make_ledger_event",

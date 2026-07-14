@@ -9,6 +9,7 @@ only as a zero-weight diagnostic input.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -34,6 +35,8 @@ ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH = (
 )
 ROUND6_CLAIM_ID = "pairwise2-adapter-lift-v1"
 ROUND6_ANALYSIS_ID = "primary-d-vs-b"
+ROUND6_RENDERER_NAME = "qwen3_5_disable_thinking"
+ROUND6_STOP_SEQUENCES = (248046,)
 ROUND6_CLAIM_TEXT = (
     "On the frozen pairwise2 population, the named adapter had an observed "
     "instance-majority all-pass rate at least 0.15 higher than the matched base arm, "
@@ -96,6 +99,11 @@ ROUND6_RUNTIME_DEPENDENCY_PATHS = tuple(
         )
     )
 )
+"""Legacy minimum dependency population retained for historical test fixtures only.
+
+New authorities must use :func:`build_runtime_dependency_contract`, which freezes the
+complete conservative closure derived from the implementation Git commit.
+"""
 ROUND6_HARNESS_APPARATUS_PATHS = tuple(
     sorted(
         (
@@ -107,6 +115,112 @@ ROUND6_HARNESS_APPARATUS_PATHS = tuple(
         )
     )
 )
+
+_ROUND6_RUNTIME_ROOT_FILES = frozenset(
+    {
+        "alembic.ini",
+        "docker-compose.yml",
+        "pyproject.toml",
+        "uv.lock",
+        "lab/experiments/requirements-tinker.txt",
+    }
+)
+_ROUND6_STATIC_DATA_SUFFIXES = frozenset(
+    {".csv", ".json", ".toml", ".tsv", ".txt", ".yaml", ".yml"}
+)
+
+
+def _is_round6_runtime_dependency_path(path: str) -> bool:
+    """Return whether a tracked file belongs to the conservative Round-6 closure."""
+
+    normalized = PurePosixPath(path)
+    if path != normalized.as_posix() or normalized.is_absolute() or ".." in normalized.parts:
+        return False
+    if path in _ROUND6_RUNTIME_ROOT_FILES:
+        return True
+    if path.startswith("migrations/"):
+        return True
+    if (path.startswith("lab/") or path.startswith("src/")) and normalized.suffix == ".py":
+        return True
+    return (
+        path.startswith("src/")
+        and "data" in normalized.parts
+        and normalized.suffix in _ROUND6_STATIC_DATA_SUFFIXES
+    )
+
+
+def _git_tracked_paths(repo: Path, revision: str) -> tuple[str, ...]:
+    try:
+        payload = subprocess.run(
+            ["git", "ls-tree", "-r", "--name-only", "-z", revision],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(f"cannot enumerate runtime dependency closure at {revision}") from exc
+    try:
+        paths = tuple(item.decode("utf-8") for item in payload.split(b"\0") if item)
+    except UnicodeDecodeError as exc:
+        raise ValueError("runtime dependency path is not UTF-8") from exc
+    return paths
+
+
+def derive_round6_runtime_dependency_paths(
+    repo: Path, implementation_commit_sha: str
+) -> tuple[str, ...]:
+    """Derive the exact conservative runtime file population from a Git commit."""
+
+    repo = repo.resolve()
+    commit = _full_commit(implementation_commit_sha, "runtime implementation identity")
+    paths = tuple(
+        sorted(
+            path
+            for path in _git_tracked_paths(repo, commit)
+            if _is_round6_runtime_dependency_path(path)
+        )
+    )
+    missing_roots = _ROUND6_RUNTIME_ROOT_FILES.difference(paths)
+    if missing_roots:
+        raise ValueError(
+            "runtime dependency closure omits required configuration: "
+            + ", ".join(sorted(missing_roots))
+        )
+    if not any(path.startswith("lab/") and path.endswith(".py") for path in paths):
+        raise ValueError("runtime dependency closure contains no lab Python implementation")
+    if not any(path.startswith("src/") and path.endswith(".py") for path in paths):
+        raise ValueError("runtime dependency closure contains no product Python implementation")
+    if not any(path.startswith("migrations/") for path in paths):
+        raise ValueError("runtime dependency closure contains no database migrations")
+    return paths
+
+
+def _git_object_payloads(repo: Path, commit: str, paths: tuple[str, ...]) -> tuple[bytes, ...]:
+    query = b"".join(f"{commit}:{path}\n".encode() for path in paths)
+    try:
+        output = subprocess.run(
+            ["git", "cat-file", "--batch"],
+            cwd=repo,
+            check=True,
+            input=query,
+            capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot read runtime dependency Git objects") from exc
+    stream = io.BytesIO(output)
+    payloads = []
+    for path in paths:
+        header = stream.readline().rstrip(b"\n")
+        fields = header.split()
+        if len(fields) != 3 or fields[1] != b"blob" or not fields[2].isdigit():
+            raise ValueError(f"cannot read runtime dependency {path} from implementation commit")
+        payload = stream.read(int(fields[2]))
+        if len(payload) != int(fields[2]) or stream.read(1) != b"\n":
+            raise ValueError(f"truncated runtime dependency Git object for {path}")
+        payloads.append(payload)
+    if stream.read(1):
+        raise ValueError("runtime dependency Git-object response has trailing bytes")
+    return tuple(payloads)
 
 
 def _canonical_document_bytes(value: object) -> bytes:
@@ -183,8 +297,8 @@ class RuntimeDependencyContract(AuthorityModel):
     @model_validator(mode="after")
     def _exact_dependency_set(self) -> RuntimeDependencyContract:
         paths = tuple(item.path for item in self.dependencies)
-        if paths != ROUND6_RUNTIME_DEPENDENCY_PATHS:
-            raise ValueError("runtime dependency population is partial, reordered, or substituted")
+        if not paths or paths != tuple(sorted(set(paths))):
+            raise ValueError("runtime dependency population must be nonempty, unique, and sorted")
         if self.dependency_set_sha256 != sha256_digest(self.dependencies):
             raise ValueError("runtime dependency-set digest differs from exact pinned files")
         return self
@@ -198,6 +312,73 @@ class RuntimeDependencyContract(AuthorityModel):
         if tuple(component["path"] for component in components) != ROUND6_HARNESS_APPARATUS_PATHS:
             raise ValueError("harness apparatus dependency population is incomplete")
         return sha256_digest(components)
+
+
+def build_runtime_dependency_contract(
+    repo: Path, implementation_commit_sha: str
+) -> RuntimeDependencyContract:
+    """Pin every member of the commit-derived conservative runtime closure."""
+
+    repo = repo.resolve()
+    commit = _full_commit(implementation_commit_sha, "runtime implementation identity")
+    paths = derive_round6_runtime_dependency_paths(repo, commit)
+    try:
+        tree_sha = subprocess.run(
+            ["git", "rev-parse", f"{commit}^{{tree}}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot resolve runtime implementation tree") from exc
+    pins = []
+    for path, payload in zip(paths, _git_object_payloads(repo, commit, paths), strict=True):
+        pins.append(
+            RuntimeDependencyPin(
+                path=path,
+                sha256=sha256_bytes(payload),
+                size_bytes=len(payload),
+            )
+        )
+    dependencies = tuple(pins)
+    return RuntimeDependencyContract(
+        implementation_commit_sha=commit,
+        implementation_tree_sha=tree_sha,
+        dependencies=dependencies,
+        dependency_set_sha256=sha256_digest(dependencies),
+    )
+
+
+def authenticate_runtime_dependency_contract(
+    repo: Path, contract: RuntimeDependencyContract
+) -> tuple[str, ...]:
+    """Authenticate exact closure membership and every pinned Git object byte."""
+
+    repo = repo.resolve()
+    expected_paths = derive_round6_runtime_dependency_paths(
+        repo, contract.implementation_commit_sha
+    )
+    actual_paths = tuple(pin.path for pin in contract.dependencies)
+    if actual_paths != expected_paths:
+        raise ValueError("runtime dependency population is partial, reordered, or substituted")
+    try:
+        implementation_tree = subprocess.run(
+            ["git", "rev-parse", f"{contract.implementation_commit_sha}^{{tree}}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot authenticate runtime implementation tree") from exc
+    if implementation_tree != contract.implementation_tree_sha:
+        raise ValueError("runtime implementation tree differs from the experiment contract")
+    payloads = _git_object_payloads(repo, contract.implementation_commit_sha, expected_paths)
+    for pin, payload in zip(contract.dependencies, payloads, strict=True):
+        if len(payload) != pin.size_bytes or sha256_bytes(payload) != pin.sha256:
+            raise ValueError(f"runtime dependency {pin.path} differs from its pinned Git object")
+    return expected_paths
 
 
 class PopulationContract(AuthorityModel):
@@ -524,8 +705,10 @@ class DecodingContract(AuthorityModel):
     row_rng_semantics: Literal["logged_request_nonce_not_claimed_provider_seed"] = (
         "logged_request_nonce_not_claimed_provider_seed"
     )
-    stop_sequence_identity_status: Literal["requires_promoted_runtime_attestation"] = (
-        "requires_promoted_runtime_attestation"
+    renderer_name: Literal["qwen3_5_disable_thinking"] = ROUND6_RENDERER_NAME
+    stop_sequences: tuple[Literal[248046]] = ROUND6_STOP_SEQUENCES
+    stop_sequence_identity_status: Literal["frozen_expected_requires_runtime_match"] = (
+        "frozen_expected_requires_runtime_match"
     )
     stop_sequences_sha256: str
 
@@ -533,6 +716,12 @@ class DecodingContract(AuthorityModel):
     @classmethod
     def _stop_hash(cls, value: str) -> str:
         return _full_sha(value, "stop sequence identity")
+
+    @model_validator(mode="after")
+    def _exact_stop_sequences(self):
+        if self.stop_sequences_sha256 != sha256_digest(self.stop_sequences):
+            raise ValueError("stop-sequence digest differs from the frozen ordered token IDs")
+        return self
 
 
 class StageContract(AuthorityModel):
@@ -849,6 +1038,466 @@ class ExternalRuntimeBinding(AuthorityModel):
         return self
 
 
+class PromotedRuntimeAuthority(AuthorityModel):
+    """Signed U8/U9 execution authority layered over the immutable U7 science."""
+
+    schema_version: Literal["round6-promoted-runtime-authority/v1"] = (
+        "round6-promoted-runtime-authority/v1"
+    )
+    u7_governing_spec_commit_sha: str
+    u7_governing_spec_path: str = Field(min_length=1)
+    u7_spec_file_sha256: str
+    u7_spec_semantic_sha256: str
+    u7_schedule_sha256: str
+    promoted_runtime_dependencies: RuntimeDependencyContract
+    base_model_identity_sha256: str
+    backend_service_identity_sha256: str
+    database_schema_identity_sha256: str
+    base_model_evidence: IdentityPin
+    backend_service_evidence: IdentityPin
+    database_schema_evidence: IdentityPin
+    installed_lock_attestation: IdentityPin
+    adapter_lineage_root: IdentityPin
+    u9_approval_root: IdentityPin
+    adapter_binding_sha256: str
+    trust_anchor_commit_sha: str
+    trust_anchor_path: str = Field(min_length=1)
+    trust_anchor_file_sha256: str
+    verifier_receipt_path: str = Field(min_length=1)
+    signature_path: str = Field(min_length=1)
+
+    @field_validator("u7_governing_spec_commit_sha", "trust_anchor_commit_sha")
+    @classmethod
+    def _u7_commit(cls, value: str) -> str:
+        return _full_commit(value, "U7 governing spec commit")
+
+    @field_validator(
+        "u7_spec_file_sha256",
+        "u7_spec_semantic_sha256",
+        "u7_schedule_sha256",
+        "base_model_identity_sha256",
+        "backend_service_identity_sha256",
+        "database_schema_identity_sha256",
+        "adapter_binding_sha256",
+        "trust_anchor_file_sha256",
+    )
+    @classmethod
+    def _authority_hashes(cls, value: str) -> str:
+        return _full_sha(value, "promoted runtime authority identity")
+
+    @field_validator("verifier_receipt_path", "signature_path", "trust_anchor_path")
+    @classmethod
+    def _promotion_paths(cls, value: str) -> str:
+        path = PurePosixPath(value)
+        if value != path.as_posix() or path.is_absolute() or ".." in path.parts:
+            raise ValueError("promotion authority paths must be normalized and repository-relative")
+        return value
+
+    def evidence_set_sha256(self) -> str:
+        return sha256_digest(
+            {
+                "base_model_evidence": self.base_model_evidence,
+                "backend_service_evidence": self.backend_service_evidence,
+                "database_schema_evidence": self.database_schema_evidence,
+                "installed_lock_attestation": self.installed_lock_attestation,
+                "adapter_lineage_root": self.adapter_lineage_root,
+                "u9_approval_root": self.u9_approval_root,
+                "trust_anchor_commit_sha": self.trust_anchor_commit_sha,
+                "trust_anchor_file_sha256": self.trust_anchor_file_sha256,
+            }
+        )
+
+
+class PromotionTrustAnchor(AuthorityModel):
+    """Post-U7 signer key authorized by the independently pinned production root."""
+
+    schema_version: Literal["round6-promotion-trust-anchor/v1"] = "round6-promotion-trust-anchor/v1"
+    u7_governing_spec_commit_sha: str
+    u7_spec_file_sha256: str
+    u7_spec_semantic_sha256: str
+    promotion_signer_public_key: IdentityPin
+    issued_at: str
+    production_root_signature_hex: str
+
+    _issued_time = field_validator("issued_at")(validate_utc_timestamp)
+
+    @field_validator("u7_governing_spec_commit_sha")
+    @classmethod
+    def _anchor_commit(cls, value: str) -> str:
+        return _full_commit(value, "promotion trust-anchor U7 identity")
+
+    @field_validator("u7_spec_file_sha256", "u7_spec_semantic_sha256")
+    @classmethod
+    def _anchor_hashes(cls, value: str) -> str:
+        return _full_sha(value, "promotion trust-anchor identity")
+
+    @field_validator("production_root_signature_hex")
+    @classmethod
+    def _anchor_signature(cls, value: str) -> str:
+        if not re.fullmatch(r"[0-9a-f]{128}", value):
+            raise ValueError("production-root signature must be 64-byte lowercase hex")
+        return value
+
+
+def promotion_trust_anchor_signing_payload(anchor: PromotionTrustAnchor) -> bytes:
+    return _canonical_document_bytes(
+        anchor.model_dump(mode="json", exclude={"production_root_signature_hex"})
+    )
+
+
+class PromotionVerifierReceipt(AuthorityModel):
+    """A signed verifier result; literals alone are not accepted as execution authority."""
+
+    schema_version: Literal["round6-promotion-verifier-receipt/v1"] = (
+        "round6-promotion-verifier-receipt/v1"
+    )
+    promotion_authority_file_sha256: str
+    u7_governing_spec_commit_sha: str
+    u7_spec_file_sha256: str
+    u7_spec_semantic_sha256: str
+    promoted_implementation_commit_sha: str
+    promoted_runtime_dependency_set_sha256: str
+    evidence_set_sha256: str
+    trust_root_sha256: str
+    verifier_implementation_commit_sha: str
+    verified_at: str
+    verdict: Literal["verified"] = "verified"
+
+    _verified_time = field_validator("verified_at")(validate_utc_timestamp)
+
+    @field_validator(
+        "u7_governing_spec_commit_sha",
+        "promoted_implementation_commit_sha",
+        "verifier_implementation_commit_sha",
+    )
+    @classmethod
+    def _receipt_commits(cls, value: str) -> str:
+        return _full_commit(value, "promotion verifier commit identity")
+
+    @field_validator(
+        "promotion_authority_file_sha256",
+        "u7_spec_file_sha256",
+        "u7_spec_semantic_sha256",
+        "promoted_runtime_dependency_set_sha256",
+        "evidence_set_sha256",
+        "trust_root_sha256",
+    )
+    @classmethod
+    def _receipt_hashes(cls, value: str) -> str:
+        return _full_sha(value, "promotion verifier identity")
+
+
+class AuthenticatedPromotionAuthority(AuthorityModel):
+    """Result of Git ordering, byte-pin, and Ed25519 verification."""
+
+    schema_version: Literal["round6-authenticated-promotion/v1"] = (
+        "round6-authenticated-promotion/v1"
+    )
+    promotion_commit_sha: str
+    promotion_commit_timestamp: str
+    promotion_authority_path: str
+    verifier_receipt_path: str
+    promotion_authority_file_sha256: str
+    verifier_receipt_file_sha256: str
+    authority: PromotedRuntimeAuthority
+    receipt: PromotionVerifierReceipt
+    authentication_sha256: str
+
+    _promotion_time = field_validator("promotion_commit_timestamp")(validate_utc_timestamp)
+
+    @field_validator("promotion_commit_sha")
+    @classmethod
+    def _promotion_commit(cls, value: str) -> str:
+        return _full_commit(value, "promotion commit")
+
+    @field_validator(
+        "promotion_authority_file_sha256",
+        "verifier_receipt_file_sha256",
+        "authentication_sha256",
+    )
+    @classmethod
+    def _promotion_hashes(cls, value: str) -> str:
+        return _full_sha(value, "authenticated promotion identity")
+
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"authentication_sha256"}))
+
+    @model_validator(mode="after")
+    def _self_authenticating(self) -> AuthenticatedPromotionAuthority:
+        if self.authentication_sha256 != self.compute_digest():
+            raise ValueError("authenticated promotion digest mismatch")
+        return self
+
+
+def _git_show_bytes(repo: Path, commit: str, path: str, label: str) -> bytes:
+    try:
+        return subprocess.run(
+            ["git", "show", f"{commit}:{path}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(f"cannot authenticate committed {label}") from exc
+
+
+def _authenticate_git_pin(repo: Path, commit: str, pin: IdentityPin, label: str) -> bytes:
+    payload = _git_show_bytes(repo, commit, pin.path, label)
+    if len(payload) != pin.size_bytes or sha256_bytes(payload) != pin.sha256:
+        raise ValueError(f"{label} differs from its promoted authority pin")
+    return payload
+
+
+def authenticate_promoted_runtime_authority(
+    repo: Path,
+    *,
+    u7_spec: Round6ExperimentSpec,
+    u7_authority: AuthenticatedSpecAuthority,
+    promotion_commit_sha: str,
+    promotion_authority_path: str,
+    verifier_receipt_path: str,
+    first_row_timestamp: str | None = None,
+) -> AuthenticatedPromotionAuthority:
+    """Authenticate a signed descendant authority without replacing the U7 estimands."""
+
+    repo = repo.resolve()
+    promotion_commit = _full_commit(promotion_commit_sha, "promotion commit")
+    authority_payload = _git_show_bytes(
+        repo, promotion_commit, promotion_authority_path, "promotion authority"
+    )
+    receipt_payload = _git_show_bytes(
+        repo, promotion_commit, verifier_receipt_path, "promotion verifier receipt"
+    )
+    authority = PromotedRuntimeAuthority.model_validate_json(authority_payload)
+    receipt = PromotionVerifierReceipt.model_validate_json(receipt_payload)
+    if authority_payload != _canonical_document_bytes(authority):
+        raise ValueError("promotion authority is not canonical")
+    if receipt_payload != _canonical_document_bytes(receipt):
+        raise ValueError("promotion verifier receipt is not canonical")
+    if authority.verifier_receipt_path != verifier_receipt_path:
+        raise ValueError("promotion verifier receipt path was substituted")
+    if authority.trust_anchor_commit_sha == promotion_commit:
+        raise ValueError("promotion signer cannot be introduced in the promotion commit")
+    anchor_payload = _git_show_bytes(
+        repo,
+        authority.trust_anchor_commit_sha,
+        authority.trust_anchor_path,
+        "promotion trust anchor",
+    )
+    if sha256_bytes(anchor_payload) != authority.trust_anchor_file_sha256:
+        raise ValueError("promotion trust-anchor file identity was substituted")
+    anchor = PromotionTrustAnchor.model_validate_json(anchor_payload)
+    if anchor_payload != _canonical_document_bytes(anchor):
+        raise ValueError("promotion trust anchor is not canonical")
+
+    spec_bindings = (
+        authority.u7_governing_spec_commit_sha,
+        authority.u7_governing_spec_path,
+        authority.u7_spec_file_sha256,
+        authority.u7_spec_semantic_sha256,
+        authority.u7_schedule_sha256,
+    )
+    expected_bindings = (
+        u7_authority.governing_spec_commit_sha,
+        u7_authority.governing_spec_path,
+        u7_authority.experiment_spec_file_sha256,
+        u7_authority.experiment_spec_semantic_sha256,
+        u7_authority.schedule_sha256,
+    )
+    if spec_bindings != expected_bindings or u7_spec.digest() != expected_bindings[3]:
+        raise ValueError("promotion changed or substituted the frozen U7 science authority")
+    if (
+        anchor.u7_governing_spec_commit_sha != expected_bindings[0]
+        or anchor.u7_spec_file_sha256 != expected_bindings[2]
+        or anchor.u7_spec_semantic_sha256 != expected_bindings[3]
+    ):
+        raise ValueError("promotion trust anchor differs from the frozen U7 science authority")
+    runtime = authority.promoted_runtime_dependencies
+    authenticate_runtime_dependency_contract(repo, runtime)
+    try:
+        subprocess.run(
+            [
+                "git",
+                "merge-base",
+                "--is-ancestor",
+                u7_authority.governing_spec_commit_sha,
+                runtime.implementation_commit_sha,
+            ],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "merge-base",
+                "--is-ancestor",
+                runtime.implementation_commit_sha,
+                promotion_commit,
+            ],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "merge-base",
+                "--is-ancestor",
+                u7_authority.governing_spec_commit_sha,
+                authority.trust_anchor_commit_sha,
+            ],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "merge-base",
+                "--is-ancestor",
+                authority.trust_anchor_commit_sha,
+                promotion_commit,
+            ],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        promotion_time_raw = subprocess.run(
+            ["git", "show", "-s", "--format=%cI", promotion_commit],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        anchor_time_raw = subprocess.run(
+            ["git", "show", "-s", "--format=%cI", authority.trust_anchor_commit_sha],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(
+            "promotion must descend from U7 through its runtime implementation"
+        ) from exc
+    promotion_time = datetime.fromisoformat(promotion_time_raw.replace("Z", "+00:00")).astimezone(
+        UTC
+    )
+    anchor_time = datetime.fromisoformat(anchor_time_raw.replace("Z", "+00:00")).astimezone(UTC)
+    u7_time = datetime.fromisoformat(
+        u7_authority.governing_commit_timestamp.replace("Z", "+00:00")
+    ).astimezone(UTC)
+    verified_time = datetime.fromisoformat(receipt.verified_at.replace("Z", "+00:00")).astimezone(
+        UTC
+    )
+    issued_time = datetime.fromisoformat(anchor.issued_at.replace("Z", "+00:00")).astimezone(UTC)
+    if not (u7_time <= issued_time <= anchor_time <= verified_time <= promotion_time):
+        raise ValueError("promotion verification time is outside the governed commit interval")
+    if first_row_timestamp is not None:
+        row_time = datetime.fromisoformat(first_row_timestamp.replace("Z", "+00:00")).astimezone(
+            UTC
+        )
+        if promotion_time >= row_time:
+            raise ValueError("promotion authority must predate the first governed row")
+
+    promotion_file_sha = sha256_bytes(authority_payload)
+    receipt_expected = (
+        promotion_file_sha,
+        authority.u7_governing_spec_commit_sha,
+        authority.u7_spec_file_sha256,
+        authority.u7_spec_semantic_sha256,
+        runtime.implementation_commit_sha,
+        runtime.dependency_set_sha256,
+        authority.evidence_set_sha256(),
+        anchor.promotion_signer_public_key.sha256,
+        runtime.implementation_commit_sha,
+    )
+    receipt_observed = (
+        receipt.promotion_authority_file_sha256,
+        receipt.u7_governing_spec_commit_sha,
+        receipt.u7_spec_file_sha256,
+        receipt.u7_spec_semantic_sha256,
+        receipt.promoted_implementation_commit_sha,
+        receipt.promoted_runtime_dependency_set_sha256,
+        receipt.evidence_set_sha256,
+        receipt.trust_root_sha256,
+        receipt.verifier_implementation_commit_sha,
+    )
+    if receipt_observed != receipt_expected:
+        raise ValueError("promotion verifier receipt differs from its authority or U7 base")
+
+    for field, label in (
+        (authority.base_model_evidence, "base-model evidence"),
+        (authority.backend_service_evidence, "backend-service evidence"),
+        (authority.database_schema_evidence, "database-schema evidence"),
+        (authority.installed_lock_attestation, "installed-lock attestation"),
+        (authority.adapter_lineage_root, "adapter-lineage root"),
+        (authority.u9_approval_root, "U9 approval root"),
+    ):
+        _authenticate_git_pin(repo, promotion_commit, field, label)
+    try:
+        from . import production_authority
+
+        production_root_hex = production_authority.DEFAULT_ROOT_KEY_PATH.read_text(
+            encoding="ascii"
+        ).strip()
+        production_root = bytes.fromhex(production_root_hex)
+        if (
+            len(production_root) != 32
+            or production_authority.PINNED_ROOT_PUBLIC_KEY_SHA256 is None
+            or sha256_bytes(production_root) != production_authority.PINNED_ROOT_PUBLIC_KEY_SHA256
+        ):
+            raise ValueError("production root key does not match its external committed pin")
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+        Ed25519PublicKey.from_public_bytes(production_root).verify(
+            bytes.fromhex(anchor.production_root_signature_hex),
+            promotion_trust_anchor_signing_payload(anchor),
+        )
+    except (OSError, ImportError, ValueError, TypeError) as exc:
+        raise ValueError(
+            "promotion trust anchor lacks externally pinned production authority"
+        ) from exc
+    except Exception as exc:
+        raise ValueError("promotion trust anchor production-root signature is invalid") from exc
+    public_key_bytes = _authenticate_git_pin(
+        repo,
+        authority.trust_anchor_commit_sha,
+        anchor.promotion_signer_public_key,
+        "promotion signer public key",
+    )
+    signature = _git_show_bytes(
+        repo, promotion_commit, authority.signature_path, "promotion signature"
+    )
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+        Ed25519PublicKey.from_public_bytes(public_key_bytes).verify(signature, receipt_payload)
+    except (ImportError, ValueError, TypeError) as exc:
+        raise ValueError("promotion trust root or signature is malformed") from exc
+    except Exception as exc:
+        # cryptography's InvalidSignature is intentionally not part of the public API here.
+        raise ValueError("promotion verifier receipt signature is invalid") from exc
+
+    values = {
+        "promotion_commit_sha": promotion_commit,
+        "promotion_commit_timestamp": promotion_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "promotion_authority_path": promotion_authority_path,
+        "verifier_receipt_path": verifier_receipt_path,
+        "promotion_authority_file_sha256": promotion_file_sha,
+        "verifier_receipt_file_sha256": sha256_bytes(receipt_payload),
+        "authority": authority,
+        "receipt": receipt,
+    }
+    return AuthenticatedPromotionAuthority(
+        **values,
+        authentication_sha256=sha256_digest(
+            {"schema_version": "round6-authenticated-promotion/v1", **values}
+        ),
+    )
+
+
 class ExecutionEnvironmentClosure(AuthorityModel):
     """Closure-shaped record; U7 cannot promote one to execution authority."""
 
@@ -862,11 +1511,15 @@ class ExecutionEnvironmentClosure(AuthorityModel):
     executing_tree_sha: str
     implementation_commit_sha: str
     runtime_dependency_set_sha256: str
+    u7_runtime_dependency_set_sha256: str | None = None
+    promotion_authority_sha256: str | None = None
     python_runtime: str = Field(min_length=1)
     source_snapshot: ArtifactRef
     base_model: ExternalRuntimeBinding
     backend_service: ExternalRuntimeBinding
     database_schema: ExternalRuntimeBinding
+    renderer_name: Literal["qwen3_5_disable_thinking"]
+    resolved_stop_sequences: tuple[Literal[248046]]
     adapter_binding_sha256: str
     verified_at: str
     closure_sha256: str
@@ -876,12 +1529,14 @@ class ExecutionEnvironmentClosure(AuthorityModel):
     @field_validator(
         "experiment_spec_sha256",
         "runtime_dependency_set_sha256",
+        "u7_runtime_dependency_set_sha256",
+        "promotion_authority_sha256",
         "adapter_binding_sha256",
         "closure_sha256",
     )
     @classmethod
-    def _closure_hashes(cls, value: str) -> str:
-        return _full_sha(value, "execution environment identity")
+    def _closure_hashes(cls, value: str | None) -> str | None:
+        return None if value is None else _full_sha(value, "execution environment identity")
 
     @field_validator(
         "governing_spec_commit_sha",
@@ -909,6 +1564,8 @@ class ExecutionEnvironmentClosure(AuthorityModel):
             raise ValueError("backend-service runtime evidence role was substituted")
         if self.database_schema.kind != "database_schema":
             raise ValueError("database-schema runtime evidence role was substituted")
+        if self.resolved_stop_sequences != ROUND6_STOP_SEQUENCES:
+            raise ValueError("runtime stop sequences differ from the frozen decoding contract")
         return self
 
 
@@ -1094,6 +1751,7 @@ def authenticate_experiment_authority(
     spec = Round6ExperimentSpec.model_validate_json(spec_payload)
     if spec_payload != _canonical_document_bytes(spec):
         raise ValueError("committed experiment spec is not canonical")
+    authenticate_runtime_dependency_contract(repo, spec.runtime_dependencies)
     schedule_path = spec.randomization.schedule.path
     try:
         schedule_payload = subprocess.run(
@@ -1133,6 +1791,9 @@ def resolve_execution_environment(
     base_model: ExternalRuntimeBinding,
     backend_service: ExternalRuntimeBinding,
     database_schema: ExternalRuntimeBinding,
+    renderer_name: str,
+    resolved_stop_sequences: tuple[int, ...],
+    promoted_authority: AuthenticatedPromotionAuthority | None = None,
 ) -> ExecutionEnvironmentClosure:
     """Check local closure inputs, then fail closed pending promoted runtime verification.
 
@@ -1142,7 +1803,26 @@ def resolve_execution_environment(
     """
 
     repo = repo.resolve()
-    runtime = spec.runtime_dependencies
+    authenticated_promotion = None
+    if promoted_authority is not None:
+        authenticated_promotion = authenticate_promoted_runtime_authority(
+            repo,
+            u7_spec=spec,
+            u7_authority=authority,
+            promotion_commit_sha=promoted_authority.promotion_commit_sha,
+            promotion_authority_path=promoted_authority.promotion_authority_path,
+            verifier_receipt_path=promoted_authority.verifier_receipt_path,
+        )
+        if authenticated_promotion != promoted_authority:
+            raise ValueError(
+                "caller-supplied promotion receipt differs from authenticated Git authority"
+            )
+    runtime = (
+        spec.runtime_dependencies
+        if authenticated_promotion is None
+        else authenticated_promotion.authority.promoted_runtime_dependencies
+    )
+    runtime_paths = authenticate_runtime_dependency_contract(repo, runtime)
     try:
         head = subprocess.run(
             ["git", "rev-parse", "HEAD"],
@@ -1165,26 +1845,25 @@ def resolve_execution_environment(
             capture_output=True,
             text=True,
         ).stdout.strip()
+        ancestor, descendant = (
+            (runtime.implementation_commit_sha, authority.governing_spec_commit_sha)
+            if authenticated_promotion is None
+            else (authority.governing_spec_commit_sha, runtime.implementation_commit_sha)
+        )
         subprocess.run(
-            [
-                "git",
-                "merge-base",
-                "--is-ancestor",
-                runtime.implementation_commit_sha,
-                authority.governing_spec_commit_sha,
-            ],
+            ["git", "merge-base", "--is-ancestor", ancestor, descendant],
             cwd=repo,
             check=True,
             capture_output=True,
         )
         subprocess.run(
-            ["git", "diff", "--quiet", "--", *ROUND6_RUNTIME_DEPENDENCY_PATHS],
+            ["git", "diff", "--quiet", "--", *runtime_paths],
             cwd=repo,
             check=True,
             capture_output=True,
         )
         subprocess.run(
-            ["git", "diff", "--cached", "--quiet", "--", *ROUND6_RUNTIME_DEPENDENCY_PATHS],
+            ["git", "diff", "--cached", "--quiet", "--", *runtime_paths],
             cwd=repo,
             check=True,
             capture_output=True,
@@ -1197,7 +1876,7 @@ def resolve_execution_environment(
                 runtime.implementation_commit_sha,
                 "HEAD",
                 "--",
-                *ROUND6_RUNTIME_DEPENDENCY_PATHS,
+                *runtime_paths,
             ],
             cwd=repo,
             check=True,
@@ -1205,25 +1884,52 @@ def resolve_execution_environment(
         )
     except (OSError, subprocess.CalledProcessError) as exc:
         raise ValueError("execution repository or load-bearing checkout is not frozen") from exc
+    if derive_round6_runtime_dependency_paths(repo, head) != runtime_paths:
+        raise ValueError("execution repository or load-bearing checkout is not frozen")
+    try:
+        index_payload = subprocess.run(
+            ["git", "ls-files", "--cached", "-z"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+        untracked_payload = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+        index_paths = tuple(
+            sorted(
+                path
+                for path in (item.decode("utf-8") for item in index_payload.split(b"\0") if item)
+                if _is_round6_runtime_dependency_path(path)
+            )
+        )
+        untracked_runtime_paths = tuple(
+            sorted(
+                path
+                for path in (
+                    item.decode("utf-8") for item in untracked_payload.split(b"\0") if item
+                )
+                if _is_round6_runtime_dependency_path(path)
+            )
+        )
+    except (OSError, subprocess.CalledProcessError, UnicodeDecodeError) as exc:
+        raise ValueError("execution repository or load-bearing checkout is not frozen") from exc
+    if index_paths != runtime_paths or untracked_runtime_paths:
+        raise ValueError("execution repository or load-bearing checkout is not frozen")
     if implementation_tree != runtime.implementation_tree_sha:
         raise ValueError("runtime implementation tree differs from the experiment contract")
     if sys.version_info < (3, 12):  # noqa: UP036 - runtime closure rechecks the contract
         raise ValueError("execution Python does not satisfy the frozen >=3.12 requirement")
     if authority.experiment_spec_semantic_sha256 != spec.digest():
         raise ValueError("execution environment uses a substituted spec authority")
-    for pin in runtime.dependencies:
+    for path in runtime_paths:
         try:
-            committed = subprocess.run(
-                ["git", "show", f"{runtime.implementation_commit_sha}:{pin.path}"],
-                cwd=repo,
-                check=True,
-                capture_output=True,
-            ).stdout
-            (repo / pin.path).stat()
-        except (OSError, subprocess.CalledProcessError) as exc:
-            raise ValueError(f"cannot authenticate runtime dependency {pin.path}") from exc
-        if len(committed) != pin.size_bytes or sha256_bytes(committed) != pin.sha256:
-            raise ValueError(f"runtime dependency {pin.path} moved after preregistration")
+            (repo / path).stat()
+        except OSError as exc:
+            raise ValueError(f"cannot authenticate runtime dependency {path}") from exc
     expected_source = spec.population.dataset_snapshot
     if (
         source_snapshot.sha256 != expected_source.sha256
@@ -1236,18 +1942,84 @@ def resolve_execution_environment(
         raise ValueError("backend-service evidence differs from the frozen backend")
     if database_schema.logical_id != spec.database_schema_id:
         raise ValueError("database-schema evidence differs from the frozen schema")
+    if (
+        renderer_name != spec.decoding.renderer_name
+        or resolved_stop_sequences != spec.decoding.stop_sequences
+        or sha256_digest(resolved_stop_sequences) != spec.decoding.stop_sequences_sha256
+    ):
+        raise ValueError("runtime renderer or stop sequences differ from frozen decoding")
     if adapter_binding.base_model_id != spec.base_model_id:
         raise ValueError("adapter binding targets a different base model")
+    if authenticated_promotion is not None:
+        promoted = authenticated_promotion.authority
+        evidence_bindings = (
+            (
+                base_model.immutable_identity_sha256,
+                base_model.evidence.uri,
+                base_model.evidence.sha256,
+                base_model.evidence.size_bytes,
+            ),
+            (
+                backend_service.immutable_identity_sha256,
+                backend_service.evidence.uri,
+                backend_service.evidence.sha256,
+                backend_service.evidence.size_bytes,
+            ),
+            (
+                database_schema.immutable_identity_sha256,
+                database_schema.evidence.uri,
+                database_schema.evidence.sha256,
+                database_schema.evidence.size_bytes,
+            ),
+        )
+        expected_evidence = tuple(
+            (identity, pin.path, pin.sha256, pin.size_bytes)
+            for identity, pin in (
+                (promoted.base_model_identity_sha256, promoted.base_model_evidence),
+                (promoted.backend_service_identity_sha256, promoted.backend_service_evidence),
+                (promoted.database_schema_identity_sha256, promoted.database_schema_evidence),
+            )
+        )
+        if evidence_bindings != expected_evidence:
+            raise ValueError("external runtime claims differ from signed promoted evidence")
+        adapter_digest = sha256_digest(adapter_binding.model_dump(mode="json"))
+        if adapter_digest != promoted.adapter_binding_sha256:
+            raise ValueError("adapter binding differs from signed promoted lineage authority")
     verified_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     observed = (base_model.observed_at, backend_service.observed_at, database_schema.observed_at)
     if any(item > verified_at for item in observed):
         raise ValueError("external runtime evidence postdates environment verification")
-    del head, tree, verified_at
-    raise ValueError(
-        f"{EXTERNAL_RUNTIME_ATTESTATION_BLOCKER}; "
-        f"{INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER}: U7 has no verifier-checked evidence "
-        "bytes, promotion trust root, or installed-package/uv.lock attestation"
-    )
+    if authenticated_promotion is None:
+        raise ValueError(
+            f"{EXTERNAL_RUNTIME_ATTESTATION_BLOCKER}; "
+            f"{INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER}: U7 has no verifier-checked evidence "
+            "bytes, promotion trust root, or installed-package/uv.lock attestation"
+        )
+    values = {
+        "schema_version": "round6-execution-environment/u7r2",
+        "experiment_spec_sha256": spec.digest(),
+        "governing_spec_commit_sha": authority.governing_spec_commit_sha,
+        "governing_repository_tree_sha": authority.repository_tree_sha,
+        "executing_head_sha": head,
+        "executing_tree_sha": tree,
+        "implementation_commit_sha": runtime.implementation_commit_sha,
+        "runtime_dependency_set_sha256": runtime.dependency_set_sha256,
+        "u7_runtime_dependency_set_sha256": spec.runtime_dependencies.dependency_set_sha256,
+        "promotion_authority_sha256": authenticated_promotion.authentication_sha256,
+        "python_runtime": (
+            f"{sys.implementation.name}-{sys.version_info.major}.{sys.version_info.minor}."
+            f"{sys.version_info.micro}|{sys.platform}"
+        ),
+        "source_snapshot": source_snapshot,
+        "base_model": base_model,
+        "backend_service": backend_service,
+        "database_schema": database_schema,
+        "renderer_name": renderer_name,
+        "resolved_stop_sequences": resolved_stop_sequences,
+        "adapter_binding_sha256": sha256_digest(adapter_binding.model_dump(mode="json")),
+        "verified_at": verified_at,
+    }
+    return ExecutionEnvironmentClosure(**values, closure_sha256=sha256_digest(values))
 
 
 def load_frozen_confirmatory_instances(spec: Round6ExperimentSpec, prompt_inventory_payload: bytes):
@@ -1332,7 +2104,10 @@ def compile_request_envelopes(
         or compiled_plan.runtime_dependency_set_sha256
         != spec.runtime_dependencies.dependency_set_sha256
         or execution_environment.experiment_spec_sha256 != spec.digest()
-        or execution_environment.runtime_dependency_set_sha256
+        or (
+            execution_environment.u7_runtime_dependency_set_sha256
+            or execution_environment.runtime_dependency_set_sha256
+        )
         != spec.runtime_dependencies.dependency_set_sha256
         or execution_environment.adapter_binding_sha256
         != sha256_digest(adapter_binding.model_dump(mode="json"))
@@ -1424,6 +2199,9 @@ def execution_request_identities(
         ExpectedRequestEnvelope(
             schedule_position=item.schedule_position,
             cell_id=item.cell_id,
+            population_kind=item.population_kind,
+            instance_id=item.instance_id,
+            repetition=item.repetition,
             request_envelope_sha256=item.digest(),
             decoding_config_sha256=item.decoding_sha256,
             request_nonce_sha256=item.request_nonce_sha256,

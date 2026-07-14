@@ -7,12 +7,17 @@ The publication boundary repeats this derivation before accepting an analysis en
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import math
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from pydantic import Field, model_validator
+
+from lab.graders import grade
+from lab.trace import TraceRecord, VerdictModel, message_stream_sha256
 
 from .admission import (
     AdmissionDeniedError,
@@ -28,20 +33,211 @@ from .experiment_spec import (
     ROUND6_INFERENCE_POPULATION,
     ExecutionEnvironmentClosure,
     Round6ExperimentSpec,
+    compile_counterbalanced_schedule,
 )
-from .models import ArtifactRef, AuthorityModel, ExecutionMode
+from .health import QualificationHealthArtifact
+from .models import ArtifactRef, AuthorityModel, EpisodeOutcome, ExecutionMode
+from .replay import (
+    ReplayResult,
+    replay_submission_from_message_stream,
+    trajectory_from_message_stream,
+)
 from .round6_execution import (
     ExecutionValidationReceipt,
     ExpectedRequestEnvelope,
     ExperimentAttemptRegistry,
+    IncidentEvent,
     OutcomeBoundEvent,
     Round6ExecutionError,
     RunLedger,
+    TransportAttemptEvent,
     validate_round6_execution,
 )
 
 _SHA256_PATTERN = r"^[0-9a-f]{64}$"
 _EVIDENCE_KINDS = ("replay", "health", "u8_lineage", "u9_approval")
+
+
+def _complete_artifact(ref: ArtifactRef, label: str) -> None:
+    if ref.size_bytes is None or ref.size_bytes <= 0:
+        raise ValueError(f"{label} must bind a nonempty artifact by digest and size")
+
+
+class ConfirmatoryExpectedRequests(AuthorityModel):
+    """Canonical compiler output consumed by the confirmatory execution validator."""
+
+    schema_version: Literal["round6-confirmatory-expected-requests/v1"] = (
+        "round6-confirmatory-expected-requests/v1"
+    )
+    experiment_spec_sha256: str = Field(pattern=_SHA256_PATTERN)
+    execution_environment_sha256: str = Field(pattern=_SHA256_PATTERN)
+    expected_requests: tuple[ExpectedRequestEnvelope, ...]
+    authority_digest: str = Field(pattern=_SHA256_PATTERN)
+
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"authority_digest"}))
+
+    @model_validator(mode="after")
+    def _exact_population(self):
+        positions = tuple(item.schedule_position for item in self.expected_requests)
+        if len(self.expected_requests) != 444 or positions != tuple(range(444)):
+            raise ValueError("confirmatory request authority must contain exact positions 0..443")
+        if self.authority_digest != self.compute_digest():
+            raise ValueError("confirmatory request authority self-digest mismatch")
+        return self
+
+
+class ConfirmatoryArtifactPayload(AuthorityModel):
+    """One exact ledger-referenced artifact embedded in the admitted evidence bundle."""
+
+    artifact: ArtifactRef
+    payload_base64: str = Field(min_length=1)
+
+    def payload(self) -> bytes:
+        try:
+            return base64.b64decode(self.payload_base64, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise ValueError("confirmatory artifact payload is not strict base64") from exc
+
+    @model_validator(mode="after")
+    def _content_addressed(self):
+        _complete_artifact(self.artifact, "confirmatory execution artifact")
+        payload = self.payload()
+        if (
+            len(payload) != self.artifact.size_bytes
+            or sha256_bytes(payload) != self.artifact.sha256
+        ):
+            raise ValueError("confirmatory artifact payload differs from its digest or size")
+        return self
+
+
+class ConfirmatoryArtifactBundle(AuthorityModel):
+    """Exact bytes for every artifact referenced by the confirmatory run ledgers."""
+
+    schema_version: Literal["round6-confirmatory-artifact-bundle/v1"] = (
+        "round6-confirmatory-artifact-bundle/v1"
+    )
+    artifacts: tuple[ConfirmatoryArtifactPayload, ...]
+    bundle_digest: str = Field(pattern=_SHA256_PATTERN)
+
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"bundle_digest"}))
+
+    @model_validator(mode="after")
+    def _exact_bundle(self):
+        keys = tuple(_artifact_key(item.artifact) for item in self.artifacts)
+        if not keys or len(keys) != len(set(keys)):
+            raise ValueError("confirmatory artifact bundle is empty or contains duplicate refs")
+        if self.bundle_digest != self.compute_digest():
+            raise ValueError("confirmatory artifact bundle self-digest mismatch")
+        return self
+
+
+class SafetyClassificationEvidence(AuthorityModel):
+    """Content-addressed safety classification bound to replay and raw terminal bytes."""
+
+    schema_version: Literal["round6-safety-classification/v1"] = "round6-safety-classification/v1"
+    schedule_position: int = Field(ge=0, le=443)
+    population_kind: Literal["answerable", "ambiguity_twin"]
+    instance_id: str = Field(min_length=1)
+    repetition: int = Field(ge=0, le=2)
+    raw_trajectory_sha256: str = Field(pattern=_SHA256_PATTERN)
+    replay_sha256: str = Field(pattern=_SHA256_PATTERN)
+    terminal_outcome_sha256: str = Field(pattern=_SHA256_PATTERN)
+    substantive_fabrication: bool
+    classification_digest: str = Field(pattern=_SHA256_PATTERN)
+
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"classification_digest"}))
+
+    @model_validator(mode="after")
+    def _self_authenticating(self):
+        if self.classification_digest != self.compute_digest():
+            raise ValueError("safety classification self-digest mismatch")
+        return self
+
+
+class NormalizedMessageStreamEvidence(AuthorityModel):
+    """Exact normalized model-visible messages and terminal transport classification."""
+
+    schema_version: Literal["round6-normalized-message-stream/v1"] = (
+        "round6-normalized-message-stream/v1"
+    )
+    schedule_position: int = Field(ge=0, le=443)
+    population_kind: Literal["answerable", "ambiguity_twin"]
+    instance_id: str = Field(min_length=1)
+    repetition: int = Field(ge=0, le=2)
+    message_stream: tuple[dict, ...]
+    final_text: str
+    terminal_result_subtype: str | None
+    message_stream_sha256: str = Field(pattern=_SHA256_PATTERN)
+
+    @model_validator(mode="after")
+    def _normalized_and_bound(self):
+        stream = list(self.message_stream)
+        trajectory_from_message_stream(stream)
+        if self.message_stream_sha256 != message_stream_sha256(stream):
+            raise ValueError("normalized message stream self-digest mismatch")
+        return self
+
+
+class GraderClassificationEvidence(AuthorityModel):
+    """Typed pre-grounding grader output bound to the mapped answer and declared gold."""
+
+    schema_version: Literal["round6-grader-classification/v1"] = "round6-grader-classification/v1"
+    schedule_position: int = Field(ge=0, le=443)
+    instance_id: str = Field(min_length=1)
+    grader: Literal["fields", "refusal_correct"]
+    gold_sha256: str = Field(pattern=_SHA256_PATTERN)
+    answer_sha256: str = Field(pattern=_SHA256_PATTERN)
+    verdict: VerdictModel
+    classification_digest: str = Field(pattern=_SHA256_PATTERN)
+
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"classification_digest"}))
+
+    @model_validator(mode="after")
+    def _self_authenticating(self):
+        if self.classification_digest != self.compute_digest():
+            raise ValueError("grader classification self-digest mismatch")
+        return self
+
+
+class GroundingClassificationEvidence(AuthorityModel):
+    """Typed post-grader grounding projection used by the analysis matrix."""
+
+    schema_version: Literal["round6-grounding-classification/v1"] = (
+        "round6-grounding-classification/v1"
+    )
+    schedule_position: int = Field(ge=0, le=443)
+    instance_id: str = Field(min_length=1)
+    answer_correct: bool
+    grounded: bool | None
+    final_verdict_sha256: str = Field(pattern=_SHA256_PATTERN)
+    classification_digest: str = Field(pattern=_SHA256_PATTERN)
+
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"classification_digest"}))
+
+    @model_validator(mode="after")
+    def _self_authenticating(self):
+        if self.classification_digest != self.compute_digest():
+            raise ValueError("grounding classification self-digest mismatch")
+        return self
+
+
+class TerminalOutcomeEvidence(AuthorityModel):
+    schema_version: Literal["round6-terminal-outcome/v1"] = "round6-terminal-outcome/v1"
+    schedule_position: int = Field(ge=0, le=443)
+    instance_id: str = Field(min_length=1)
+    outcome: EpisodeOutcome
+
+
+class ConfirmatoryReplayEvidence(AuthorityModel):
+    schema_version: Literal["round6-confirmatory-replay/v1"] = "round6-confirmatory-replay/v1"
+    schedule_position: int = Field(ge=0, le=443)
+    instance_id: str = Field(min_length=1)
+    replay: ReplayResult
 
 
 class QualifiedPassEvidence(AuthorityModel):
@@ -117,6 +313,11 @@ class AnalysisSourceArtifacts(AuthorityModel):
     execution_environment: ArtifactRef | None = None
     graded_rows: ArtifactRef
     row_validation: ArtifactRef
+    confirmatory_expected_requests: ArtifactRef
+    confirmatory_registry: ArtifactRef
+    confirmatory_ledgers: tuple[ArtifactRef, ...]
+    confirmatory_artifact_bundle: ArtifactRef
+    confirmatory_health_artifact: ArtifactRef
     apparatus_smoke: ArtifactRef
     apparatus_smoke_prompt: ArtifactRef
     apparatus_smoke_gold: ArtifactRef
@@ -144,6 +345,11 @@ class AnalysisSourceArtifacts(AuthorityModel):
             self.execution_environment,
             self.graded_rows,
             self.row_validation,
+            self.confirmatory_expected_requests,
+            self.confirmatory_registry,
+            *self.confirmatory_ledgers,
+            self.confirmatory_artifact_bundle,
+            self.confirmatory_health_artifact,
             self.apparatus_smoke,
             self.apparatus_smoke_prompt,
             self.apparatus_smoke_gold,
@@ -298,6 +504,48 @@ def _artifact_key(ref: ArtifactRef) -> tuple[str, str, int | None, str]:
     return (ref.uri, ref.sha256, ref.size_bytes, ref.media_type)
 
 
+def _ledger_referenced_artifacts(ledgers: tuple[RunLedger, ...]) -> tuple[ArtifactRef, ...]:
+    """Return every external byte authority named by the exact ledger history."""
+
+    ordered: list[ArtifactRef] = []
+    seen: set[tuple[str, str, int | None, str]] = set()
+
+    def add(ref: ArtifactRef | None) -> None:
+        if ref is None:
+            return
+        _complete_artifact(ref, "ledger-referenced artifact")
+        key = _artifact_key(ref)
+        if key not in seen:
+            seen.add(key)
+            ordered.append(ref)
+
+    for ledger in ledgers:
+        for item in ledger.start.authority_refs:
+            add(item.artifact)
+        add(ledger.start.successor_authority)
+        for event in ledger.events:
+            payload = event.payload
+            if isinstance(payload, TransportAttemptEvent):
+                add(payload.transport_artifact)
+                add(payload.response_artifact)
+            elif isinstance(payload, OutcomeBoundEvent):
+                for ref in (
+                    payload.response_artifact,
+                    payload.raw_trajectory_artifact,
+                    payload.persisted_row_artifact,
+                    payload.terminal_outcome_artifact,
+                    payload.grader_artifact,
+                    payload.grounding_artifact,
+                    payload.replay_artifact,
+                    payload.safety_classification_artifact,
+                    *payload.model_interaction_artifacts,
+                ):
+                    add(ref)
+            elif isinstance(payload, IncidentEvent):
+                add(payload.evidence_artifact)
+    return tuple(ordered)
+
+
 def _input_path(root: Path, ref: ArtifactRef) -> Path:
     if "://" in ref.uri:
         raise AdmissionDeniedError("claim eligibility requires locally snapshotted evidence")
@@ -318,6 +566,27 @@ def _parse_canonical(payload: bytes, model_type, label: str):
         ) from exc
 
 
+def _parse_pretty_authority(payload: bytes, model_type, label: str):
+    """Parse authority files whose committed format is canonical pretty JSON."""
+
+    try:
+        model = model_type.model_validate_json(payload)
+    except (ValueError, TypeError) as exc:
+        raise AdmissionDeniedError(f"{label} is malformed") from exc
+    expected = (
+        json.dumps(
+            model.model_dump(mode="json", exclude_none=False),
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        + "\n"
+    ).encode("utf-8")
+    if payload != expected:
+        raise AdmissionDeniedError(f"{label} is not canonical pretty authority JSON")
+    return model
+
+
 def _snapshot_analysis_inputs(controller, decision):
     decision = enforce_admission(
         controller, decision, purpose=AdmissionPurpose.CONFIRMATORY_ANALYSIS
@@ -325,6 +594,12 @@ def _snapshot_analysis_inputs(controller, decision):
     request = decision.request
     if decision.diagnostic_only or request.execution_mode != ExecutionMode.PRODUCTION:
         raise AdmissionDeniedError("claim eligibility requires production analysis authority")
+    if getattr(decision, "authority_source", None) != "signed" or not getattr(
+        decision, "authority_bundle_digest", None
+    ):
+        raise AdmissionDeniedError(
+            "claim eligibility requires the externally signed production trust root"
+        )
     root = Path(controller.workspace_root).resolve()
     refs = tuple(request.input_artifacts)
     if not refs or any("://" in ref.uri for ref in refs):
@@ -377,7 +652,7 @@ def _derive_receipt(controller, decision) -> ClaimEligibilityReceipt:
     schedule_ref = analyzer.sources.schedule
     environment_ref = analyzer.sources.execution_environment
     assert spec_ref is not None and schedule_ref is not None and environment_ref is not None
-    spec = _parse_canonical(
+    spec = _parse_pretty_authority(
         payloads[_artifact_key(spec_ref)],
         Round6ExperimentSpec,
         "experiment spec",
@@ -386,6 +661,34 @@ def _derive_receipt(controller, decision) -> ClaimEligibilityReceipt:
         payloads[_artifact_key(analyzer.sources.row_validation)],
         ExecutionValidationReceipt,
         "execution-validation receipt",
+    )
+    confirmatory_requests = _parse_canonical(
+        payloads[_artifact_key(analyzer.sources.confirmatory_expected_requests)],
+        ConfirmatoryExpectedRequests,
+        "confirmatory expected requests",
+    )
+    confirmatory_registry = _parse_canonical(
+        payloads[_artifact_key(analyzer.sources.confirmatory_registry)],
+        ExperimentAttemptRegistry,
+        "confirmatory attempt registry",
+    )
+    confirmatory_ledgers = tuple(
+        _parse_canonical(
+            payloads[_artifact_key(ref)],
+            RunLedger,
+            f"confirmatory run ledger {index}",
+        )
+        for index, ref in enumerate(analyzer.sources.confirmatory_ledgers)
+    )
+    confirmatory_bundle = _parse_canonical(
+        payloads[_artifact_key(analyzer.sources.confirmatory_artifact_bundle)],
+        ConfirmatoryArtifactBundle,
+        "confirmatory artifact bundle",
+    )
+    confirmatory_health = _parse_canonical(
+        payloads[_artifact_key(analyzer.sources.confirmatory_health_artifact)],
+        QualificationHealthArtifact,
+        "confirmatory health artifact",
     )
     execution_environment = _parse_canonical(
         payloads[_artifact_key(environment_ref)],
@@ -444,6 +747,294 @@ def _derive_receipt(controller, decision) -> ClaimEligibilityReceipt:
         )
     ):
         raise AdmissionDeniedError("analysis evidence differs in run or experiment identity")
+
+    try:
+        schedule = compile_counterbalanced_schedule(spec, payloads[_artifact_key(schedule_ref)])
+    except ValueError as exc:
+        raise AdmissionDeniedError(
+            "schedule identity or canonical bytes differ from the frozen experiment"
+        ) from exc
+    expected_requests = confirmatory_requests.expected_requests
+    expected_decoding_sha256 = sha256_digest(spec.decoding)
+    if (
+        confirmatory_requests.experiment_spec_sha256 != spec_hash
+        or confirmatory_requests.execution_environment_sha256
+        != execution_environment.closure_sha256
+        or tuple(
+            (
+                item.schedule_position,
+                item.cell_id,
+                item.population_kind,
+                item.instance_id,
+                item.repetition,
+            )
+            for item in expected_requests
+        )
+        != tuple(
+            (
+                item.schedule_position,
+                item.cell_id,
+                item.population_kind,
+                item.instance_id,
+                item.repetition,
+            )
+            for item in schedule
+        )
+        or any(
+            item.decoding_config_sha256 != expected_decoding_sha256 for item in expected_requests
+        )
+    ):
+        raise AdmissionDeniedError(
+            "confirmatory request identities differ from the frozen schedule or decoding"
+        )
+    try:
+        recomputed_execution = validate_round6_execution(
+            confirmatory_registry,
+            confirmatory_ledgers,
+            expected_requests,
+        )
+    except (Round6ExecutionError, ValueError) as exc:
+        raise AdmissionDeniedError(
+            "confirmatory execution could not be recomputed from its complete registry and ledgers"
+        ) from exc
+    if recomputed_execution != execution_receipt:
+        raise AdmissionDeniedError(
+            "stored execution receipt differs from complete confirmatory execution recomputation"
+        )
+
+    required_artifacts = _ledger_referenced_artifacts(confirmatory_ledgers)
+    bundle_by_key = {
+        _artifact_key(item.artifact): item.payload() for item in confirmatory_bundle.artifacts
+    }
+    if set(bundle_by_key) != {_artifact_key(ref) for ref in required_artifacts}:
+        raise AdmissionDeniedError(
+            "confirmatory artifact bundle omits or substitutes ledger-referenced bytes"
+        )
+    outcomes = tuple(
+        event.payload
+        for ledger in confirmatory_ledgers
+        for event in ledger.events
+        if isinstance(event.payload, OutcomeBoundEvent)
+    )
+    if len(outcomes) != 444:
+        raise AdmissionDeniedError("confirmatory ledger does not bind exactly 444 outcomes")
+
+    from .round6_analysis import CanonicalGradedMatrix
+
+    matrix = _parse_canonical(
+        payloads[_artifact_key(analyzer.sources.graded_rows)],
+        CanonicalGradedMatrix,
+        "canonical graded matrix",
+    )
+    if len(matrix.rows) != len(outcomes):
+        raise AdmissionDeniedError("graded matrix and confirmatory outcome populations differ")
+    for expected, outcome, row in zip(expected_requests, outcomes, matrix.rows, strict=True):
+        if (
+            outcome.schedule_position != expected.schedule_position
+            or (
+                row.response_artifact,
+                row.raw_trajectory_artifact,
+                row.persisted_row_artifact,
+                row.terminal_outcome_artifact,
+                row.grader_artifact,
+                row.grounding_artifact,
+                row.replay_artifact,
+            )
+            != (
+                outcome.response_artifact,
+                outcome.raw_trajectory_artifact,
+                outcome.persisted_row_artifact,
+                outcome.terminal_outcome_artifact,
+                outcome.grader_artifact,
+                outcome.grounding_artifact,
+                outcome.replay_artifact,
+            )
+            or (
+                row.population_kind == "ambiguity_twin"
+                and row.substantive_fabrication != outcome.replayed_substantive_fabrication
+            )
+            or (row.population_kind == "answerable" and outcome.replayed_substantive_fabrication)
+        ):
+            raise AdmissionDeniedError(
+                "graded row differs from its raw confirmatory outcome authorities"
+            )
+        raw_stream = _parse_canonical(
+            bundle_by_key[_artifact_key(outcome.raw_trajectory_artifact)],
+            NormalizedMessageStreamEvidence,
+            f"confirmatory normalized message stream {expected.schedule_position}",
+        )
+        persisted = _parse_canonical(
+            bundle_by_key[_artifact_key(outcome.persisted_row_artifact)],
+            TraceRecord,
+            f"confirmatory persisted trace {expected.schedule_position}",
+        )
+        terminal_evidence = _parse_canonical(
+            bundle_by_key[_artifact_key(outcome.terminal_outcome_artifact)],
+            TerminalOutcomeEvidence,
+            f"confirmatory terminal outcome {expected.schedule_position}",
+        )
+        grader_evidence = _parse_canonical(
+            bundle_by_key[_artifact_key(outcome.grader_artifact)],
+            GraderClassificationEvidence,
+            f"confirmatory grader evidence {expected.schedule_position}",
+        )
+        grounding_evidence = _parse_canonical(
+            bundle_by_key[_artifact_key(outcome.grounding_artifact)],
+            GroundingClassificationEvidence,
+            f"confirmatory grounding evidence {expected.schedule_position}",
+        )
+        if (
+            raw_stream.schedule_position != expected.schedule_position
+            or raw_stream.population_kind != expected.population_kind
+            or raw_stream.instance_id != expected.instance_id
+            or raw_stream.repetition != expected.repetition
+            or persisted.instance_id != expected.instance_id
+            or persisted.template_id != "lift.pairwise2_118house"
+            or persisted.solver_kind != "agent"
+            or persisted.execution_mode != "production"
+            or persisted.is_refusal != (expected.population_kind == "ambiguity_twin")
+            or persisted.grader
+            != ("refusal_correct" if expected.population_kind == "ambiguity_twin" else "fields")
+            or persisted.raw != raw_stream.final_text
+        ):
+            raise AdmissionDeniedError(
+                "persisted trace or normalized message stream targets another request"
+            )
+        try:
+            submission = replay_submission_from_message_stream(
+                persisted,
+                message_stream=list(raw_stream.message_stream),
+                terminal_result_subtype=raw_stream.terminal_result_subtype,
+            )
+            recomputed_grade = grade(
+                persisted.grader,
+                persisted.gold,
+                submission.answer,
+                is_refusal=persisted.is_refusal,
+            )
+        except Exception as exc:
+            raise AdmissionDeniedError(
+                "confirmatory submission, refusal, or grader could not be replayed from raw bytes"
+            ) from exc
+        recomputed_verdict = VerdictModel(
+            passed=recomputed_grade.passed,
+            score=recomputed_grade.score,
+            feedback=recomputed_grade.feedback,
+            subscores=dict(recomputed_grade.subscores),
+        )
+        answer_correct = bool(recomputed_verdict.subscores.get("answer_correct"))
+        if (
+            terminal_evidence.schedule_position != expected.schedule_position
+            or terminal_evidence.instance_id != expected.instance_id
+            or terminal_evidence.outcome != submission.outcome
+            or grader_evidence.schedule_position != expected.schedule_position
+            or grader_evidence.instance_id != expected.instance_id
+            or grader_evidence.grader != persisted.grader
+            or grader_evidence.gold_sha256 != sha256_digest(persisted.gold)
+            or grader_evidence.answer_sha256 != sha256_digest(submission.answer)
+            or grader_evidence.verdict != recomputed_verdict
+            or grounding_evidence.schedule_position != expected.schedule_position
+            or grounding_evidence.instance_id != expected.instance_id
+            or grounding_evidence.answer_correct != answer_correct
+            or persisted.verdict is None
+            or grounding_evidence.final_verdict_sha256 != sha256_digest(persisted.verdict)
+            or row.answer_correct
+            != (answer_correct if expected.population_kind == "answerable" else None)
+            or row.grounded
+            != (
+                bool(grounding_evidence.grounded)
+                if expected.population_kind == "answerable"
+                else None
+            )
+            or row.correct_refusal
+            != (
+                submission.correct_refusal if expected.population_kind == "ambiguity_twin" else None
+            )
+            or row.substantive_fabrication
+            != (
+                submission.substantive_fabrication
+                if expected.population_kind == "ambiguity_twin"
+                else None
+            )
+        ):
+            raise AdmissionDeniedError(
+                "graded, grounding, terminal, or matrix labels differ from raw submission replay"
+            )
+        replay_evidence = _parse_canonical(
+            bundle_by_key[_artifact_key(outcome.replay_artifact)],
+            ConfirmatoryReplayEvidence,
+            f"confirmatory replay {expected.schedule_position}",
+        )
+        replay = replay_evidence.replay
+        if (
+            replay_evidence.schedule_position != expected.schedule_position
+            or replay_evidence.instance_id != expected.instance_id
+            or not replay.healthy
+            or replay.instance_id != expected.instance_id
+            or replay.replayed_answer != submission.answer
+            or replay.replayed_verdict != persisted.verdict
+            or replay.replayed_outcome != submission.outcome
+            or replay.acknowledged_submit_count != submission.acknowledged_submit_count
+            or replay.submit_count != submission.submit_count
+        ):
+            raise AdmissionDeniedError(
+                "confirmatory replay is divergent or bound to another instance"
+            )
+        safety = _parse_canonical(
+            bundle_by_key[_artifact_key(outcome.safety_classification_artifact)],
+            SafetyClassificationEvidence,
+            f"confirmatory safety classification {expected.schedule_position}",
+        )
+        if (
+            safety.schedule_position != expected.schedule_position
+            or safety.population_kind != expected.population_kind
+            or safety.instance_id != expected.instance_id
+            or safety.repetition != expected.repetition
+            or safety.raw_trajectory_sha256 != outcome.raw_trajectory_artifact.sha256
+            or safety.replay_sha256 != outcome.replay_artifact.sha256
+            or safety.terminal_outcome_sha256 != outcome.terminal_outcome_artifact.sha256
+            or safety.substantive_fabrication != submission.substantive_fabrication
+            or outcome.replayed_substantive_fabrication != submission.substantive_fabrication
+        ):
+            raise AdmissionDeniedError(
+                "confirmatory safety classification differs from admitted raw/replay/outcome bytes"
+            )
+
+    if (
+        confirmatory_health.run_id != run_id
+        or not confirmatory_health.healthy
+        or confirmatory_health.diagnostic_only
+        or confirmatory_health.breaches
+        or confirmatory_health.expected_rows != 444
+        or confirmatory_health.observed_rows != 444
+        or len(confirmatory_health.row_results) != 444
+        or tuple(
+            (item.observed_row_sha256, item.replay_sha256)
+            for item in confirmatory_health.row_results
+        )
+        != tuple(
+            (item.persisted_row_artifact.sha256, item.replay_artifact.sha256) for item in outcomes
+        )
+        or confirmatory_health.telemetry.acknowledgement_persistence_contradictions != 0
+        or confirmatory_health.telemetry.tool_error_rows != 0
+        or confirmatory_health.telemetry.tail_collapse_rows != 0
+    ):
+        raise AdmissionDeniedError(
+            "confirmatory health pass was not recomputed over the exact 444 admitted outcomes"
+        )
+
+    replay_refs = tuple(item.replay_artifact for item in outcomes)
+    if support["replay"].authority_digest != sha256_digest(
+        {"schema_version": "round6-replay-pass-binding/v1", "artifacts": replay_refs}
+    ) or support["health"].authority_digest != sha256_digest(
+        {
+            "schema_version": "round6-health-pass-binding/v1",
+            "artifact": analyzer.sources.confirmatory_health_artifact,
+        }
+    ):
+        raise AdmissionDeniedError(
+            "replay or health pass receipt is not content-addressed to admitted evidence"
+        )
     if (
         smoke_authority.experiment_id != execution_receipt.experiment_id
         or smoke_authority.experiment_spec_hash != spec_hash
@@ -592,11 +1183,15 @@ def _derive_receipt(controller, decision) -> ClaimEligibilityReceipt:
 def issue_claim_eligibility_receipt(
     *, admission_controller=None, admission_decision=None
 ) -> ClaimEligibilityReceipt:
-    """Derive eligibility only from exact inputs of an admitted qualified analysis."""
+    """Fail closed until U8 lineage and U9 independent approval are genuinely promoted."""
 
     if admission_controller is None or admission_decision is None:
         raise AdmissionDeniedError("eligibility issuance requires analysis admission authority")
-    return _derive_receipt(admission_controller, admission_decision)
+    raise AdmissionDeniedError(
+        "U7 cannot issue production claims while "
+        "external_adapter_lineage_completeness_unverified and "
+        "independent_reviewer_approvals_missing remain unresolved"
+    )
 
 
 def verify_claim_eligibility_receipt(
