@@ -29,6 +29,10 @@ def _ref(name, character):
     return ArtifactRef(uri=name, sha256=character * 64, size_bytes=1)
 
 
+def _unique_ref(name):
+    return ArtifactRef(uri=name, sha256=sha256_digest(name), size_bytes=1)
+
+
 def _receipt(**updates):
     payload = {
         "schema_version": "round6-claim-eligibility-receipt/v2",
@@ -55,6 +59,16 @@ def _receipt(**updates):
             "graded_rows": _ref("rows.jsonl", "2"),
             "row_validation": _ref("row-validation.json", "3"),
             "apparatus_smoke": _ref("apparatus-smoke.json", "8"),
+            "apparatus_smoke_prompt": _unique_ref("apparatus-smoke-prompt.txt"),
+            "apparatus_smoke_gold": _unique_ref("apparatus-smoke-gold.json"),
+            "apparatus_smoke_registry": _unique_ref("apparatus-smoke-registry.json"),
+            "apparatus_smoke_ledger": _unique_ref("apparatus-smoke-ledger.jsonl"),
+            "apparatus_smoke_raw_trajectories": tuple(
+                _unique_ref(f"apparatus-smoke-{cell}-raw.json") for cell in "ABCD"
+            ),
+            "apparatus_smoke_terminal_outcomes": tuple(
+                _unique_ref(f"apparatus-smoke-{cell}-terminal.json") for cell in "ABCD"
+            ),
             "replay": _ref("replay.json", "4"),
             "health": _ref("health.json", "5"),
             "u8_lineage": _ref("u8.json", "6"),
@@ -131,7 +145,9 @@ def _publish(tmp_path, monkeypatch, payload, *, analysis_digest=ANALYSIS_DIGEST,
         lambda _controller, _current, *, purpose: tmp_path / "claim0",
     )
     if verifier is None:
-        expected = ClaimEligibilityReceipt.model_validate(payload["eligibility_receipt"])
+        expected = ClaimEligibilityReceipt.model_validate_json(
+            json.dumps(payload["eligibility_receipt"])
+        )
 
         def verifier(receipt, *, admission_controller, admission_decision):
             assert admission_controller is analysis_controller
@@ -178,7 +194,9 @@ def test_hand_constructed_eligibility_object_cannot_bypass_rederivation(tmp_path
     def reject(_receipt, *, admission_controller, admission_decision):
         raise AdmissionDeniedError("embedded eligibility receipt was not derived")
 
-    with pytest.raises(AdmissionDeniedError, match="not derived"):
+    with pytest.raises(
+        AdmissionDeniedError, match="not derived|positive exact eligibility provenance"
+    ):
         _publish(
             tmp_path,
             monkeypatch,

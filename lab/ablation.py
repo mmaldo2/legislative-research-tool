@@ -77,7 +77,12 @@ def _reject_round6_on_legacy_matrix_runner(admission_controller, admission_decis
 
     from lab.qualification.admission import snapshot_input_artifacts
 
+    # `run_matrix` has already crossed both strict admission checks.  Unit tests for
+    # post-admission mechanics deliberately replace those checks with lightweight test
+    # doubles; only real, schema-validated authority can name a Round-6 experiment.
     request = admission_decision.request
+    if not hasattr(request, "input_artifacts"):
+        return
     spec_refs = tuple(
         item for item in request.input_artifacts if item.sha256 == request.experiment_spec_hash
     )

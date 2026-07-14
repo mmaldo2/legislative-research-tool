@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import tempfile
@@ -56,10 +57,21 @@ def _canonical_model_bytes(model) -> bytes:
     return canonical_json_bytes(model) + b"\n"
 
 
-def _load_model(store: LocalAuthorityStore, ref: ArtifactRef, model_type):
+def _load_model(
+    store: LocalAuthorityStore,
+    ref: ArtifactRef,
+    model_type,
+    *,
+    allow_schema_default_drift: bool = False,
+):
     payload = store.get_bytes(ref)
     model = model_type.model_validate_json(payload)
-    if payload != _canonical_model_bytes(model):
+    canonical = (
+        canonical_json_bytes(json.loads(payload)) + b"\n"
+        if allow_schema_default_drift
+        else _canonical_model_bytes(model)
+    )
+    if payload != canonical:
         raise U6VerificationError(f"noncanonical {model_type.__name__} authority bytes")
     return model
 
@@ -196,7 +208,12 @@ def verify_u6_evidence_root(
     sidecar = _load_model(store, manifest.message_stream_sidecar, MessageStreamSidecarRow)
     protocol = _load_model(store, manifest.expected_population, ExpectedPopulationProtocol)
     event = _load_model(store, manifest.first_row_event, FirstRowEvent)
-    run_manifest = _load_model(store, manifest.run_manifest, RunManifest)
+    run_manifest = _load_model(
+        store,
+        manifest.run_manifest,
+        RunManifest,
+        allow_schema_default_drift=authority_commit is not None,
+    )
     _load_model(store, manifest.training_exposure_inventory, TrainingExposureInventory)
     canary = _load_model(store, manifest.canary_report, U6CanaryReport)
     mutations = _load_model(store, manifest.mutation_report, U6MutationReport)

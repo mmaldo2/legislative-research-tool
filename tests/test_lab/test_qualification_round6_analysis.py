@@ -144,6 +144,7 @@ def _contrasts() -> tuple[ContrastContract, ...]:
 def _spec_and_schedule() -> tuple[Round6ExperimentSpec, bytes]:
     protocol = CounterbalancedScheduleProtocol()
     schedule_payload = _document_bytes(protocol)
+    runtime_contract = _runtime_contract()
 
     def pin(name: str, digest: str, size: int = 1) -> IdentityPin:
         return IdentityPin(path=name, sha256=digest, size_bytes=size)
@@ -151,7 +152,7 @@ def _spec_and_schedule() -> tuple[Round6ExperimentSpec, bytes]:
     surface = ToolSurfaceContract(
         tool_schema_sha256="a" * 64,
         observation_encoding_sha256="b" * 64,
-        harness_apparatus_sha256="c" * 64,
+        harness_apparatus_sha256=runtime_contract.harness_apparatus_digest(),
         tool_implementation_sha256="d" * 64,
         tool_executor_sha256="e" * 64,
         max_turns=8,
@@ -213,9 +214,13 @@ def _spec_and_schedule() -> tuple[Round6ExperimentSpec, bytes]:
                 ExposureAxisPolicy(axis=axis, policy=policy) for axis, policy in axes
             )
         ),
-        runtime_dependencies=_runtime_contract(),
+        runtime_dependencies=runtime_contract,
         decoding=DecodingContract(stop_sequences_sha256="f" * 64),
-        stages=StageContract(apparatus_smoke_instance_id="holdout-00"),
+        stages=StageContract(
+            apparatus_smoke_instance_id="holdout-00",
+            apparatus_smoke_prompt_authority=pin("smoke-prompt.json", "a" * 64, 1),
+            apparatus_smoke_gold_authority=pin("smoke-gold.json", "b" * 64, 1),
+        ),
         randomization=RandomizationContract(
             seed=protocol.seed,
             schedule=pin("schedule.json", sha256_bytes(schedule_payload), len(schedule_payload)),
@@ -272,6 +277,9 @@ def _receipt(
         "registry_sha256": "5" * 64,
         "expected_request_set_sha256": "6" * 64,
         "outcome_set_sha256": sha256_digest(outcome_set),
+        "attempt_history_started_at": "2026-07-13T12:00:00Z",
+        "first_request_dispatched_at": "2026-07-13T12:00:01Z",
+        "terminal_ended_at": "2026-07-13T12:31:00Z",
         "terminal_status": "success",
         "execution_complete": True,
         "persisted_row_count": 444,
@@ -392,6 +400,12 @@ def test_analyzer_recomputes_frozen_primary_and_converts_to_reporting() -> None:
         graded_rows=result.sources.graded_matrix,
         row_validation=result.sources.execution_receipt,
         apparatus_smoke=_ref("smoke"),
+        apparatus_smoke_prompt=_ref("smoke-prompt"),
+        apparatus_smoke_gold=_ref("smoke-gold"),
+        apparatus_smoke_registry=_ref("smoke-registry"),
+        apparatus_smoke_ledger=_ref("smoke-ledger"),
+        apparatus_smoke_raw_trajectories=tuple(_ref(f"smoke-raw-{cell}") for cell in "ABCD"),
+        apparatus_smoke_terminal_outcomes=tuple(_ref(f"smoke-outcome-{cell}") for cell in "ABCD"),
         replay=_ref("aggregate-replay"),
         health=_ref("health"),
         u8_lineage=_ref("u8"),
@@ -537,6 +551,12 @@ def test_reporting_projection_rejects_substituted_matrix_or_receipt_ref() -> Non
         graded_rows=_ref("substituted-matrix"),
         row_validation=result.sources.execution_receipt,
         apparatus_smoke=_ref("smoke"),
+        apparatus_smoke_prompt=_ref("smoke-prompt"),
+        apparatus_smoke_gold=_ref("smoke-gold"),
+        apparatus_smoke_registry=_ref("smoke-registry"),
+        apparatus_smoke_ledger=_ref("smoke-ledger"),
+        apparatus_smoke_raw_trajectories=tuple(_ref(f"smoke-raw-{cell}") for cell in "ABCD"),
+        apparatus_smoke_terminal_outcomes=tuple(_ref(f"smoke-outcome-{cell}") for cell in "ABCD"),
         replay=_ref("aggregate-replay"),
         health=_ref("health"),
         u8_lineage=_ref("u8"),

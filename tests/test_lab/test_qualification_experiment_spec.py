@@ -15,6 +15,8 @@ from pydantic import ValidationError
 from lab.qualification.canonical import sha256_digest
 from lab.qualification.experiment_spec import (
     BASE_MODEL_ID,
+    EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
+    INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
     ROUND6_PAIRWISE_RETRY_HASH,
     ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH,
     ROUND6_RUNTIME_DEPENDENCY_PATHS,
@@ -52,7 +54,6 @@ from lab.qualification.experiment_spec import (
     compile_counterbalanced_schedule,
     compile_request_envelopes,
     compile_round6_plan,
-    execution_request_identities,
     load_counterbalanced_schedule_protocol,
     load_frozen_confirmatory_instances,
     resolve_execution_environment,
@@ -103,11 +104,11 @@ def _schedule_payload(**updates: object) -> bytes:
     return _canonical_bytes(payload)
 
 
-def _surface() -> ToolSurfaceContract:
+def _surface(runtime: RuntimeDependencyContract) -> ToolSurfaceContract:
     return ToolSurfaceContract(
         tool_schema_sha256="a" * 64,
         observation_encoding_sha256="b" * 64,
-        harness_apparatus_sha256="c" * 64,
+        harness_apparatus_sha256=runtime.harness_apparatus_digest(),
         tool_implementation_sha256="d" * 64,
         tool_executor_sha256="e" * 64,
         max_turns=20,
@@ -220,10 +221,12 @@ def _spec(
     schedule_path: str = "schedule.json",
     schedule_payload: bytes | None = None,
     prompt_payload: bytes | None = None,
+    runtime_dependencies: RuntimeDependencyContract | None = None,
 ) -> Round6ExperimentSpec:
     schedule_payload = schedule_payload or _schedule_payload()
     prompt_payload = prompt_payload or b"frozen-prompt-inventory-placeholder"
-    surface = _surface()
+    runtime_dependencies = runtime_dependencies or _runtime_contract()
+    surface = _surface(runtime_dependencies)
     return Round6ExperimentSpec(
         population=PopulationContract(
             instance_inventory=_pin("cas://instances", b"instances"),
@@ -267,9 +270,13 @@ def _spec(
         endpoint=EndpointContract(),
         historical_evidence=HistoricalEvidencePolicy(),
         exposure=_exposure(),
-        runtime_dependencies=_runtime_contract(),
+        runtime_dependencies=runtime_dependencies,
         decoding=DecodingContract(stop_sequences_sha256="f" * 64),
-        stages=StageContract(apparatus_smoke_instance_id=HOLDOUT_IDS[0]),
+        stages=StageContract(
+            apparatus_smoke_instance_id=HOLDOUT_IDS[0],
+            apparatus_smoke_prompt_authority=_pin("smoke-prompt.json", b"smoke-prompt"),
+            apparatus_smoke_gold_authority=_pin("smoke-gold.json", b"smoke-gold"),
+        ),
         randomization=RandomizationContract(
             seed=8675309,
             schedule=_pin(schedule_path, schedule_payload),
@@ -444,9 +451,7 @@ def _runtime_authority_repo(tmp_path: Path):
         dependency_set_sha256=sha256_digest(dependencies),
     )
     schedule_payload = _schedule_payload()
-    spec = _spec(schedule_payload=schedule_payload).model_copy(
-        update={"runtime_dependencies": runtime}
-    )
+    spec = _spec(schedule_payload=schedule_payload, runtime_dependencies=runtime)
     (repo / "experiment.json").write_bytes(_canonical_bytes(spec))
     (repo / "schedule.json").write_bytes(schedule_payload)
     _git(repo, "add", "experiment.json", "schedule.json")
@@ -478,16 +483,58 @@ def _resolve_runtime(repo: Path, spec: Round6ExperimentSpec, authority):
     )
 
 
-def test_execution_environment_resolves_only_exact_committed_runtime(tmp_path):
+def test_execution_environment_cannot_self_attest_external_runtime_or_lock_match(tmp_path):
     repo, spec, authority = _runtime_authority_repo(tmp_path)
 
-    closure = _resolve_runtime(repo, spec, authority)
+    with pytest.raises(
+        ValueError,
+        match=(
+            f"{EXTERNAL_RUNTIME_ATTESTATION_BLOCKER}.*{INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER}"
+        ),
+    ):
+        _resolve_runtime(repo, spec, authority)
 
-    assert closure.experiment_spec_sha256 == spec.digest()
-    assert closure.executing_head_sha == authority.governing_spec_commit_sha
-    assert closure.runtime_dependency_set_sha256 == (
-        spec.runtime_dependencies.dependency_set_sha256
-    )
+
+def test_external_runtime_binding_rejects_caller_claim_of_verified_authority():
+    payload = _external("backend_service", "tinker", "5").model_dump(mode="json")
+    payload["authority_status"] = "verified"
+
+    with pytest.raises(ValidationError, match="unverified_claim"):
+        ExternalRuntimeBinding.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("role", "kind", "logical_id", "marker"),
+    [
+        ("base_model", "base_model_weights", BASE_MODEL_ID, "4"),
+        ("backend_service", "backend_service", "tinker", "5"),
+        ("database_schema", "database_schema", "phase1-frozen-source-schema", "6"),
+    ],
+)
+def test_fabricated_external_hashes_and_evidence_refs_never_verify_closure(
+    tmp_path, role, kind, logical_id, marker
+):
+    repo, spec, authority = _runtime_authority_repo(tmp_path)
+    bindings = {
+        "base_model": _external("base_model_weights", spec.base_model_id, "a"),
+        "backend_service": _external("backend_service", spec.backend_id, "b"),
+        "database_schema": _external("database_schema", spec.database_schema_id, "c"),
+    }
+    bindings[role] = _external(kind, logical_id, marker)
+
+    with pytest.raises(ValueError, match=EXTERNAL_RUNTIME_ATTESTATION_BLOCKER):
+        resolve_execution_environment(
+            repo,
+            spec=spec,
+            authority=authority,
+            adapter_binding=_binding(),
+            source_snapshot=ArtifactRef(
+                uri="evidence/source-snapshot.bin",
+                sha256=spec.population.dataset_snapshot.sha256,
+                size_bytes=spec.population.dataset_snapshot.size_bytes,
+            ),
+            **bindings,
+        )
 
 
 @pytest.mark.parametrize("path", ["uv.lock", "lab/manifest.py"])
@@ -497,6 +544,17 @@ def test_execution_environment_rejects_lock_or_runtime_code_drift(tmp_path, path
         handle.write(b"drift\n")
 
     with pytest.raises(ValueError, match="not frozen|moved after preregistration"):
+        _resolve_runtime(repo, spec, authority)
+
+
+def test_execution_environment_rejects_clean_post_spec_runtime_commit(tmp_path):
+    repo, spec, authority = _runtime_authority_repo(tmp_path)
+    target = repo / "lab/manifest.py"
+    target.write_bytes(target.read_bytes() + b"post-spec drift\n")
+    _git(repo, "add", "lab/manifest.py")
+    _git(repo, "commit", "-m", "post-spec runtime drift")
+
+    with pytest.raises(ValueError, match="not frozen"):
         _resolve_runtime(repo, spec, authority)
 
 
@@ -546,7 +604,6 @@ def test_execution_environment_rejects_external_runtime_identity_drift(
         (("exposure", "external_lineage_completeness_required"), False),
         (("decoding", "temperature"), 0.0),
         (("decoding", "stop_sequence_identity_status"), "caller_attested"),
-        (("stages", "historical_r5gate1_statistical_weight"), 1),
         (("stages", "apparatus_smoke_statistical_weight"), 1),
         (("retry_stopping", "favorable_efficacy_stopping_permitted"), True),
         (("retry_stopping", "selective_row_retry_permitted"), True),
@@ -567,6 +624,16 @@ def test_contract_rejects_tool_implementation_or_executor_asymmetry():
         payload = _mutate(_spec(), ("cells", 3, "tool_surface", identity), "0" * 64)
         with pytest.raises(ValidationError, match="identical product tool surface"):
             Round6ExperimentSpec.model_validate(payload)
+
+
+def test_contract_rejects_unexplained_harness_apparatus_aggregate():
+    spec = _spec()
+    payload = spec.model_dump(mode="python")
+    for cell in payload["cells"]:
+        cell["tool_surface"]["harness_apparatus_sha256"] = "c" * 64
+
+    with pytest.raises(ValidationError, match="exact pinned component tuple"):
+        Round6ExperimentSpec.model_validate(payload)
 
 
 def test_interaction_cannot_collapse_to_a_d_vs_b_difference():
@@ -697,7 +764,16 @@ def test_compiler_requires_authenticated_schedule_and_authority(tmp_path):
         base_model_id=BASE_MODEL_ID,
     )
     assert plan.runnable is plan.claim_eligible is False
-    assert plan.blockers == tuple(sorted((U8_BLOCKER, U9_BLOCKER)))
+    assert plan.blockers == tuple(
+        sorted(
+            (
+                EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
+                INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
+                U8_BLOCKER,
+                U9_BLOCKER,
+            )
+        )
+    )
     assert plan.experiment_spec_file_sha256 == _sha256(spec_payload)
     assert plan.governing_spec_commit_sha == authority.governing_spec_commit_sha
     assert plan.schedule_sha256 == _sha256(schedule_payload)
@@ -734,7 +810,15 @@ def test_adapter_binding_removes_only_u8_and_prohibits_historical_failed_adapter
         base_model_id=BASE_MODEL_ID,
         adapter_binding=_binding(),
     )
-    assert plan.blockers == (U9_BLOCKER,)
+    assert plan.blockers == tuple(
+        sorted(
+            (
+                EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
+                INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
+                U9_BLOCKER,
+            )
+        )
+    )
     with pytest.raises(ValidationError, match="failed historical adapter"):
         _binding(adapter_id="r5sft0-ep2")
     with pytest.raises(ValueError, match="base model"):
@@ -746,7 +830,7 @@ def test_adapter_binding_removes_only_u8_and_prohibits_historical_failed_adapter
         )
 
 
-def test_request_envelopes_bind_every_concrete_request_identity(tmp_path):
+def test_request_envelopes_reject_fabricated_environment_closure(tmp_path):
     prompt_payload = _prompt_payload()
     schedule_payload = _schedule_payload()
     spec = _spec(schedule_payload=schedule_payload, prompt_payload=prompt_payload)
@@ -768,24 +852,15 @@ def test_request_envelopes_bind_every_concrete_request_identity(tmp_path):
         base_model_id=BASE_MODEL_ID,
         adapter_binding=binding,
     )
-    envelopes = compile_request_envelopes(
-        spec,
-        schedule_payload=schedule_payload,
-        prompt_inventory_payload=prompt_payload,
-        compiled_plan=plan,
-        adapter_binding=binding,
-        execution_environment=_environment(spec, authority, binding),
-    )
-    assert len(envelopes) == 444
-    assert len({item.digest() for item in envelopes}) == 444
-    assert all(item.adapter_binding_sha256 is None for item in envelopes if item.cell_id in "AB")
-    assert all(
-        item.adapter_binding_sha256 is not None for item in envelopes if item.cell_id in "CD"
-    )
-    runtime_identities = execution_request_identities(envelopes)
-    assert len(runtime_identities) == 444
-    assert tuple(item.schedule_position for item in runtime_identities) == tuple(range(444))
-    assert runtime_identities[0].request_envelope_sha256 == envelopes[0].digest()
+    with pytest.raises(ValueError, match="unresolved measurement authority"):
+        compile_request_envelopes(
+            spec,
+            schedule_payload=schedule_payload,
+            prompt_inventory_payload=prompt_payload,
+            compiled_plan=plan,
+            adapter_binding=binding,
+            execution_environment=_environment(spec, authority, binding),
+        )
 
 
 def test_prompt_inventory_loader_preserves_exact_candidate_population_and_rejects_substitution():

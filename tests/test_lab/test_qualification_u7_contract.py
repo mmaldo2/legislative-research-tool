@@ -11,6 +11,7 @@ from lab.qualification.canonical import sha256_bytes
 from lab.qualification.models import ArtifactRef
 from lab.qualification.store import LocalAuthorityStore
 from lab.qualification.u7_experiment_contract import (
+    U6_BLOCKERS,
     U6_BUNDLE_SHA256,
     U6_EVIDENCE_COMMIT_SHA,
     U6_IMPLEMENTATION_COMMIT_SHA,
@@ -52,7 +53,7 @@ def _predecessor(**updates):
         "bundle_path": "lab/qualification/portable/phase1_pairwise2_u6r1_draft.zip",
         "bundle_sha256": U6_BUNDLE_SHA256,
         "bundle_size_bytes": 58_775_114,
-        "blockers": U7_BLOCKERS,
+        "blockers": U6_BLOCKERS,
     }
     payload.update(updates)
     return U6PredecessorDescriptor.model_validate(payload)
@@ -85,6 +86,8 @@ def _closure(tmp_path):
     spec_ref = store.put_bytes(b'{"spec":"frozen"}\n')
     prereg_ref = store.put_bytes(b"frozen preregistration\n")
     schedule_ref = store.put_bytes(b'{"schedule":"frozen"}\n')
+    smoke_prompt_ref = store.put_bytes(b"frozen apparatus smoke prompt\n")
+    smoke_gold_ref = store.put_bytes(b'{"answer":"frozen"}\n')
     profile = U7ExperimentProfile(
         schema_version="phase1-pairwise2-u7-experiment-profile/v2",
         implementation_commit_sha="a" * 40,
@@ -97,6 +100,10 @@ def _closure(tmp_path):
         prereg_file_sha256=prereg_ref.sha256,
         schedule_path="lab/qualification/specs/u7-schedule.json",
         schedule_file_sha256=schedule_ref.sha256,
+        apparatus_smoke_prompt_path="lab/qualification/specs/u7-smoke-prompt.txt",
+        apparatus_smoke_prompt_file_sha256=smoke_prompt_ref.sha256,
+        apparatus_smoke_gold_path="lab/qualification/specs/u7-smoke-gold.json",
+        apparatus_smoke_gold_file_sha256=smoke_gold_ref.sha256,
         predecessor_evidence_commit_sha=U6_EVIDENCE_COMMIT_SHA,
         predecessor_root_sha256=U6_ROOT_SHA256,
         predecessor_manifest_sha256=(
@@ -121,10 +128,14 @@ def _closure(tmp_path):
         profile_path="lab/qualification/specs/u7-profile.json",
         prereg_path=profile.prereg_path,
         schedule_path=profile.schedule_path,
+        apparatus_smoke_prompt_path=profile.apparatus_smoke_prompt_path,
+        apparatus_smoke_gold_path=profile.apparatus_smoke_gold_path,
         spec=spec_ref,
         profile=profile_ref,
         prereg=prereg_ref,
         schedule=schedule_ref,
+        apparatus_smoke_prompt=smoke_prompt_ref,
+        apparatus_smoke_gold=smoke_gold_ref,
         compiled_plan=compiled_ref,
         claim_mapping=claim_ref,
         mutation_report=mutation_ref,
@@ -159,6 +170,12 @@ def _install_git_authority(
         (manifest.profile_commit_sha, manifest.profile_path): store.get_bytes(manifest.profile),
         (profile.prereg_commit_sha, manifest.prereg_path): store.get_bytes(manifest.prereg),
         (manifest.spec_commit_sha, manifest.schedule_path): store.get_bytes(manifest.schedule),
+        (manifest.spec_commit_sha, manifest.apparatus_smoke_prompt_path): store.get_bytes(
+            manifest.apparatus_smoke_prompt
+        ),
+        (manifest.spec_commit_sha, manifest.apparatus_smoke_gold_path): store.get_bytes(
+            manifest.apparatus_smoke_gold
+        ),
     }
     for (_, relative), payload in authority.items():
         path = repo / relative
@@ -197,19 +214,19 @@ def test_historical_u6_is_authenticated_from_git_and_kept_scalar_only():
     assert descriptor.implementation_commit_sha == U6_IMPLEMENTATION_COMMIT_SHA
     dumped = descriptor.model_dump(mode="json")
     assert "uri" not in str(dumped)
-    assert dumped["blockers"] == list(U7_BLOCKERS)
+    assert dumped["blockers"] == list(U6_BLOCKERS)
 
 
 def test_predecessor_and_u7_models_are_fail_closed():
     with pytest.raises(ValidationError, match="exact inherited blockers"):
-        _predecessor(blockers=U7_BLOCKERS[:1])
+        _predecessor(blockers=U6_BLOCKERS[:1])
     with pytest.raises(ValidationError, match="dependency paths are partial"):
         U7DependencyInventory(
             schema_version="phase1-pairwise2-u7-dependencies/v2",
             implementation_commit_sha="a" * 40,
             files=(NamedArtifactRef(name=U7_DEPENDENCY_PATHS[0], artifact=_fake_ref()),),
         )
-    with pytest.raises(ValidationError, match="exact U6 blocker"):
+    with pytest.raises(ValidationError, match="exact U7 blocker"):
         U7ExperimentProfile(
             schema_version="phase1-pairwise2-u7-experiment-profile/v2",
             implementation_commit_sha="a" * 40,
@@ -222,6 +239,10 @@ def test_predecessor_and_u7_models_are_fail_closed():
             prereg_file_sha256="3" * 64,
             schedule_path="schedule",
             schedule_file_sha256="4" * 64,
+            apparatus_smoke_prompt_path="smoke-prompt",
+            apparatus_smoke_prompt_file_sha256="5" * 64,
+            apparatus_smoke_gold_path="smoke-gold",
+            apparatus_smoke_gold_file_sha256="6" * 64,
             predecessor_evidence_commit_sha=U6_EVIDENCE_COMMIT_SHA,
             predecessor_root_sha256=U6_ROOT_SHA256,
             predecessor_manifest_sha256="85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650",
@@ -230,7 +251,7 @@ def test_predecessor_and_u7_models_are_fail_closed():
             blockers=U7_BLOCKERS[:1],
             successor_sequence=U7_SUCCESSOR_SEQUENCE,
         )
-    with pytest.raises(ValidationError, match="exact U6 blocker"):
+    with pytest.raises(ValidationError, match="exact U7 blocker"):
         U7EvidenceManifest(
             schema_version="phase1-pairwise2-u7-experiment-contract-evidence/v2",
             implementation_commit_sha="a" * 40,
@@ -240,14 +261,18 @@ def test_predecessor_and_u7_models_are_fail_closed():
             profile_path="profile",
             prereg_path="prereg",
             schedule_path="schedule",
+            apparatus_smoke_prompt_path="smoke-prompt",
+            apparatus_smoke_gold_path="smoke-gold",
             spec=_fake_ref("1" * 64),
             profile=_fake_ref("2" * 64),
             prereg=_fake_ref("3" * 64),
             schedule=_fake_ref("4" * 64),
-            compiled_plan=_fake_ref("5" * 64),
-            claim_mapping=_fake_ref("6" * 64),
-            mutation_report=_fake_ref("7" * 64),
-            dependency_inventory=_fake_ref("8" * 64),
+            apparatus_smoke_prompt=_fake_ref("5" * 64),
+            apparatus_smoke_gold=_fake_ref("6" * 64),
+            compiled_plan=_fake_ref("7" * 64),
+            claim_mapping=_fake_ref("8" * 64),
+            mutation_report=_fake_ref("9" * 64),
+            dependency_inventory=_fake_ref("0" * 64),
             predecessor=_predecessor(),
             blockers=U7_BLOCKERS[:1],
             successor_sequence=U7_SUCCESSOR_SEQUENCE,
@@ -262,10 +287,18 @@ def test_predecessor_and_u7_models_are_fail_closed():
         ("profile", "prereg_file_sha256"),
         ("profile", "schedule_path"),
         ("profile", "schedule_file_sha256"),
+        ("profile", "apparatus_smoke_prompt_path"),
+        ("profile", "apparatus_smoke_prompt_file_sha256"),
+        ("profile", "apparatus_smoke_gold_path"),
+        ("profile", "apparatus_smoke_gold_file_sha256"),
         ("manifest", "prereg_path"),
         ("manifest", "prereg"),
         ("manifest", "schedule_path"),
         ("manifest", "schedule"),
+        ("manifest", "apparatus_smoke_prompt_path"),
+        ("manifest", "apparatus_smoke_prompt"),
+        ("manifest", "apparatus_smoke_gold_path"),
+        ("manifest", "apparatus_smoke_gold"),
     ],
 )
 def test_v2_models_require_complete_preregistration_and_schedule_authority(
@@ -285,9 +318,11 @@ def test_v2_models_require_complete_preregistration_and_schedule_authority(
     [
         ("prereg", "preregistration differs from its governing commit"),
         ("schedule", "schedule differs from its governing commit"),
+        ("apparatus_smoke_prompt", "apparatus-smoke prompt differs from its governing commit"),
+        ("apparatus_smoke_gold", "apparatus-smoke gold differs from its governing commit"),
     ],
 )
-def test_verifier_rejects_substituted_preregistration_or_schedule_artifact(
+def test_verifier_rejects_substituted_frozen_authority_artifact(
     tmp_path, monkeypatch, field, message
 ):
     store, _, manifest, profile = _closure(tmp_path)
@@ -305,14 +340,22 @@ def test_verifier_rejects_substituted_preregistration_or_schedule_artifact(
     [
         ("prereg", "runtime preregistration differs from its governing commit"),
         ("schedule", "runtime schedule differs from its governing commit"),
+        (
+            "apparatus_smoke_prompt",
+            "runtime apparatus-smoke prompt differs from its governing commit",
+        ),
+        (
+            "apparatus_smoke_gold",
+            "runtime apparatus-smoke gold differs from its governing commit",
+        ),
     ],
 )
-def test_verifier_rejects_crlf_drift_in_raw_preregistration_or_schedule_bytes(
+def test_verifier_rejects_crlf_drift_in_raw_frozen_authority_bytes(
     tmp_path, monkeypatch, field, message
 ):
     store, root, manifest, profile = _closure(tmp_path)
     repo = _install_git_authority(tmp_path, store, manifest, profile, monkeypatch)
-    relative = manifest.prereg_path if field == "prereg" else manifest.schedule_path
+    relative = getattr(manifest, f"{field}_path")
     runtime = repo / relative
     runtime.write_bytes(runtime.read_bytes().replace(b"\n", b"\r\n"))
 
@@ -320,8 +363,10 @@ def test_verifier_rejects_crlf_drift_in_raw_preregistration_or_schedule_bytes(
         verify_u7_evidence_root(root, store, repo=repo)
 
 
-@pytest.mark.parametrize("field", ["prereg", "schedule"])
-def test_delta_closure_requires_exact_preregistration_and_schedule_members(tmp_path, field):
+@pytest.mark.parametrize(
+    "field", ["prereg", "schedule", "apparatus_smoke_prompt", "apparatus_smoke_gold"]
+)
+def test_delta_closure_requires_exact_frozen_authority_members(tmp_path, field):
     store, root, manifest, _ = _closure(tmp_path)
     bundle = tmp_path / "complete.zip"
     create_u7_delta_bundle(root, store, bundle)

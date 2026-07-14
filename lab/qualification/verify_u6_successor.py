@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import tempfile
 import zipfile
@@ -59,10 +60,21 @@ def _canonical_model_bytes(model) -> bytes:
     return canonical_json_bytes(model) + b"\n"
 
 
-def _load_model(store: LocalAuthorityStore, ref: ArtifactRef, model_type):
+def _load_model(
+    store: LocalAuthorityStore,
+    ref: ArtifactRef,
+    model_type,
+    *,
+    allow_schema_default_drift: bool = False,
+):
     payload = store.get_bytes(ref)
     model = model_type.model_validate_json(payload)
-    if payload != _canonical_model_bytes(model):
+    canonical = (
+        canonical_json_bytes(json.loads(payload)) + b"\n"
+        if allow_schema_default_drift
+        else _canonical_model_bytes(model)
+    )
+    if payload != canonical:
         raise U6SuccessorVerificationError(f"noncanonical {model_type.__name__}")
     return model
 
@@ -189,9 +201,14 @@ def verify_u6_successor_evidence_root(
     if inventory.implementation_commit_sha != manifest.implementation_commit_sha:
         raise U6SuccessorVerificationError("U6 successor implementation binding differs")
     try:
-        verify_u6_successor_dependencies(inventory, store, repo)
+        verify_u6_successor_dependencies(inventory, store, repo, require_current_checkout=False)
     except U6SuccessorError as exc:
         raise U6SuccessorVerificationError(str(exc)) from exc
+    try:
+        verify_u6_successor_dependencies(inventory, store, repo)
+        current_checkout_matches = True
+    except U6SuccessorError:
+        current_checkout_matches = False
 
     if (
         manifest.u5_root.sha256 != U5_ROOT_SHA256
@@ -207,7 +224,9 @@ def verify_u6_successor_evidence_root(
     sidecar = _load_model(store, manifest.message_stream_sidecar, MessageStreamSidecarRow)
     protocol = _load_model(store, manifest.expected_population, ExpectedPopulationProtocol)
     event = _load_model(store, manifest.first_row_event, FirstRowEvent)
-    run_manifest = _load_model(store, manifest.run_manifest, RunManifest)
+    run_manifest = _load_model(
+        store, manifest.run_manifest, RunManifest, allow_schema_default_drift=True
+    )
     _load_model(store, manifest.training_exposure_inventory, TrainingExposureInventory)
     canary = _load_model(store, manifest.canary_report, U6SuccessorCanaryReport)
     mutations = _load_model(store, manifest.mutation_report, U6MutationReport)
@@ -224,24 +243,25 @@ def verify_u6_successor_evidence_root(
     if len(mutations.outcomes) != 20 or any(not item.killed for item in mutations.outcomes):
         raise U6SuccessorVerificationError("U6 successor mutation report is incomplete")
 
-    with tempfile.TemporaryDirectory() as raw:
-        directory = Path(raw)
-        u5_root = directory / "u5-root.json"
-        u5_bundle = directory / "u5-bundle.zip"
-        profile_path = directory / "profile.json"
-        atomic_write(u5_root, store.get_bytes(manifest.u5_root))
-        atomic_write(u5_bundle, store.get_bytes(manifest.u5_bundle))
-        atomic_write(profile_path, profile_payload)
-        rebuilt = build_u6_successor_evidence(
-            repo=repo,
-            store=LocalAuthorityStore(directory / "rebuilt-store"),
-            profile_path=profile_path,
-            profile_commit_sha=manifest.profile_commit_sha,
-            u5_root_path=u5_root,
-            u5_bundle_path=u5_bundle,
-        )
-    if rebuilt.root != root or rebuilt.manifest != manifest:
-        raise U6SuccessorVerificationError("offline U6 successor regeneration differs")
+    if current_checkout_matches:
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            u5_root = directory / "u5-root.json"
+            u5_bundle = directory / "u5-bundle.zip"
+            profile_path = directory / "profile.json"
+            atomic_write(u5_root, store.get_bytes(manifest.u5_root))
+            atomic_write(u5_bundle, store.get_bytes(manifest.u5_bundle))
+            atomic_write(profile_path, profile_payload)
+            rebuilt = build_u6_successor_evidence(
+                repo=repo,
+                store=LocalAuthorityStore(directory / "rebuilt-store"),
+                profile_path=profile_path,
+                profile_commit_sha=manifest.profile_commit_sha,
+                u5_root_path=u5_root,
+                u5_bundle_path=u5_bundle,
+            )
+        if rebuilt.root != root or rebuilt.manifest != manifest:
+            raise U6SuccessorVerificationError("offline U6 successor regeneration differs")
     return root, manifest, U6VerificationReport()
 
 

@@ -12,7 +12,7 @@ import math
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
 from .admission import (
     AdmissionDeniedError,
@@ -20,7 +20,7 @@ from .admission import (
     enforce_admission,
     snapshot_input_artifacts,
 )
-from .canonical import canonical_json_bytes, sha256_bytes, validate_canonical_bytes
+from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest, validate_canonical_bytes
 from .experiment_spec import (
     ROUND6_ANALYSIS_ID,
     ROUND6_CLAIM_ID,
@@ -29,8 +29,16 @@ from .experiment_spec import (
     ExecutionEnvironmentClosure,
     Round6ExperimentSpec,
 )
-from .models import ArtifactRef, AuthorityModel, ExecutionMode, validate_utc_timestamp
-from .round6_execution import ExecutionValidationReceipt
+from .models import ArtifactRef, AuthorityModel, ExecutionMode
+from .round6_execution import (
+    ExecutionValidationReceipt,
+    ExpectedRequestEnvelope,
+    ExperimentAttemptRegistry,
+    OutcomeBoundEvent,
+    Round6ExecutionError,
+    RunLedger,
+    validate_round6_execution,
+)
 
 _SHA256_PATTERN = r"^[0-9a-f]{64}$"
 _EVIDENCE_KINDS = ("replay", "health", "u8_lineage", "u9_approval")
@@ -49,22 +57,54 @@ class QualifiedPassEvidence(AuthorityModel):
     passed: Literal[True]
 
 
-class ApparatusSmokePassEvidence(AuthorityModel):
-    """Zero-weight proof that the frozen apparatus smoke stage passed first."""
+class ApparatusSmokeExecutionAuthority(AuthorityModel):
+    """Pre-request identity of the zero-weight four-cell holdout smoke."""
 
-    schema_version: Literal["round6-apparatus-smoke-pass/v1"]
-    evidence_kind: Literal["apparatus_smoke"] = "apparatus_smoke"
+    schema_version: Literal["round6-apparatus-smoke-execution/v2"] = (
+        "round6-apparatus-smoke-execution/v2"
+    )
     experiment_id: str = Field(min_length=1)
-    smoke_run_id: str = Field(min_length=1)
     experiment_spec_hash: str = Field(pattern=_SHA256_PATTERN)
     execution_environment_sha256: str = Field(pattern=_SHA256_PATTERN)
-    completed_at: str
+    instance_id: str = Field(min_length=1)
+    prompt_authority: ArtifactRef
+    gold_authority: ArtifactRef
+    expected_requests: tuple[ExpectedRequestEnvelope, ...]
     statistical_weight: Literal[0] = 0
     confirmatory_response_reuse_permitted: Literal[False] = False
     authority_digest: str = Field(pattern=_SHA256_PATTERN)
-    passed: Literal[True]
 
-    _completed_time = field_validator("completed_at")(validate_utc_timestamp)
+    def compute_digest(self) -> str:
+        return sha256_digest(self.model_dump(mode="json", exclude={"authority_digest"}))
+
+    @model_validator(mode="after")
+    def _exact_four_cell_authority(self):
+        if self.prompt_authority.size_bytes is None or self.gold_authority.size_bytes is None:
+            raise ValueError("smoke prompt and gold authorities require exact byte sizes")
+        positions = tuple(item.schedule_position for item in self.expected_requests)
+        cells = tuple(item.cell_id for item in self.expected_requests)
+        if positions != (0, 1, 2, 3) or cells != ("A", "B", "C", "D"):
+            raise ValueError("apparatus smoke authority must contain exact A/B/C/D requests")
+        if self.authority_digest != self.compute_digest():
+            raise ValueError("apparatus smoke authority self-digest mismatch")
+        return self
+
+
+def apparatus_smoke_request_envelope_sha256(
+    spec: Round6ExperimentSpec, cell_id: Literal["A", "B", "C", "D"]
+) -> str:
+    """Compile the preregistered model-visible smoke request identity for one cell."""
+
+    cell = next(item for item in spec.cells if item.cell_id == cell_id)
+    return sha256_digest(
+        {
+            "schema_version": "round6-apparatus-smoke-request-envelope/v1",
+            "instance_id": spec.stages.apparatus_smoke_instance_id,
+            "prompt_authority": spec.stages.apparatus_smoke_prompt_authority,
+            "cell": cell,
+            "decoding": spec.decoding,
+        }
+    )
 
 
 class AnalysisSourceArtifacts(AuthorityModel):
@@ -78,6 +118,12 @@ class AnalysisSourceArtifacts(AuthorityModel):
     graded_rows: ArtifactRef
     row_validation: ArtifactRef
     apparatus_smoke: ArtifactRef
+    apparatus_smoke_prompt: ArtifactRef
+    apparatus_smoke_gold: ArtifactRef
+    apparatus_smoke_registry: ArtifactRef
+    apparatus_smoke_ledger: ArtifactRef
+    apparatus_smoke_raw_trajectories: tuple[ArtifactRef, ArtifactRef, ArtifactRef, ArtifactRef]
+    apparatus_smoke_terminal_outcomes: tuple[ArtifactRef, ArtifactRef, ArtifactRef, ArtifactRef]
     replay: ArtifactRef
     health: ArtifactRef
     u8_lineage: ArtifactRef
@@ -99,6 +145,12 @@ class AnalysisSourceArtifacts(AuthorityModel):
             self.graded_rows,
             self.row_validation,
             self.apparatus_smoke,
+            self.apparatus_smoke_prompt,
+            self.apparatus_smoke_gold,
+            self.apparatus_smoke_registry,
+            self.apparatus_smoke_ledger,
+            *self.apparatus_smoke_raw_trajectories,
+            *self.apparatus_smoke_terminal_outcomes,
             self.replay,
             self.health,
             self.u8_lineage,
@@ -307,9 +359,15 @@ def _derive_receipt(controller, decision) -> ClaimEligibilityReceipt:
         declared = analyzer.sources.ordered()
     except ValueError as exc:
         raise AdmissionDeniedError("analyzer result omits the exact spec or schedule") from exc
-    expected_keys = {_artifact_key(analyzer_ref), *(_artifact_key(ref) for ref in declared)}
+    expected_sequence = (analyzer_ref, *declared)
+    expected_keys = {_artifact_key(ref) for ref in expected_sequence}
     actual_keys = {_artifact_key(ref) for ref in request.input_artifacts}
-    if len(expected_keys) != 11 or actual_keys != expected_keys:
+    if (
+        len(expected_keys) != len(expected_sequence)
+        or len({ref.uri for ref in expected_sequence}) != len(expected_sequence)
+        or len(actual_keys) != len(request.input_artifacts)
+        or actual_keys != expected_keys
+    ):
         raise AdmissionDeniedError(
             "analysis admission inputs differ from the analyzer's exact evidence closure"
         )
@@ -334,10 +392,20 @@ def _derive_receipt(controller, decision) -> ClaimEligibilityReceipt:
         ExecutionEnvironmentClosure,
         "execution environment",
     )
-    smoke_receipt = _parse_canonical(
+    smoke_authority = _parse_canonical(
         payloads[_artifact_key(analyzer.sources.apparatus_smoke)],
-        ApparatusSmokePassEvidence,
-        "apparatus-smoke receipt",
+        ApparatusSmokeExecutionAuthority,
+        "apparatus-smoke execution authority",
+    )
+    smoke_registry = _parse_canonical(
+        payloads[_artifact_key(analyzer.sources.apparatus_smoke_registry)],
+        ExperimentAttemptRegistry,
+        "apparatus-smoke attempt registry",
+    )
+    smoke_ledger = _parse_canonical(
+        payloads[_artifact_key(analyzer.sources.apparatus_smoke_ledger)],
+        RunLedger,
+        "apparatus-smoke run ledger",
     )
     support = {}
     for kind, ref in (
@@ -377,13 +445,87 @@ def _derive_receipt(controller, decision) -> ClaimEligibilityReceipt:
     ):
         raise AdmissionDeniedError("analysis evidence differs in run or experiment identity")
     if (
-        smoke_receipt.experiment_id != execution_receipt.experiment_id
-        or smoke_receipt.experiment_spec_hash != spec_hash
-        or smoke_receipt.execution_environment_sha256 != execution_environment.closure_sha256
+        smoke_authority.experiment_id != execution_receipt.experiment_id
+        or smoke_authority.experiment_spec_hash != spec_hash
+        or smoke_authority.execution_environment_sha256 != execution_environment.closure_sha256
     ):
         raise AdmissionDeniedError("apparatus smoke differs from the confirmatory experiment")
-    if smoke_receipt.completed_at >= decision.issued_at:
-        raise AdmissionDeniedError("apparatus smoke did not predate confirmatory analysis")
+    if (
+        smoke_authority.instance_id != spec.stages.apparatus_smoke_instance_id
+        or smoke_authority.instance_id not in spec.population.answerable_holdout_instance_ids
+        or smoke_authority.instance_id in spec.population.answerable_instance_ids
+        or smoke_authority.instance_id in spec.population.ambiguity_twin_instance_ids
+    ):
+        raise AdmissionDeniedError(
+            "apparatus smoke is not the preregistered holdout outside the 37-row inventory"
+        )
+    if (
+        smoke_authority.prompt_authority != analyzer.sources.apparatus_smoke_prompt
+        or smoke_authority.gold_authority != analyzer.sources.apparatus_smoke_gold
+    ):
+        raise AdmissionDeniedError("apparatus smoke prompt or gold authority was substituted")
+    prompt_pin = spec.stages.apparatus_smoke_prompt_authority
+    gold_pin = spec.stages.apparatus_smoke_gold_authority
+    if (
+        smoke_authority.prompt_authority.uri,
+        smoke_authority.prompt_authority.sha256,
+        smoke_authority.prompt_authority.size_bytes,
+    ) != (prompt_pin.path, prompt_pin.sha256, prompt_pin.size_bytes) or (
+        smoke_authority.gold_authority.uri,
+        smoke_authority.gold_authority.sha256,
+        smoke_authority.gold_authority.size_bytes,
+    ) != (gold_pin.path, gold_pin.sha256, gold_pin.size_bytes):
+        raise AdmissionDeniedError(
+            "apparatus smoke prompt or gold bytes differ from preregistered authority"
+        )
+    expected_decoding_sha256 = sha256_digest(spec.decoding)
+    if any(
+        item.request_envelope_sha256 != apparatus_smoke_request_envelope_sha256(spec, item.cell_id)
+        or item.decoding_config_sha256 != expected_decoding_sha256
+        for item in smoke_authority.expected_requests
+    ):
+        raise AdmissionDeniedError(
+            "apparatus smoke requests were not compiled from the preregistered holdout prompt"
+        )
+    try:
+        smoke_execution = validate_round6_execution(
+            smoke_registry,
+            (smoke_ledger,),
+            smoke_authority.expected_requests,
+        )
+    except (Round6ExecutionError, ValueError) as exc:
+        raise AdmissionDeniedError(
+            "apparatus smoke could not be recomputed from its durable execution ledger"
+        ) from exc
+    smoke_outcomes = tuple(
+        event.payload
+        for event in smoke_ledger.events
+        if isinstance(event.payload, OutcomeBoundEvent)
+    )
+    if (
+        smoke_execution.experiment_id != execution_receipt.experiment_id
+        or smoke_execution.experiment_spec_sha256 != spec_hash
+        or smoke_execution.execution_environment_sha256 != execution_environment.closure_sha256
+        or not smoke_execution.execution_complete
+        or smoke_execution.terminal_status != "success"
+        or smoke_execution.persisted_row_count != 4
+        or tuple(item.raw_trajectory_artifact for item in smoke_outcomes)
+        != analyzer.sources.apparatus_smoke_raw_trajectories
+        or tuple(item.terminal_outcome_artifact for item in smoke_outcomes)
+        != analyzer.sources.apparatus_smoke_terminal_outcomes
+        or smoke_ledger.terminal.total_spend_cents > spec.stages.apparatus_smoke_cap_cents
+    ):
+        raise AdmissionDeniedError(
+            "apparatus smoke rows, raw outcomes, or cost differ from the four-cell contract"
+        )
+    if not (
+        smoke_execution.terminal_ended_at
+        < execution_receipt.attempt_history_started_at
+        < execution_receipt.first_request_dispatched_at
+    ):
+        raise AdmissionDeniedError(
+            "apparatus smoke did not terminate before confirmatory run start and first dispatch"
+        )
     for kind in ("replay", "health"):
         if support[kind].subject_sha256 != analyzer.sources.graded_rows.sha256:
             raise AdmissionDeniedError(f"{kind} receipt targets different graded rows")
@@ -492,7 +634,7 @@ def artifact_ref_for_path(root: Path, path: Path, payload: bytes) -> ArtifactRef
 __all__ = [
     "AnalysisEvidenceArtifacts",
     "AnalysisSourceArtifacts",
-    "ApparatusSmokePassEvidence",
+    "ApparatusSmokeExecutionAuthority",
     "ClaimEligibilityReceipt",
     "LicensedAnalysisEnvelope",
     "QualifiedPassEvidence",

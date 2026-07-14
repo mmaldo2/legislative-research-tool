@@ -65,6 +65,8 @@ def reachable_u7_refs(root_path: Path, store: LocalAuthorityStore) -> tuple[Arti
             manifest.profile,
             manifest.prereg,
             manifest.schedule,
+            manifest.apparatus_smoke_prompt,
+            manifest.apparatus_smoke_gold,
             manifest.compiled_plan,
             manifest.claim_mapping,
             manifest.mutation_report,
@@ -162,6 +164,8 @@ def verify_u7_evidence_root(
     profile_bytes = store.get_bytes(manifest.profile)
     prereg_bytes = store.get_bytes(manifest.prereg)
     schedule_bytes = store.get_bytes(manifest.schedule)
+    smoke_prompt_bytes = store.get_bytes(manifest.apparatus_smoke_prompt)
+    smoke_gold_bytes = store.get_bytes(manifest.apparatus_smoke_gold)
     if spec_bytes != git_show(repo, manifest.spec_commit_sha, manifest.spec_path):
         raise U7VerificationError("U7 spec differs from its governing commit")
     if profile_bytes != git_show(repo, manifest.profile_commit_sha, manifest.profile_path):
@@ -171,6 +175,14 @@ def verify_u7_evidence_root(
         raise U7VerificationError("U7 preregistration differs from its governing commit")
     if schedule_bytes != git_show(repo, manifest.spec_commit_sha, manifest.schedule_path):
         raise U7VerificationError("U7 schedule differs from its governing commit")
+    if smoke_prompt_bytes != git_show(
+        repo, manifest.spec_commit_sha, manifest.apparatus_smoke_prompt_path
+    ):
+        raise U7VerificationError("U7 apparatus-smoke prompt differs from its governing commit")
+    if smoke_gold_bytes != git_show(
+        repo, manifest.spec_commit_sha, manifest.apparatus_smoke_gold_path
+    ):
+        raise U7VerificationError("U7 apparatus-smoke gold differs from its governing commit")
     current_spec = (repo / manifest.spec_path).read_bytes()
     current_profile = (repo / manifest.profile_path).read_bytes()
     if current_spec != spec_bytes:
@@ -181,6 +193,14 @@ def verify_u7_evidence_root(
         raise U7VerificationError("U7 runtime preregistration differs from its governing commit")
     if (repo / manifest.schedule_path).read_bytes() != schedule_bytes:
         raise U7VerificationError("U7 runtime schedule differs from its governing commit")
+    if (repo / manifest.apparatus_smoke_prompt_path).read_bytes() != smoke_prompt_bytes:
+        raise U7VerificationError(
+            "U7 runtime apparatus-smoke prompt differs from its governing commit"
+        )
+    if (repo / manifest.apparatus_smoke_gold_path).read_bytes() != smoke_gold_bytes:
+        raise U7VerificationError(
+            "U7 runtime apparatus-smoke gold differs from its governing commit"
+        )
     from .experiment_spec import ClaimLicense, CompiledExecutionPlan, Round6ExperimentSpec
 
     spec = Round6ExperimentSpec.model_validate_json(spec_bytes)
@@ -201,6 +221,16 @@ def verify_u7_evidence_root(
         or profile.prereg_file_sha256 != sha256_bytes(prereg_bytes)
         or profile.schedule_path != manifest.schedule_path
         or profile.schedule_file_sha256 != sha256_bytes(schedule_bytes)
+        or profile.apparatus_smoke_prompt_path != manifest.apparatus_smoke_prompt_path
+        or profile.apparatus_smoke_prompt_file_sha256 != sha256_bytes(smoke_prompt_bytes)
+        or profile.apparatus_smoke_gold_path != manifest.apparatus_smoke_gold_path
+        or profile.apparatus_smoke_gold_file_sha256 != sha256_bytes(smoke_gold_bytes)
+        or spec.stages.apparatus_smoke_prompt_authority.path != manifest.apparatus_smoke_prompt_path
+        or spec.stages.apparatus_smoke_prompt_authority.sha256 != sha256_bytes(smoke_prompt_bytes)
+        or spec.stages.apparatus_smoke_prompt_authority.size_bytes != len(smoke_prompt_bytes)
+        or spec.stages.apparatus_smoke_gold_authority.path != manifest.apparatus_smoke_gold_path
+        or spec.stages.apparatus_smoke_gold_authority.sha256 != sha256_bytes(smoke_gold_bytes)
+        or spec.stages.apparatus_smoke_gold_authority.size_bytes != len(smoke_gold_bytes)
         or compiled.experiment_spec_sha256 != spec.digest()
         or compiled.blockers != tuple(sorted(U7_BLOCKERS))
         or compiled.runnable

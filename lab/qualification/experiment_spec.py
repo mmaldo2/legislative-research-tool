@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import platform
 import re
 import subprocess
 import sys
@@ -25,6 +24,8 @@ from .models import ArtifactRef, AuthorityModel, validate_utc_timestamp
 
 U8_BLOCKER = "external_adapter_lineage_completeness_unverified"
 U9_BLOCKER = "independent_reviewer_approvals_missing"
+EXTERNAL_RUNTIME_ATTESTATION_BLOCKER = "external_runtime_attestation_unverified"
+INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER = "installed_environment_lock_match_unverified"
 PROHIBITED_FAILED_ADAPTER = "r5sft0-ep2"
 BASE_MODEL_ID = "Qwen/Qwen3.5-4B"
 ROUND6_PAIRWISE_RETRY_HASH = "921c6af5cdf49e50903cc35757428f45220d607ee7757a57c5fa06deb905fa17"
@@ -34,8 +35,9 @@ ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH = (
 ROUND6_CLAIM_ID = "pairwise2-adapter-lift-v1"
 ROUND6_ANALYSIS_ID = "primary-d-vs-b"
 ROUND6_CLAIM_TEXT = (
-    "On the frozen pairwise2 population, the named adapter improved the instance-majority "
-    "all-pass rate by at least 0.15 versus the matched base arm."
+    "On the frozen pairwise2 population, the named adapter had an observed "
+    "instance-majority all-pass rate at least 0.15 higher than the matched base arm, "
+    "with one-sided exact McNemar evidence against no improvement."
 )
 ROUND6_INFERENCE_POPULATION = (
     "30 frozen construction-heldout, entity-exposed pairwise2 answerable instances under "
@@ -91,6 +93,17 @@ ROUND6_RUNTIME_DEPENDENCY_PATHS = tuple(
             "lab/qualification/round6_analysis.py",
             "lab/qualification/round6_execution.py",
             "lab/qualification/store.py",
+        )
+    )
+)
+ROUND6_HARNESS_APPARATUS_PATHS = tuple(
+    sorted(
+        (
+            "lab/harness.py",
+            "lab/harness_frame.py",
+            "lab/harness_mechanisms.py",
+            "lab/solvers.py",
+            "lab/trace.py",
         )
     )
 )
@@ -175,6 +188,16 @@ class RuntimeDependencyContract(AuthorityModel):
         if self.dependency_set_sha256 != sha256_digest(self.dependencies):
             raise ValueError("runtime dependency-set digest differs from exact pinned files")
         return self
+
+    def harness_apparatus_digest(self) -> str:
+        components = tuple(
+            pin.model_dump(mode="json")
+            for pin in self.dependencies
+            if pin.path in ROUND6_HARNESS_APPARATUS_PATHS
+        )
+        if tuple(component["path"] for component in components) != ROUND6_HARNESS_APPARATUS_PATHS:
+            raise ValueError("harness apparatus dependency population is incomplete")
+        return sha256_digest(components)
 
 
 class PopulationContract(AuthorityModel):
@@ -513,10 +536,10 @@ class DecodingContract(AuthorityModel):
 
 
 class StageContract(AuthorityModel):
-    historical_r5gate1_offline_recertification_required: Literal[True] = True
-    historical_r5gate1_statistical_weight: Literal[0] = 0
     apparatus_smoke_required_before_confirmatory: Literal[True] = True
     apparatus_smoke_instance_id: str = Field(min_length=1)
+    apparatus_smoke_prompt_authority: IdentityPin
+    apparatus_smoke_gold_authority: IdentityPin
     apparatus_smoke_cells: tuple[Literal["A"], Literal["B"], Literal["C"], Literal["D"]] = (
         "A",
         "B",
@@ -578,6 +601,13 @@ class Round6ExperimentSpec(AuthorityModel):
         surfaces = [cell.tool_surface.model_dump(mode="json") for cell in self.cells]
         if any(surface != surfaces[0] for surface in surfaces[1:]):
             raise ValueError("all cells must share an identical product tool surface and apparatus")
+        expected_apparatus = self.runtime_dependencies.harness_apparatus_digest()
+        if any(
+            cell.tool_surface.harness_apparatus_sha256 != expected_apparatus for cell in self.cells
+        ):
+            raise ValueError(
+                "harness apparatus identity must derive from the exact pinned component tuple"
+            )
 
         expected_contrasts = (
             (
@@ -724,6 +754,12 @@ class CompiledExecutionPlan(AuthorityModel):
     def _blocked_until_later_units(self) -> CompiledExecutionPlan:
         if U9_BLOCKER not in self.blockers:
             raise ValueError("U7 plans must preserve the U9 independent-approval blocker")
+        required_measurement_blockers = {
+            EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
+            INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
+        }
+        if not required_measurement_blockers.issubset(self.blockers):
+            raise ValueError("U7 plans must preserve unresolved measurement-authority blockers")
         if tuple(sorted(set(self.blockers))) != self.blockers:
             raise ValueError("plan blockers must be sorted and unique")
         return self
@@ -785,13 +821,19 @@ class AuthenticatedSpecAuthority(AuthorityModel):
 
 
 class ExternalRuntimeBinding(AuthorityModel):
-    """Content-addressed evidence for a value that Git alone cannot establish."""
+    """Unverified external-runtime claim; never authority by construction alone.
+
+    A hash-shaped identity and a nonempty artifact reference only describe evidence a future
+    verifier must inspect.  U7 intentionally has no promotion trust root or evidence-byte
+    verifier, so this model cannot clear the external-runtime attestation blocker.
+    """
 
     kind: Literal["base_model_weights", "backend_service", "database_schema"]
     logical_id: str = Field(min_length=1)
     immutable_identity_sha256: str
     evidence: ArtifactRef
     observed_at: str
+    authority_status: Literal["unverified_claim"] = "unverified_claim"
 
     _observed_time = field_validator("observed_at")(validate_utc_timestamp)
 
@@ -808,7 +850,7 @@ class ExternalRuntimeBinding(AuthorityModel):
 
 
 class ExecutionEnvironmentClosure(AuthorityModel):
-    """Trusted launch-time closure carried unchanged through execution and analysis."""
+    """Closure-shaped record; U7 cannot promote one to execution authority."""
 
     schema_version: Literal["round6-execution-environment/u7r2"] = (
         "round6-execution-environment/u7r2"
@@ -1092,7 +1134,12 @@ def resolve_execution_environment(
     backend_service: ExternalRuntimeBinding,
     database_schema: ExternalRuntimeBinding,
 ) -> ExecutionEnvironmentClosure:
-    """Derive the launch closure from Git/runtime state plus content-addressed external proofs."""
+    """Check local closure inputs, then fail closed pending promoted runtime verification.
+
+    ExternalRuntimeBinding values are deliberately treated as claims.  A successor may return
+    an ExecutionEnvironmentClosure only after it verifies the referenced evidence bytes against
+    a preregistered promotion trust root and verifies the installed environment against uv.lock.
+    """
 
     repo = repo.resolve()
     runtime = spec.runtime_dependencies
@@ -1142,10 +1189,26 @@ def resolve_execution_environment(
             check=True,
             capture_output=True,
         )
+        subprocess.run(
+            [
+                "git",
+                "diff",
+                "--quiet",
+                runtime.implementation_commit_sha,
+                "HEAD",
+                "--",
+                *ROUND6_RUNTIME_DEPENDENCY_PATHS,
+            ],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
     except (OSError, subprocess.CalledProcessError) as exc:
         raise ValueError("execution repository or load-bearing checkout is not frozen") from exc
     if implementation_tree != runtime.implementation_tree_sha:
         raise ValueError("runtime implementation tree differs from the experiment contract")
+    if sys.version_info < (3, 12):  # noqa: UP036 - runtime closure rechecks the contract
+        raise ValueError("execution Python does not satisfy the frozen >=3.12 requirement")
     if authority.experiment_spec_semantic_sha256 != spec.digest():
         raise ValueError("execution environment uses a substituted spec authority")
     for pin in runtime.dependencies:
@@ -1159,10 +1222,7 @@ def resolve_execution_environment(
             (repo / pin.path).stat()
         except (OSError, subprocess.CalledProcessError) as exc:
             raise ValueError(f"cannot authenticate runtime dependency {pin.path}") from exc
-        if (
-            len(committed) != pin.size_bytes
-            or sha256_bytes(committed) != pin.sha256
-        ):
+        if len(committed) != pin.size_bytes or sha256_bytes(committed) != pin.sha256:
             raise ValueError(f"runtime dependency {pin.path} moved after preregistration")
     expected_source = spec.population.dataset_snapshot
     if (
@@ -1182,27 +1242,12 @@ def resolve_execution_environment(
     observed = (base_model.observed_at, backend_service.observed_at, database_schema.observed_at)
     if any(item > verified_at for item in observed):
         raise ValueError("external runtime evidence postdates environment verification")
-    base = {
-        "schema_version": "round6-execution-environment/u7r2",
-        "experiment_spec_sha256": spec.digest(),
-        "governing_spec_commit_sha": authority.governing_spec_commit_sha,
-        "governing_repository_tree_sha": authority.repository_tree_sha,
-        "executing_head_sha": head,
-        "executing_tree_sha": tree,
-        "implementation_commit_sha": runtime.implementation_commit_sha,
-        "runtime_dependency_set_sha256": runtime.dependency_set_sha256,
-        "python_runtime": (
-            f"{platform.python_implementation()}-{platform.python_version()}|"
-            f"{sys.platform}|{platform.machine()}"
-        ),
-        "source_snapshot": source_snapshot,
-        "base_model": base_model,
-        "backend_service": backend_service,
-        "database_schema": database_schema,
-        "adapter_binding_sha256": sha256_digest(adapter_binding.model_dump(mode="json")),
-        "verified_at": verified_at,
-    }
-    return ExecutionEnvironmentClosure(**base, closure_sha256=sha256_digest(base))
+    del head, tree, verified_at
+    raise ValueError(
+        f"{EXTERNAL_RUNTIME_ATTESTATION_BLOCKER}; "
+        f"{INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER}: U7 has no verifier-checked evidence "
+        "bytes, promotion trust root, or installed-package/uv.lock attestation"
+    )
 
 
 def load_frozen_confirmatory_instances(spec: Round6ExperimentSpec, prompt_inventory_payload: bytes):
@@ -1268,6 +1313,16 @@ def compile_request_envelopes(
     execution_environment: ExecutionEnvironmentClosure,
 ) -> tuple[RequestEnvelopeIdentity, ...]:
     """Compile every concrete request identity before the first provider interaction."""
+
+    unresolved = {
+        EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
+        INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
+    }.intersection(compiled_plan.blockers)
+    if unresolved:
+        raise ValueError(
+            "request envelopes cannot be promoted from unresolved measurement authority: "
+            + ", ".join(sorted(unresolved))
+        )
 
     if compiled_plan.experiment_spec_sha256 != spec.digest():
         raise ValueError("compiled plan and request-envelope spec differ")
@@ -1498,7 +1553,11 @@ def compile_round6_plan(
     if adapter_binding is not None and adapter_binding.base_model_id != base_model_id:
         raise ValueError("adapter substitution: candidate and control do not share the base model")
 
-    blockers = [U9_BLOCKER]
+    blockers = [
+        EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
+        INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
+        U9_BLOCKER,
+    ]
     if adapter_binding is None:
         blockers.append(U8_BLOCKER)
     candidate_identity = (

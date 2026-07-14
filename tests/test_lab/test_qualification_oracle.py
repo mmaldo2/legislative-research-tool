@@ -398,9 +398,14 @@ async def test_lab_executor_traverses_real_production_handlers_and_submission_se
         "[D-CA-29] and Rep. Neguse, Joe [D-CO-2] vote yea or nay (shared_events), and on "
         "how many of those did they vote the same way (agreements)?"
     )
-    async with async_session_factory() as db, db.begin():
-        await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-        result = await run_pairwise_oracle(_input(prompt), LabPublicExecutor(db=db, harness=None))
+    try:
+        async with async_session_factory() as db, db.begin():
+            await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            result = await run_pairwise_oracle(
+                _input(prompt), LabPublicExecutor(db=db, harness=None)
+            )
+    except OSError as exc:
+        pytest.skip(f"Postgres unreachable: {exc}")
 
     assert result.outcome == "answered"
     assert result.answer == {"agreements": 1129, "shared_events": 1163}

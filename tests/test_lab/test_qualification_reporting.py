@@ -39,22 +39,39 @@ from lab.qualification.experiment_spec import (
 from lab.qualification.models import ArtifactRef, ExecutionMode
 from lab.qualification.reporting import (
     AnalysisSourceArtifacts,
-    ApparatusSmokePassEvidence,
+    ApparatusSmokeExecutionAuthority,
     ClaimEligibilityReceipt,
     QualifiedPassEvidence,
     Round6AnalyzerResult,
+    apparatus_smoke_request_envelope_sha256,
     artifact_ref_for_path,
     canonical_authority_bytes,
     issue_claim_eligibility_receipt,
     verify_claim_eligibility_receipt,
 )
-from lab.qualification.round6_execution import ExecutionValidationReceipt
+from lab.qualification.round6_execution import (
+    ExecutionValidationReceipt,
+    ExpectedRequestEnvelope,
+    ExperimentAttemptRegistry,
+    ExperimentRegistryStart,
+    OutcomeBoundEvent,
+    RequestStartedEvent,
+    RunLedger,
+    RunStart,
+    RunTerminalEvent,
+    TransportAttemptEvent,
+    expected_request_set_sha256,
+    make_attempt_record,
+    make_ledger_event,
+)
 
 RUN_ID = "r6-qualified"
 SPEC = "a" * 64
 ANALYSIS_DIGEST = "c" * 64
 EXPERIMENT_ID = "round6-pairwise2"
 _UNSET = object()
+SMOKE_PROMPT_PAYLOAD = b'{"instance_id":"holdout-00","prompt":"exact smoke prompt"}\n'
+SMOKE_GOLD_PAYLOAD = b'{"instance_id":"holdout-00","gold":{"answer":"exact"}}\n'
 
 
 def _runtime_contract() -> RuntimeDependencyContract:
@@ -177,6 +194,7 @@ def _contrasts():
 def _spec_and_schedule():
     protocol = CounterbalancedScheduleProtocol()
     schedule_payload = canonical_authority_bytes(protocol)
+    runtime_contract = _runtime_contract()
 
     def pin(name, digest, size=1):
         return IdentityPin(path=name, sha256=digest, size_bytes=size)
@@ -184,7 +202,7 @@ def _spec_and_schedule():
     surface = ToolSurfaceContract(
         tool_schema_sha256="a" * 64,
         observation_encoding_sha256="b" * 64,
-        harness_apparatus_sha256="c" * 64,
+        harness_apparatus_sha256=runtime_contract.harness_apparatus_digest(),
         tool_implementation_sha256="d" * 64,
         tool_executor_sha256="e" * 64,
         max_turns=8,
@@ -230,9 +248,21 @@ def _spec_and_schedule():
                 ExposureAxisPolicy(axis=axis, policy=policy) for axis, policy in axes
             )
         ),
-        runtime_dependencies=_runtime_contract(),
+        runtime_dependencies=runtime_contract,
         decoding=DecodingContract(stop_sequences_sha256="f" * 64),
-        stages=StageContract(apparatus_smoke_instance_id="holdout-00"),
+        stages=StageContract(
+            apparatus_smoke_instance_id="holdout-00",
+            apparatus_smoke_prompt_authority=pin(
+                "smoke-prompt.json",
+                sha256_bytes(SMOKE_PROMPT_PAYLOAD),
+                len(SMOKE_PROMPT_PAYLOAD),
+            ),
+            apparatus_smoke_gold_authority=pin(
+                "smoke-gold.json",
+                sha256_bytes(SMOKE_GOLD_PAYLOAD),
+                len(SMOKE_GOLD_PAYLOAD),
+            ),
+        ),
         randomization=RandomizationContract(
             seed=protocol.seed,
             schedule=pin("schedule.json", sha256_bytes(schedule_payload), len(schedule_payload)),
@@ -252,6 +282,189 @@ def _write_model(root, name, model):
     payload = canonical_authority_bytes(model)
     path.write_bytes(payload)
     return path, artifact_ref_for_path(root, path, payload)
+
+
+def _cas_ref(seed: str) -> ArtifactRef:
+    digest = sha256_bytes(seed.encode())
+    return ArtifactRef(uri=f"cas://sha256/{digest}", sha256=digest, size_bytes=1)
+
+
+def _smoke_authorities(root, spec, environment, *, authority_updates=None):
+    prompt_path = root / "smoke-prompt.json"
+    prompt_path.write_bytes(SMOKE_PROMPT_PAYLOAD)
+    prompt_ref = artifact_ref_for_path(root, prompt_path, SMOKE_PROMPT_PAYLOAD)
+    gold_path = root / "smoke-gold.json"
+    gold_path.write_bytes(SMOKE_GOLD_PAYLOAD)
+    gold_ref = artifact_ref_for_path(root, gold_path, SMOKE_GOLD_PAYLOAD)
+
+    decoding_sha256 = sha256_digest(spec.decoding)
+    expected = tuple(
+        ExpectedRequestEnvelope(
+            schedule_position=position,
+            cell_id=cell_id,
+            request_envelope_sha256=apparatus_smoke_request_envelope_sha256(spec, cell_id),
+            decoding_config_sha256=decoding_sha256,
+            request_nonce_sha256=sha256_bytes(f"smoke-nonce-{cell_id}".encode()),
+        )
+        for position, cell_id in enumerate(("A", "B", "C", "D"))
+    )
+    registry_start = ExperimentRegistryStart(
+        experiment_id=EXPERIMENT_ID,
+        experiment_spec_sha256=spec.digest(),
+        execution_environment_sha256=environment.closure_sha256,
+        created_at="2026-07-13T11:57:00Z",
+        expected_request_count=4,
+        expected_request_set_sha256=expected_request_set_sha256(expected),
+    )
+    authority_refs = tuple(
+        {"name": name, "artifact": _cas_ref(f"smoke-start-{name}")}
+        for name in (
+            "adapter_binding",
+            "admission_decision",
+            "compiled_plan",
+            "experiment_spec",
+            "execution_environment",
+            "grader",
+            "grounding",
+            "health",
+            "replay",
+            "schedule",
+        )
+    )
+    start = RunStart(
+        run_id="r6-apparatus-smoke",
+        experiment_id=EXPERIMENT_ID,
+        experiment_spec_sha256=spec.digest(),
+        execution_environment_sha256=environment.closure_sha256,
+        registry_start_sha256=registry_start.digest(),
+        created_at="2026-07-13T11:57:01Z",
+        expected_request_count=4,
+        expected_request_set_sha256=expected_request_set_sha256(expected),
+        authority_refs=authority_refs,
+    )
+    events = []
+    previous = start.digest()
+
+    def add(payload):
+        nonlocal previous
+        event = make_ledger_event(len(events), previous, payload)
+        events.append(event)
+        previous = event.event_sha256
+
+    raw_paths = []
+    raw_refs = []
+    outcome_paths = []
+    outcome_refs = []
+    for item in expected:
+        second = 2 + item.schedule_position * 10
+        provider_request_id = f"smoke-provider-{item.cell_id}"
+        add(
+            RequestStartedEvent(
+                schedule_position=item.schedule_position,
+                actual_provider="thinking-machines-tinker",
+                provider_request_id=provider_request_id,
+                conversation_id=f"smoke-conversation-{item.cell_id}",
+                request_envelope_sha256=item.request_envelope_sha256,
+                decoding_config_sha256=item.decoding_config_sha256,
+                request_nonce_sha256=item.request_nonce_sha256,
+                local_dispatched_at=f"2026-07-13T11:57:{second:02d}Z",
+            )
+        )
+        response_ref = _cas_ref(f"smoke-response-{item.cell_id}")
+        add(
+            TransportAttemptEvent(
+                schedule_position=item.schedule_position,
+                attempt_index=0,
+                actual_provider="thinking-machines-tinker",
+                provider_request_id=provider_request_id,
+                local_dispatched_at=f"2026-07-13T11:57:{second:02d}Z",
+                provider_created_at=f"2026-07-13T11:57:{second:02d}Z",
+                local_received_at=f"2026-07-13T11:57:{second + 1:02d}Z",
+                result="response",
+                token_observed=True,
+                partial_completion_observed=False,
+                provider_completion_observed=True,
+                transport_artifact=_cas_ref(f"smoke-transport-{item.cell_id}"),
+                response_artifact=response_ref,
+                spend_cents=10,
+            )
+        )
+        raw_payload = f'{{"cell":"{item.cell_id}","raw_trajectory":"exact"}}\n'.encode()
+        raw_path = root / f"smoke-raw-{item.cell_id}.json"
+        raw_path.write_bytes(raw_payload)
+        raw_ref = artifact_ref_for_path(root, raw_path, raw_payload)
+        raw_paths.append(raw_path)
+        raw_refs.append(raw_ref)
+        outcome_payload = f'{{"cell":"{item.cell_id}","terminal_outcome":"pass"}}\n'.encode()
+        outcome_path = root / f"smoke-outcome-{item.cell_id}.json"
+        outcome_path.write_bytes(outcome_payload)
+        outcome_ref = artifact_ref_for_path(root, outcome_path, outcome_payload)
+        outcome_paths.append(outcome_path)
+        outcome_refs.append(outcome_ref)
+        add(
+            OutcomeBoundEvent(
+                schedule_position=item.schedule_position,
+                provider_request_id=provider_request_id,
+                response_artifact=response_ref,
+                raw_trajectory_artifact=raw_ref,
+                persisted_row_artifact=_cas_ref(f"smoke-row-{item.cell_id}"),
+                terminal_outcome_artifact=outcome_ref,
+                grader_artifact=_cas_ref(f"smoke-grader-{item.cell_id}"),
+                grounding_artifact=_cas_ref(f"smoke-grounding-{item.cell_id}"),
+                replay_artifact=_cas_ref(f"smoke-replay-{item.cell_id}"),
+                model_interaction_artifacts=(_cas_ref(f"smoke-interaction-{item.cell_id}"),),
+                harness_rejection_count=0,
+                accepted_ack_persistence_consistent=True,
+                persisted_row_timestamp=f"2026-07-13T11:57:{second + 2:02d}Z",
+                bound_at=f"2026-07-13T11:57:{second + 2:02d}Z",
+            )
+        )
+    add(
+        RunTerminalEvent(
+            status="success",
+            reason="complete",
+            completed_request_count=4,
+            total_spend_cents=40,
+            incident_ids=(),
+            ended_at="2026-07-13T11:57:45Z",
+        )
+    )
+    ledger = RunLedger(start=start, events=tuple(events), tail_sha256=previous)
+    record = make_attempt_record(0, registry_start.digest(), ledger)
+    registry = ExperimentAttemptRegistry(
+        start=registry_start,
+        attempts=(record,),
+        tail_sha256=record.entry_sha256,
+    )
+    registry_path, registry_ref = _write_model(root, "smoke-registry.json", registry)
+    ledger_path, ledger_ref = _write_model(root, "smoke-ledger.json", ledger)
+    authority_base = {
+        "schema_version": "round6-apparatus-smoke-execution/v2",
+        "experiment_id": EXPERIMENT_ID,
+        "experiment_spec_hash": spec.digest(),
+        "execution_environment_sha256": environment.closure_sha256,
+        "instance_id": spec.stages.apparatus_smoke_instance_id,
+        "prompt_authority": prompt_ref,
+        "gold_authority": gold_ref,
+        "expected_requests": expected,
+        "statistical_weight": 0,
+        "confirmatory_response_reuse_permitted": False,
+    }
+    authority_base.update(authority_updates or {})
+    authority = ApparatusSmokeExecutionAuthority(
+        **authority_base,
+        authority_digest=sha256_digest(authority_base),
+    )
+    authority_path, authority_ref = _write_model(root, "apparatus-smoke.json", authority)
+    return {
+        "authority": (authority_path, authority_ref),
+        "prompt": (prompt_path, prompt_ref),
+        "gold": (gold_path, gold_ref),
+        "registry": (registry_path, registry_ref),
+        "ledger": (ledger_path, ledger_ref),
+        "raw": (tuple(raw_paths), tuple(raw_refs)),
+        "outcomes": (tuple(outcome_paths), tuple(outcome_refs)),
+    }
 
 
 def _analysis_authority(
@@ -303,6 +516,9 @@ def _analysis_authority(
         "registry_sha256": "5" * 64,
         "expected_request_set_sha256": "6" * 64,
         "outcome_set_sha256": "7" * 64,
+        "attempt_history_started_at": "2026-07-13T12:00:00Z",
+        "first_request_dispatched_at": "2026-07-13T12:00:01Z",
+        "terminal_ended_at": "2026-07-13T13:01:00Z",
         "terminal_status": "success",
         "execution_complete": True,
         "persisted_row_count": 444,
@@ -329,24 +545,13 @@ def _analysis_authority(
         "row-validation.json",
         execution,
     )
-    smoke_payload = {
-        "schema_version": "round6-apparatus-smoke-pass/v1",
-        "experiment_id": EXPERIMENT_ID,
-        "smoke_run_id": "r6-apparatus-smoke",
-        "experiment_spec_hash": spec_hash,
-        "execution_environment_sha256": environment.closure_sha256,
-        "completed_at": "2026-07-13T11:59:00Z",
-        "statistical_weight": 0,
-        "confirmatory_response_reuse_permitted": False,
-        "authority_digest": "7" * 64,
-        "passed": True,
-    }
-    smoke_payload.update(smoke_updates or {})
-    smoke_path, smoke_ref = _write_model(
+    smoke = _smoke_authorities(
         tmp_path,
-        "apparatus-smoke.json",
-        ApparatusSmokePassEvidence(**smoke_payload),
+        spec,
+        environment,
+        authority_updates=smoke_updates,
     )
+    smoke_path, smoke_ref = smoke["authority"]
     refs = {}
     paths = {
         "experiment_spec": spec_path,
@@ -355,7 +560,15 @@ def _analysis_authority(
         "graded_rows": graded_path,
         "row_validation": row_path,
         "apparatus_smoke": smoke_path,
+        "apparatus_smoke_prompt": smoke["prompt"][0],
+        "apparatus_smoke_gold": smoke["gold"][0],
+        "apparatus_smoke_registry": smoke["registry"][0],
+        "apparatus_smoke_ledger": smoke["ledger"][0],
     }
+    for index, path in enumerate(smoke["raw"][0]):
+        paths[f"apparatus_smoke_raw_{index}"] = path
+    for index, path in enumerate(smoke["outcomes"][0]):
+        paths[f"apparatus_smoke_outcome_{index}"] = path
     for kind, digest_character in zip(
         ("replay", "health", "u8_lineage", "u9_approval"), "89ab", strict=True
     ):
@@ -384,6 +597,12 @@ def _analysis_authority(
         graded_rows=graded_ref,
         row_validation=row_ref,
         apparatus_smoke=smoke_ref,
+        apparatus_smoke_prompt=smoke["prompt"][1],
+        apparatus_smoke_gold=smoke["gold"][1],
+        apparatus_smoke_registry=smoke["registry"][1],
+        apparatus_smoke_ledger=smoke["ledger"][1],
+        apparatus_smoke_raw_trajectories=smoke["raw"][1],
+        apparatus_smoke_terminal_outcomes=smoke["outcomes"][1],
         replay=refs["replay"],
         health=refs["health"],
         u8_lineage=refs["u8_lineage"],
@@ -591,25 +810,22 @@ def test_missing_or_mismatched_apparatus_smoke_must_fire(tmp_path, monkeypatch):
         )
 
 
-def test_smoke_must_be_zero_weight_and_predate_analysis(tmp_path, monkeypatch):
+def test_smoke_must_be_zero_weight_and_precede_confirmatory_dispatch(tmp_path, monkeypatch):
     with pytest.raises(ValidationError, match="statistical_weight"):
-        ApparatusSmokePassEvidence(
-            schema_version="round6-apparatus-smoke-pass/v1",
-            experiment_id=EXPERIMENT_ID,
-            smoke_run_id="smoke",
-            experiment_spec_hash=SPEC,
-            execution_environment_sha256="e" * 64,
-            completed_at="2026-07-13T11:59:00Z",
-            statistical_weight=1,
-            authority_digest="7" * 64,
-            passed=True,
+        _analysis_authority(
+            tmp_path / "weighted",
+            monkeypatch,
+            smoke_updates={"statistical_weight": 1},
         )
     controller, decision, _paths, _calls = _analysis_authority(
         tmp_path,
         monkeypatch,
-        smoke_updates={"completed_at": "2026-07-13T14:00:00Z"},
+        receipt_changes={
+            "attempt_history_started_at": "2026-07-13T11:57:40Z",
+            "first_request_dispatched_at": "2026-07-13T11:57:50Z",
+        },
     )
-    with pytest.raises(AdmissionDeniedError, match="predate confirmatory analysis"):
+    with pytest.raises(AdmissionDeniedError, match="before confirmatory run start"):
         issue_claim_eligibility_receipt(
             admission_controller=controller, admission_decision=decision
         )

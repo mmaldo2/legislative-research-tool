@@ -746,6 +746,9 @@ class ExecutionValidationReceipt(AuthorityModel):
     registry_sha256: str
     expected_request_set_sha256: str
     outcome_set_sha256: str
+    attempt_history_started_at: str
+    first_request_dispatched_at: str
+    terminal_ended_at: str
     terminal_status: Literal["success", "aborted"]
     execution_complete: bool
     persisted_row_count: int = Field(ge=0)
@@ -784,6 +787,10 @@ class ExecutionValidationReceipt(AuthorityModel):
     def _optional_row_times(cls, value: str | None) -> str | None:
         return None if value is None else validate_utc_timestamp(value)
 
+    _attempt_history_time = field_validator("attempt_history_started_at")(validate_utc_timestamp)
+    _first_dispatch_time = field_validator("first_request_dispatched_at")(validate_utc_timestamp)
+    _terminal_time = field_validator("terminal_ended_at")(validate_utc_timestamp)
+
     def compute_digest(self) -> str:
         return sha256_digest(self.model_dump(mode="json", exclude={"receipt_sha256"}))
 
@@ -810,6 +817,14 @@ class ExecutionValidationReceipt(AuthorityModel):
             raise ValueError("persisted-row boundaries are reversed")
         if self.execution_complete and self.persisted_row_count == 0:
             raise ValueError("complete execution must bind persisted rows")
+        if not (
+            self.attempt_history_started_at
+            < self.first_request_dispatched_at
+            <= self.terminal_ended_at
+        ):
+            raise ValueError(
+                "execution receipt start, first-dispatch, and terminal times are not ordered"
+            )
         return self
 
 
@@ -1084,6 +1099,14 @@ def validate_round6_execution(
         previous_ledger = ledger
 
     final = ledgers[-1]
+    request_starts = tuple(
+        event.payload
+        for ledger in ledgers
+        for event in ledger.events
+        if isinstance(event.payload, RequestStartedEvent)
+    )
+    if not request_starts:
+        raise Round6ExecutionError("attempt history contains no request dispatch")
     first_row = persisted_rows[0] if persisted_rows else None
     last_row = persisted_rows[-1] if persisted_rows else None
     outcome_set = tuple(
@@ -1112,6 +1135,9 @@ def validate_round6_execution(
         "registry_sha256": registry.digest(),
         "expected_request_set_sha256": expected_hash,
         "outcome_set_sha256": sha256_digest(outcome_set),
+        "attempt_history_started_at": ledgers[0].start.created_at,
+        "first_request_dispatched_at": min(item.local_dispatched_at for item in request_starts),
+        "terminal_ended_at": final.terminal.ended_at,
         "terminal_status": final.terminal.status,
         "execution_complete": final.terminal.status == "success",
         "persisted_row_count": len(persisted_rows),

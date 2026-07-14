@@ -316,14 +316,19 @@ def verify_profile_commit(
 
 
 def build_u6_successor_dependency_inventory(
-    repo: Path, store: LocalAuthorityStore, implementation_commit: str
+    repo: Path,
+    store: LocalAuthorityStore,
+    implementation_commit: str,
+    *,
+    require_current_checkout: bool = True,
 ) -> U6SuccessorDependencyInventory:
     files = []
     for relative in U6_SUCCESSOR_DEPENDENCY_PATHS:
         committed = _git_show(repo, implementation_commit, relative)
-        current = (repo / relative).read_bytes()
-        if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
-            raise U6SuccessorError(f"U6 successor dependency {relative} differs from commit")
+        if require_current_checkout:
+            current = (repo / relative).read_bytes()
+            if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
+                raise U6SuccessorError(f"U6 successor dependency {relative} differs from commit")
         files.append(
             NamedArtifactRef(
                 name=relative,
@@ -338,16 +343,21 @@ def build_u6_successor_dependency_inventory(
 
 
 def verify_u6_successor_dependencies(
-    inventory: U6SuccessorDependencyInventory, store: LocalAuthorityStore, repo: Path
+    inventory: U6SuccessorDependencyInventory,
+    store: LocalAuthorityStore,
+    repo: Path,
+    *,
+    require_current_checkout: bool = True,
 ) -> None:
     for item in inventory.files:
         committed = _git_show(repo, inventory.implementation_commit_sha, item.name)
         adopted = store.get_bytes(item.artifact)
-        current = (repo / item.name).read_bytes()
         if committed != adopted:
             raise U6SuccessorError(f"U6 successor dependency {item.name} is substituted")
-        if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
-            raise U6SuccessorError(f"U6 successor runtime dependency {item.name} differs")
+        if require_current_checkout:
+            current = (repo / item.name).read_bytes()
+            if committed.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
+                raise U6SuccessorError(f"U6 successor runtime dependency {item.name} differs")
 
 
 def _blocker_routes() -> tuple[U6SuccessorBlockerRoute, ...]:
@@ -373,12 +383,16 @@ def build_u6_successor_evidence(
     profile_commit_sha: str,
     u5_root_path: Path,
     u5_bundle_path: Path,
+    require_current_checkout: bool = True,
 ) -> BuiltU6SuccessorEvidence:
     repo = repo.resolve()
     profile, profile_bytes = load_u6_successor_profile(profile_path)
     verify_profile_commit(repo, profile_commit_sha, profile_bytes, profile)
     inventory = build_u6_successor_dependency_inventory(
-        repo, store, profile.implementation_commit_sha
+        repo,
+        store,
+        profile.implementation_commit_sha,
+        require_current_checkout=require_current_checkout,
     )
     inventory_ref = _pretty_artifact(store, inventory)
 

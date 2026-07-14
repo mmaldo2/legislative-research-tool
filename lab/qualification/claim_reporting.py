@@ -42,12 +42,13 @@ def publish_claim(
             *PurePosixPath(analysis_path.as_posix()).parts
         )
     payloads = snapshot_input_artifacts(admission_controller, decision, [analysis_path])
+    analysis_bytes = payloads[analysis_path.resolve()]
     try:
-        analysis = json.loads(payloads[analysis_path.resolve()])
+        analysis = json.loads(analysis_bytes)
     except (OSError, ValueError) as exc:
         raise AdmissionDeniedError("claim input is not a readable JSON analysis artifact") from exc
     try:
-        envelope = LicensedAnalysisEnvelope.model_validate(analysis)
+        envelope = LicensedAnalysisEnvelope.model_validate_json(analysis_bytes)
     except ValueError as exc:
         raise AdmissionDeniedError(
             "claim input lacks positive exact eligibility provenance"

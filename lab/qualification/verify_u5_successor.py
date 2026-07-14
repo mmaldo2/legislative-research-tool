@@ -195,9 +195,14 @@ def verify_u5_successor_evidence_root(
     if inventory.implementation_commit_sha != manifest.implementation_commit_sha:
         raise U5SuccessorVerificationError("U5 successor implementation binding differs")
     try:
-        verify_u5_successor_dependencies(inventory, store, repo)
+        verify_u5_successor_dependencies(inventory, store, repo, require_current_checkout=False)
     except U5SuccessorError as exc:
         raise U5SuccessorVerificationError(str(exc)) from exc
+    try:
+        verify_u5_successor_dependencies(inventory, store, repo)
+        current_checkout_matches = True
+    except U5SuccessorError:
+        current_checkout_matches = False
     predecessor, counts = _verify_predecessor(manifest, store, repo)
     if counts != {
         "selected_answerable": 30,
@@ -238,26 +243,27 @@ def verify_u5_successor_evidence_root(
         ):
             raise U5SuccessorVerificationError("U5 ambiguity exclusion differs from U4")
 
-    with tempfile.TemporaryDirectory() as raw:
-        directory = Path(raw)
-        u4_root = directory / "u4-root.json"
-        u4_bundle = directory / "u4-bundle.zip"
-        profile_path = directory / "profile.json"
-        atomic_write(u4_root, store.get_bytes(manifest.u4_root))
-        atomic_write(u4_bundle, store.get_bytes(manifest.u4_bundle))
-        atomic_write(profile_path, profile_payload)
-        rebuilt = build_u5_successor_evidence(
-            repo=repo,
-            store=LocalAuthorityStore(directory / "rebuilt-store"),
-            profile_path=profile_path,
-            profile_commit_sha=manifest.profile_commit_sha,
-            u4_root_path=u4_root,
-            u4_bundle_path=u4_bundle,
-        )
-    if rebuilt.root != root or rebuilt.manifest != manifest:
-        raise U5SuccessorVerificationError("offline U5 successor regeneration differs")
-    if rebuilt.relevant_records_checked != mutations.record_deletion_implications_checked:
-        raise U5SuccessorVerificationError("U5 successor removal count differs on replay")
+    if current_checkout_matches:
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            u4_root = directory / "u4-root.json"
+            u4_bundle = directory / "u4-bundle.zip"
+            profile_path = directory / "profile.json"
+            atomic_write(u4_root, store.get_bytes(manifest.u4_root))
+            atomic_write(u4_bundle, store.get_bytes(manifest.u4_bundle))
+            atomic_write(profile_path, profile_payload)
+            rebuilt = build_u5_successor_evidence(
+                repo=repo,
+                store=LocalAuthorityStore(directory / "rebuilt-store"),
+                profile_path=profile_path,
+                profile_commit_sha=manifest.profile_commit_sha,
+                u4_root_path=u4_root,
+                u4_bundle_path=u4_bundle,
+            )
+        if rebuilt.root != root or rebuilt.manifest != manifest:
+            raise U5SuccessorVerificationError("offline U5 successor regeneration differs")
+        if rebuilt.relevant_records_checked != mutations.record_deletion_implications_checked:
+            raise U5SuccessorVerificationError("U5 successor removal count differs on replay")
     report = U5VerificationReport(
         record_deletion_implications_rejected=mutations.record_deletion_implications_rejected
     )

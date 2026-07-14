@@ -36,9 +36,15 @@ U6_BUNDLE_PATH = "lab/qualification/portable/phase1_pairwise2_u6r1_draft.zip"
 U6_BUNDLE_SHA256 = "968e688709688ee39c5bfb8903843d1d1631e47bb345c08bbc5cb16e9dc0cf0c"
 U6_BUNDLE_SIZE_BYTES = 58_775_114
 
-U7_BLOCKERS = (
+U6_BLOCKERS = (
     "external_adapter_lineage_completeness_unverified",
     "independent_reviewer_approvals_missing",
+)
+U7_BLOCKERS = (
+    "external_adapter_lineage_completeness_unverified",
+    "external_runtime_attestation_unverified",
+    "independent_reviewer_approvals_missing",
+    "installed_environment_lock_match_unverified",
 )
 U7_SUCCESSOR_SEQUENCE = (
     "complete_u8",
@@ -117,6 +123,7 @@ U7_DEPENDENCY_PATHS = tuple(
             "lab/qualification/reporting.py",
             "lab/qualification/round6_analysis.py",
             "lab/qualification/round6_execution.py",
+            "lab/qualification/side_effect_inventory.py",
             "lab/qualification/store.py",
             "lab/qualification/u7_experiment_contract.py",
             "lab/qualification/verify_u7_experiment_contract.py",
@@ -129,6 +136,7 @@ U7_DEPENDENCY_PATHS = tuple(
             "tests/test_lab/test_qualification_reporting.py",
             "tests/test_lab/test_qualification_round6_analysis.py",
             "tests/test_lab/test_qualification_round6_execution.py",
+            "tests/test_lab/test_qualification_side_effect_inventory.py",
             "tests/test_lab/test_qualification_u7_contract.py",
             "tests/test_lab/test_round6_legacy_runner_gate.py",
             "tests/test_lab/test_round6_manifest_binding.py",
@@ -211,7 +219,7 @@ class U6PredecessorDescriptor(AuthorityModel):
 
     @model_validator(mode="after")
     def _exact_scope(self):
-        if self.blockers != U7_BLOCKERS:
+        if self.blockers != U6_BLOCKERS:
             raise ValueError("U6 predecessor descriptor changed the exact inherited blockers")
         return self
 
@@ -248,6 +256,10 @@ class U7ExperimentProfile(AuthorityModel):
     prereg_file_sha256: str
     schedule_path: str = Field(min_length=1)
     schedule_file_sha256: str
+    apparatus_smoke_prompt_path: str = Field(min_length=1)
+    apparatus_smoke_prompt_file_sha256: str
+    apparatus_smoke_gold_path: str = Field(min_length=1)
+    apparatus_smoke_gold_file_sha256: str
     predecessor_evidence_commit_sha: Literal[U6_EVIDENCE_COMMIT_SHA]
     predecessor_root_sha256: Literal[U6_ROOT_SHA256]
     predecessor_manifest_sha256: Literal[U6_MANIFEST_SHA256]
@@ -273,6 +285,8 @@ class U7ExperimentProfile(AuthorityModel):
         "spec_semantic_sha256",
         "prereg_file_sha256",
         "schedule_file_sha256",
+        "apparatus_smoke_prompt_file_sha256",
+        "apparatus_smoke_gold_file_sha256",
     )
     @classmethod
     def _hashes(cls, value: str):
@@ -281,7 +295,7 @@ class U7ExperimentProfile(AuthorityModel):
     @model_validator(mode="after")
     def _fail_closed(self):
         if self.blockers != U7_BLOCKERS:
-            raise ValueError("U7 profile must preserve the exact U6 blocker set")
+            raise ValueError("U7 profile must preserve the exact U7 blocker set")
         if self.successor_sequence != U7_SUCCESSOR_SEQUENCE:
             raise ValueError("U7 profile must preserve U8 -> U9 -> claim eligibility ordering")
         return self
@@ -314,10 +328,14 @@ class U7EvidenceManifest(AuthorityModel):
     profile_path: str = Field(min_length=1)
     prereg_path: str = Field(min_length=1)
     schedule_path: str = Field(min_length=1)
+    apparatus_smoke_prompt_path: str = Field(min_length=1)
+    apparatus_smoke_gold_path: str = Field(min_length=1)
     spec: ArtifactRef
     profile: ArtifactRef
     prereg: ArtifactRef
     schedule: ArtifactRef
+    apparatus_smoke_prompt: ArtifactRef
+    apparatus_smoke_gold: ArtifactRef
     compiled_plan: ArtifactRef
     claim_mapping: ArtifactRef
     mutation_report: ArtifactRef
@@ -341,11 +359,11 @@ class U7EvidenceManifest(AuthorityModel):
     @model_validator(mode="after")
     def _fail_closed(self):
         if self.blockers != U7_BLOCKERS:
-            raise ValueError("U7 must preserve the exact U6 blocker set")
+            raise ValueError("U7 must preserve the exact U7 blocker set")
         if self.successor_sequence != U7_SUCCESSOR_SEQUENCE:
             raise ValueError("U7 must preserve U8 -> U9 -> claim eligibility ordering")
-        if self.predecessor.blockers != self.blockers:
-            raise ValueError("U7 predecessor and manifest blockers disagree")
+        if self.predecessor.blockers != U6_BLOCKERS:
+            raise ValueError("U7 predecessor lost its exact historical blocker set")
         return self
 
 
@@ -364,8 +382,8 @@ class U7EvidenceRoot(AuthorityModel):
 
     @model_validator(mode="after")
     def _fail_closed(self):
-        if self.blockers != U7_BLOCKERS or self.predecessor.blockers != self.blockers:
-            raise ValueError("U7 root lost the exact inherited blockers")
+        if self.blockers != U7_BLOCKERS or self.predecessor.blockers != U6_BLOCKERS:
+            raise ValueError("U7 root lost historical or newly discovered blockers")
         if self.successor_sequence != U7_SUCCESSOR_SEQUENCE:
             raise ValueError("U7 root changed the frozen successor sequence")
         return self
@@ -438,7 +456,7 @@ def verify_historical_u6_predecessor(repo: Path) -> U6PredecessorDescriptor:
     if (
         manifest_ref.get("sha256") != U6_MANIFEST_SHA256
         or manifest_ref.get("size_bytes") != U6_MANIFEST_SIZE_BYTES
-        or root.get("blockers") != list(U7_BLOCKERS)
+        or root.get("blockers") != list(U6_BLOCKERS)
         or root.get("qualification_state") != "draft"
         or root.get("analysis_only") is not True
         or root.get("claim_eligible") is not False
@@ -460,7 +478,7 @@ def verify_historical_u6_predecessor(repo: Path) -> U6PredecessorDescriptor:
         raise U7ContractError("historical U6 manifest is noncanonical")
     if (
         manifest.get("implementation_commit_sha") != U6_IMPLEMENTATION_COMMIT_SHA
-        or manifest.get("blockers") != list(U7_BLOCKERS)
+        or manifest.get("blockers") != list(U6_BLOCKERS)
         or manifest.get("qualification_state") != "draft"
         or manifest.get("analysis_only") is not True
         or manifest.get("claim_eligible") is not False
@@ -509,7 +527,7 @@ def verify_historical_u6_predecessor(repo: Path) -> U6PredecessorDescriptor:
         bundle_path=U6_BUNDLE_PATH,
         bundle_sha256=U6_BUNDLE_SHA256,
         bundle_size_bytes=U6_BUNDLE_SIZE_BYTES,
-        blockers=U7_BLOCKERS,
+        blockers=U6_BLOCKERS,
     )
 
 
@@ -743,9 +761,17 @@ def build_u7_evidence(
         )
     )
     prereg_bytes = git_show(repo, profile.prereg_commit_sha, profile.prereg_path)
+    smoke_prompt_pin = spec.stages.apparatus_smoke_prompt_authority
+    smoke_gold_pin = spec.stages.apparatus_smoke_gold_authority
+    smoke_prompt_bytes = git_show(repo, spec_commit_sha, smoke_prompt_pin.path)
+    smoke_gold_bytes = git_show(repo, spec_commit_sha, smoke_gold_pin.path)
     current_prereg = (repo / profile.prereg_path).read_bytes()
     if current_prereg != prereg_bytes:
         raise U7ContractError("U7 preregistration differs from its governing commit")
+    if (repo / smoke_prompt_pin.path).read_bytes() != smoke_prompt_bytes:
+        raise U7ContractError("U7 apparatus-smoke prompt differs from its governing commit")
+    if (repo / smoke_gold_pin.path).read_bytes() != smoke_gold_bytes:
+        raise U7ContractError("U7 apparatus-smoke gold differs from its governing commit")
     if authenticated_spec != spec or authenticated_spec_bytes != spec_bytes:
         raise U7ContractError("U7 authenticated spec differs from the evidence spec")
     if (
@@ -757,7 +783,16 @@ def build_u7_evidence(
         or profile.prereg_file_sha256 != sha256_bytes(prereg_bytes)
         or profile.schedule_path != spec.randomization.schedule.path
         or profile.schedule_file_sha256 != sha256_bytes(schedule_bytes)
-        or profile.blockers != predecessor.blockers
+        or len(smoke_prompt_bytes) != smoke_prompt_pin.size_bytes
+        or sha256_bytes(smoke_prompt_bytes) != smoke_prompt_pin.sha256
+        or profile.apparatus_smoke_prompt_path != smoke_prompt_pin.path
+        or profile.apparatus_smoke_prompt_file_sha256 != smoke_prompt_pin.sha256
+        or len(smoke_gold_bytes) != smoke_gold_pin.size_bytes
+        or sha256_bytes(smoke_gold_bytes) != smoke_gold_pin.sha256
+        or profile.apparatus_smoke_gold_path != smoke_gold_pin.path
+        or profile.apparatus_smoke_gold_file_sha256 != smoke_gold_pin.sha256
+        or profile.blockers != U7_BLOCKERS
+        or predecessor.blockers != U6_BLOCKERS
     ):
         raise U7ContractError("U7 profile differs from its spec, implementation, or predecessor")
     compiled_plan = compile_round6_plan(
@@ -789,10 +824,14 @@ def build_u7_evidence(
         profile_path=profile_path,
         prereg_path=profile.prereg_path,
         schedule_path=spec.randomization.schedule.path,
+        apparatus_smoke_prompt_path=smoke_prompt_pin.path,
+        apparatus_smoke_gold_path=smoke_gold_pin.path,
         spec=store.put_bytes(spec_bytes),
         profile=store.put_bytes(profile_bytes),
         prereg=store.put_bytes(prereg_bytes),
         schedule=store.put_bytes(schedule_bytes),
+        apparatus_smoke_prompt=store.put_bytes(smoke_prompt_bytes, media_type="text/plain"),
+        apparatus_smoke_gold=store.put_bytes(smoke_gold_bytes),
         compiled_plan=_stored_document(store, compiled_plan),
         claim_mapping=_stored_document(store, spec.claim_license),
         mutation_report=_stored_document(store, mutation_report),
@@ -821,6 +860,7 @@ def build_u7_evidence(
 __all__ = [
     "BuiltU7Evidence",
     "U6PredecessorDescriptor",
+    "U6_BLOCKERS",
     "U7_BLOCKERS",
     "U7_DEPENDENCY_PATHS",
     "U7_SUCCESSOR_SEQUENCE",
