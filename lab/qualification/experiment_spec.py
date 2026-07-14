@@ -257,7 +257,7 @@ class IdentityPin(AuthorityModel):
 class RuntimeDependencyPin(AuthorityModel):
     path: str = Field(min_length=1)
     sha256: str
-    size_bytes: int = Field(gt=0)
+    size_bytes: int = Field(ge=0)
 
     @field_validator("path")
     @classmethod

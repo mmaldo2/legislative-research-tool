@@ -497,7 +497,7 @@ def _runtime_authority_repo(tmp_path: Path):
         target.write_bytes(payload)
         payloads[path] = payload
     coverage_path = "lab/qualification/coverage.py"
-    coverage_payload = b"# imported runtime dependency omitted by the legacy hand list\n"
+    coverage_payload = b""
     coverage_target = repo / coverage_path
     coverage_target.parent.mkdir(parents=True, exist_ok=True)
     coverage_target.write_bytes(coverage_payload)
@@ -951,6 +951,20 @@ def test_runtime_dependency_authentication_rejects_omitted_closure_member(tmp_pa
 
     with pytest.raises(ValueError, match="partial, reordered, or substituted"):
         authenticate_runtime_dependency_contract(repo, partial)
+
+
+def test_runtime_dependency_contract_authenticates_empty_tracked_file(tmp_path):
+    repo, spec, _ = _runtime_authority_repo(tmp_path)
+    marker = next(
+        pin
+        for pin in spec.runtime_dependencies.dependencies
+        if pin.path == "lab/qualification/coverage.py"
+    )
+
+    assert marker.size_bytes == 0
+    assert "lab/qualification/coverage.py" in authenticate_runtime_dependency_contract(
+        repo, spec.runtime_dependencies
+    )
 
 
 def test_runtime_dependency_authentication_rejects_substituted_closure_member(tmp_path):
