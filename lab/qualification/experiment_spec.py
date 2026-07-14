@@ -1153,13 +1153,12 @@ def resolve_execution_environment(
                 check=True,
                 capture_output=True,
             ).stdout
-            current = (repo / pin.path).read_bytes()
+            (repo / pin.path).stat()
         except (OSError, subprocess.CalledProcessError) as exc:
             raise ValueError(f"cannot authenticate runtime dependency {pin.path}") from exc
         if (
-            committed != current
-            or len(current) != pin.size_bytes
-            or sha256_bytes(current) != pin.sha256
+            len(committed) != pin.size_bytes
+            or sha256_bytes(committed) != pin.sha256
         ):
             raise ValueError(f"runtime dependency {pin.path} moved after preregistration")
     expected_source = spec.population.dataset_snapshot

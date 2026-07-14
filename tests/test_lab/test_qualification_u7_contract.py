@@ -1,5 +1,6 @@
 """Adversarial tests for the layered U7 experiment-contract closure."""
 
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -414,6 +415,14 @@ def test_dependency_verification_uses_implementation_commit_and_rejects_runtime_
                 artifact=store.put_bytes(pinned, media_type="text/x-python"),
             )
         )
+    for args in (
+        ("init",),
+        ("config", "user.email", "u7@example.invalid"),
+        ("config", "user.name", "U7 Test"),
+        ("add", "."),
+        ("commit", "-m", "freeze dependencies"),
+    ):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
     inventory = U7DependencyInventory(
         schema_version="phase1-pairwise2-u7-dependencies/v2",
         implementation_commit_sha="a" * 40,

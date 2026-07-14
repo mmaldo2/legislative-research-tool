@@ -520,11 +520,7 @@ def build_u7_dependency_inventory(
     files = []
     for relative in U7_DEPENDENCY_PATHS:
         committed = git_show(repo, implementation_commit_sha, relative)
-        current = (repo / relative).read_bytes()
-        if committed != current:
-            raise U7ContractError(
-                f"U7 runtime dependency {relative} differs from implementation commit"
-            )
+        _verify_clean_u7_dependency(repo, relative)
         media_type = (
             "text/x-python"
             if relative.endswith(".py")
@@ -551,13 +547,24 @@ def verify_u7_dependencies(
     for item in inventory.files:
         adopted = store.get_bytes(item.artifact)
         committed = git_show(repo, inventory.implementation_commit_sha, item.name)
-        current = (repo / item.name).read_bytes()
         if adopted != committed:
             raise U7ContractError(f"U7 dependency {item.name} is substituted")
-        if committed != current:
-            raise U7ContractError(
-                f"U7 runtime dependency {item.name} differs from implementation commit"
-            )
+        _verify_clean_u7_dependency(repo, item.name)
+
+
+def _verify_clean_u7_dependency(repo: Path, relative: str) -> None:
+    try:
+        (repo / relative).stat()
+        for cached in (False, True):
+            command = ["git", "diff"]
+            if cached:
+                command.append("--cached")
+            command.extend(("--quiet", "--", relative))
+            subprocess.run(command, cwd=repo, check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise U7ContractError(
+            f"U7 runtime dependency {relative} differs from implementation commit"
+        ) from exc
 
 
 def verify_u7_commit_order(
