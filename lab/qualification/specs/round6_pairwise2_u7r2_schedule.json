@@ -1,0 +1,40 @@
+{
+  "ambiguity_twin_cells": [
+    "D"
+  ],
+  "block_order": "phase_then_ascending_sha256(seed|population_kind|candidate_id|repetition)",
+  "cell_orders": [
+    [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    [
+      "D",
+      "C",
+      "B",
+      "A"
+    ],
+    [
+      "C",
+      "D",
+      "A",
+      "B"
+    ],
+    [
+      "B",
+      "A",
+      "D",
+      "C"
+    ]
+  ],
+  "phase_order": [
+    "candidate_twin_safety",
+    "answerable_factorial"
+  ],
+  "request_context_isolation": true,
+  "row_rng": "sha256(seed|cell|population_kind|candidate_id|repetition)",
+  "schema_version": "round6-counterbalanced-schedule/u7r2",
+  "seed": 8675309
+}
