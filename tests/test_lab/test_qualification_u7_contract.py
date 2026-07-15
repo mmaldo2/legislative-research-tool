@@ -68,7 +68,7 @@ def test_u7_dependency_inventory_covers_every_load_bearing_replay_and_provenance
         "lab/qualification/round6_row_verification.py",
         "lab/qualification/semantic_canary.py",
         "tests/test_lab/test_openmodel_driver.py",
-        "tests/test_lab/test_qualification_coverage.py",
+        "tests/test_lab/test_qualification_grounding.py",
         "tests/test_lab/test_qualification_replay.py",
         "tests/test_lab/test_qualification_reporting.py",
         "tests/test_lab/test_qualification_round6_execution.py",
@@ -78,6 +78,13 @@ def test_u7_dependency_inventory_covers_every_load_bearing_replay_and_provenance
 
     assert required <= set(U7_DEPENDENCY_PATHS)
     assert U7_DEPENDENCY_PATHS == tuple(sorted(set(U7_DEPENDENCY_PATHS)))
+
+
+def test_u7_dependency_inventory_names_existing_repository_files():
+    repo = Path(__file__).resolve().parents[2]
+    missing = tuple(path for path in U7_DEPENDENCY_PATHS if not (repo / path).is_file())
+
+    assert missing == ()
 
 
 def test_u7_dependency_inventory_rejects_production_driver_omission():

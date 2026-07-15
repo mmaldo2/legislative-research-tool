@@ -142,7 +142,7 @@ U7_DEPENDENCY_PATHS = tuple(
             "tests/test_lab/test_manifest.py",
             "tests/test_lab/test_openmodel_driver.py",
             "tests/test_lab/test_qualification_admission.py",
-            "tests/test_lab/test_qualification_coverage.py",
+            "tests/test_lab/test_qualification_grounding.py",
             "tests/test_lab/test_qualification_experiment_spec.py",
             "tests/test_lab/test_qualification_replay.py",
             "tests/test_lab/test_qualification_reporting.py",
