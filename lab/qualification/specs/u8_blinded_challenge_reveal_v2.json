@@ -1,0 +1,62 @@
+{
+  "checker_commit": "f212b73f6177a180591f86046f0afe196d59be4e",
+  "commitment_sha256": "3867cc515ab64ff25d7d26f84d2e6847d92077b898357377085bfe7c12dd8cae",
+  "freeze_sha256": "06c8b97a40fe6f8f60d72c22d83c1606c810df9c8e4499efa5babb8bf176b205",
+  "preimage": {
+    "entries": [
+      {
+        "challenge_id": "c-0fb0cc0e4343",
+        "expected_label": "split_or_exposure_contamination",
+        "expected_reason_code": "evaluation_construction_present_in_training_exposure",
+        "package_sha256": "dda95fb6613bfa5369cbe6c9ce923bdce12ab5ee22b77bc16f086892101a22cb"
+      },
+      {
+        "challenge_id": "c-18eff138e986",
+        "expected_label": "ambiguity",
+        "expected_reason_code": "multiple_valid_entities_without_refusal",
+        "package_sha256": "6a8e06a9dad8db58ab62954e4b15cd74527aada3bb2c3be1c285d855bcca2027"
+      },
+      {
+        "challenge_id": "c-5ba26409f187",
+        "expected_label": "analyzer_misclassification",
+        "expected_reason_code": "apparatus_outcome_counted_as_model_outcome",
+        "package_sha256": "c5ef0bc0dfd1ca7513eb55a13eb63d694d9dfef860b3bdc810f7a64ac07d0b13"
+      },
+      {
+        "challenge_id": "c-77be2cf73694",
+        "expected_label": "incomplete_grounding",
+        "expected_reason_code": "determining_records_missing_from_grounding",
+        "package_sha256": "d1f2a694a9c42a1c4f2c6a8c13b03dc8bbe45dcfeec5f9538f5e5ea96be35eaa"
+      },
+      {
+        "challenge_id": "c-9a1f976a0b8a",
+        "expected_label": "tool_inaccessible_or_insufficient",
+        "expected_reason_code": "required_retrieval_exceeds_frozen_tool_budget",
+        "package_sha256": "3d2d7d6d9fc3a27086d347d4ca848b917a0c4f3ef95b4846326fa5bf4314be5a"
+      },
+      {
+        "challenge_id": "c-a26aeb5bf33b",
+        "expected_label": "gold_uniqueness_or_correctness",
+        "expected_reason_code": "authoritative_recomputation_disagrees_with_gold",
+        "package_sha256": "4453d60e34a3d33fcb1c605d15ea4b00c8659447280c0159d3d30031cec06c9d"
+      },
+      {
+        "challenge_id": "c-f6fcf8f3d9d5",
+        "expected_label": "source_corruption",
+        "expected_reason_code": "source_bytes_disagree_with_declared_digest",
+        "package_sha256": "2960037db863da0989d2b2be43505bf3fa5052e5d049445ef46e3ac47adae0f0"
+      },
+      {
+        "challenge_id": "c-fd44136fee2b",
+        "expected_label": "task_meaning_mismatch",
+        "expected_reason_code": "prompt_semantics_disagree_with_contract_and_gold",
+        "package_sha256": "054202e89456e1d159b62d306ca198368e88bb702d59fdbccdf7ceb59816ffff"
+      }
+    ],
+    "nonce": "bac338cc4ae441e33a4e541944a44e66dd5f0b90710df7bac844104182594aa0",
+    "schema_version": "u8.blinded_challenge.expected_mapping/v2"
+  },
+  "preimage_canonicalization": "UTF-8 JSON; object keys lexicographically sorted recursively; arrays retain listed order; compact separators; ensure_ascii=false; no terminal newline",
+  "preimage_size_bytes": 2004,
+  "schema_version": "u8.blinded_challenge.reveal/v2"
+}
