@@ -13,7 +13,7 @@ import tempfile
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, NoReturn
 
 from pydantic import BaseModel
 
@@ -63,7 +63,7 @@ from .experiment_spec import (
     compile_counterbalanced_schedule,
     load_frozen_confirmatory_instances,
 )
-from .models import ArtifactRef, AuthorityModel
+from .models import ArtifactRef
 from .replay import ReplayResult, replay_trace, trajectory_from_message_stream
 from .reporting import (
     ApparatusSmokeAudit,
@@ -96,77 +96,6 @@ from .semantic_canary import SemanticCanaryReceipt
 
 class Round6RowVerificationError(ValueError):
     """The execution bytes cannot produce the frozen canonical analysis matrix."""
-
-
-class QualificationPromotionRuntime(AuthorityModel):
-    """The only promoted-runtime field a zero-provider row canary may exercise."""
-
-    provider_sampler_path: str
-
-
-class QualificationPromotionAuthority(AuthorityModel):
-    """Synthetic adapter-path binding that is permanently qualification-only."""
-
-    schema_version: Literal["round6-qualification-promotion-binding/v1"] = (
-        "round6-qualification-promotion-binding/v1"
-    )
-    execution_mode: Literal["qualification_only"] = "qualification_only"
-    provider_calls: Literal[0] = 0
-    round6_execution_authorized: Literal[False] = False
-    claim_eligible: Literal[False] = False
-    authentication_sha256: str
-    authority: QualificationPromotionRuntime
-
-
-class QualificationRowClosure(AuthorityModel):
-    """Digest-pinned, zero-provider inputs for the qualification-only row verifier.
-
-    This authority is deliberately not a production execution authority. It permits a
-    deterministic renderer only for measurement-system canaries and keeps the resulting
-    matrix inside a qualification wrapper that production admission cannot accept.
-    """
-
-    schema_version: Literal["round6-qualification-row-closure/v1"] = (
-        "round6-qualification-row-closure/v1"
-    )
-    execution_mode: Literal["qualification_only"] = "qualification_only"
-    provider_calls: Literal[0] = 0
-    paid_cost_usd: Literal[0.0] = 0.0
-    round6_execution_authorized: Literal[False] = False
-    claim_eligible: Literal[False] = False
-    experiment_spec_sha256: str
-    promotion_authentication_sha256: str
-    schedule_payload_sha256: str
-    prompt_inventory_payload_sha256: str
-    expected_requests_sha256: str
-    registry_sha256: str
-    ledger_sha256es: tuple[str, ...]
-    journal_payload_sha256es: tuple[str, ...]
-    journal_checkpoint_sha256es: tuple[str, ...]
-    execution_receipt_sha256: str
-    coverage_registry_root_sha256: str
-    coverage_registry_manifest_sha256: str
-    artifact_bundle_sha256: str
-    instance_inventory_payload_sha256: str
-    dataset_snapshot_payload_sha256: str
-    u5_root_payload_sha256: str
-    u5_bundle_payload_sha256: str
-    renderer_identity_sha256: str
-
-
-class QualificationCanonicalGradedMatrix(AuthorityModel):
-    """Qualification-only wrapper that cannot masquerade as a production matrix."""
-
-    schema_version: Literal["round6-qualification-canonical-graded-matrix/v1"] = (
-        "round6-qualification-canonical-graded-matrix/v1"
-    )
-    execution_mode: Literal["qualification_only"] = "qualification_only"
-    provider_calls: Literal[0] = 0
-    paid_cost_usd: Literal[0.0] = 0.0
-    round6_execution_authorized: Literal[False] = False
-    claim_eligible: Literal[False] = False
-    closure_sha256: str
-    matrix: CanonicalGradedMatrix
 
 
 def _canonical_model_digest(value: BaseModel) -> str:
@@ -864,7 +793,7 @@ def verify_round6_confirmatory_rows(
 def _verify_authenticated_round6_rows(
     *,
     spec: Round6ExperimentSpec,
-    promotion_authority: AuthenticatedPromotionAuthority | QualificationPromotionAuthority,
+    promotion_authority: AuthenticatedPromotionAuthority,
     renderer: Any,
     schedule_payload: bytes,
     qualification_coverage_registry: VerifiedCoverageRegistry | None = None,
@@ -992,9 +921,7 @@ def _verify_authenticated_round6_rows(
             "normalized message stream",
         )
         trace = _parse(payloads[_key(outcome.persisted_row_artifact)], TraceRecord, "persisted row")
-        _reject_mechanism_error_events(
-            getattr(trace, "trajectory", ()), label="confirmatory row"
-        )
+        _reject_mechanism_error_events(getattr(trace, "trajectory", ()), label="confirmatory row")
         terminal = _parse(
             payloads[_key(outcome.terminal_outcome_artifact)],
             TerminalOutcomeEvidence,
@@ -1171,133 +1098,17 @@ def _verify_authenticated_round6_rows(
     )
 
 
-def freeze_round6_qualification_row_closure(
-    *,
-    spec: Round6ExperimentSpec,
-    promotion_authority: AuthenticatedPromotionAuthority | QualificationPromotionAuthority,
-    renderer: Any,
-    schedule_payload: bytes,
-    coverage_registry: VerifiedCoverageRegistry,
-    prompt_inventory_payload: bytes,
-    expected_requests: ConfirmatoryExpectedRequests,
-    registry: ExperimentAttemptRegistry,
-    ledgers: tuple[RunLedger, ...],
-    journal_payloads: tuple[bytes, ...],
-    journal_checkpoints: tuple[EventJournalCheckpoint, ...],
-    execution_receipt: ExecutionValidationReceipt,
-    artifact_bundle: ConfirmatoryArtifactBundle,
-    instance_inventory_payload: bytes,
-    dataset_snapshot_payload: bytes,
-    u5_root_payload: bytes,
-    u5_bundle_payload: bytes,
-) -> QualificationRowClosure:
-    """Freeze exact qualification-only inputs before running the row canary."""
+def verify_round6_qualification_rows(**_unavailable_inputs: Any) -> NoReturn:
+    """Reject qualification rows until simulation provenance is structurally distinct.
 
-    renderer_identity = getattr(renderer, "qualification_identity_sha256", None)
-    if (
-        not isinstance(renderer_identity, str)
-        or len(renderer_identity) != 64
-        or any(character not in "0123456789abcdef" for character in renderer_identity)
-    ):
-        raise Round6RowVerificationError(
-            "qualification renderer lacks an exact immutable identity"
-        )
-    return QualificationRowClosure(
-        experiment_spec_sha256=spec.digest(),
-        promotion_authentication_sha256=promotion_authority.authentication_sha256,
-        schedule_payload_sha256=sha256_bytes(schedule_payload),
-        prompt_inventory_payload_sha256=sha256_bytes(prompt_inventory_payload),
-        expected_requests_sha256=_canonical_model_digest(expected_requests),
-        registry_sha256=registry.digest(),
-        ledger_sha256es=tuple(ledger.digest() for ledger in ledgers),
-        journal_payload_sha256es=tuple(
-            sha256_bytes(payload) for payload in journal_payloads
-        ),
-        journal_checkpoint_sha256es=tuple(
-            _canonical_model_digest(checkpoint) for checkpoint in journal_checkpoints
-        ),
-        execution_receipt_sha256=execution_receipt.receipt_sha256,
-        artifact_bundle_sha256=_canonical_model_digest(artifact_bundle),
-        instance_inventory_payload_sha256=sha256_bytes(instance_inventory_payload),
-        dataset_snapshot_payload_sha256=sha256_bytes(dataset_snapshot_payload),
-        coverage_registry_root_sha256=coverage_registry.root_sha256,
-        coverage_registry_manifest_sha256=coverage_registry.manifest_sha256,
-        u5_root_payload_sha256=sha256_bytes(u5_root_payload),
-        u5_bundle_payload_sha256=sha256_bytes(u5_bundle_payload),
-        renderer_identity_sha256=renderer_identity,
-    )
+    Production provider turns, calls, billing, and receipts cannot truthfully represent a
+    zero-provider deterministic simulation.  No qualification matrix may be built until a
+    separate authenticated provenance schema and persistence path exist.
+    """
 
-
-def verify_round6_qualification_rows(
-    *,
-    closure: QualificationRowClosure,
-    spec: Round6ExperimentSpec,
-    promotion_authority: AuthenticatedPromotionAuthority | QualificationPromotionAuthority,
-    renderer: Any,
-    schedule_payload: bytes,
-    coverage_registry: VerifiedCoverageRegistry,
-    prompt_inventory_payload: bytes,
-    expected_requests: ConfirmatoryExpectedRequests,
-    registry: ExperimentAttemptRegistry,
-    ledgers: tuple[RunLedger, ...],
-    journal_payloads: tuple[bytes, ...],
-    journal_checkpoints: tuple[EventJournalCheckpoint, ...],
-    execution_receipt: ExecutionValidationReceipt,
-    artifact_bundle: ConfirmatoryArtifactBundle,
-    instance_inventory_payload: bytes,
-    dataset_snapshot_payload: bytes,
-    u5_root_payload: bytes,
-    u5_bundle_payload: bytes,
-    repo: Path,
-) -> QualificationCanonicalGradedMatrix:
-    """Run the production invariant core under a pinned zero-provider canary closure."""
-
-    observed = freeze_round6_qualification_row_closure(
-        spec=spec,
-        promotion_authority=promotion_authority,
-        renderer=renderer,
-        schedule_payload=schedule_payload,
-        prompt_inventory_payload=prompt_inventory_payload,
-        expected_requests=expected_requests,
-        registry=registry,
-        ledgers=ledgers,
-        journal_payloads=journal_payloads,
-        journal_checkpoints=journal_checkpoints,
-        coverage_registry=coverage_registry,
-        execution_receipt=execution_receipt,
-        artifact_bundle=artifact_bundle,
-        instance_inventory_payload=instance_inventory_payload,
-        dataset_snapshot_payload=dataset_snapshot_payload,
-        u5_root_payload=u5_root_payload,
-        u5_bundle_payload=u5_bundle_payload,
-    )
-    if observed != closure:
-        raise Round6RowVerificationError(
-            "qualification row inputs differ from the frozen closure"
-        )
-    matrix = _verify_authenticated_round6_rows(
-        spec=spec,
-        promotion_authority=promotion_authority,
-        renderer=renderer,
-        schedule_payload=schedule_payload,
-        prompt_inventory_payload=prompt_inventory_payload,
-        expected_requests=expected_requests,
-        registry=registry,
-        ledgers=ledgers,
-        journal_payloads=journal_payloads,
-        journal_checkpoints=journal_checkpoints,
-        execution_receipt=execution_receipt,
-        qualification_coverage_registry=coverage_registry,
-        artifact_bundle=artifact_bundle,
-        instance_inventory_payload=instance_inventory_payload,
-        dataset_snapshot_payload=dataset_snapshot_payload,
-        u5_root_payload=u5_root_payload,
-        u5_bundle_payload=u5_bundle_payload,
-        repo=repo,
-    )
-    return QualificationCanonicalGradedMatrix(
-        closure_sha256=_canonical_model_digest(closure),
-        matrix=matrix,
+    raise Round6RowVerificationError(
+        "qualification row verification is unavailable until simulated turns, "
+        "billing, calls, and receipts have a structurally distinct provenance schema"
     )
 
 
@@ -1634,13 +1445,8 @@ def verify_round6_apparatus_smoke(
 
 
 __all__ = [
-    "QualificationCanonicalGradedMatrix",
-    "QualificationPromotionAuthority",
-    "QualificationPromotionRuntime",
-    "QualificationRowClosure",
     "Round6RowVerificationError",
     "verify_round6_apparatus_smoke",
-    "freeze_round6_qualification_row_closure",
     "verify_round6_confirmatory_rows",
     "verify_round6_qualification_rows",
 ]

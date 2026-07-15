@@ -32,17 +32,38 @@ class BooleanExpectation:
 
 
 def strict_boolean_oracle(value: Any = MISSING) -> BooleanExpectation:
-    """Apply the strict JSON-boolean truth table without coercion."""
+    """Accept JSON booleans and normalized true/false strings, never truthiness."""
 
     if value is MISSING:
         return BooleanExpectation(False, True, None, None)
     if type(value) is bool:
         return BooleanExpectation(True, True, value, None)
-    return BooleanExpectation(True, False, None, "not_exact_boolean")
+    if isinstance(value, str):
+        normalized = value.strip().casefold()
+        if normalized in {"true", "false"}:
+            return BooleanExpectation(True, True, normalized == "true", None)
+        return BooleanExpectation(True, False, None, "not_boolean_literal")
+    return BooleanExpectation(True, False, None, "not_boolean_literal")
 
 
 def strict_boolean_truth_table() -> tuple[tuple[Any, BooleanExpectation], ...]:
-    cases = (MISSING, False, True, None, 0, 1, -1, "false", "true", "", [], {})
+    cases = (
+        MISSING,
+        False,
+        True,
+        None,
+        0,
+        1,
+        -1,
+        "false",
+        "true",
+        " FALSE ",
+        "TrUe",
+        "yes",
+        "",
+        [],
+        {},
+    )
     return tuple((value, strict_boolean_oracle(value)) for value in cases)
 
 

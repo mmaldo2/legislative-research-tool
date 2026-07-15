@@ -59,11 +59,13 @@ def test_zero_provider_boundary_and_complete_mutant_inventory() -> None:
         (MISSING, BooleanExpectation(False, True, None, None)),
         (False, BooleanExpectation(True, True, False, None)),
         (True, BooleanExpectation(True, True, True, None)),
-        (None, BooleanExpectation(True, False, None, "not_exact_boolean")),
-        (0, BooleanExpectation(True, False, None, "not_exact_boolean")),
-        (1, BooleanExpectation(True, False, None, "not_exact_boolean")),
-        ("false", BooleanExpectation(True, False, None, "not_exact_boolean")),
-        ("true", BooleanExpectation(True, False, None, "not_exact_boolean")),
+        (None, BooleanExpectation(True, False, None, "not_boolean_literal")),
+        (0, BooleanExpectation(True, False, None, "not_boolean_literal")),
+        (1, BooleanExpectation(True, False, None, "not_boolean_literal")),
+        ("false", BooleanExpectation(True, True, False, None)),
+        ("true", BooleanExpectation(True, True, True, None)),
+        (" FALSE ", BooleanExpectation(True, True, False, None)),
+        ("TrUe", BooleanExpectation(True, True, True, None)),
     ],
 )
 def test_strict_boolean_truth_table(value: Any, expected: BooleanExpectation) -> None:
