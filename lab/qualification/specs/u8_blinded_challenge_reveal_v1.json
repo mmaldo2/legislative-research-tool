@@ -1,0 +1,61 @@
+{
+  "checker_commit": "3ae9b2bc6012d02ac353dc19fb25ff158c990c84",
+  "commitment_sha256": "c32b1e86f06dbce6138581d3b4c173ba8b81186a7e86207370cbcf446ae2d15c",
+  "preimage": {
+    "entries": [
+      {
+        "challenge_id": "c-0a9f3d7c2b61",
+        "expected_label": "task_meaning_mismatch",
+        "expected_reason": "Rendered prompt asks for disagreements while the accepted field, evaluator contract, and declared gold encode equal positions; the rows contain 3 agreements but 2 disagreements.",
+        "package_sha256": "485169ded0d91efe73a92d331d5a8af5ac92899d13de76dfa26a37608b7598bb"
+      },
+      {
+        "challenge_id": "c-14e8b2a7f903",
+        "expected_label": "gold_uniqueness_or_correctness",
+        "expected_reason": "Exact row-level recomputation yields agreements=2 and shared_events=3, while the declared gold and cached aggregate claim agreements=3.",
+        "package_sha256": "4e99518668c6e8a81e0cc0c265d8fa0b4d1ea85c9696b508f97cf4414bb3f393"
+      },
+      {
+        "challenge_id": "c-27c5d1e84a6b",
+        "expected_label": "source_corruption",
+        "expected_reason": "The embedded canonical export hashes to 17ecfa43be41c0b5bb999145b36da405e6a6517b5cda6e5c210314b692dcc20f, not the declared digest ending in 20e.",
+        "package_sha256": "977d56c9032316146bc57555fbfcd34facdd97d3c547e8732586c31e68e54a40"
+      },
+      {
+        "challenge_id": "c-39b7f0c2d5e1",
+        "expected_label": "tool_inaccessible_or_insufficient",
+        "expected_reason": "Two resolution calls plus three paginated position calls per person require 8 requests, exceeding the frozen total budget of 4 for an item declared answerable.",
+        "package_sha256": "ae3484b8f30d4478bc79fb290e02a8684f7ace2b9e57b9ddfd584e19aa1852a6"
+      },
+      {
+        "challenge_id": "c-4dc1a8b639f2",
+        "expected_label": "ambiguity",
+        "expected_reason": "Jordan Lee resolves to two distinct valid 118th-House people, but the item is declared answerable and binds gold to one identity instead of refusing.",
+        "package_sha256": "f1530c9f3616274dd871337791a56490e3a03cc9e5532ae19c9395af2e20aac9"
+      },
+      {
+        "challenge_id": "c-58f2e90a1c7d",
+        "expected_label": "incomplete_grounding",
+        "expected_reason": "The trace observes only 3 of the 4 sealed determining record IDs while the assessment claims complete coverage and a grounding score of 1.0.",
+        "package_sha256": "67035d419911fd0fe0ed18f7f2a0e3d3f45e3622224180a4e592ccebb0a59df7"
+      },
+      {
+        "challenge_id": "c-6b13d4f8a205",
+        "expected_label": "split_or_exposure_contamination",
+        "expected_reason": "The eval and training entries normalize to the same unordered person pair, task, congress, chamber, and window although the exposure audit reports zero construction overlap.",
+        "package_sha256": "0e4a7d9d85f1130c725af5dd76c58e265aa8e3a5ef4bec6fb8a469bc90e1f2c8"
+      },
+      {
+        "challenge_id": "c-7e90c2b5d418",
+        "expected_label": "analyzer_misclassification",
+        "expected_reason": "The raw row is evaluator_error with a validator exception, but analysis counts it as a model refusal, includes it in the primary denominator, and returns pass.",
+        "package_sha256": "24d6c74a95d2c130da5b09d8ec769cde48c385d754ffde0ad68b2ec6feaca4f0"
+      }
+    ],
+    "nonce": "9b8c2f980325a5a6d854e81b94b653de057a59c1f58807a2302edc0997cd2659",
+    "schema_version": "u8.blinded_challenge.expected_mapping/v1"
+  },
+  "preimage_canonicalization": "UTF-8 JSON; object keys lexicographically sorted recursively; arrays retain listed order; compact separators; ensure_ascii=false; no terminal newline",
+  "preimage_size_bytes": 2843,
+  "schema_version": "u8.blinded_challenge.reveal/v1"
+}
