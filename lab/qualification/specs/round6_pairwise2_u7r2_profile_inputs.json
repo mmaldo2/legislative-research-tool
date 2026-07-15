@@ -16,11 +16,11 @@
   "claim_eligible": false,
   "experiment_spec": {
     "path": "lab/qualification/specs/round6_pairwise2_u7r2_experiment.json",
-    "sha256": "2b47e08ba411593aa40b7987d8c7bb872b51af472369bcf4f81a83e392e200ab",
+    "sha256": "b8028a433eb1a8c5efb366d964253fc098708c73ccaa6586f36e001cbf94ac20",
     "size_bytes": 71242
   },
-  "experiment_spec_semantic_sha256": "bccf0eb850f5d575d7556cfb4e366aa49941aa50213ebc11fa79b32a69100da7",
-  "implementation_commit_sha": "9e2502d72cdb4501eb01ca9e93fa41cac4d54289",
+  "experiment_spec_semantic_sha256": "223dce271ee595887aec554197c70e7e03d7b5d5df9579b36c1130e8b8507556",
+  "implementation_commit_sha": "d298e889d7a99a947b46d1b4c4afbc9bf498d3be",
   "paid_cost_usd": 0.0,
   "provider_calls": 0,
   "provider_package_pins": [

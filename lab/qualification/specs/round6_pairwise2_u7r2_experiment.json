@@ -930,8 +930,8 @@
       },
       {
         "path": "lab/qualification/u7_experiment_contract.py",
-        "sha256": "030801950b2fca866d326625bbb6bca67864644c6e37a0b8a4b95f982f069302",
-        "size_bytes": 51729
+        "sha256": "d38a46fcdcec87ab67f05ff29fd0aef762d3fe2c2d6b48311c9a1eb211593b90",
+        "size_bytes": 51730
       },
       {
         "path": "lab/qualification/verify_u3.py",
@@ -1859,10 +1859,10 @@
         "size_bytes": 550128
       }
     ],
-    "dependency_set_sha256": "b900ffd6d4fff4438b8a3d72d04e514ce2c2f430b4b81a90ae8cf9b2c19facee",
+    "dependency_set_sha256": "119316e82563e824e1e177040f3d6ecc2561d2ec969e7957613754de43fecca0",
     "frozen_source_only": true,
-    "implementation_commit_sha": "9e2502d72cdb4501eb01ca9e93fa41cac4d54289",
-    "implementation_tree_sha": "bc7b1a690fdb82d0aa415c140a776982751a755d",
+    "implementation_commit_sha": "d298e889d7a99a947b46d1b4c4afbc9bf498d3be",
+    "implementation_tree_sha": "8ec8e0736b8d8ea047af009f13ae741f2f2b4409",
     "live_database_rows_permitted": false,
     "python_requires": ">=3.12"
   },
