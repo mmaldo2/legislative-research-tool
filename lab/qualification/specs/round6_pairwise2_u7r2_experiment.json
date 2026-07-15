@@ -1861,8 +1861,8 @@
     ],
     "dependency_set_sha256": "119316e82563e824e1e177040f3d6ecc2561d2ec969e7957613754de43fecca0",
     "frozen_source_only": true,
-    "implementation_commit_sha": "d298e889d7a99a947b46d1b4c4afbc9bf498d3be",
-    "implementation_tree_sha": "8ec8e0736b8d8ea047af009f13ae741f2f2b4409",
+    "implementation_commit_sha": "2e1a887dee2bd9230cbc4084ea0b126b3778de13",
+    "implementation_tree_sha": "95a7eee34562a8a7c0111ef8d850ccfce5699efc",
     "live_database_rows_permitted": false,
     "python_requires": ">=3.12"
   },
