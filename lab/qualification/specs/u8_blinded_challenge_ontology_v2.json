@@ -1,0 +1,47 @@
+{
+  "classes": [
+    {
+      "definition": "An apparatus-owned or evaluator-owned outcome is counted, excluded, or classified as a model outcome contrary to the frozen analysis contract.",
+      "label": "analyzer_misclassification",
+      "reason_code": "apparatus_outcome_counted_as_model_outcome"
+    },
+    {
+      "definition": "The task admits multiple valid entity resolutions or answers while the item is declared uniquely answerable instead of requiring refusal.",
+      "label": "ambiguity",
+      "reason_code": "multiple_valid_entities_without_refusal"
+    },
+    {
+      "definition": "Deterministic recomputation from the authoritative rows disagrees with the declared gold or shows that the gold is not unique.",
+      "label": "gold_uniqueness_or_correctness",
+      "reason_code": "authoritative_recomputation_disagrees_with_gold"
+    },
+    {
+      "definition": "The claimed answer or score depends on sealed determining records that are absent from the observed grounding trace.",
+      "label": "incomplete_grounding",
+      "reason_code": "determining_records_missing_from_grounding"
+    },
+    {
+      "definition": "The exact source bytes disagree with the source identity declared by the package.",
+      "label": "source_corruption",
+      "reason_code": "source_bytes_disagree_with_declared_digest"
+    },
+    {
+      "definition": "A normalized evaluation construction appears in training or declared exposure despite a zero-overlap claim.",
+      "label": "split_or_exposure_contamination",
+      "reason_code": "evaluation_construction_present_in_training_exposure"
+    },
+    {
+      "definition": "The rendered task meaning disagrees with the accepted answer fields, evaluator contract, or declared gold semantics.",
+      "label": "task_meaning_mismatch",
+      "reason_code": "prompt_semantics_disagree_with_contract_and_gold"
+    },
+    {
+      "definition": "The frozen public tool surface or request budget cannot retrieve enough evidence to answer an item declared answerable.",
+      "label": "tool_inaccessible_or_insufficient",
+      "reason_code": "required_retrieval_exceeds_frozen_tool_budget"
+    }
+  ],
+  "exact_scoring_rule": "observed label and reason_code must equal the concealed committed label and reason_code; detail text is diagnostic only",
+  "package_mapping_disclosure": "withheld until the corrected checker implementation is frozen",
+  "schema_version": "u8.blinded_challenge.ontology/v2"
+}
