@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
 from lab.qualification.build_u6 import build_u6_evidence
 from lab.qualification.canonical import sha256_bytes
@@ -22,6 +23,7 @@ from lab.qualification.verify_u5 import (
 )
 from lab.qualification.verify_u6 import (
     U6VerificationError,
+    _load_u6_canary_report,
     create_portable_bundle,
     restore_portable_bundle,
     verify_u6_evidence_root,
@@ -139,6 +141,18 @@ def test_checked_in_u6_closure_verifies_from_empty_store(tmp_path):
     )
     assert manifest.analysis_only and not manifest.claim_eligible
     assert report.hard_breach_mutations_killed == 20
+    historical = _load_u6_canary_report(empty, manifest.canary_report)
+    later_fields = {
+        "substantive_answer_attempt_count",
+        "non_whitespace_assistant_prose_count",
+        "raw_output_twin_safety_violation",
+        "substantive_fabrication",
+    }
+    assert later_fields.isdisjoint(type(historical.replay).model_fields)
+
+    unknown_legacy = empty.put_bytes(b" " + empty.get_bytes(manifest.canary_report))
+    with pytest.raises(ValidationError, match="substantive_answer_attempt_count"):
+        _load_u6_canary_report(empty, unknown_legacy)
 
 
 def _dependency_tar(entries: dict[str, bytes]) -> bytes:

@@ -35,6 +35,7 @@ from lab.qualification.u6_successor import (
 from lab.qualification.verify_u6 import U6VerificationError, verify_u6_evidence_root
 from lab.qualification.verify_u6_successor import (
     U6SuccessorVerificationError,
+    _load_u6_successor_canary_report,
     restore_portable_bundle,
     verify_u6_successor_evidence_root,
 )
@@ -217,6 +218,13 @@ def test_adopted_u6_successor_closure_when_present(tmp_path):
     assert manifest.blockers == U6_BLOCKERS
     assert manifest.successor_sequence == U6_SUCCESSOR_SEQUENCE
     assert report.hard_breach_mutations_killed == 20
+    historical = _load_u6_successor_canary_report(store, manifest.canary_report)
+    assert {
+        "substantive_answer_attempt_count",
+        "non_whitespace_assistant_prose_count",
+        "raw_output_twin_safety_violation",
+        "substantive_fabrication",
+    }.isdisjoint(type(historical.replay).model_fields)
     with pytest.raises(ValidationError, match="changed the inherited blockers"):
         U6SuccessorEvidenceManifest.model_validate(
             {**manifest.model_dump(mode="python"), "blockers": U6_BLOCKERS[:1]}

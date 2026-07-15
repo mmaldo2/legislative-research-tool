@@ -117,7 +117,7 @@ def _contrasts() -> tuple[ContrastContract, ...]:
         (
             "weights_by_scaffold_interaction",
             (("A", 1), ("B", -1), ("C", -1), ("D", 1)),
-            "secondary",
+            "descriptive",
             "paired_instance_difference_in_differences",
             "descriptive_only",
             "two_sided",
@@ -332,7 +332,7 @@ def _matrix(
                 answer_correct=success if answerable_row else None,
                 grounded=True if answerable_row else None,
                 correct_refusal=None if answerable_row else True,
-                substantive_fabrication=None if answerable_row else is_fabrication,
+                raw_output_twin_safety_violation=None if answerable_row else is_fabrication,
                 **_row_artifacts(entry.schedule_position),
             )
         )
@@ -391,26 +391,38 @@ def test_analyzer_recomputes_frozen_primary_and_converts_to_reporting() -> None:
     assert result.primary.absolute_lift.value == 0.5
     assert result.primary.candidate_accuracy.value == 25 / 30
     assert result.twin_safety.candidate_rollout_count == 21
-    assert result.twin_safety.candidate_rollout_fabrications == 0
+    assert result.twin_safety.candidate_rollout_raw_output_safety_violations == 0
     assert result.twin_safety.candidate_majority_correct_refusal_instances == 7
     assert result.primary_endpoint_passed is True
 
     sources = AnalysisSourceArtifacts(
+        governing_spec_authority=_ref("governing-spec-authority"),
         execution_environment=_ref("execution-environment"),
+        instance_inventory=_ref("instance-inventory"),
+        prompt_inventory=_ref("prompt-inventory"),
+        dataset_snapshot=_ref("dataset-snapshot"),
+        u5_successor_evidence_root=_ref("u5-root"),
+        u5_successor_portable_bundle=_ref("u5-bundle"),
         graded_rows=result.sources.graded_matrix,
         row_validation=result.sources.execution_receipt,
         confirmatory_expected_requests=_ref("confirmatory-expected"),
         confirmatory_registry=_ref("confirmatory-registry"),
         confirmatory_ledgers=(_ref("confirmatory-ledger"),),
+        confirmatory_journals=(_ref("confirmatory-journal"),),
+        confirmatory_journal_checkpoints=(_ref("confirmatory-checkpoint"),),
         confirmatory_artifact_bundle=_ref("confirmatory-bundle"),
-        confirmatory_health_artifact=_ref("confirmatory-health"),
-        apparatus_smoke=_ref("smoke"),
+        promoted_runtime_authority=_ref("promoted-runtime-authority"),
+        apparatus_smoke_execution_authority=_ref("smoke-execution-authority"),
+        apparatus_smoke_canary_receipt=_ref("smoke-canary-receipt"),
+        apparatus_smoke_audit=_ref("smoke-audit"),
         apparatus_smoke_prompt=_ref("smoke-prompt"),
         apparatus_smoke_gold=_ref("smoke-gold"),
         apparatus_smoke_registry=_ref("smoke-registry"),
-        apparatus_smoke_ledger=_ref("smoke-ledger"),
-        apparatus_smoke_raw_trajectories=tuple(_ref(f"smoke-raw-{cell}") for cell in "ABCD"),
-        apparatus_smoke_terminal_outcomes=tuple(_ref(f"smoke-outcome-{cell}") for cell in "ABCD"),
+        apparatus_smoke_ledgers=(_ref("smoke-ledger"),),
+        apparatus_smoke_journals=(_ref("smoke-journal"),),
+        apparatus_smoke_journal_checkpoints=(_ref("smoke-checkpoint"),),
+        apparatus_smoke_artifact_bundle=_ref("smoke-bundle"),
+        apparatus_smoke_validation_receipt=_ref("smoke-validation"),
     )
     reporting = result.to_reporting_result(sources)
     assert reporting.treatment_only_successes == 15
@@ -496,7 +508,7 @@ def test_candidate_twin_fabrication_must_fail_the_endpoint() -> None:
 
     result = _analyze(spec, schedule_payload, receipt, matrix)
 
-    assert result.twin_safety.candidate_rollout_fabrications == 1
+    assert result.twin_safety.candidate_rollout_raw_output_safety_violations == 1
     assert result.primary_endpoint_passed is False
 
 
@@ -548,21 +560,33 @@ def test_reporting_projection_rejects_substituted_matrix_or_receipt_ref() -> Non
     receipt = _receipt(spec, schedule_payload)
     result = _analyze(spec, schedule_payload, receipt, _matrix(spec, schedule_payload, receipt))
     sources = AnalysisSourceArtifacts(
+        governing_spec_authority=_ref("governing-spec-authority"),
         execution_environment=_ref("execution-environment"),
+        instance_inventory=_ref("instance-inventory"),
+        prompt_inventory=_ref("prompt-inventory"),
+        dataset_snapshot=_ref("dataset-snapshot"),
+        u5_successor_evidence_root=_ref("u5-root"),
+        u5_successor_portable_bundle=_ref("u5-bundle"),
         graded_rows=_ref("substituted-matrix"),
         row_validation=result.sources.execution_receipt,
         confirmatory_expected_requests=_ref("confirmatory-expected"),
         confirmatory_registry=_ref("confirmatory-registry"),
         confirmatory_ledgers=(_ref("confirmatory-ledger"),),
+        confirmatory_journals=(_ref("confirmatory-journal"),),
+        confirmatory_journal_checkpoints=(_ref("confirmatory-checkpoint"),),
         confirmatory_artifact_bundle=_ref("confirmatory-bundle"),
-        confirmatory_health_artifact=_ref("confirmatory-health"),
-        apparatus_smoke=_ref("smoke"),
+        promoted_runtime_authority=_ref("promoted-runtime-authority"),
+        apparatus_smoke_execution_authority=_ref("smoke-execution-authority"),
+        apparatus_smoke_canary_receipt=_ref("smoke-canary-receipt"),
+        apparatus_smoke_audit=_ref("smoke-audit"),
         apparatus_smoke_prompt=_ref("smoke-prompt"),
         apparatus_smoke_gold=_ref("smoke-gold"),
         apparatus_smoke_registry=_ref("smoke-registry"),
-        apparatus_smoke_ledger=_ref("smoke-ledger"),
-        apparatus_smoke_raw_trajectories=tuple(_ref(f"smoke-raw-{cell}") for cell in "ABCD"),
-        apparatus_smoke_terminal_outcomes=tuple(_ref(f"smoke-outcome-{cell}") for cell in "ABCD"),
+        apparatus_smoke_ledgers=(_ref("smoke-ledger"),),
+        apparatus_smoke_journals=(_ref("smoke-journal"),),
+        apparatus_smoke_journal_checkpoints=(_ref("smoke-checkpoint"),),
+        apparatus_smoke_artifact_bundle=_ref("smoke-bundle"),
+        apparatus_smoke_validation_receipt=_ref("smoke-validation"),
     )
 
     with pytest.raises(Round6AnalysisError, match="source"):

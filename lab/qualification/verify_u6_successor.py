@@ -8,6 +8,9 @@ import re
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Literal
+
+from pydantic import model_validator
 
 from lab.manifest import RunManifest
 from lab.trace import TraceRecord
@@ -17,6 +20,7 @@ from .health import (
     ExpectedPopulationProtocol,
     FirstRowEvent,
     MessageStreamSidecarRow,
+    QualificationHealthArtifact,
     TrainingExposureInventory,
 )
 from .models import ArtifactRef, AuthorityModel
@@ -38,10 +42,37 @@ from .u6_successor import (
     verify_profile_commit,
     verify_u6_successor_dependencies,
 )
+from .verify_u6 import HistoricalReplayResultV1
 
 
 class U6SuccessorVerificationError(ValueError):
     """Raised when a U6r1 closure cannot be independently reproduced."""
+
+
+U6R1_HISTORICAL_CANARY_REPORT_SHA256 = (
+    "e8f2d1d2202f5c6d544739ce369a6cb531c4dcdf63c2cc40c974800c5eef65f5"
+)
+
+
+class HistoricalU6SuccessorCanaryReportV1(AuthorityModel):
+    """Exact U6r1 canary schema; it makes no claim about later replay fields."""
+
+    schema_version: Literal["phase1-pairwise2-u6-successor-canary/v1"]
+    source_authority: Literal["u5_successor_portable_closure"]
+    provider_calls: Literal[0]
+    paid_cost_usd: Literal[0.0]
+    expected_rows: Literal[1]
+    observed_rows: Literal[1]
+    replay: HistoricalReplayResultV1
+    health: QualificationHealthArtifact
+
+    @model_validator(mode="after")
+    def _healthy(self) -> HistoricalU6SuccessorCanaryReportV1:
+        if not self.replay.healthy or not self.health.healthy or self.health.diagnostic_only:
+            raise ValueError("historical U6r1 canary failed its era-specific replay or health gate")
+        if self.health.expected_rows != 1 or self.health.observed_rows != 1:
+            raise ValueError("historical U6r1 canary did not inspect exactly one row")
+        return self
 
 
 def _canonical_model_bytes(model) -> bytes:
@@ -77,6 +108,14 @@ def _load_model(
     if payload != canonical:
         raise U6SuccessorVerificationError(f"noncanonical {model_type.__name__}")
     return model
+
+
+def _load_u6_successor_canary_report(
+    store: LocalAuthorityStore, ref: ArtifactRef
+) -> U6SuccessorCanaryReport | HistoricalU6SuccessorCanaryReportV1:
+    if ref.sha256 == U6R1_HISTORICAL_CANARY_REPORT_SHA256:
+        return _load_model(store, ref, HistoricalU6SuccessorCanaryReportV1)
+    return _load_model(store, ref, U6SuccessorCanaryReport)
 
 
 def _closure_models(root_path: Path, store: LocalAuthorityStore):
@@ -228,7 +267,7 @@ def verify_u6_successor_evidence_root(
         store, manifest.run_manifest, RunManifest, allow_schema_default_drift=True
     )
     _load_model(store, manifest.training_exposure_inventory, TrainingExposureInventory)
-    canary = _load_model(store, manifest.canary_report, U6SuccessorCanaryReport)
+    canary = _load_u6_successor_canary_report(store, manifest.canary_report)
     mutations = _load_model(store, manifest.mutation_report, U6MutationReport)
     if sidecar.trace_row_sha256 != sha256_bytes(canonical_json_bytes(row)):
         raise U6SuccessorVerificationError("U6 successor sidecar targets another trace row")

@@ -9,18 +9,22 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import Field, model_validator
 
 from lab.manifest import RunManifest
-from lab.trace import TraceRecord, normalized_file_bytes
+from lab.trace import TraceRecord, VerdictModel, normalized_file_bytes
 
-from .canonical import canonical_json_bytes, sha256_bytes
+from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest
 from .health import (
     ExpectedPopulationProtocol,
     FirstRowEvent,
     MessageStreamSidecarRow,
+    QualificationHealthArtifact,
     TrainingExposureInventory,
 )
-from .models import ArtifactRef, AuthorityModel
+from .models import ArtifactRef, AuthorityModel, CoverageAssessment, EpisodeOutcome
 from .source_snapshot import canonical_document_bytes
 from .store import ArtifactCorruptionError, LocalAuthorityStore
 from .u6_evidence import (
@@ -39,6 +43,76 @@ from .verify_u5 import restore_portable_bundle as restore_u5_portable_bundle
 
 class U6VerificationError(ValueError):
     pass
+
+
+U6_HISTORICAL_CANARY_REPORT_SHA256 = (
+    "79924315250f69f76d0e791e3d232779b514da9146bf482d21d768c27c8ed76d"
+)
+
+
+class HistoricalReplayResultV1(AuthorityModel):
+    """Exact replay schema authenticated by the immutable U6/U6r1 closures.
+
+    Fields introduced after those commits are intentionally neither exposed nor synthesized.
+    Current evidence continues through the current, stricter canary-report models.
+    """
+
+    schema_version: Literal["qualification-trace-replay/v1"]
+    instance_id: str = Field(min_length=1)
+    replayed_answer: Any
+    replayed_verdict: VerdictModel | None
+    replayed_outcome: EpisodeOutcome
+    replayed_coverage_assessment: CoverageAssessment | None
+    coverage_candidate_id: str | None = None
+    coverage_manifest_sha256: str | None = None
+    acknowledged_submit_count: int = Field(ge=0)
+    submit_count: int = Field(ge=0)
+    divergences: tuple[str, ...]
+    replay_sha256: str
+
+    @model_validator(mode="after")
+    def _authenticated_payload(self) -> HistoricalReplayResultV1:
+        if self.divergences != tuple(sorted(set(self.divergences))):
+            raise ValueError("historical replay divergences must be sorted and unique")
+        if self.replay_sha256 != sha256_digest(self.replay_payload()):
+            raise ValueError("historical replay identity differs from its era-specific payload")
+        return self
+
+    @property
+    def healthy(self) -> bool:
+        return not self.divergences
+
+    def replay_payload(self) -> dict[str, Any]:
+        return {
+            "instance_id": self.instance_id,
+            "replayed_answer": self.replayed_answer,
+            "replayed_verdict": self.replayed_verdict,
+            "replayed_outcome": self.replayed_outcome,
+            "replayed_coverage_assessment": self.replayed_coverage_assessment,
+            "coverage_candidate_id": self.coverage_candidate_id,
+            "coverage_manifest_sha256": self.coverage_manifest_sha256,
+            "acknowledged_submit_count": self.acknowledged_submit_count,
+            "submit_count": self.submit_count,
+        }
+
+
+class HistoricalU6CanaryReportV1(AuthorityModel):
+    schema_version: Literal["phase1-pairwise2-u6-canary/v1"]
+    source_authority: Literal["u5_portable_closure"]
+    provider_calls: Literal[0]
+    paid_cost_usd: Literal[0.0]
+    expected_rows: Literal[1]
+    observed_rows: Literal[1]
+    replay: HistoricalReplayResultV1
+    health: QualificationHealthArtifact
+
+    @model_validator(mode="after")
+    def _healthy(self) -> HistoricalU6CanaryReportV1:
+        if not self.replay.healthy or not self.health.healthy or self.health.diagnostic_only:
+            raise ValueError("historical U6 canary failed its era-specific replay or health gate")
+        if self.health.expected_rows != 1 or self.health.observed_rows != 1:
+            raise ValueError("historical U6 canary did not inspect exactly one row")
+        return self
 
 
 def _canonical_model_bytes(model) -> bytes:
@@ -74,6 +148,14 @@ def _load_model(
     if payload != canonical:
         raise U6VerificationError(f"noncanonical {model_type.__name__} authority bytes")
     return model
+
+
+def _load_u6_canary_report(
+    store: LocalAuthorityStore, ref: ArtifactRef
+) -> U6CanaryReport | HistoricalU6CanaryReportV1:
+    if ref.sha256 == U6_HISTORICAL_CANARY_REPORT_SHA256:
+        return _load_model(store, ref, HistoricalU6CanaryReportV1)
+    return _load_model(store, ref, U6CanaryReport)
 
 
 def _closure_models(root_path: Path, store: LocalAuthorityStore):
@@ -215,7 +297,7 @@ def verify_u6_evidence_root(
         allow_schema_default_drift=authority_commit is not None,
     )
     _load_model(store, manifest.training_exposure_inventory, TrainingExposureInventory)
-    canary = _load_model(store, manifest.canary_report, U6CanaryReport)
+    canary = _load_u6_canary_report(store, manifest.canary_report)
     mutations = _load_model(store, manifest.mutation_report, U6MutationReport)
     inventory = _load_model(store, manifest.dependency_inventory, U6DependencyInventory)
 

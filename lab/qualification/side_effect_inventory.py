@@ -85,7 +85,7 @@ SIDE_EFFECT_ENTRYPOINTS = (
         "lab.qualification.claim_reporting",
         "publish_claim",
         AdmissionPurpose.CLAIM_GENERATION,
-        "direct",
+        "retired",
     ),
     SideEffectEntrypoint(
         "lab.experiments.round6_twin_intake",
@@ -126,6 +126,7 @@ INTERNAL_SIDE_EFFECT_MODULES = frozenset(
         "lab.qualification.build_u6",
         "lab.qualification.build_u6_successor",
         "lab.qualification.build_u7_experiment_contract",
+        "lab.qualification.build_round6_u7r2_spec",
         "lab.qualification.cli",
         "lab.qualification.registry",
         "lab.qualification.round6_execution",
