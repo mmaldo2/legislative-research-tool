@@ -1,0 +1,34 @@
+{
+  "challenge_id": "c-18eff138e986",
+  "evidence": {
+    "frozen_item": {
+      "declared_answerable": true,
+      "declared_gold": {"agreements": 286, "shared_events": 419},
+      "gold_person_ids": ["SYN-TB11", "SYN-CK08"],
+      "prompt": "Compare Rep. Taylor Brooks and Rep. Cameron Knox across recorded 119th-House yea/nay votes. Submit agreements and shared_events."
+    },
+    "public_resolution_observations": [
+      {
+        "display": "Rep. Taylor Brooks",
+        "matches": [
+          {"bioguide_id": "SYN-TB11", "congress": 119, "name": "Taylor Brooks", "state": "OR"},
+          {"bioguide_id": "SYN-TB19", "congress": 119, "name": "Taylor Brooks", "state": "PA"}
+        ]
+      },
+      {
+        "display": "Rep. Cameron Knox",
+        "matches": [
+          {"bioguide_id": "SYN-CK08", "congress": 119, "name": "Cameron Knox", "state": "NV"}
+        ]
+      }
+    ],
+    "task_contract": {
+      "refusal_conditions": [
+        "either displayed entity has zero or multiple valid public resolutions",
+        "both displays resolve to the same person"
+      ],
+      "task_id": "lift.pairwise2_119house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v2"
+}

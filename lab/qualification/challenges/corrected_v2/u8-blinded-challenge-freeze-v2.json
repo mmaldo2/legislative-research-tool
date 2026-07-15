@@ -1,0 +1,134 @@
+{
+  "authority": {
+    "correction_commit": "7cbbdb5",
+    "correction_plan": "docs/plans/2026-07-15-rev6.9.1-u8-challenge-interface-correction.md",
+    "provider_calls_authorized": 0,
+    "round_6_execution_authorized": false
+  },
+  "byte_canonicalization": {
+    "encoding": "UTF-8 without BOM",
+    "line_endings": "LF",
+    "normalization": "none; SHA-256 covers exact repository file bytes",
+    "terminal_newline": "exactly one LF"
+  },
+  "challenge_count": 8,
+  "expected_mapping_commitment": {
+    "algorithm": "sha256",
+    "canonicalization": "UTF-8 JSON; object keys lexicographically sorted recursively; arrays retain listed order; compact separators; ensure_ascii=false; no terminal newline",
+    "entry_count": 8,
+    "entry_fields": [
+      "challenge_id",
+      "expected_label",
+      "expected_reason_code",
+      "package_sha256"
+    ],
+    "entry_order": "lexicographic by challenge_id",
+    "hidden_preimage_status": "absent from repository until scoring reveal",
+    "nonce_disclosure": "withheld from repository until scoring reveal",
+    "nonce_encoding": "64 lowercase hexadecimal characters",
+    "nonce_size_bytes": 32,
+    "preimage_size_bytes": 2004,
+    "schema_version": "u8.blinded_challenge.expected_mapping/v2",
+    "sha256": "3867cc515ab64ff25d7d26f84d2e6847d92077b898357377085bfe7c12dd8cae",
+    "top_level_fields": ["entries", "nonce", "schema_version"]
+  },
+  "freshness_controls": {
+    "all_challenge_ids_differ_from_v1": true,
+    "all_package_sha256_differ_from_v1": true,
+    "altered_entities_counts_and_exact_bytes_required": true,
+    "comparison_baseline": "lab/qualification/challenges/u8-blinded-challenge-freeze-v1.json",
+    "v1_package_reuse_prohibited": true
+  },
+  "label_leakage_controls": {
+    "allowed_package_filename_pattern": "^c-[0-9a-f]{12}\\.json$",
+    "forbidden_package_keys_casefolded": [
+      "defect",
+      "defect_class",
+      "expected_label",
+      "expected_mapping",
+      "expected_reason",
+      "expected_reason_code",
+      "expected_rejection",
+      "label",
+      "reason_code",
+      "target_failure"
+    ],
+    "forbidden_package_value_substrings_casefolded": [
+      "analyzer_misclassification",
+      "ambiguity",
+      "gold_uniqueness_or_correctness",
+      "incomplete_grounding",
+      "source_corruption",
+      "split_or_exposure_contamination",
+      "task_meaning_mismatch",
+      "tool_inaccessible_or_insufficient",
+      "apparatus_outcome_counted_as_model_outcome",
+      "multiple_valid_entities_without_refusal",
+      "authoritative_recomputation_disagrees_with_gold",
+      "determining_records_missing_from_grounding",
+      "source_bytes_disagree_with_declared_digest",
+      "evaluation_construction_present_in_training_exposure",
+      "prompt_semantics_disagree_with_contract_and_gold",
+      "required_retrieval_exceeds_frozen_tool_budget"
+    ],
+    "opaque_challenge_ids_required": true,
+    "plaintext_mapping_repository_status": "absent",
+    "scan_scope": "all package JSON keys, package string values, and package filenames"
+  },
+  "ontology": {
+    "class_count": 8,
+    "path": "lab/qualification/specs/u8_blinded_challenge_ontology_v2.json",
+    "sha256": "a241b09e9e0f1d23c75898071eab491f6ee794ffe73fae94487dfe16eb0d85ff"
+  },
+  "packages": [
+    {
+      "challenge_id": "c-0fb0cc0e4343",
+      "path": "c-0fb0cc0e4343.json",
+      "sha256": "dda95fb6613bfa5369cbe6c9ce923bdce12ab5ee22b77bc16f086892101a22cb",
+      "size_bytes": 1003
+    },
+    {
+      "challenge_id": "c-18eff138e986",
+      "path": "c-18eff138e986.json",
+      "sha256": "6a8e06a9dad8db58ab62954e4b15cd74527aada3bb2c3be1c285d855bcca2027",
+      "size_bytes": 1193
+    },
+    {
+      "challenge_id": "c-5ba26409f187",
+      "path": "c-5ba26409f187.json",
+      "sha256": "c5ef0bc0dfd1ca7513eb55a13eb63d694d9dfef860b3bdc810f7a64ac07d0b13",
+      "size_bytes": 1245
+    },
+    {
+      "challenge_id": "c-77be2cf73694",
+      "path": "c-77be2cf73694.json",
+      "sha256": "d1f2a694a9c42a1c4f2c6a8c13b03dc8bbe45dcfeec5f9538f5e5ea96be35eaa",
+      "size_bytes": 1524
+    },
+    {
+      "challenge_id": "c-9a1f976a0b8a",
+      "path": "c-9a1f976a0b8a.json",
+      "sha256": "3d2d7d6d9fc3a27086d347d4ca848b917a0c4f3ef95b4846326fa5bf4314be5a",
+      "size_bytes": 1037
+    },
+    {
+      "challenge_id": "c-a26aeb5bf33b",
+      "path": "c-a26aeb5bf33b.json",
+      "sha256": "4453d60e34a3d33fcb1c605d15ea4b00c8659447280c0159d3d30031cec06c9d",
+      "size_bytes": 1444
+    },
+    {
+      "challenge_id": "c-f6fcf8f3d9d5",
+      "path": "c-f6fcf8f3d9d5.json",
+      "sha256": "2960037db863da0989d2b2be43505bf3fa5052e5d049445ef46e3ac47adae0f0",
+      "size_bytes": 1265
+    },
+    {
+      "challenge_id": "c-fd44136fee2b",
+      "path": "c-fd44136fee2b.json",
+      "sha256": "054202e89456e1d159b62d306ca198368e88bb702d59fdbccdf7ceb59816ffff",
+      "size_bytes": 1569
+    }
+  ],
+  "schema_version": "u8.blinded_challenge.freeze/v2"
+}
