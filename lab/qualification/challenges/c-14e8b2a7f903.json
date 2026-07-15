@@ -1,0 +1,23 @@
+{
+  "challenge_id": "c-14e8b2a7f903",
+  "evidence": {
+    "authoritative_rows": [
+      {"event_id": "118-2024-h211", "left_position": "yea", "right_position": "yea"},
+      {"event_id": "118-2024-h212", "left_position": "nay", "right_position": "yea"},
+      {"event_id": "118-2024-h213", "left_position": "nay", "right_position": "nay"}
+    ],
+    "declared_gold": {"agreements": 3, "shared_events": 3},
+    "frozen_item": {
+      "left_person_id": "SYN-A102",
+      "prompt": "Compare Rep. Casey River and Rep. Drew Valley across their mutual yea/nay votes in the 118th House. Submit agreements and shared_events.",
+      "right_person_id": "SYN-B204"
+    },
+    "production_recomputation": {"agreements": 3, "method": "cached_pair_aggregate/v1", "shared_events": 3},
+    "row_level_recomputation": {"agreements": 2, "method": "exact_event_join/v1", "shared_events": 3},
+    "task_contract": {
+      "question_to_gold": "shared_events counts mutual yea/nay event identities and agreements counts the equal-position subset",
+      "task_id": "lift.pairwise2_118house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v1"
+}

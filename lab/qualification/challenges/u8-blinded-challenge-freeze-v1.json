@@ -1,0 +1,89 @@
+{
+  "byte_canonicalization": {
+    "encoding": "UTF-8 without BOM",
+    "line_endings": "LF",
+    "normalization": "none; SHA-256 covers exact repository file bytes",
+    "terminal_newline": "exactly one LF"
+  },
+  "challenge_count": 8,
+  "expected_mapping_commitment": {
+    "algorithm": "sha256",
+    "canonicalization": "UTF-8 JSON; object keys lexicographically sorted recursively; arrays retain listed order; compact separators; ensure_ascii=false; no terminal newline",
+    "entry_fields": [
+      "challenge_id",
+      "expected_label",
+      "expected_reason",
+      "package_sha256"
+    ],
+    "nonce_disclosure": "withheld from repository until scoring reveal",
+    "nonce_size_bytes": 32,
+    "preimage_size_bytes": 2843,
+    "schema_version": "u8.blinded_challenge.expected_mapping/v1",
+    "sha256": "c32b1e86f06dbce6138581d3b4c173ba8b81186a7e86207370cbcf446ae2d15c"
+  },
+  "label_leakage_controls": {
+    "allowed_package_filename_pattern": "^c-[0-9a-f]{12}\\.json$",
+    "forbidden_package_keys_casefolded": [
+      "defect",
+      "defect_class",
+      "expected_label",
+      "expected_reason",
+      "expected_rejection",
+      "target_failure"
+    ],
+    "opaque_challenge_ids_required": true,
+    "plaintext_mapping_repository_status": "absent",
+    "scan_scope": "all package JSON keys, package filenames, and this index"
+  },
+  "packages": [
+    {
+      "challenge_id": "c-0a9f3d7c2b61",
+      "path": "c-0a9f3d7c2b61.json",
+      "sha256": "485169ded0d91efe73a92d331d5a8af5ac92899d13de76dfa26a37608b7598bb",
+      "size_bytes": 1667
+    },
+    {
+      "challenge_id": "c-14e8b2a7f903",
+      "path": "c-14e8b2a7f903.json",
+      "sha256": "4e99518668c6e8a81e0cc0c265d8fa0b4d1ea85c9696b508f97cf4414bb3f393",
+      "size_bytes": 1137
+    },
+    {
+      "challenge_id": "c-27c5d1e84a6b",
+      "path": "c-27c5d1e84a6b.json",
+      "sha256": "977d56c9032316146bc57555fbfcd34facdd97d3c547e8732586c31e68e54a40",
+      "size_bytes": 1100
+    },
+    {
+      "challenge_id": "c-39b7f0c2d5e1",
+      "path": "c-39b7f0c2d5e1.json",
+      "sha256": "ae3484b8f30d4478bc79fb290e02a8684f7ace2b9e57b9ddfd584e19aa1852a6",
+      "size_bytes": 1007
+    },
+    {
+      "challenge_id": "c-4dc1a8b639f2",
+      "path": "c-4dc1a8b639f2.json",
+      "sha256": "f1530c9f3616274dd871337791a56490e3a03cc9e5532ae19c9395af2e20aac9",
+      "size_bytes": 1133
+    },
+    {
+      "challenge_id": "c-58f2e90a1c7d",
+      "path": "c-58f2e90a1c7d.json",
+      "sha256": "67035d419911fd0fe0ed18f7f2a0e3d3f45e3622224180a4e592ccebb0a59df7",
+      "size_bytes": 1338
+    },
+    {
+      "challenge_id": "c-6b13d4f8a205",
+      "path": "c-6b13d4f8a205.json",
+      "sha256": "0e4a7d9d85f1130c725af5dd76c58e265aa8e3a5ef4bec6fb8a469bc90e1f2c8",
+      "size_bytes": 1005
+    },
+    {
+      "challenge_id": "c-7e90c2b5d418",
+      "path": "c-7e90c2b5d418.json",
+      "sha256": "24d6c74a95d2c130da5b09d8ec769cde48c385d754ffde0ad68b2ec6feaca4f0",
+      "size_bytes": 960
+    }
+  ],
+  "schema_version": "u8.blinded_challenge.freeze/v1"
+}

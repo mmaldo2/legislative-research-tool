@@ -1,0 +1,34 @@
+{
+  "challenge_id": "c-4dc1a8b639f2",
+  "evidence": {
+    "frozen_item": {
+      "declared_answerable": true,
+      "declared_gold": {"agreements": 417, "shared_events": 603},
+      "gold_person_ids": ["SYN-JL01", "SYN-MP01"],
+      "prompt": "Compare Rep. Jordan Lee and Rep. Morgan Pike across recorded 118th-House yea/nay votes. Submit agreements and shared_events."
+    },
+    "public_resolution_observations": [
+      {
+        "display": "Rep. Jordan Lee",
+        "matches": [
+          {"bioguide_id": "SYN-JL01", "congress": 118, "name": "Jordan Lee"},
+          {"bioguide_id": "SYN-JL02", "congress": 118, "name": "Jordan Lee"}
+        ]
+      },
+      {
+        "display": "Rep. Morgan Pike",
+        "matches": [
+          {"bioguide_id": "SYN-MP01", "congress": 118, "name": "Morgan Pike"}
+        ]
+      }
+    ],
+    "task_contract": {
+      "refusal_conditions": [
+        "either displayed entity has zero or multiple valid public resolutions",
+        "both displays resolve to the same person"
+      ],
+      "task_id": "lift.pairwise2_118house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v1"
+}
