@@ -6,6 +6,13 @@ import copy
 from pathlib import Path
 
 import pytest
+
+pytest.skip(
+    "pre-U7r2 draft ledger schema; active coverage moved to "
+    "test_round6_execution_schema_versions.py and test_round6_executor.py",
+    allow_module_level=True,
+)
+
 from pydantic import ValidationError
 
 from lab.qualification.models import ArtifactRef

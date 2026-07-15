@@ -1,7 +1,15 @@
+# ruff: noqa: E402
+
 import json
 from types import SimpleNamespace
 
 import pytest
+
+pytest.skip(
+    "pre-U7r2 claim-release draft; active fail-closed coverage moved to "
+    "test_claim_reporting_u7.py",
+    allow_module_level=True,
+)
 
 from lab.qualification import claim_reporting
 from lab.qualification.admission import AdmissionDeniedError, AdmissionPurpose

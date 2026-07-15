@@ -137,7 +137,7 @@ U7_DEPENDENCY_PATHS = tuple(
             "lab/qualification/verify_u7_experiment_contract.py",
             "tests/test_lab/test_ablation.py",
             "tests/test_lab/test_build_round6_u7r2_spec.py",
-            "tests/test_lab/test_claim_reporting.py",
+            "tests/test_lab/test_claim_reporting_u7.py",
             "tests/test_lab/test_harness_frame.py",
             "tests/test_lab/test_manifest.py",
             "tests/test_lab/test_openmodel_driver.py",
@@ -145,9 +145,10 @@ U7_DEPENDENCY_PATHS = tuple(
             "tests/test_lab/test_qualification_grounding.py",
             "tests/test_lab/test_qualification_experiment_spec.py",
             "tests/test_lab/test_qualification_replay.py",
-            "tests/test_lab/test_qualification_reporting.py",
+            "tests/test_lab/test_qualification_reporting_u7.py",
             "tests/test_lab/test_qualification_round6_analysis.py",
-            "tests/test_lab/test_qualification_round6_execution.py",
+            "tests/test_lab/test_round6_execution_schema_versions.py",
+            "tests/test_lab/test_round6_executor.py",
             "tests/test_lab/test_round6_reservation_contract.py",
             "tests/test_lab/test_round6_row_verification.py",
             "tests/test_lab/test_qualification_semantic_canary.py",
@@ -155,7 +156,6 @@ U7_DEPENDENCY_PATHS = tuple(
             "tests/test_lab/test_qualification_side_effect_inventory.py",
             "tests/test_lab/test_qualification_u7_contract.py",
             "tests/test_lab/test_round6_legacy_runner_gate.py",
-            "tests/test_lab/test_round6_manifest_binding.py",
         )
     )
 )

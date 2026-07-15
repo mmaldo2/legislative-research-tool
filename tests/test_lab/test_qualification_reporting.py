@@ -5,6 +5,13 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+
+pytest.skip(
+    "pre-U7r2 draft schema; active coverage moved to "
+    "test_qualification_reporting_u7.py and the v2 executor tests",
+    allow_module_level=True,
+)
+
 from pydantic import ValidationError
 
 from lab.graders import REFUSAL, grade

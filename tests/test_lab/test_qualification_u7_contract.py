@@ -70,8 +70,9 @@ def test_u7_dependency_inventory_covers_every_load_bearing_replay_and_provenance
         "tests/test_lab/test_openmodel_driver.py",
         "tests/test_lab/test_qualification_grounding.py",
         "tests/test_lab/test_qualification_replay.py",
-        "tests/test_lab/test_qualification_reporting.py",
-        "tests/test_lab/test_qualification_round6_execution.py",
+        "tests/test_lab/test_qualification_reporting_u7.py",
+        "tests/test_lab/test_round6_execution_schema_versions.py",
+        "tests/test_lab/test_round6_executor.py",
         "tests/test_lab/test_qualification_semantic_canary.py",
         "tests/test_lab/test_round6_production_driver.py",
     }

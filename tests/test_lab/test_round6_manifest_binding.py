@@ -9,6 +9,12 @@ from unittest.mock import patch
 
 import pytest
 
+pytest.skip(
+    "pre-U7r2 draft manifest fixture; active manifest and authority binding is covered "
+    "by the v2 executor, production-driver, and row-verification tests",
+    allow_module_level=True,
+)
+
 from lab.manifest import RunManifest
 from lab.qualification import production_authority
 from lab.qualification.admission import AdmissionController
