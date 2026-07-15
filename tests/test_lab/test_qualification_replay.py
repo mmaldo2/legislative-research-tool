@@ -227,7 +227,7 @@ def test_replay_correct_dict_and_reject_then_accept():
     assert replayed.replay_sha256 == sha256_digest(replayed.replay_payload())
 
 
-def test_replay_last_acknowledgement_wins_and_persisted_answer_is_not_trusted():
+def test_replay_multiple_acknowledgements_fail_closed_as_impossible_state():
     row = _row(
         submits=[
             {
@@ -242,11 +242,18 @@ def test_replay_last_acknowledgement_wins_and_persisted_answer_is_not_trusted():
             },
         ]
     )
-    assert _replay(row).healthy
+    replayed = _replay(row)
+    assert replayed.healthy is False
+    assert "multiple_acknowledged_submissions" in replayed.divergences
+    with pytest.raises(ReplayError, match="multiple acknowledged"):
+        replay_submission_from_message_stream(
+            row,
+            message_stream=_message_stream(row.trajectory),
+            terminal_result_subtype="success",
+        )
     forged = row.model_copy(update={"answer": {"agreements": 0, "shared_events": 2}})
     result = _replay(forged)
     assert "persisted_answer_mismatch" in result.divergences
-    assert result.replayed_answer == GOLD
 
 
 def test_replay_rejects_persisted_gold_verdict_outcome_and_trajectory_divergence():

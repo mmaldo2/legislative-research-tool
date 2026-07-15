@@ -302,14 +302,16 @@ def replay_submission_from_message_stream(
     """Re-derive the accepted submission and safety facts from normalized model messages.
 
     This deliberately does not accept persisted answers, refusal labels, or safety labels as
-    inputs.  It applies the production submission mapper to the last acknowledged submit and
-    rejects any disagreement with the persisted trace/terminal projection.
+    inputs. Production terminates after the sole acknowledged submit, so multiple
+    acknowledgements are impossible-state evaluator evidence rather than a winner-selection rule.
     """
 
     if record.template_id != PAIRWISE_TASK or record.solver_kind != "agent":
         raise ReplayError("submission replay covers only Phase-1 pairwise2 agent rows")
     trajectory = trajectory_from_message_stream(message_stream)
     submits, acknowledged = _submissions(trajectory)
+    if len(acknowledged) > 1:
+        raise ReplayError("multiple acknowledged submissions are impossible in production")
     if bool(acknowledged) != (terminal_result_subtype == "success"):
         raise ReplayError("terminal subtype and acknowledged submission disagree")
     answer = _winning_answer(
@@ -415,6 +417,8 @@ def replay_trace(
     authority_divergences: list[str] = []
     if bool(acknowledged) != (terminal_result_subtype == "success"):
         authority_divergences.append("terminal_subtype_acknowledgement_mismatch")
+    if len(acknowledged) > 1:
+        authority_divergences.append("multiple_acknowledged_submissions")
     if declared_is_refusal:
         if (
             declared_grader != "refusal_correct"
