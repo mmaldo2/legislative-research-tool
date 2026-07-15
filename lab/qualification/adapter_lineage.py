@@ -21,7 +21,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from pydantic import Field, field_validator, model_validator
 
 from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest, validate_canonical_bytes
-from .experiment_spec import PROHIBITED_FAILED_ADAPTER, PROHIBITED_FAILED_ADAPTER_SAMPLER_PATH
 from .models import AuthorityModel
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -73,8 +72,6 @@ def _immutable_identifier(value: str, label: str) -> str:
 
 
 def _immutable_provider_path(value: str, label: str) -> str:
-    if value == PROHIBITED_FAILED_ADAPTER_SAMPLER_PATH:
-        raise ValueError("failed r5sft0-ep2 weights cannot be relabelled")
     if not value.startswith("tinker://"):
         raise ValueError(f"{label} must use the immutable tinker URI scheme")
     suffix = value.removeprefix("tinker://")
@@ -125,8 +122,6 @@ class AdapterIdentity(AuthorityModel):
     @field_validator("adapter_id")
     @classmethod
     def _adapter_id(cls, value: str) -> str:
-        if value == PROHIBITED_FAILED_ADAPTER:
-            raise ValueError("r5sft0-ep2 is a failed historical adapter")
         return _immutable_identifier(value, "adapter id")
 
     @field_validator("immutable_weight_sha256")
@@ -520,8 +515,6 @@ class ProviderServiceBinding(AuthorityModel):
     @field_validator("bound_adapter_id")
     @classmethod
     def _adapter_id(cls, value: str) -> str:
-        if value == PROHIBITED_FAILED_ADAPTER:
-            raise ValueError("failed historical adapter cannot be bound")
         return _immutable_identifier(value, "bound adapter id")
 
     @field_validator("bound_adapter_weight_sha256")

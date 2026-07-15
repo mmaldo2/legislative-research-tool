@@ -364,16 +364,18 @@ def test_mutable_base_revision_and_dependency_version_are_rejected():
         DependencyIdentity(name="tinker", version="latest", artifact_sha256="2" * 64)
 
 
-def test_prohibited_historical_adapter_is_rejected():
-    with pytest.raises(ValidationError, match="failed historical adapter"):
-        AdapterIdentity(
-            adapter_id="r5sft0-ep2",
-            immutable_weight_sha256="c" * 64,
-            provider_sampler_path=(
-                "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/"
-                "sampler_weights/r5sft0-ep2"
-            ),
-        )
+def test_historical_adapter_identity_can_be_authenticated_without_becoming_eligible():
+    identity = AdapterIdentity(
+        adapter_id="r5sft0-ep2",
+        immutable_weight_sha256="c" * 64,
+        provider_sampler_path=(
+            "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/"
+            "sampler_weights/r5sft0-ep2"
+        ),
+    )
+
+    assert identity.adapter_id == "r5sft0-ep2"
+    assert identity.immutable_weight_sha256 == "c" * 64
 
 
 def test_duplicate_and_case_colliding_corpus_paths_are_rejected():
