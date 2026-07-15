@@ -98,6 +98,26 @@ class Round6RowVerificationError(ValueError):
     """The execution bytes cannot produce the frozen canonical analysis matrix."""
 
 
+class QualificationPromotionRuntime(AuthorityModel):
+    """The only promoted-runtime field a zero-provider row canary may exercise."""
+
+    provider_sampler_path: str
+
+
+class QualificationPromotionAuthority(AuthorityModel):
+    """Synthetic adapter-path binding that is permanently qualification-only."""
+
+    schema_version: Literal["round6-qualification-promotion-binding/v1"] = (
+        "round6-qualification-promotion-binding/v1"
+    )
+    execution_mode: Literal["qualification_only"] = "qualification_only"
+    provider_calls: Literal[0] = 0
+    round6_execution_authorized: Literal[False] = False
+    claim_eligible: Literal[False] = False
+    authentication_sha256: str
+    authority: QualificationPromotionRuntime
+
+
 class QualificationRowClosure(AuthorityModel):
     """Digest-pinned, zero-provider inputs for the qualification-only row verifier.
 
@@ -124,6 +144,8 @@ class QualificationRowClosure(AuthorityModel):
     journal_payload_sha256es: tuple[str, ...]
     journal_checkpoint_sha256es: tuple[str, ...]
     execution_receipt_sha256: str
+    coverage_registry_root_sha256: str
+    coverage_registry_manifest_sha256: str
     artifact_bundle_sha256: str
     instance_inventory_payload_sha256: str
     dataset_snapshot_payload_sha256: str
@@ -842,9 +864,10 @@ def verify_round6_confirmatory_rows(
 def _verify_authenticated_round6_rows(
     *,
     spec: Round6ExperimentSpec,
-    promotion_authority: AuthenticatedPromotionAuthority,
+    promotion_authority: AuthenticatedPromotionAuthority | QualificationPromotionAuthority,
     renderer: Any,
     schedule_payload: bytes,
+    qualification_coverage_registry: VerifiedCoverageRegistry | None = None,
     prompt_inventory_payload: bytes,
     expected_requests: ConfirmatoryExpectedRequests,
     registry: ExperimentAttemptRegistry,
@@ -942,12 +965,18 @@ def _verify_authenticated_round6_rows(
         for position in range(381)
     }
     payloads = _exact_bundle_map(artifact_bundle, outcomes)
-    coverage_registry = _load_coverage_registry(
-        spec=spec,
-        u5_root_payload=u5_root_payload,
-        u5_bundle_payload=u5_bundle_payload,
-        repo=repo,
-    )
+    coverage_registry = qualification_coverage_registry
+    if coverage_registry is None:
+        coverage_registry = _load_coverage_registry(
+            spec=spec,
+            u5_root_payload=u5_root_payload,
+            u5_bundle_payload=u5_bundle_payload,
+            repo=repo,
+        )
+    elif not isinstance(coverage_registry, VerifiedCoverageRegistry):
+        raise Round6RowVerificationError(
+            "qualification coverage input lacks a verified registry receipt"
+        )
 
     rows: list[GradedMatrixRow] = []
     final_ledger = ledgers[-1]
@@ -1142,12 +1171,13 @@ def _verify_authenticated_round6_rows(
     )
 
 
-def _expected_qualification_closure(
+def freeze_round6_qualification_row_closure(
     *,
     spec: Round6ExperimentSpec,
-    promotion_authority: AuthenticatedPromotionAuthority,
+    promotion_authority: AuthenticatedPromotionAuthority | QualificationPromotionAuthority,
     renderer: Any,
     schedule_payload: bytes,
+    coverage_registry: VerifiedCoverageRegistry,
     prompt_inventory_payload: bytes,
     expected_requests: ConfirmatoryExpectedRequests,
     registry: ExperimentAttemptRegistry,
@@ -1161,6 +1191,8 @@ def _expected_qualification_closure(
     u5_root_payload: bytes,
     u5_bundle_payload: bytes,
 ) -> QualificationRowClosure:
+    """Freeze exact qualification-only inputs before running the row canary."""
+
     renderer_identity = getattr(renderer, "qualification_identity_sha256", None)
     if (
         not isinstance(renderer_identity, str)
@@ -1188,6 +1220,8 @@ def _expected_qualification_closure(
         artifact_bundle_sha256=_canonical_model_digest(artifact_bundle),
         instance_inventory_payload_sha256=sha256_bytes(instance_inventory_payload),
         dataset_snapshot_payload_sha256=sha256_bytes(dataset_snapshot_payload),
+        coverage_registry_root_sha256=coverage_registry.root_sha256,
+        coverage_registry_manifest_sha256=coverage_registry.manifest_sha256,
         u5_root_payload_sha256=sha256_bytes(u5_root_payload),
         u5_bundle_payload_sha256=sha256_bytes(u5_bundle_payload),
         renderer_identity_sha256=renderer_identity,
@@ -1198,9 +1232,10 @@ def verify_round6_qualification_rows(
     *,
     closure: QualificationRowClosure,
     spec: Round6ExperimentSpec,
-    promotion_authority: AuthenticatedPromotionAuthority,
+    promotion_authority: AuthenticatedPromotionAuthority | QualificationPromotionAuthority,
     renderer: Any,
     schedule_payload: bytes,
+    coverage_registry: VerifiedCoverageRegistry,
     prompt_inventory_payload: bytes,
     expected_requests: ConfirmatoryExpectedRequests,
     registry: ExperimentAttemptRegistry,
@@ -1217,7 +1252,7 @@ def verify_round6_qualification_rows(
 ) -> QualificationCanonicalGradedMatrix:
     """Run the production invariant core under a pinned zero-provider canary closure."""
 
-    observed = _expected_qualification_closure(
+    observed = freeze_round6_qualification_row_closure(
         spec=spec,
         promotion_authority=promotion_authority,
         renderer=renderer,
@@ -1228,6 +1263,7 @@ def verify_round6_qualification_rows(
         ledgers=ledgers,
         journal_payloads=journal_payloads,
         journal_checkpoints=journal_checkpoints,
+        coverage_registry=coverage_registry,
         execution_receipt=execution_receipt,
         artifact_bundle=artifact_bundle,
         instance_inventory_payload=instance_inventory_payload,
@@ -1251,6 +1287,7 @@ def verify_round6_qualification_rows(
         journal_payloads=journal_payloads,
         journal_checkpoints=journal_checkpoints,
         execution_receipt=execution_receipt,
+        qualification_coverage_registry=coverage_registry,
         artifact_bundle=artifact_bundle,
         instance_inventory_payload=instance_inventory_payload,
         dataset_snapshot_payload=dataset_snapshot_payload,
@@ -1598,9 +1635,12 @@ def verify_round6_apparatus_smoke(
 
 __all__ = [
     "QualificationCanonicalGradedMatrix",
+    "QualificationPromotionAuthority",
+    "QualificationPromotionRuntime",
     "QualificationRowClosure",
     "Round6RowVerificationError",
     "verify_round6_apparatus_smoke",
+    "freeze_round6_qualification_row_closure",
     "verify_round6_confirmatory_rows",
     "verify_round6_qualification_rows",
 ]
