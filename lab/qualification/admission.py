@@ -30,11 +30,20 @@ from .store import atomic_write
 class AdmissionPurpose(StrEnum):
     GENERATION = "generation"
     PAID_EVALUATION = "paid_evaluation"
+    APPARATUS_SMOKE = "apparatus_smoke"
+    CONFIRMATORY_EVALUATION = "confirmatory_evaluation"
     TRAINING_EXPORT = "training_export"
     TRAINING = "training"
     CONFIRMATORY_ANALYSIS = "confirmatory_analysis"
     CLAIM_GENERATION = "claim_generation"
     QUALIFICATION_EVIDENCE = "qualification_evidence"
+
+
+_PROVIDER_PURPOSES = {
+    AdmissionPurpose.PAID_EVALUATION,
+    AdmissionPurpose.APPARATUS_SMOKE,
+    AdmissionPurpose.CONFIRMATORY_EVALUATION,
+}
 
 
 class AdmissionDeniedError(RuntimeError):
@@ -157,6 +166,7 @@ class AdmissionController:
             "authority_bundle_digest",
             "authority_source",
             "signed_request_ref",
+            "expected_root_public_key_sha256",
             "authority_id",
         }
     )
@@ -180,6 +190,7 @@ class AdmissionController:
         authority_bundle_digest: str | None = None,
         authority_source: str | None = None,
         signed_request_ref: ArtifactRef | None = None,
+        expected_root_public_key_sha256: str | None = None,
         _factory_token=None,
     ):
         if _factory_token is not _CONTROLLER_FACTORY_TOKEN:
@@ -202,6 +213,17 @@ class AdmissionController:
         self.signed_request_ref = signed_request_ref
         if authority_source == "signed" and signed_request_ref is None:
             raise RuntimeError("signed controller lacks a bundle-bound admission request")
+        if authority_source == "signed":
+            from .production_authority import validate_expected_root_public_key_sha256
+
+            if expected_root_public_key_sha256 is None:
+                raise RuntimeError("signed controller lacks an external root identity")
+            expected_root_public_key_sha256 = validate_expected_root_public_key_sha256(
+                expected_root_public_key_sha256
+            )
+        elif expected_root_public_key_sha256 is not None:
+            raise RuntimeError("testing controller cannot claim a production root identity")
+        self.expected_root_public_key_sha256 = expected_root_public_key_sha256
         self._diagnostic_reservations: dict[str, Path] = {}
         self._production_reservations: dict[str, tuple[Path, str]] = {}
         self._validated_runtime_launches: set[tuple[str, AdmissionPurpose]] = set()
@@ -216,6 +238,7 @@ class AdmissionController:
                 "authority_bundle_digest": authority_bundle_digest,
                 "authority_source": authority_source,
                 "signed_request_ref": signed_request_ref,
+                "expected_root_public_key_sha256": expected_root_public_key_sha256,
             }
         )
         self._authority_sealed = True
@@ -247,12 +270,16 @@ class AdmissionController:
     @classmethod
     def from_signed_authority(
         cls,
+        *,
+        expected_root_public_key_sha256: str,
     ) -> AdmissionController:
         from .production_authority import (
             load_verified_production_authority,
         )
 
-        bundle, digest, repository_root, registry = load_verified_production_authority()
+        bundle, digest, repository_root, registry = load_verified_production_authority(
+            expected_root_public_key_sha256=expected_root_public_key_sha256
+        )
         return cls(
             registry,
             trusted_heads=bundle.trusted_heads,
@@ -263,6 +290,7 @@ class AdmissionController:
             authority_bundle_digest=digest,
             authority_source="signed",
             signed_request_ref=bundle.admission_request,
+            expected_root_public_key_sha256=expected_root_public_key_sha256,
             _factory_token=_CONTROLLER_FACTORY_TOKEN,
         )
 
@@ -394,10 +422,12 @@ class AdmissionController:
     ) -> AdmissionDecision:
         if request.purpose == AdmissionPurpose.QUALIFICATION_EVIDENCE:
             raise AdmissionDeniedError("qualification evidence is never a production purpose")
+        if request.purpose in _PROVIDER_PURPOSES and not request.external_interaction:
+            raise AdmissionDeniedError("provider execution purpose requires external interaction")
         if (
             request.purpose
             in {
-                AdmissionPurpose.PAID_EVALUATION,
+                *_PROVIDER_PURPOSES,
                 AdmissionPurpose.TRAINING_EXPORT,
                 AdmissionPurpose.TRAINING,
                 AdmissionPurpose.CONFIRMATORY_ANALYSIS,
@@ -465,7 +495,7 @@ class AdmissionController:
 
         kinds = {item.component.kind for item in request.components}
         required = {ComponentKind.TASK}
-        if request.purpose in {AdmissionPurpose.PAID_EVALUATION, AdmissionPurpose.GENERATION}:
+        if request.purpose in {*_PROVIDER_PURPOSES, AdmissionPurpose.GENERATION}:
             required |= {
                 ComponentKind.BACKEND,
                 ComponentKind.SUBMISSION_SCHEMA,
@@ -473,6 +503,11 @@ class AdmissionController:
                 ComponentKind.HARNESS_CONFIG,
                 ComponentKind.MODEL,
             }
+        if request.purpose in {
+            AdmissionPurpose.APPARATUS_SMOKE,
+            AdmissionPurpose.CONFIRMATORY_EVALUATION,
+        }:
+            required.add(ComponentKind.MODEL_ADAPTER)
         if request.purpose == AdmissionPurpose.TRAINING_EXPORT:
             required |= {ComponentKind.EVALUATOR, ComponentKind.GROUNDING}
         elif request.purpose == AdmissionPurpose.TRAINING:
@@ -529,16 +564,19 @@ class AdmissionController:
         """Atomically claim the signed output leaf before any production side effect."""
 
         output_leaf = _confined_workspace_path(self, decision.request.output_namespace)
-        marker_payload = canonical_json_bytes(
-            {
-                "schema_version": "production-output-reservation/v1",
-                "authorization_digest": decision.authorization_digest,
-                "authority_id": self.authority_id,
-                "authority_bundle_digest": self.authority_bundle_digest,
-                "output_namespace": decision.request.output_namespace,
-                "run_id": decision.request.run_id,
-            }
-        ) + b"\n"
+        marker_payload = (
+            canonical_json_bytes(
+                {
+                    "schema_version": "production-output-reservation/v1",
+                    "authorization_digest": decision.authorization_digest,
+                    "authority_id": self.authority_id,
+                    "authority_bundle_digest": self.authority_bundle_digest,
+                    "output_namespace": decision.request.output_namespace,
+                    "run_id": decision.request.run_id,
+                }
+            )
+            + b"\n"
+        )
         marker_sha256 = sha256_bytes(marker_payload)
         marker_path = output_leaf / ".admission-reservation.json"
         if reserve_fresh:
@@ -629,7 +667,11 @@ class AdmissionController:
         from .production_authority import load_verified_production_authority
 
         try:
-            bundle, digest, repository_root, registry = load_verified_production_authority()
+            if self.expected_root_public_key_sha256 is None:
+                raise RuntimeError("signed controller lost its external root identity")
+            bundle, digest, repository_root, registry = load_verified_production_authority(
+                expected_root_public_key_sha256=self.expected_root_public_key_sha256
+            )
         except RuntimeError as exc:
             raise AdmissionDeniedError(
                 f"signed production authority revalidation failed: {exc}"
@@ -746,6 +788,24 @@ def enforce_runtime_components(
             ComponentKind.TOOL_SURFACE,
             ComponentKind.HARNESS_CONFIG,
             ComponentKind.MODEL,
+        },
+        AdmissionPurpose.APPARATUS_SMOKE: {
+            ComponentKind.TASK,
+            ComponentKind.BACKEND,
+            ComponentKind.SUBMISSION_SCHEMA,
+            ComponentKind.TOOL_SURFACE,
+            ComponentKind.HARNESS_CONFIG,
+            ComponentKind.MODEL,
+            ComponentKind.MODEL_ADAPTER,
+        },
+        AdmissionPurpose.CONFIRMATORY_EVALUATION: {
+            ComponentKind.TASK,
+            ComponentKind.BACKEND,
+            ComponentKind.SUBMISSION_SCHEMA,
+            ComponentKind.TOOL_SURFACE,
+            ComponentKind.HARNESS_CONFIG,
+            ComponentKind.MODEL,
+            ComponentKind.MODEL_ADAPTER,
         },
         AdmissionPurpose.TRAINING: {ComponentKind.BACKEND, ComponentKind.MODEL},
     }.get(purpose, set())

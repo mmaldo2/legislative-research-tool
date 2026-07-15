@@ -119,7 +119,7 @@ def _contrasts() -> tuple[ContrastContract, ...]:
             (("A", 1), ("B", -1), ("C", -1), ("D", 1)),
             "secondary",
             "paired_instance_difference_in_differences",
-            "paired_sign_flip_exact_two_sided",
+            "descriptive_only",
             "two_sided",
             False,
         ),
@@ -411,10 +411,6 @@ def test_analyzer_recomputes_frozen_primary_and_converts_to_reporting() -> None:
         apparatus_smoke_ledger=_ref("smoke-ledger"),
         apparatus_smoke_raw_trajectories=tuple(_ref(f"smoke-raw-{cell}") for cell in "ABCD"),
         apparatus_smoke_terminal_outcomes=tuple(_ref(f"smoke-outcome-{cell}") for cell in "ABCD"),
-        replay=_ref("aggregate-replay"),
-        health=_ref("health"),
-        u8_lineage=_ref("u8"),
-        u9_approval=_ref("u9"),
     )
     reporting = result.to_reporting_result(sources)
     assert reporting.treatment_only_successes == 15
@@ -520,8 +516,8 @@ def test_interaction_is_true_a_minus_b_minus_c_plus_d_not_d_minus_b() -> None:
     assert result.primary.absolute_lift.value == 0.0
     assert result.interaction.coefficients == (("A", 1), ("B", -1), ("C", -1), ("D", 1))
     assert result.interaction.effect.value == 1.0
-    assert result.interaction.p_value.numerator == 1
-    assert result.interaction.p_value.denominator == 2**29
+    assert result.interaction.test == "descriptive_only"
+    assert result.interaction.inferential_claim_permitted is False
 
 
 def test_noncanonical_receipt_or_matrix_is_rejected() -> None:
@@ -567,10 +563,6 @@ def test_reporting_projection_rejects_substituted_matrix_or_receipt_ref() -> Non
         apparatus_smoke_ledger=_ref("smoke-ledger"),
         apparatus_smoke_raw_trajectories=tuple(_ref(f"smoke-raw-{cell}") for cell in "ABCD"),
         apparatus_smoke_terminal_outcomes=tuple(_ref(f"smoke-outcome-{cell}") for cell in "ABCD"),
-        replay=_ref("aggregate-replay"),
-        health=_ref("health"),
-        u8_lineage=_ref("u8"),
-        u9_approval=_ref("u9"),
     )
 
     with pytest.raises(Round6AnalysisError, match="source"):

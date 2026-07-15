@@ -25,6 +25,7 @@ from lab.qualification.experiment_spec import (
     U8_BLOCKER,
     U9_BLOCKER,
     AdapterBinding,
+    AdapterLineagePromotionReceipt,
     CellCoefficient,
     ClaimLicense,
     ConfirmatoryRow,
@@ -42,12 +43,14 @@ from lab.qualification.experiment_spec import (
     IdentityPin,
     IncidentContract,
     InterleavingCacheContract,
+    LocalTokenizerAuthority,
     MultiplicityContract,
     PopulationContract,
     PromotedRuntimeAuthority,
     PromotionTrustAnchor,
     PromotionVerifierReceipt,
     RandomizationContract,
+    RequestEnvelopeIdentity,
     RetryStoppingContract,
     Round6ExperimentSpec,
     RuntimeDependencyContract,
@@ -62,6 +65,7 @@ from lab.qualification.experiment_spec import (
     compile_counterbalanced_schedule,
     compile_request_envelopes,
     compile_round6_plan,
+    execution_request_identities,
     load_counterbalanced_schedule_protocol,
     load_frozen_confirmatory_instances,
     promotion_trust_anchor_signing_payload,
@@ -69,11 +73,19 @@ from lab.qualification.experiment_spec import (
     validate_confirmatory_rows,
 )
 from lab.qualification.models import ArtifactRef
+from lab.qualification.semantic_canary import (
+    SEMANTIC_CANARY_ARTIFACT_PATH,
+    SEMANTIC_CANARY_ARTIFACT_SHA256,
+    SEMANTIC_CANARY_ARTIFACT_SIZE_BYTES,
+)
 
 ANSWERABLE_IDS = tuple(f"answerable-{index:02d}" for index in range(30))
 TWIN_IDS = tuple(f"twin-{index:02d}" for index in range(7))
 HOLDOUT_IDS = tuple(f"holdout-{index:02d}" for index in range(23))
 FIXED_GIT_TIME = "2026-07-13T12:00:00+00:00"
+CORPUS_MANIFEST_PAYLOAD = b'{"corpus":"complete"}\n'
+EXPOSURE_AUDIT_PAYLOAD = b'{"forbidden_overlap_count":0,"passed":true}\n'
+EXPOSURE_INVENTORY_PAYLOAD = b'{"inventory":"complete"}\n'
 
 
 def _canonical_bytes(value: object) -> bytes:
@@ -173,9 +185,9 @@ def _contrasts() -> tuple[ContrastContract, ...]:
         ContrastContract(
             name="weights_by_scaffold_interaction",
             coefficients=_coefficients(("A", 1), ("B", -1), ("C", -1), ("D", 1)),
-            role="secondary",
+            role="descriptive",
             estimator="paired_instance_difference_in_differences",
-            test="paired_sign_flip_exact_two_sided",
+            test="descriptive_only",
             direction="two_sided",
             isolated_effect=False,
         ),
@@ -211,8 +223,8 @@ def _prompt_payload() -> bytes:
                     "grader": "refusal_correct" if is_refusal else "fields",
                     "prompt": f"prompt {candidate_id}",
                     "params": {
-                        "person_a": None if is_refusal else "A",
-                        "person_b": None if is_refusal else "B",
+                        "person_a": f"{candidate_id}-a",
+                        "person_b": f"{candidate_id}-b",
                         "congress": "118",
                         "chamber": "house",
                     },
@@ -230,6 +242,7 @@ def _spec(
     schedule_path: str = "schedule.json",
     schedule_payload: bytes | None = None,
     prompt_payload: bytes | None = None,
+    dataset_snapshot_payload: bytes = b"dataset",
     runtime_dependencies: RuntimeDependencyContract | None = None,
 ) -> Round6ExperimentSpec:
     schedule_payload = schedule_payload or _schedule_payload()
@@ -240,7 +253,7 @@ def _spec(
         population=PopulationContract(
             instance_inventory=_pin("cas://instances", b"instances"),
             prompt_inventory=_pin("cas://prompts", prompt_payload),
-            dataset_snapshot=_pin("cas://dataset", b"dataset"),
+            dataset_snapshot=_pin("cas://dataset", dataset_snapshot_payload),
             answerable_instance_ids=ANSWERABLE_IDS,
             ambiguity_twin_instance_ids=TWIN_IDS,
             answerable_holdout_instance_ids=HOLDOUT_IDS,
@@ -299,14 +312,54 @@ def _spec(
     )
 
 
+def test_stage_contract_fail_closes_the_semantic_canary_and_paid_stage_boundary():
+    stages = StageContract(
+        apparatus_smoke_instance_id=HOLDOUT_IDS[0],
+        apparatus_smoke_prompt_authority=_pin("smoke-prompt.json", b"smoke-prompt"),
+        apparatus_smoke_gold_authority=_pin("smoke-gold.json", b"smoke-gold"),
+    )
+
+    assert stages.deterministic_semantic_canary_required_before_paid_smoke is True
+    assert stages.deterministic_semantic_canary_provider_calls == 0
+    assert stages.deterministic_semantic_canary_exact_full_replay_required is True
+    assert stages.deterministic_semantic_canary_authority == IdentityPin(
+        path=SEMANTIC_CANARY_ARTIFACT_PATH,
+        sha256=SEMANTIC_CANARY_ARTIFACT_SHA256,
+        size_bytes=SEMANTIC_CANARY_ARTIFACT_SIZE_BYTES,
+    )
+    assert stages.apparatus_smoke_purpose == "service_and_accounting_only"
+    assert stages.apparatus_smoke_performance_gate_permitted is False
+    assert stages.apparatus_smoke_exact_full_replay_required is True
+    assert stages.confirmatory_exact_full_replay_required is True
+    assert stages.fresh_post_smoke_confirmatory_admission_required is True
+    assert stages.apparatus_smoke_admission_reusable_for_confirmatory is False
+    assert stages.confirmatory_stage_rows == 381
+
+    for field, unsafe_value in (
+        ("deterministic_semantic_canary_required_before_paid_smoke", False),
+        ("deterministic_semantic_canary_provider_calls", 1),
+        ("deterministic_semantic_canary_exact_full_replay_required", False),
+        ("apparatus_smoke_purpose", "model_performance_gate"),
+        ("apparatus_smoke_performance_gate_permitted", True),
+        ("apparatus_smoke_exact_full_replay_required", False),
+        ("confirmatory_exact_full_replay_required", False),
+        ("fresh_post_smoke_confirmatory_admission_required", False),
+        ("apparatus_smoke_admission_reusable_for_confirmatory", True),
+        ("confirmatory_stage_rows", 444),
+    ):
+        with pytest.raises(ValidationError):
+            StageContract.model_validate(stages.model_dump(mode="json") | {field: unsafe_value})
+
+
 def _binding(**changes: object) -> AdapterBinding:
     values: dict[str, object] = {
         "adapter_id": "r6-interleaved-candidate-v1",
         "base_model_id": BASE_MODEL_ID,
         "immutable_weight_identity": "0" * 64,
-        "lineage_manifest_sha256": "1" * 64,
-        "exposure_audit_sha256": "2" * 64,
-        "exposure_inventory_sha256": "3" * 64,
+        "provider_sampler_path": "tinker://round6/adapters/r6-interleaved-candidate-v1",
+        "lineage_manifest_sha256": _sha256(CORPUS_MANIFEST_PAYLOAD),
+        "exposure_audit_sha256": _sha256(EXPOSURE_AUDIT_PAYLOAD),
+        "exposure_inventory_sha256": _sha256(EXPOSURE_INVENTORY_PAYLOAD),
         "model_visible_member_overlap_count": 8,
         "vote_event_overlap_count": 4,
     }
@@ -333,7 +386,7 @@ def _environment(spec: Round6ExperimentSpec, authority, binding: AdapterBinding)
     service = _external("backend_service", spec.backend_id, "5")
     database = _external("database_schema", spec.database_schema_id, "6")
     source = ArtifactRef(
-        uri="evidence/source-snapshot.bin",
+        uri=spec.population.dataset_snapshot.path,
         sha256=spec.population.dataset_snapshot.sha256,
         size_bytes=spec.population.dataset_snapshot.size_bytes,
     )
@@ -355,6 +408,11 @@ def _environment(spec: Round6ExperimentSpec, authority, binding: AdapterBinding)
         "database_schema": database,
         "renderer_name": spec.decoding.renderer_name,
         "resolved_stop_sequences": spec.decoding.stop_sequences,
+        "prefill_usd_per_million_tokens": spec.spend.prefill_usd_per_million_tokens,
+        "sample_usd_per_million_tokens": spec.spend.sample_usd_per_million_tokens,
+        "pricing_authority_sha256": spec.spend.pricing_authority_sha256,
+        "local_tokenizer_authority_sha256": "f" * 64,
+        "production_root_public_key_sha256": None,
         "adapter_binding_sha256": sha256_digest(binding.model_dump(mode="json")),
         "verified_at": "2026-07-13T12:00:01Z",
     }
@@ -466,7 +524,12 @@ def _authenticated(tmp_path: Path):
     return repo, commit, authenticated
 
 
-def _runtime_authority_repo(tmp_path: Path):
+def _runtime_authority_repo(
+    tmp_path: Path,
+    *,
+    prompt_payload: bytes | None = None,
+    dataset_snapshot_payload: bytes = b"dataset",
+):
     repo = tmp_path / "runtime-authority-repo"
     repo.mkdir()
     _git(repo, "init")
@@ -512,7 +575,14 @@ def _runtime_authority_repo(tmp_path: Path):
     implementation_commit = _git(repo, "rev-parse", "HEAD")
     runtime = build_runtime_dependency_contract(repo, implementation_commit)
     schedule_payload = _schedule_payload()
-    spec = _spec(schedule_payload=schedule_payload, runtime_dependencies=runtime)
+    spec_kwargs = {
+        "schedule_payload": schedule_payload,
+        "dataset_snapshot_payload": dataset_snapshot_payload,
+        "runtime_dependencies": runtime,
+    }
+    if prompt_payload is not None:
+        spec_kwargs["prompt_payload"] = prompt_payload
+    spec = _spec(**spec_kwargs)
     (repo / "experiment.json").write_bytes(_canonical_bytes(spec))
     (repo / "schedule.json").write_bytes(schedule_payload)
     _git(repo, "add", "experiment.json", "schedule.json")
@@ -539,8 +609,21 @@ def _promotion_fixture(
     bad_signature: bool = False,
     non_descendant_runtime: bool = False,
     self_signed_anchor: bool = False,
+    missing_lineage_inventory: bool = False,
+    tampered_lineage_audit: bool = False,
+    prompt_payload: bytes | None = None,
+    dataset_snapshot_payload: bytes = b"dataset",
 ):
-    repo, spec, u7_authority = _runtime_authority_repo(tmp_path)
+    production_private = Ed25519PrivateKey.from_private_bytes(b"\x09" * 32)
+    production_public = production_private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    repo, spec, u7_authority = _runtime_authority_repo(
+        tmp_path,
+        prompt_payload=prompt_payload,
+        dataset_snapshot_payload=dataset_snapshot_payload,
+    )
     if non_descendant_runtime:
         promoted_runtime = spec.runtime_dependencies
     else:
@@ -555,13 +638,17 @@ def _promotion_fixture(
         _git(repo, "commit", "-m", "implement promoted verifier", env=env)
         promoted_runtime = build_runtime_dependency_contract(repo, _git(repo, "rev-parse", "HEAD"))
 
+    binding = _binding()
     evidence_payloads = {
         "promotion/evidence/base-model.json": b'{"verified":"base-model"}\n',
         "promotion/evidence/backend.json": b'{"verified":"backend"}\n',
         "promotion/evidence/database.json": b'{"verified":"database"}\n',
         "promotion/evidence/installed-lock.json": b'{"verified":"uv-lock"}\n',
-        "promotion/evidence/adapter-lineage.json": b'{"verified":"adapter-lineage"}\n',
-        "promotion/evidence/u9-approvals.json": b'{"verified":"independent-approvals"}\n',
+        "promotion/evidence/corpus-manifest.json": CORPUS_MANIFEST_PAYLOAD,
+        "promotion/evidence/exposure-audit.json": EXPOSURE_AUDIT_PAYLOAD,
+        "promotion/evidence/exposure-inventory.json": EXPOSURE_INVENTORY_PAYLOAD,
+        "promotion/tokenizer/tokenizer.json": b'{"model":"qwen3.5"}\n',
+        "promotion/tokenizer/tokenizer_config.json": b'{"revision":"frozen"}\n',
     }
     pins = {}
     for path, payload in evidence_payloads.items():
@@ -569,22 +656,54 @@ def _promotion_fixture(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
         pins[path] = _pin(path, payload)
+    lineage_values = {
+        "adapter_binding": binding,
+        "corpus_manifest": pins["promotion/evidence/corpus-manifest.json"],
+        "exposure_audit": pins["promotion/evidence/exposure-audit.json"],
+        "exposure_inventory": pins["promotion/evidence/exposure-inventory.json"],
+        "verifier_implementation_commit_sha": promoted_runtime.implementation_commit_sha,
+        "verified_at": "2026-07-13T12:10:00Z",
+    }
+    unsigned_lineage = AdapterLineagePromotionReceipt.model_construct(
+        **lineage_values,
+        receipt_sha256="0" * 64,
+    )
+    lineage_receipt = AdapterLineagePromotionReceipt(
+        **lineage_values,
+        receipt_sha256=sha256_digest(
+            unsigned_lineage.model_dump(mode="json", exclude={"receipt_sha256"})
+        ),
+    )
+    lineage_path = "promotion/evidence/adapter-lineage.json"
+    lineage_payload = _canonical_bytes(lineage_receipt)
+    (repo / lineage_path).write_bytes(lineage_payload)
+    pins[lineage_path] = _pin(lineage_path, lineage_payload)
+    if missing_lineage_inventory:
+        (repo / "promotion/evidence/exposure-inventory.json").unlink()
+    if tampered_lineage_audit:
+        (repo / "promotion/evidence/exposure-audit.json").write_bytes(b'{"passed":false}\n')
+    tokenizer_files = tuple(
+        ArtifactRef(
+            uri=pins[path].path,
+            sha256=pins[path].sha256,
+            size_bytes=pins[path].size_bytes,
+        )
+        for path in (
+            "promotion/tokenizer/tokenizer.json",
+            "promotion/tokenizer/tokenizer_config.json",
+        )
+    )
+    tokenizer_authority = LocalTokenizerAuthority(
+        snapshot_path="promotion/tokenizer",
+        upstream_revision="test-frozen-revision",
+        files=tokenizer_files,
+        directory_fingerprint_sha256=sha256_digest(tokenizer_files),
+    )
     from lab.qualification import production_authority
 
-    production_private = Ed25519PrivateKey.from_private_bytes(b"\x09" * 32)
-    production_public = production_private.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
     external_root_path = tmp_path / "external-production-root.pub"
     external_root_path.write_text(production_public.hex(), encoding="ascii")
     monkeypatch.setattr(production_authority, "DEFAULT_ROOT_KEY_PATH", external_root_path)
-    monkeypatch.setattr(
-        production_authority,
-        "PINNED_ROOT_PUBLIC_KEY_SHA256",
-        _sha256(production_public),
-    )
-
     promotion_private = Ed25519PrivateKey.from_private_bytes(b"\x07" * 32)
     promotion_public = promotion_private.public_key().public_bytes(
         encoding=serialization.Encoding.Raw,
@@ -638,9 +757,10 @@ def _promotion_fixture(
         backend_service_evidence=pins["promotion/evidence/backend.json"],
         database_schema_evidence=pins["promotion/evidence/database.json"],
         installed_lock_attestation=pins["promotion/evidence/installed-lock.json"],
-        adapter_lineage_root=pins["promotion/evidence/adapter-lineage.json"],
-        u9_approval_root=pins["promotion/evidence/u9-approvals.json"],
-        adapter_binding_sha256=sha256_digest(_binding().model_dump(mode="json")),
+        local_tokenizer_authority=tokenizer_authority,
+        adapter_lineage_root=pins[lineage_path],
+        adapter_binding_sha256=sha256_digest(binding.model_dump(mode="json")),
+        provider_sampler_path=binding.provider_sampler_path,
         trust_anchor_commit_sha=anchor_commit,
         trust_anchor_path=anchor_path,
         trust_anchor_file_sha256=_sha256(anchor_payload),
@@ -656,6 +776,7 @@ def _promotion_fixture(
         promoted_implementation_commit_sha=promoted_runtime.implementation_commit_sha,
         promoted_runtime_dependency_set_sha256=promoted_runtime.dependency_set_sha256,
         evidence_set_sha256=promoted.evidence_set_sha256(),
+        provider_sampler_path=promoted.provider_sampler_path,
         trust_root_sha256=anchor.promotion_signer_public_key.sha256,
         verifier_implementation_commit_sha=promoted_runtime.implementation_commit_sha,
         verified_at="2026-07-13T13:00:00Z",
@@ -678,6 +799,11 @@ def _promotion_fixture(
 
 
 def _authenticate_promotion(repo, spec, authority, commit, **kwargs):
+    if "expected_root_public_key_sha256" not in kwargs:
+        from lab.qualification.production_authority import DEFAULT_ROOT_KEY_PATH
+
+        root_bytes = bytes.fromhex(DEFAULT_ROOT_KEY_PATH.read_text(encoding="ascii").strip())
+        kwargs["expected_root_public_key_sha256"] = _sha256(root_bytes)
     return authenticate_promoted_runtime_authority(
         repo,
         u7_spec=spec,
@@ -697,7 +823,7 @@ def _resolve_runtime(repo: Path, spec: Round6ExperimentSpec, authority):
         authority=authority,
         adapter_binding=binding,
         source_snapshot=ArtifactRef(
-            uri="evidence/source-snapshot.bin",
+            uri=spec.population.dataset_snapshot.path,
             sha256=spec.population.dataset_snapshot.sha256,
             size_bytes=spec.population.dataset_snapshot.size_bytes,
         ),
@@ -730,7 +856,7 @@ def test_execution_environment_rejects_resolved_stop_sequence_drift(tmp_path):
             authority=authority,
             adapter_binding=_binding(),
             source_snapshot=ArtifactRef(
-                uri="evidence/source-snapshot.bin",
+                uri=spec.population.dataset_snapshot.path,
                 sha256=spec.population.dataset_snapshot.sha256,
                 size_bytes=spec.population.dataset_snapshot.size_bytes,
             ),
@@ -782,6 +908,26 @@ def test_promoted_runtime_rejects_unsigned_self_asserted_verifier_receipt(tmp_pa
         _authenticate_promotion(repo, spec, authority, commit)
 
 
+@pytest.mark.parametrize(
+    ("fixture_flag", "message"),
+    [
+        ("missing_lineage_inventory", "cannot authenticate committed adapter exposure inventory"),
+        ("tampered_lineage_audit", "adapter exposure audit differs"),
+    ],
+)
+def test_promoted_runtime_rejects_missing_or_substituted_lineage_evidence(
+    tmp_path, monkeypatch, fixture_flag, message
+):
+    repo, spec, authority, commit, _ = _promotion_fixture(
+        tmp_path,
+        monkeypatch,
+        **{fixture_flag: True},
+    )
+
+    with pytest.raises(ValueError, match=message):
+        _authenticate_promotion(repo, spec, authority, commit)
+
+
 def test_same_commit_self_signed_promotion_key_cannot_become_trust_authority(tmp_path, monkeypatch):
     repo, spec, authority, commit, _ = _promotion_fixture(
         tmp_path, monkeypatch, self_signed_anchor=True
@@ -789,6 +935,65 @@ def test_same_commit_self_signed_promotion_key_cannot_become_trust_authority(tmp
 
     with pytest.raises(ValueError, match="production-root signature is invalid"):
         _authenticate_promotion(repo, spec, authority, commit)
+
+
+def test_descendant_code_pin_cannot_provision_an_unpinned_u7_root(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(tmp_path, monkeypatch)
+
+    with pytest.raises(
+        ValueError,
+        match="promotion trust anchor lacks externally pinned production authority",
+    ):
+        _authenticate_promotion(
+            repo,
+            spec,
+            authority,
+            commit,
+            expected_root_public_key_sha256="f" * 64,
+        )
+
+
+def test_compiler_and_request_projection_require_reauthenticated_promotion(tmp_path, monkeypatch):
+    repo, spec, authority, commit, _ = _promotion_fixture(tmp_path, monkeypatch)
+    promotion = _authenticate_promotion(repo, spec, authority, commit)
+    binding = _binding()
+    schedule_payload = (repo / spec.randomization.schedule.path).read_bytes()
+
+    plan = compile_round6_plan(
+        spec,
+        schedule_payload=schedule_payload,
+        authority=authority,
+        base_model_id=BASE_MODEL_ID,
+        adapter_binding=binding,
+        repo=repo,
+        promoted_authority=promotion,
+        expected_root_public_key_sha256=promotion.expected_root_public_key_sha256,
+    )
+    assert plan.blockers == (U9_BLOCKER,)
+    assert plan.promotion_authority_sha256 == promotion.authentication_sha256
+
+    counterfeit = promotion.model_copy(update={"promotion_commit_sha": "f" * 40})
+    with pytest.raises(ValueError, match="authenticate committed promotion authority"):
+        compile_round6_plan(
+            spec,
+            schedule_payload=schedule_payload,
+            authority=authority,
+            base_model_id=BASE_MODEL_ID,
+            adapter_binding=binding,
+            repo=repo,
+            promoted_authority=counterfeit,
+            expected_root_public_key_sha256=promotion.expected_root_public_key_sha256,
+        )
+
+    with pytest.raises(ValueError, match="authenticated promotion authority"):
+        compile_request_envelopes(
+            spec,
+            schedule_payload=schedule_payload,
+            prompt_inventory_payload=_prompt_payload(),
+            compiled_plan=plan,
+            adapter_binding=binding,
+            execution_environment=_environment(spec, authority, binding),
+        )
 
 
 def test_promoted_runtime_rejects_non_descendant_implementation(tmp_path, monkeypatch):
@@ -832,7 +1037,7 @@ def test_signed_descendant_promotion_can_resolve_without_mutating_u7_spec(tmp_pa
         authority=authority,
         adapter_binding=_binding(),
         source_snapshot=ArtifactRef(
-            uri="evidence/source-snapshot.bin",
+            uri=spec.population.dataset_snapshot.path,
             sha256=spec.population.dataset_snapshot.sha256,
             size_bytes=spec.population.dataset_snapshot.size_bytes,
         ),
@@ -857,6 +1062,7 @@ def test_signed_descendant_promotion_can_resolve_without_mutating_u7_spec(tmp_pa
         renderer_name=spec.decoding.renderer_name,
         resolved_stop_sequences=spec.decoding.stop_sequences,
         promoted_authority=receipt,
+        expected_root_public_key_sha256=receipt.expected_root_public_key_sha256,
     )
 
     assert closure.governing_spec_commit_sha == authority.governing_spec_commit_sha
@@ -894,7 +1100,7 @@ def test_fabricated_external_hashes_and_evidence_refs_never_verify_closure(
             authority=authority,
             adapter_binding=_binding(),
             source_snapshot=ArtifactRef(
-                uri="evidence/source-snapshot.bin",
+                uri=spec.population.dataset_snapshot.path,
                 sha256=spec.population.dataset_snapshot.sha256,
                 size_bytes=spec.population.dataset_snapshot.size_bytes,
             ),
@@ -1014,7 +1220,7 @@ def test_execution_environment_rejects_external_runtime_identity_drift(
             authority=authority,
             adapter_binding=_binding(),
             source_snapshot=ArtifactRef(
-                uri="evidence/source-snapshot.bin",
+                uri=spec.population.dataset_snapshot.path,
                 sha256=spec.population.dataset_snapshot.sha256,
                 size_bytes=spec.population.dataset_snapshot.size_bytes,
             ),
@@ -1042,7 +1248,7 @@ def test_execution_environment_rejects_external_runtime_identity_drift(
         (("spend", "provider_calls_authorized"), True),
         (("incidents", "post_hoc_exclusions_permitted"), True),
         (("multiplicity", "secondary_adjustment"), "none"),
-        (("interleaving_cache", "cache_key_fields"), ("source_snapshot_sha256",)),
+        (("interleaving_cache", "cache_enabled"), True),
         (("claim_license", "treatment_cell"), "A"),
     ],
 )
@@ -1075,7 +1281,7 @@ def test_interaction_cannot_collapse_to_a_d_vs_b_difference():
             coefficients=_coefficients(("B", -1), ("D", 1)),
             role="secondary",
             estimator="paired_instance_difference_in_differences",
-            test="paired_sign_flip_exact_two_sided",
+            test="descriptive_only",
             direction="two_sided",
             isolated_effect=False,
         )
@@ -1091,7 +1297,7 @@ def test_interaction_cannot_collapse_to_a_d_vs_b_difference():
         Round6ExperimentSpec.model_validate(payload)
 
 
-def test_schedule_protocol_is_canonical_hash_size_bound_and_compiles_444_rows():
+def test_schedule_protocol_compiles_21_d_only_twins_before_360_answerable_rows():
     payload = _schedule_payload()
     spec = _spec(schedule_payload=payload)
     protocol = load_counterbalanced_schedule_protocol(spec, payload)
@@ -1099,9 +1305,20 @@ def test_schedule_protocol_is_canonical_hash_size_bound_and_compiles_444_rows():
     assert spec.randomization.schedule.sha256 == _sha256(payload)
     assert spec.randomization.schedule.size_bytes == len(payload)
     schedule = compile_counterbalanced_schedule(spec, payload)
-    assert len(schedule) == 444
-    assert tuple(item.schedule_position for item in schedule) == tuple(range(444))
-    assert len({item.row_rng_sha256 for item in schedule}) == 444
+    assert len(schedule) == 381
+    assert tuple(item.schedule_position for item in schedule) == tuple(range(381))
+    assert len({item.row_rng_sha256 for item in schedule}) == 381
+    twins, answerable = schedule[:21], schedule[21:]
+    assert all(item.population_kind == "ambiguity_twin" for item in twins)
+    assert all(item.cell_id == "D" for item in twins)
+    assert {(item.instance_id, item.repetition) for item in twins} == {
+        (instance_id, repetition) for instance_id in TWIN_IDS for repetition in range(3)
+    }
+    assert all(item.population_kind == "answerable" for item in answerable)
+    for block_start in range(0, 360, 4):
+        block = answerable[block_start : block_start + 4]
+        assert len({(item.instance_id, item.repetition) for item in block}) == 1
+        assert {item.cell_id for item in block} == {"A", "B", "C", "D"}
 
     with pytest.raises(ValueError, match="frozen identity"):
         load_counterbalanced_schedule_protocol(spec, payload + b" ")
@@ -1118,6 +1335,44 @@ def test_schedule_protocol_rejects_noncanonical_and_semantically_substituted_byt
     substituted_spec = _spec(schedule_payload=substituted)
     with pytest.raises(ValidationError):
         load_counterbalanced_schedule_protocol(substituted_spec, substituted)
+
+
+def test_execution_request_projection_preserves_the_exact_provider_seed():
+    envelope = RequestEnvelopeIdentity(
+        schedule_position=0,
+        cell_id="D",
+        population_kind="ambiguity_twin",
+        instance_id=TWIN_IDS[0],
+        repetition=0,
+        request_nonce_sha256="a" * 64,
+        provider_seed=0xA1B2C3D4,
+        prompt_record_sha256="b" * 64,
+        prompt_sha256="c" * 64,
+        params_sha256="d" * 64,
+        gold_sha256="e" * 64,
+        model_identity="candidate",
+        adapter_binding_sha256="f" * 64,
+        backend_identity="tinker",
+        service_version_sha256="1" * 64,
+        execution_environment_sha256="2" * 64,
+        harness_config_sha256="3" * 64,
+        tool_surface_sha256="4" * 64,
+        tool_schema_sha256="5" * 64,
+        tool_implementation_sha256="6" * 64,
+        tool_executor_sha256="7" * 64,
+        observation_encoding_sha256="8" * 64,
+        decoding_sha256="9" * 64,
+        prefill_usd_per_million_tokens=0.22,
+        sample_usd_per_million_tokens=0.67,
+        pricing_authority_sha256="a" * 64,
+        local_tokenizer_authority_sha256="b" * 64,
+    )
+
+    projected = execution_request_identities((envelope,))
+
+    assert projected[0].provider_seed == envelope.provider_seed
+    assert projected[0].request_nonce_sha256 == envelope.request_nonce_sha256
+    assert projected[0].request_envelope_sha256 == envelope.digest()
 
 
 def test_authenticate_authority_derives_git_time_and_exact_current_bytes(tmp_path):
@@ -1196,20 +1451,12 @@ def test_compiler_requires_authenticated_schedule_and_authority(tmp_path):
         base_model_id=BASE_MODEL_ID,
     )
     assert plan.runnable is plan.claim_eligible is False
-    assert plan.blockers == tuple(
-        sorted(
-            (
-                EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
-                INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
-                U8_BLOCKER,
-                U9_BLOCKER,
-            )
-        )
-    )
+    assert plan.blockers == tuple(sorted((U8_BLOCKER, U9_BLOCKER)))
     assert plan.experiment_spec_file_sha256 == _sha256(spec_payload)
     assert plan.governing_spec_commit_sha == authority.governing_spec_commit_sha
     assert plan.schedule_sha256 == _sha256(schedule_payload)
-    assert plan.schedule_entry_count == 444
+    assert plan.schedule_entry_count == 381
+    assert len(plan.semantic_canary_receipt_sha256) == 64
 
     with pytest.raises(TypeError):
         compile_round6_plan(spec, base_model_id=BASE_MODEL_ID)  # type: ignore[call-arg]
@@ -1232,7 +1479,7 @@ def test_compiler_requires_authenticated_schedule_and_authority(tmp_path):
         )
 
 
-def test_adapter_binding_removes_only_u8_and_prohibits_historical_failed_adapter(tmp_path):
+def test_shape_valid_adapter_binding_cannot_remove_u8_without_promotion(tmp_path):
     _, _, authenticated = _authenticated(tmp_path)
     spec, _, schedule_payload, authority = authenticated
     plan = compile_round6_plan(
@@ -1242,15 +1489,7 @@ def test_adapter_binding_removes_only_u8_and_prohibits_historical_failed_adapter
         base_model_id=BASE_MODEL_ID,
         adapter_binding=_binding(),
     )
-    assert plan.blockers == tuple(
-        sorted(
-            (
-                EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
-                INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
-                U9_BLOCKER,
-            )
-        )
-    )
+    assert plan.blockers == tuple(sorted((U8_BLOCKER, U9_BLOCKER)))
     with pytest.raises(ValidationError, match="failed historical adapter"):
         _binding(adapter_id="r5sft0-ep2")
     with pytest.raises(ValueError, match="base model"):
@@ -1262,20 +1501,13 @@ def test_adapter_binding_removes_only_u8_and_prohibits_historical_failed_adapter
         )
 
 
-def test_request_envelopes_reject_fabricated_environment_closure(tmp_path):
+def test_request_envelopes_reject_fabricated_environment_closure(tmp_path, monkeypatch):
     prompt_payload = _prompt_payload()
-    schedule_payload = _schedule_payload()
-    spec = _spec(schedule_payload=schedule_payload, prompt_payload=prompt_payload)
-    repo, _, commit, _, _ = _authority_repo(
-        tmp_path,
-        spec=spec,
-        schedule_payload=schedule_payload,
+    repo, spec, authority, commit, _ = _promotion_fixture(
+        tmp_path, monkeypatch, prompt_payload=prompt_payload
     )
-    spec, _, schedule_payload, authority = authenticate_experiment_authority(
-        repo,
-        governing_spec_commit_sha=commit,
-        governing_spec_path="experiment.json",
-    )
+    promotion = _authenticate_promotion(repo, spec, authority, commit)
+    schedule_payload = (repo / spec.randomization.schedule.path).read_bytes()
     binding = _binding()
     plan = compile_round6_plan(
         spec,
@@ -1283,8 +1515,11 @@ def test_request_envelopes_reject_fabricated_environment_closure(tmp_path):
         authority=authority,
         base_model_id=BASE_MODEL_ID,
         adapter_binding=binding,
+        repo=repo,
+        promoted_authority=promotion,
+        expected_root_public_key_sha256=promotion.expected_root_public_key_sha256,
     )
-    with pytest.raises(ValueError, match="unresolved measurement authority"):
+    with pytest.raises(ValueError, match="compiled request closure differs"):
         compile_request_envelopes(
             spec,
             schedule_payload=schedule_payload,
@@ -1292,6 +1527,10 @@ def test_request_envelopes_reject_fabricated_environment_closure(tmp_path):
             compiled_plan=plan,
             adapter_binding=binding,
             execution_environment=_environment(spec, authority, binding),
+            repo=repo,
+            authority=authority,
+            promoted_authority=promotion,
+            expected_root_public_key_sha256=promotion.expected_root_public_key_sha256,
         )
 
 

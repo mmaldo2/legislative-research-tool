@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
+from lab.qualification.build_u7_experiment_contract import _publish_u7_candidate
 from lab.qualification.canonical import sha256_bytes
 from lab.qualification.models import ArtifactRef
 from lab.qualification.store import LocalAuthorityStore
@@ -28,19 +29,70 @@ from lab.qualification.u7_experiment_contract import (
     U7EvidenceManifest,
     U7EvidenceRoot,
     U7ExperimentProfile,
+    build_u7_mutation_report,
     canonical_document_bytes,
     require_u3_population_lineage,
     verify_historical_u6_predecessor,
+    verify_u7_commit_order,
     verify_u7_dependencies,
 )
 from lab.qualification.verify_u7_experiment_contract import (
     U7VerificationError,
+    _publish_immutable_bytes,
     create_u7_delta_bundle,
+    load_u7_closure,
+    require_u7_delta_tamper_rejection,
     restore_u7_delta_bundle,
+    verify_committed_u7_evidence_artifacts,
     verify_u7_evidence_root,
 )
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+class _CopyablePlan(SimpleNamespace):
+    def model_copy(self, *, update):
+        return _CopyablePlan(**{**vars(self), **update})
+
+
+def test_u7_dependency_inventory_covers_every_load_bearing_replay_and_provenance_seam():
+    required = {
+        "lab/experiments/requirements-tinker.txt",
+        "lab/openmodel_driver.py",
+        "lab/qualification/coverage.py",
+        "lab/qualification/replay.py",
+        "lab/qualification/reporting.py",
+        "lab/qualification/round6_execution.py",
+        "lab/qualification/round6_executor.py",
+        "lab/qualification/round6_production_driver.py",
+        "lab/qualification/round6_row_verification.py",
+        "lab/qualification/semantic_canary.py",
+        "tests/test_lab/test_openmodel_driver.py",
+        "tests/test_lab/test_qualification_coverage.py",
+        "tests/test_lab/test_qualification_replay.py",
+        "tests/test_lab/test_qualification_reporting.py",
+        "tests/test_lab/test_qualification_round6_execution.py",
+        "tests/test_lab/test_qualification_semantic_canary.py",
+        "tests/test_lab/test_round6_production_driver.py",
+    }
+
+    assert required <= set(U7_DEPENDENCY_PATHS)
+    assert U7_DEPENDENCY_PATHS == tuple(sorted(set(U7_DEPENDENCY_PATHS)))
+
+
+def test_u7_dependency_inventory_rejects_production_driver_omission():
+    files = tuple(
+        NamedArtifactRef(name=path, artifact=_fake_ref(f"{index + 1:064x}"))
+        for index, path in enumerate(U7_DEPENDENCY_PATHS)
+        if path != "lab/qualification/round6_production_driver.py"
+    )
+
+    with pytest.raises(ValidationError, match="dependency paths are partial"):
+        U7DependencyInventory(
+            schema_version="phase1-pairwise2-u7-dependencies/v2",
+            implementation_commit_sha="a" * 40,
+            files=files,
+        )
 
 
 def _predecessor(**updates):
@@ -256,6 +308,193 @@ def _root_with_manifest(tmp_path, store, manifest, label):
     return root_path
 
 
+def test_mutation_report_executes_tampered_models_through_cross_artifact_guards(
+    tmp_path, monkeypatch
+):
+    store, _, manifest, profile = _closure(tmp_path)
+    inventory = U7DependencyInventory.model_validate_json(
+        store.get_bytes(manifest.dependency_inventory)
+    )
+    spec_bytes = store.get_bytes(manifest.spec)
+    compiled_plan = _CopyablePlan(
+        blockers=tuple(sorted(U7_BLOCKERS)), runnable=False, claim_eligible=False
+    )
+    compiled_calls = []
+    profile_calls = []
+
+    def reject_bad_compiled(candidate):
+        compiled_calls.append(candidate.blockers)
+        if candidate.blockers != tuple(sorted(U7_BLOCKERS)):
+            raise U7ContractError("compiled plan authority differs")
+
+    def reject_bad_profile(candidate, candidate_spec_bytes):
+        profile_calls.append(candidate.spec_file_sha256)
+        if candidate.spec_file_sha256 != sha256_bytes(candidate_spec_bytes):
+            raise U7ContractError("profile spec identity differs")
+
+    monkeypatch.setattr(
+        "lab.qualification.u7_experiment_contract.require_u7_compiled_plan_authority",
+        reject_bad_compiled,
+    )
+    monkeypatch.setattr(
+        "lab.qualification.u7_experiment_contract.require_u7_profile_spec_identity",
+        reject_bad_profile,
+    )
+
+    report = build_u7_mutation_report(
+        predecessor=manifest.predecessor,
+        profile=profile,
+        inventory=inventory,
+        compiled_plan=compiled_plan,
+        spec_bytes=spec_bytes,
+    )
+
+    assert all(outcome.killed for outcome in report.outcomes)
+    assert compiled_calls == [tuple(sorted(U7_BLOCKERS)), tuple(sorted(U7_BLOCKERS))[1:]]
+    assert profile_calls == [sha256_bytes(spec_bytes), "0" * 64]
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _append_commit(repo: Path, label: str) -> str:
+    marker = repo / "history.txt"
+    previous = marker.read_text(encoding="utf-8") if marker.exists() else ""
+    marker.write_text(f"{previous}{label}\n", encoding="utf-8")
+    _git(repo, "add", "history.txt")
+    _git(repo, "commit", "-m", label)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _ordered_commits(tmp_path, monkeypatch):
+    repo = tmp_path / "ordered-repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "u7@example.invalid")
+    _git(repo, "config", "user.name", "U7 Test")
+    predecessor = _append_commit(repo, "u6 evidence")
+    implementation = _append_commit(repo, "implementation")
+    spec_and_prereg = _append_commit(repo, "spec and prereg")
+    profile = _append_commit(repo, "profile")
+    evidence = _append_commit(repo, "evidence")
+    monkeypatch.setattr(
+        "lab.qualification.u7_experiment_contract.U6_EVIDENCE_COMMIT_SHA", predecessor
+    )
+    return repo, implementation, spec_and_prereg, profile, evidence
+
+
+def test_commit_order_accepts_shared_spec_prereg_commit_and_strict_boundaries(
+    tmp_path, monkeypatch
+):
+    repo, implementation, spec, profile, evidence = _ordered_commits(tmp_path, monkeypatch)
+
+    verify_u7_commit_order(repo, implementation, spec, spec, profile, evidence)
+
+
+@pytest.mark.parametrize("collapse", ["implementation_spec", "profile_evidence"])
+def test_commit_order_rejects_collapsed_governance_boundaries(tmp_path, monkeypatch, collapse):
+    repo, implementation, spec, profile, evidence = _ordered_commits(tmp_path, monkeypatch)
+    if collapse == "implementation_spec":
+        spec = implementation
+    else:
+        evidence = profile
+
+    with pytest.raises(U7ContractError, match="strict|distinct"):
+        verify_u7_commit_order(repo, implementation, spec, spec, profile, evidence)
+
+
+def test_commit_order_rejects_symbolic_and_unresolved_evidence_refs(tmp_path, monkeypatch):
+    repo, implementation, spec, profile, _ = _ordered_commits(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="exact lowercase Git commit SHA"):
+        verify_u7_commit_order(repo, implementation, spec, spec, profile, "HEAD")
+    with pytest.raises(U7ContractError, match="resolve"):
+        verify_u7_commit_order(repo, implementation, spec, spec, profile, "f" * 40)
+
+
+def test_committed_evidence_binding_rejects_root_or_bundle_drift(tmp_path):
+    repo = tmp_path / "evidence-repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "u7@example.invalid")
+    _git(repo, "config", "user.name", "U7 Test")
+    root = repo / "registry" / "root.json"
+    bundle = repo / "portable" / "bundle.zip"
+    root.parent.mkdir()
+    bundle.parent.mkdir()
+    root.write_bytes(b"root\n")
+    bundle.write_bytes(b"bundle\n")
+    _git(repo, "add", "registry/root.json", "portable/bundle.zip")
+    _git(repo, "commit", "-m", "commit evidence")
+    evidence_commit = _git(repo, "rev-parse", "HEAD")
+
+    verify_committed_u7_evidence_artifacts(repo, evidence_commit, root, bundle)
+    root.write_bytes(b"drifted root\n")
+    with pytest.raises(U7VerificationError, match="root differs"):
+        verify_committed_u7_evidence_artifacts(repo, evidence_commit, root, bundle)
+    root.write_bytes(b"root\n")
+    bundle.write_bytes(b"drifted bundle\n")
+    with pytest.raises(U7VerificationError, match="bundle differs"):
+        verify_committed_u7_evidence_artifacts(repo, evidence_commit, root, bundle)
+
+
+def test_immutable_publication_is_atomic_and_never_clobbers_divergent_bytes(tmp_path):
+    destination = tmp_path / "evidence.bin"
+    destination.write_bytes(b"existing")
+
+    _publish_immutable_bytes(destination, b"existing")
+    with pytest.raises(U7VerificationError, match="refusing to replace"):
+        _publish_immutable_bytes(destination, b"replacement")
+    assert destination.read_bytes() == b"existing"
+
+
+def test_candidate_publication_failure_leaves_no_authoritative_root(tmp_path, monkeypatch):
+    root = tmp_path / "root.json"
+    bundle = tmp_path / "bundle.zip"
+    calls = []
+
+    def fail_root_publication(path, payload):
+        calls.append(path)
+        if path == root:
+            raise U7VerificationError("injected root publication failure")
+        _publish_immutable_bytes(path, payload)
+
+    monkeypatch.setattr(
+        "lab.qualification.build_u7_experiment_contract._publish_immutable_bytes",
+        fail_root_publication,
+    )
+
+    with pytest.raises(U7VerificationError, match="injected root publication failure"):
+        _publish_u7_candidate(root, b"root", bundle, b"bundle")
+    assert calls == [bundle, root]
+    assert bundle.read_bytes() == b"bundle"
+    assert not root.exists()
+
+
+def test_precommit_evidence_schema_is_unmistakably_noncertifying_draft(tmp_path):
+    store, root_path, _, _ = _closure(tmp_path)
+    root, manifest = load_u7_closure(root_path, store)
+
+    assert root.qualification_state == manifest.qualification_state == "draft"
+    assert not root.round6_execution_authorized
+    assert not manifest.round6_execution_authorized
+    assert not root.claim_eligible
+    assert not manifest.claim_eligible
+
+
+def test_staging_tamper_probe_requires_digest_rejection_without_cas_writes(tmp_path):
+    store, root, _, _ = _closure(tmp_path)
+    bundle = tmp_path / "bundle.zip"
+    create_u7_delta_bundle(root, store, bundle)
+
+    require_u7_delta_tamper_rejection(bundle, root)
+
+
 def test_historical_u6_is_authenticated_from_git_and_kept_scalar_only():
     descriptor = verify_historical_u6_predecessor(REPO)
     assert descriptor.root_sha256 == U6_ROOT_SHA256
@@ -382,7 +621,7 @@ def test_verifier_rejects_substituted_frozen_authority_artifact(
     root = _root_with_manifest(tmp_path, store, mutated, field)
 
     with pytest.raises(U7VerificationError, match=message):
-        verify_u7_evidence_root(root, store, repo=repo)
+        verify_u7_evidence_root(root, store, repo=repo, evidence_commit_sha="e" * 40)
 
 
 @pytest.mark.parametrize(
@@ -410,7 +649,7 @@ def test_verifier_rejects_crlf_drift_in_raw_frozen_authority_bytes(
     runtime.write_bytes(runtime.read_bytes().replace(b"\n", b"\r\n"))
 
     with pytest.raises(U7VerificationError, match=message):
-        verify_u7_evidence_root(root, store, repo=repo)
+        verify_u7_evidence_root(root, store, repo=repo, evidence_commit_sha="e" * 40)
 
 
 @pytest.mark.parametrize(
@@ -474,8 +713,10 @@ def test_delta_rejects_extra_missing_duplicate_and_tampered_members(tmp_path):
         for name, payload in members:
             archive.writestr(name, payload)
         archive.writestr(f"sha256/{extra_digest[:2]}/{extra_digest}", extra_payload)
+    extra_store = LocalAuthorityStore(tmp_path / "extra-store")
     with pytest.raises(U7VerificationError, match="member set is not exact|order is noncanonical"):
-        restore_u7_delta_bundle(extra, LocalAuthorityStore(tmp_path / "extra-store"), root)
+        restore_u7_delta_bundle(extra, extra_store, root)
+    assert not extra_store.root.exists()
 
     duplicate = tmp_path / "duplicate.zip"
     with zipfile.ZipFile(duplicate, "w") as archive:
@@ -532,6 +773,6 @@ def test_dependency_verification_uses_implementation_commit_and_rejects_runtime_
     monkeypatch.setattr("lab.qualification.u7_experiment_contract.git_show", fake_show)
     verify_u7_dependencies(repo, store, inventory)
     assert {commit for commit, _ in calls} == {"a" * 40}
-    (repo / U7_DEPENDENCY_PATHS[0]).write_bytes(b"post-commit mutation\n")
+    (repo / "lab/qualification/round6_production_driver.py").write_bytes(b"post-commit mutation\n")
     with pytest.raises(U7ContractError, match="runtime dependency"):
         verify_u7_dependencies(repo, store, inventory)

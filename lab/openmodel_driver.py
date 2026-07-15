@@ -35,13 +35,22 @@ receive inst.gold / inst.params; tool schemas come from SUBMIT_SCHEMAS/RESEARCH_
 per-template shapes). The sentinel-gold test pins this.
 """
 
+from __future__ import annotations
+
 import asyncio
+import copy
 import time
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+from pydantic import Field, model_validator
 
 from lab.harness_frame import (
     BASELINE,
+    MECHANISM_ERROR_TOOL,
     HarnessConfig,
     canonical_dict,
     config_hash,
@@ -51,6 +60,8 @@ from lab.harness_frame import (
     resolve_scaffolds,
     resolve_validators,
 )
+from lab.qualification.canonical import sha256_bytes, sha256_digest
+from lab.qualification.models import ArtifactRef, AuthorityModel
 from lab.solvers import (
     _AGENT_SYSTEM_PROMPT,
     NO_ANSWER,
@@ -65,6 +76,21 @@ from lab.solvers import (
     submit_tool_for,
     validate_submit_args,
 )
+
+
+def mechanism_error_events(observations: Any) -> tuple[dict[str, Any], ...]:
+    """Return exact retained harness-mechanism errors without changing historical fail-open flow."""
+
+    if not isinstance(observations, list | tuple):
+        return ()
+    return tuple(
+        copy.deepcopy(item)
+        for item in observations
+        if isinstance(item, dict) and item.get("tool") == MECHANISM_ERROR_TOOL
+    )
+
+if TYPE_CHECKING:
+    from lab.qualification.experiment_spec import DecodingContract, LocalTokenizerAuthority
 
 # --- spend metering (pure) -----------------------------------------------------------------------
 
@@ -146,9 +172,298 @@ class RendererPort(Protocol):
 
 
 class SampleFn(Protocol):
-    """async (prompt_tokens, max_new_tokens) -> (sampled_token_ids, stop_reason)."""
+    """async (prompt_tokens, max_new_tokens) -> exact sampled tokens and stop reason."""
 
-    async def __call__(self, prompt_tokens: list[int], max_new_tokens: int) -> Any: ...
+    provider_seed: int | None
+    sampling_params_sha256: str
+
+    async def __call__(
+        self, prompt_tokens: list[int], max_new_tokens: int
+    ) -> ProviderSampleResponse: ...
+
+
+@dataclass(frozen=True)
+class ProviderSampleResponse:
+    tokens: tuple[int, ...]
+    stop_reason: Literal["stop", "length"]
+    provider_seed: int | None
+    sampling_params_sha256: str | None
+    actual_model_identity: str
+    actual_adapter_path: str | None
+    adapter_binding_sha256: str | None
+    backend_identity: Literal["tinker"] = "tinker"
+
+    def __post_init__(self) -> None:
+        if any(token < 0 for token in self.tokens):
+            raise ValueError("sampled token ids must be nonnegative")
+        if self.provider_seed is not None and self.provider_seed < 0:
+            raise ValueError("provider seed must be nonnegative")
+        if self.sampling_params_sha256 is None or len(self.sampling_params_sha256) != 64:
+            raise ValueError("sampling parameter digest must be a full SHA-256")
+        if (self.actual_adapter_path is None) != (self.adapter_binding_sha256 is None):
+            raise ValueError("adapter path and binding digest must be jointly present or absent")
+        if self.adapter_binding_sha256 is not None and len(self.adapter_binding_sha256) != 64:
+            raise ValueError("adapter binding digest must be a full SHA-256")
+
+
+ProviderTerminalSubtype = Literal[
+    "success",
+    "timeout",
+    "error_max_turns",
+    "error_malformed_exhaustion",
+    "error_no_submit",
+    "error_context_overflow",
+    "sandbox_infra",
+    "agent_infra",
+]
+
+
+@dataclass(frozen=True)
+class ProviderCallObservation:
+    """One locally observed sample invocation.
+
+    The Tinker response does not expose a provider request id or provider-created
+    timestamp.  These identifiers and timestamps are therefore explicitly local,
+    and the sampled-token receipt is the only response authority.
+    """
+
+    local_episode_id: str
+    request_envelope_sha256: str
+    provider_seed: int | None
+    sampling_params_sha256: str | None
+    actual_model_identity: str
+    actual_adapter_path: str | None
+    adapter_binding_sha256: str | None
+    backend_identity: Literal["tinker"]
+    local_call_id: str
+    turn_index: int
+    local_dispatched_at: str
+    local_received_at: str
+    prompt_token_count: int
+    sampled_token_count: int
+    spend_usd: Decimal | None
+    result: Literal["response", "truncated_response", "apparatus_failure"]
+    provider_turn: ProviderTurnEvidence | None
+    stop_reason: Literal["stop", "length"] | None = None
+    error_type: str | None = None
+
+
+class ProviderCallSink(Protocol):
+    def __call__(self, observation: ProviderCallObservation) -> None: ...
+
+
+class ProviderTurnEvidenceError(ValueError):
+    """Provider-turn receipts cannot authenticate the persisted normalized stream."""
+
+
+class ProviderToolResultEvidence(AuthorityModel):
+    """One exact model-visible local result following a sampled assistant turn."""
+
+    kind: Literal["tool_result", "parse_error"]
+    name: str = Field(min_length=1)
+    content: str
+
+
+class ProviderTurnEvidence(AuthorityModel):
+    """Exact sampled-token and model-visible-result receipt for one paid provider turn."""
+
+    schema_version: Literal["openmodel-provider-turn/v1"] = "openmodel-provider-turn/v1"
+    local_episode_id: str = Field(min_length=1)
+    request_envelope_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    turn_index: int = Field(ge=0)
+    prompt_tokens: tuple[int, ...]
+    sampled_tokens: tuple[int, ...]
+    stop_reason: Literal["stop", "length"]
+    provider_seed: int = Field(ge=0, le=2**32 - 1)
+    sampling_params_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    actual_model_identity: str = Field(min_length=1)
+    actual_adapter_path: str | None = None
+    adapter_binding_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    backend_identity: Literal["tinker"] = "tinker"
+    model_visible_tool_results: tuple[ProviderToolResultEvidence, ...]
+    turn_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    def digest_payload(self) -> dict[str, Any]:
+        return self.model_dump(mode="json", exclude={"turn_sha256"})
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        local_episode_id: str,
+        request_envelope_sha256: str,
+        turn_index: int,
+        prompt_tokens: list[int] | tuple[int, ...],
+        sampled_tokens: list[int] | tuple[int, ...],
+        stop_reason: Literal["stop", "length"],
+        provider_seed: int,
+        sampling_params_sha256: str,
+        actual_model_identity: str,
+        actual_adapter_path: str | None,
+        adapter_binding_sha256: str | None,
+        model_visible_tool_results: (
+            list[ProviderToolResultEvidence] | tuple[ProviderToolResultEvidence, ...]
+        ),
+    ) -> ProviderTurnEvidence:
+        payload = {
+            "schema_version": "openmodel-provider-turn/v1",
+            "local_episode_id": local_episode_id,
+            "request_envelope_sha256": request_envelope_sha256,
+            "turn_index": turn_index,
+            "prompt_tokens": tuple(prompt_tokens),
+            "sampled_tokens": tuple(sampled_tokens),
+            "stop_reason": stop_reason,
+            "provider_seed": provider_seed,
+            "sampling_params_sha256": sampling_params_sha256,
+            "actual_model_identity": actual_model_identity,
+            "actual_adapter_path": actual_adapter_path,
+            "adapter_binding_sha256": adapter_binding_sha256,
+            "backend_identity": "tinker",
+            "model_visible_tool_results": tuple(model_visible_tool_results),
+        }
+        return cls(**payload, turn_sha256=sha256_digest(payload))
+
+    @model_validator(mode="after")
+    def _self_authenticating(self):
+        if any(token < 0 for token in (*self.prompt_tokens, *self.sampled_tokens)):
+            raise ValueError("provider token ids must be nonnegative integers")
+        if self.turn_sha256 != sha256_digest(self.digest_payload()):
+            raise ValueError("provider turn digest differs from its exact token receipt")
+        return self
+
+
+class ProviderEpisodeEvidence(AuthorityModel):
+    """Exact episode envelope over request identity and replayable model interactions."""
+
+    schema_version: Literal["openmodel-provider-episode/v1"] = (
+        "openmodel-provider-episode/v1"
+    )
+    local_episode_id: str = Field(min_length=1)
+    schedule_position: int = Field(ge=0)
+    request_envelope_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    provider_initial_messages: tuple[dict[str, Any], ...]
+    provider_turn_artifacts: tuple[ArtifactRef, ...]
+    normalized_message_stream_artifact: ArtifactRef
+    terminal_subtype: ProviderTerminalSubtype
+    episode_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    def digest_payload(self) -> dict[str, Any]:
+        return self.model_dump(mode="json", exclude={"episode_sha256"})
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        local_episode_id: str,
+        schedule_position: int,
+        request_envelope_sha256: str,
+        provider_initial_messages: list[dict] | tuple[dict[str, Any], ...],
+        provider_turn_artifacts: list[ArtifactRef] | tuple[ArtifactRef, ...],
+        normalized_message_stream_artifact: ArtifactRef,
+        terminal_subtype: ProviderTerminalSubtype,
+    ) -> ProviderEpisodeEvidence:
+        payload = {
+            "schema_version": "openmodel-provider-episode/v1",
+            "local_episode_id": local_episode_id,
+            "schedule_position": schedule_position,
+            "request_envelope_sha256": request_envelope_sha256,
+            "provider_initial_messages": tuple(copy.deepcopy(provider_initial_messages)),
+            "provider_turn_artifacts": tuple(provider_turn_artifacts),
+            "normalized_message_stream_artifact": normalized_message_stream_artifact,
+            "terminal_subtype": terminal_subtype,
+        }
+        return cls(**payload, episode_sha256=sha256_digest(payload))
+
+    @model_validator(mode="after")
+    def _self_authenticating(self):
+        if not self.provider_initial_messages:
+            raise ValueError("provider episode requires exact nonempty initial messages")
+        if not self.provider_turn_artifacts:
+            raise ValueError("provider episode requires at least one provider-turn artifact")
+        refs = (*self.provider_turn_artifacts, self.normalized_message_stream_artifact)
+        for ref in refs:
+            if ref.size_bytes is None or ref.size_bytes <= 0:
+                raise ValueError("provider episode artifacts must bind nonempty bytes")
+        if len({ref.sha256 for ref in refs}) != len(refs):
+            raise ValueError("provider episode artifact roles must bind distinct objects")
+        if self.episode_sha256 != sha256_digest(self.digest_payload()):
+            raise ValueError("provider episode digest differs from its exact evidence envelope")
+        return self
+
+
+def _normalized_assistant_message(turn: ParsedTurn, *, turn_number: int) -> dict[str, Any]:
+    content: list[dict[str, Any]] = []
+    if turn.text:
+        content.append({"type": "text", "text": turn.text})
+    for index, (name, args) in enumerate(turn.tool_calls):
+        content.append(
+            {
+                "type": "tool_call",
+                "id": f"t{turn_number}-{index}",
+                "name": name,
+                "arguments": dict(args),
+            }
+        )
+    return {"role": "assistant", "content": content}
+
+
+def rederive_normalized_message_stream(
+    renderer: RendererPort,
+    provider_turns: tuple[ProviderTurnEvidence, ...] | list[ProviderTurnEvidence],
+    *,
+    initial_messages: list[dict],
+    expected_turn_count: int,
+    expected_message_stream: list[dict] | tuple[dict, ...] | None = None,
+) -> list[dict[str, Any]]:
+    """Reparse exact sampled tokens and reconstruct the persisted normalized message stream."""
+
+    turns = tuple(provider_turns)
+    if expected_turn_count < 1 or len(turns) != expected_turn_count:
+        raise ProviderTurnEvidenceError(
+            "provider turn receipt count differs from the execution-ledger count"
+        )
+    if tuple(item.turn_index for item in turns) != tuple(range(expected_turn_count)):
+        raise ProviderTurnEvidenceError("provider turn receipts are reordered or duplicated")
+
+    messages = copy.deepcopy(initial_messages)
+    stream: list[dict[str, Any]] = []
+    for item in turns:
+        item = ProviderTurnEvidence.model_validate(item)
+        if tuple(renderer.prompt_tokens(messages)) != item.prompt_tokens:
+            raise ProviderTurnEvidenceError(
+                "provider prompt tokens differ from deterministic prior-message replay"
+            )
+        parsed = renderer.parse(list(item.sampled_tokens))
+        results = item.model_visible_tool_results
+        call_names = tuple(name for name, _args in parsed.tool_calls)
+        if call_names:
+            if (
+                len(results) != len(call_names)
+                or any(result.kind != "tool_result" for result in results)
+                or tuple(result.name for result in results) != call_names
+            ):
+                raise ProviderTurnEvidenceError(
+                    "provider turn tool-result names or cardinality differ from parsed calls"
+                )
+        elif results and (
+            len(results) != 1
+            or results[0].kind != "parse_error"
+            or results[0].name != "parse_error"
+            or results[0].content != _MALFORMED_FEEDBACK
+        ):
+            raise ProviderTurnEvidenceError(
+                "actionless provider turn has a noncanonical parse-error result"
+            )
+        stream.append(_normalized_assistant_message(parsed, turn_number=item.turn_index + 1))
+        messages.append(renderer.assistant_message(parsed))
+        for result in results:
+            stream.append({"role": "tool", "content": result.content})
+            messages.append(renderer.tool_result_message(result.name, result.content))
+    if expected_message_stream is not None and stream != list(expected_message_stream):
+        raise ProviderTurnEvidenceError(
+            "normalized message stream differs from deterministic provider-turn replay"
+        )
+    return stream
 
 
 # --- context assembly (STRUCTURAL gold-freedom: this signature cannot receive gold/params) --------
@@ -175,6 +490,12 @@ _MALFORMED_FEEDBACK = (
     "(or submit_answer to finish); do not answer in prose."
 )
 _MAX_CONSECUTIVE_MALFORMED = 3
+
+
+def _utc_now() -> datetime:
+    """Local UTC clock source; provider-side time is never implied by this value."""
+
+    return datetime.now(UTC)
 
 
 def coerce_args_to_schema(args: dict, schema: dict) -> dict:
@@ -235,10 +556,49 @@ class OpenModelSolver:
         admission_decision=None,
         spend_reserve_fn=None,
         spend_commit_fn=None,
+        local_episode_id: str | None = None,
+        request_envelope_sha256: str | None = None,
+        provider_call_sink: ProviderCallSink | None = None,
+        provider_seed: int | None = None,
+        pinned_prefill_per_mtok: Decimal | None = None,
+        pinned_sample_per_mtok: Decimal | None = None,
+        tokenizer_authority: LocalTokenizerAuthority | None = None,
+        repository_root: Path | None = None,
+        adapter_binding_sha256: str | None = None,
+        effective_model_identity: str | None = None,
+        frozen_decoding_authority: DecodingContract | None = None,
+        _production_tool_dispatcher=None,
+        _production_factory_token=None,
     ):
+        from lab.qualification.admission import AdmissionPurpose
+
+        production_admission = (
+            getattr(getattr(admission_decision, "request", None), "execution_mode", None)
+            is not None
+            and getattr(admission_decision.request.execution_mode, "value", None) == "production"
+        )
+        self._production_admission = production_admission
+        if production_admission and (
+            _production_factory_token is not _ROUND6_PRODUCTION_FACTORY_TOKEN
+            or renderer is not None
+            or sample_fn is not None
+            or frozen_decoding_authority is None
+            or _production_tool_dispatcher is None
+        ):
+            raise ValueError(
+                "production Round-6 solver requires the private admitted backend factory"
+            )
+        if not production_admission and (
+            _production_tool_dispatcher is not None or frozen_decoding_authority is not None
+        ):
+            raise ValueError("production authorities are forbidden outside production")
+        self._admission_purpose = getattr(
+            getattr(admission_decision, "request", None),
+            "purpose",
+            AdmissionPurpose.PAID_EVALUATION,
+        )
         if admission_controller is not None or admission_decision is not None:
             from lab.qualification.admission import (
-                AdmissionPurpose,
                 enforce_runtime_component_subset,
             )
             from lab.qualification.models import ComponentKind
@@ -255,11 +615,7 @@ class OpenModelSolver:
             admission_decision = enforce_runtime_component_subset(
                 admission_controller,
                 admission_decision,
-                purpose=getattr(
-                    getattr(admission_decision, "request", None),
-                    "purpose",
-                    AdmissionPurpose.PAID_EVALUATION,
-                ),
+                purpose=self._admission_purpose,
                 actual=actual,
             )
         self.model = model
@@ -297,6 +653,44 @@ class OpenModelSolver:
         self._admission_decision = admission_decision
         self._spend_reserve_fn = spend_reserve_fn
         self._spend_commit_fn = spend_commit_fn
+        if provider_call_sink is not None and not local_episode_id:
+            raise ValueError("provider-call recording requires an explicit local episode id")
+        if provider_call_sink is not None:
+            if pinned_prefill_per_mtok is None or pinned_sample_per_mtok is None:
+                raise ValueError("provider-call recording requires exact spec-pinned tariffs")
+            if (
+                Decimal(str(prefill_per_mtok)) != pinned_prefill_per_mtok
+                or Decimal(str(sample_per_mtok)) != pinned_sample_per_mtok
+                or pinned_prefill_per_mtok <= 0
+                or pinned_sample_per_mtok <= 0
+            ):
+                raise ValueError("operational spend meter differs from spec-pinned tariffs")
+        if provider_seed is not None and provider_seed < 0:
+            raise ValueError("provider seed must be a nonnegative request-authority value")
+        self._local_episode_id = local_episode_id
+        self._request_envelope_sha256 = request_envelope_sha256
+        self._provider_call_sink = provider_call_sink
+        self._provider_seed = provider_seed
+        self._pinned_prefill_per_mtok = pinned_prefill_per_mtok
+        self._pinned_sample_per_mtok = pinned_sample_per_mtok
+        self._tokenizer_authority = tokenizer_authority
+        self._repository_root = repository_root
+        self._adapter_binding_sha256 = adapter_binding_sha256
+        self._effective_model_identity = effective_model_identity or model
+        self._production_tool_dispatcher = _production_tool_dispatcher
+        self._frozen_decoding_authority = frozen_decoding_authority
+        self._last_local_provider_time: datetime | None = None
+        strict_provider_authority = production_admission or provider_call_sink is not None
+        if strict_provider_authority and (
+            (self.adapter_path is None) != (self._adapter_binding_sha256 is None)
+        ):
+            raise ValueError("adapter path and binding digest must be jointly present or absent")
+        if (
+            strict_provider_authority
+            and self.adapter_path is not None
+            and effective_model_identity is None
+        ):
+            raise ValueError("candidate sampling requires immutable effective model identity")
         # per-episode token fidelity ledger: [(prompt_tokens_sent, sampled_tokens)] per turn —
         # the in-driver assertion (identity vs the ModelInput actually sent) reads this; Phase-5
         # sidecar persistence will serialize it.
@@ -328,22 +722,42 @@ class OpenModelSolver:
 
     def _backend(self) -> tuple[RendererPort, SampleFn]:
         if self._renderer is None or self._sample_fn is None:
-            from lab.qualification.admission import AdmissionPurpose, enforce_admission
+            from lab.qualification.admission import enforce_admission
 
             enforce_admission(
                 self._admission_controller,
                 self._admission_decision,
-                purpose=AdmissionPurpose.PAID_EVALUATION,
+                purpose=self._admission_purpose,
             )
-            self._renderer, self._sample_fn = _build_tinker_backend(
-                self.model,
-                adapter_path=self.adapter_path,
-                max_new_tokens=self.max_new_tokens,
-                temperature=self.temperature,
-                top_p=self.top_p,
-                admission_controller=self._admission_controller,
-                admission_decision=self._admission_decision,
-            )
+            if self._production_admission:
+                self._renderer, self._sample_fn = _build_tinker_backend(
+                    self.model,
+                    adapter_path=self.adapter_path,
+                    max_new_tokens=self.max_new_tokens,
+                    temperature=self.temperature,
+                    top_p=self.top_p,
+                    admission_controller=self._admission_controller,
+                    admission_decision=self._admission_decision,
+                    provider_seed=self._provider_seed,
+                    admission_purpose=self._admission_purpose,
+                    tokenizer_authority=self._tokenizer_authority,
+                    repository_root=self._repository_root,
+                    adapter_binding_sha256=self._adapter_binding_sha256,
+                    effective_model_identity=self._effective_model_identity,
+                    context_limit=self.context_limit,
+                    frozen_decoding_authority=self._frozen_decoding_authority,
+                )
+            else:
+                self._renderer, self._sample_fn = _build_legacy_tinker_backend(
+                    self.model,
+                    adapter_path=self.adapter_path,
+                    max_new_tokens=self.max_new_tokens,
+                    temperature=self.temperature,
+                    top_p=self.top_p,
+                    admission_controller=self._admission_controller,
+                    admission_decision=self._admission_decision,
+                    admission_purpose=self._admission_purpose,
+                )
         return self._renderer, self._sample_fn
 
     def solve(self, inst):
@@ -366,6 +780,22 @@ class OpenModelSolver:
         return answer
 
     async def _asolve(self, inst):
+        strict_provider_authority = (
+            self._production_admission or self._provider_call_sink is not None
+        )
+        record_provider_evidence = strict_provider_authority or (
+            self._local_episode_id is not None
+            and self._request_envelope_sha256 is not None
+            and self._provider_seed is not None
+        )
+        if strict_provider_authority and (
+            not self._local_episode_id
+            or not self._request_envelope_sha256
+            or self._provider_seed is None
+        ):
+            raise ValueError(
+                "provider sampling requires exact episode, request, and seed authority"
+            )
         renderer, sample_fn = self._backend()
         observations: list[dict] = []
         submit_box: list[dict] = []
@@ -377,6 +807,7 @@ class OpenModelSolver:
         # structurally unreachable here). Arguments are the POLICY'S OWN (pre-coercion) —
         # demonstrations teach what the policy emitted, not what dispatch repaired.
         message_stream: list[dict] = []
+        provider_turns: list[ProviderTurnEvidence] = []
         self._episode_tokens = []
         deadline = None if self.timeout_s is None else time.monotonic() + self.timeout_s
 
@@ -400,6 +831,7 @@ class OpenModelSolver:
             scaffold_text=scaffold_text,
             tools=tools,
         )
+        provider_initial_messages = copy.deepcopy(messages)
 
         started = time.monotonic()
         text_parts: list[str] = []
@@ -411,6 +843,8 @@ class OpenModelSolver:
             return {
                 "trajectory": observations,
                 "message_stream": message_stream,
+                "provider_initial_messages": provider_initial_messages,
+                "provider_turns": [item.model_dump(mode="json") for item in provider_turns],
                 "raw": "\n".join(text_parts),
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "input_tokens": self.meter.prefill_tokens - ep_prefill0,
@@ -429,6 +863,110 @@ class OpenModelSolver:
             )
             return answer, _extras(subtype)
 
+        def _record_provider_turn(
+            prompt_tokens: list[int],
+            sampled_tokens: list[int],
+            stop_reason: str,
+            provider_seed: int,
+            sampling_params_sha256: str,
+            response: ProviderSampleResponse,
+            tool_results: list[ProviderToolResultEvidence],
+            *,
+            local_dispatched_at: str,
+            local_received_at: str,
+            result: Literal["response", "truncated_response"] = "response",
+        ) -> None:
+            if not record_provider_evidence:
+                return
+            assert self._local_episode_id is not None
+            assert self._request_envelope_sha256 is not None
+            assert self._provider_seed is not None
+            turn_index = len(provider_turns)
+            evidence = ProviderTurnEvidence.create(
+                local_episode_id=self._local_episode_id,
+                request_envelope_sha256=self._request_envelope_sha256,
+                turn_index=turn_index,
+                prompt_tokens=prompt_tokens,
+                sampled_tokens=sampled_tokens,
+                stop_reason=stop_reason,
+                provider_seed=provider_seed,
+                sampling_params_sha256=sampling_params_sha256,
+                actual_model_identity=response.actual_model_identity,
+                actual_adapter_path=response.actual_adapter_path,
+                adapter_binding_sha256=response.adapter_binding_sha256,
+                model_visible_tool_results=tool_results,
+            )
+            if self._provider_call_sink is not None:
+                assert self._local_episode_id is not None
+                self._provider_call_sink(
+                    ProviderCallObservation(
+                        local_episode_id=self._local_episode_id,
+                        request_envelope_sha256=self._request_envelope_sha256,
+                        provider_seed=provider_seed,
+                        sampling_params_sha256=sampling_params_sha256,
+                        actual_model_identity=response.actual_model_identity,
+                        actual_adapter_path=response.actual_adapter_path,
+                        adapter_binding_sha256=response.adapter_binding_sha256,
+                        backend_identity=response.backend_identity,
+                        local_call_id=f"{self._local_episode_id}:turn:{turn_index}",
+                        turn_index=turn_index,
+                        local_dispatched_at=local_dispatched_at,
+                        local_received_at=local_received_at,
+                        prompt_token_count=len(prompt_tokens),
+                        sampled_token_count=len(sampled_tokens),
+                        spend_usd=(
+                            Decimal(len(prompt_tokens)) * self._pinned_prefill_per_mtok
+                            + Decimal(len(sampled_tokens)) * self._pinned_sample_per_mtok
+                        )
+                        / Decimal(1_000_000),
+                        result="truncated_response" if stop_reason == "length" else result,
+                        provider_turn=evidence,
+                        stop_reason=stop_reason,
+                    )
+                )
+            provider_turns.append(evidence)
+            # A production reservation is a conservative liability until the exact call
+            # disposition above is durable.  Never clear it merely because a response arrived.
+            if self._spend_commit_fn is not None:
+                self._spend_commit_fn(reservation_id, len(sampled_tokens))
+
+        def _record_provider_failure(
+            *,
+            turn_index: int,
+            prompt_tokens: list[int],
+            local_dispatched_at: str,
+            local_received_at: str,
+            provider_seed: int,
+            sampling_params_sha256: str,
+            exc: BaseException,
+        ) -> None:
+            if not strict_provider_authority or self._provider_call_sink is None:
+                return
+            assert self._local_episode_id is not None
+            self._provider_call_sink(
+                ProviderCallObservation(
+                    local_episode_id=self._local_episode_id,
+                    request_envelope_sha256=self._request_envelope_sha256,
+                    provider_seed=provider_seed,
+                    sampling_params_sha256=sampling_params_sha256,
+                    actual_model_identity=self._effective_model_identity,
+                    actual_adapter_path=self.adapter_path,
+                    adapter_binding_sha256=self._adapter_binding_sha256,
+                    backend_identity="tinker",
+                    local_call_id=f"{self._local_episode_id}:turn:{turn_index}",
+                    turn_index=turn_index,
+                    local_dispatched_at=local_dispatched_at,
+                    local_received_at=local_received_at,
+                    prompt_token_count=len(prompt_tokens),
+                    sampled_token_count=0,
+                    spend_usd=None,
+                    result="apparatus_failure",
+                    provider_turn=None,
+                    stop_reason=None,
+                    error_type=type(exc).__name__,
+                )
+            )
+
         for _turn in range(self.max_turns):
             if deadline is not None and time.monotonic() >= deadline:
                 return _salvaged("timeout")
@@ -443,14 +981,13 @@ class OpenModelSolver:
             # provider interaction or spend-meter movement.
             from lab.qualification.admission import (
                 AdmissionDeniedError,
-                AdmissionPurpose,
                 enforce_admission,
             )
 
             enforce_admission(
                 self._admission_controller,
                 self._admission_decision,
-                purpose=AdmissionPurpose.PAID_EVALUATION,
+                purpose=self._admission_purpose,
             )
             reservation_id = (
                 self._spend_reserve_fn(len(prompt_tokens), self.max_new_tokens)
@@ -458,14 +995,32 @@ class OpenModelSolver:
                 else None
             )
             remaining = None if deadline is None else max(deadline - time.monotonic(), 1.0)
+            configured_seed = getattr(sample_fn, "provider_seed", None)
+            sampling_params_sha256 = getattr(sample_fn, "sampling_params_sha256", None)
+            if record_provider_evidence and (
+                configured_seed != self._provider_seed
+                or not isinstance(sampling_params_sha256, str)
+            ):
+                raise ValueError("sample port differs from request seed/config authority")
+            call_dispatched_at = self._next_local_provider_timestamp()
             try:
                 if remaining is not None:
-                    sampled = await asyncio.wait_for(
+                    sampled_response = await asyncio.wait_for(
                         sample_fn(prompt_tokens, self.max_new_tokens), timeout=remaining
                     )
                 else:
-                    sampled = await sample_fn(prompt_tokens, self.max_new_tokens)
-            except TimeoutError:
+                    sampled_response = await sample_fn(prompt_tokens, self.max_new_tokens)
+                call_received_at = self._next_local_provider_timestamp()
+            except TimeoutError as exc:
+                _record_provider_failure(
+                    turn_index=len(provider_turns),
+                    prompt_tokens=prompt_tokens,
+                    local_dispatched_at=call_dispatched_at,
+                    local_received_at=self._next_local_provider_timestamp(),
+                    provider_seed=configured_seed,
+                    sampling_params_sha256=sampling_params_sha256,
+                    exc=exc,
+                )
                 return _salvaged("timeout")
             except SpendCapExceededError:
                 raise  # LOUD halt: the operator decides; never absorbed into a subtype
@@ -474,31 +1029,72 @@ class OpenModelSolver:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 — sampling API failure = apparatus
+                _record_provider_failure(
+                    turn_index=len(provider_turns),
+                    prompt_tokens=prompt_tokens,
+                    local_dispatched_at=call_dispatched_at,
+                    local_received_at=self._next_local_provider_timestamp(),
+                    provider_seed=configured_seed,
+                    sampling_params_sha256=sampling_params_sha256,
+                    exc=exc,
+                )
                 text_parts.append(_safe_err(exc))
                 return NO_ANSWER, _extras("agent_infra")
-            sampled_tokens = list(sampled)
-            if self._spend_commit_fn is not None:
-                self._spend_commit_fn(reservation_id, len(sampled_tokens))
+            if record_provider_evidence:
+                if not isinstance(sampled_response, ProviderSampleResponse):
+                    raise TypeError("sample port omitted the exact provider stop reason")
+                sampled_tokens = list(sampled_response.tokens)
+                stop_reason = sampled_response.stop_reason
+                if (
+                    sampled_response.provider_seed != configured_seed
+                    or sampled_response.sampling_params_sha256 != sampling_params_sha256
+                    or sampled_response.actual_model_identity != self._effective_model_identity
+                    or sampled_response.actual_adapter_path != self.adapter_path
+                    or sampled_response.adapter_binding_sha256 != self._adapter_binding_sha256
+                ):
+                    raise RuntimeError(
+                        "provider response differs from attempted sampling parameters"
+                    )
+            else:
+                sampled_tokens = (
+                    list(sampled_response.tokens)
+                    if isinstance(sampled_response, ProviderSampleResponse)
+                    else list(sampled_response)
+                )
+                stop_reason = (
+                    sampled_response.stop_reason
+                    if isinstance(sampled_response, ProviderSampleResponse)
+                    else "stop"
+                )
+                if self._spend_commit_fn is not None:
+                    self._spend_commit_fn(reservation_id, len(sampled_tokens))
             self.meter.charge(len(prompt_tokens), len(sampled_tokens))
             # token-fidelity ledger: exactly what was sent + exactly what came back, per turn.
             self._episode_tokens.append((list(prompt_tokens), sampled_tokens))
-            turn = renderer.parse(sampled_tokens)
+            try:
+                turn = renderer.parse(sampled_tokens)
+            except Exception:
+                # Parsing is local apparatus work after a successful paid response and spend
+                # commit. Preserve the exact response receipt before failing the run loudly.
+                _record_provider_turn(
+                    prompt_tokens,
+                    sampled_tokens,
+                    stop_reason,
+                    configured_seed,
+                    sampling_params_sha256,
+                    sampled_response,
+                    [],
+                    local_dispatched_at=call_dispatched_at,
+                    local_received_at=call_received_at,
+                )
+                raise
+            turn_results: list[ProviderToolResultEvidence] = []
             if turn.text:
                 text_parts.append(turn.text)
             messages.append(renderer.assistant_message(turn))
-            _content: list[dict] = []
-            if turn.text:
-                _content.append({"type": "text", "text": turn.text})
-            for _i, (_name, _args) in enumerate(turn.tool_calls):
-                _content.append(
-                    {
-                        "type": "tool_call",
-                        "id": f"t{len(self._episode_tokens)}-{_i}",
-                        "name": _name,
-                        "arguments": dict(_args),
-                    }
-                )
-            message_stream.append({"role": "assistant", "content": _content})
+            message_stream.append(
+                _normalized_assistant_message(turn, turn_number=len(self._episode_tokens))
+            )
 
             if not turn.tool_calls:
                 # an ACTIONLESS turn (malformed tool-call syntax, prose-only, or empty): nudge
@@ -509,11 +1105,38 @@ class OpenModelSolver:
                 consecutive_malformed += 1
                 streak_malformed = streak_malformed or turn.malformed
                 if consecutive_malformed >= _MAX_CONSECUTIVE_MALFORMED:
+                    _record_provider_turn(
+                        prompt_tokens,
+                        sampled_tokens,
+                        stop_reason,
+                        configured_seed,
+                        sampling_params_sha256,
+                        sampled_response,
+                        turn_results,
+                        local_dispatched_at=call_dispatched_at,
+                        local_received_at=call_received_at,
+                    )
                     return _salvaged(
                         "error_malformed_exhaustion" if streak_malformed else "error_no_submit"
                     )
                 messages.append(renderer.tool_result_message("parse_error", _MALFORMED_FEEDBACK))
                 message_stream.append({"role": "tool", "content": _MALFORMED_FEEDBACK})
+                turn_results.append(
+                    ProviderToolResultEvidence(
+                        kind="parse_error", name="parse_error", content=_MALFORMED_FEEDBACK
+                    )
+                )
+                _record_provider_turn(
+                    prompt_tokens,
+                    sampled_tokens,
+                    stop_reason,
+                    configured_seed,
+                    sampling_params_sha256,
+                    sampled_response,
+                    turn_results,
+                    local_dispatched_at=call_dispatched_at,
+                    local_received_at=call_received_at,
+                )
                 continue
             consecutive_malformed = 0
             streak_malformed = False
@@ -529,6 +1152,11 @@ class OpenModelSolver:
                         )
                         messages.append(renderer.tool_result_message(name, invalid))
                         message_stream.append({"role": "tool", "content": invalid})
+                        turn_results.append(
+                            ProviderToolResultEvidence(
+                                kind="tool_result", name=name, content=invalid
+                            )
+                        )
                         continue
                     feedback, events = intercept_submit(
                         self._validators,
@@ -548,6 +1176,11 @@ class OpenModelSolver:
                         )
                         messages.append(renderer.tool_result_message(name, feedback))
                         message_stream.append({"role": "tool", "content": feedback})
+                        turn_results.append(
+                            ProviderToolResultEvidence(
+                                kind="tool_result", name=name, content=feedback
+                            )
+                        )
                         continue
                     observations.extend(events)
                     submit_box.append(dict(args))
@@ -556,12 +1189,71 @@ class OpenModelSolver:
                         {"tool": "submit_answer", "arguments": dict(args), "result": ack}
                     )
                     message_stream.append({"role": "tool", "content": ack})
+                    turn_results.append(
+                        ProviderToolResultEvidence(kind="tool_result", name=name, content=ack)
+                    )
+                    _record_provider_turn(
+                        prompt_tokens,
+                        sampled_tokens,
+                        stop_reason,
+                        configured_seed,
+                        sampling_params_sha256,
+                        sampled_response,
+                        turn_results,
+                        local_dispatched_at=call_dispatched_at,
+                        local_received_at=call_received_at,
+                    )
                     return _salvaged("success")  # accepted submit — the pinned literal
                 coerced = coerce_args_to_schema(args, tool_schemas.get(name, {}))
-                result = await self._dispatch_tool(name, coerced, observations, sandbox_files)
+                try:
+                    result = await self._dispatch_tool(
+                        name, coerced, observations, sandbox_files
+                    )
+                except Exception:
+                    # A production offline-dispatch failure is apparatus, not policy behavior.
+                    # Preserve the exact paid model response before allowing it to fail loudly;
+                    # no synthetic tool result is made model-visible or added to the receipt.
+                    _record_provider_turn(
+                        prompt_tokens,
+                        sampled_tokens,
+                        stop_reason,
+                        configured_seed,
+                        sampling_params_sha256,
+                        sampled_response,
+                        turn_results,
+                        local_dispatched_at=call_dispatched_at,
+                        local_received_at=call_received_at,
+                    )
+                    raise
                 messages.append(renderer.tool_result_message(name, result))
                 message_stream.append({"role": "tool", "content": result})
+                turn_results.append(
+                    ProviderToolResultEvidence(kind="tool_result", name=name, content=result)
+                )
+            _record_provider_turn(
+                prompt_tokens,
+                sampled_tokens,
+                stop_reason,
+                configured_seed,
+                sampling_params_sha256,
+                sampled_response,
+                turn_results,
+                local_dispatched_at=call_dispatched_at,
+                local_received_at=call_received_at,
+            )
         return _salvaged("error_max_turns")
+
+    def _next_local_provider_timestamp(self) -> str:
+        """Return canonical whole-second local time without permitting backward movement."""
+
+        candidate = _utc_now().replace(microsecond=0)
+        if (
+            self._last_local_provider_time is not None
+            and candidate < self._last_local_provider_time
+        ):
+            candidate = self._last_local_provider_time
+        self._last_local_provider_time = candidate
+        return candidate.isoformat(timespec="seconds").replace("+00:00", "Z")
 
     async def _dispatch_tool(
         self, name: str, args: dict, observations: list, sandbox_files: dict
@@ -575,15 +1267,18 @@ class OpenModelSolver:
                 obs["error_kind"] = "sandbox_infra"
             observations.append(obs)
             return result.text
-        try:
-            from src.database import async_session_factory
+        if self._production_tool_dispatcher is not None:
+            result = await self._production_tool_dispatcher(name, dict(args or {}))
+        else:
+            try:
+                from src.database import async_session_factory
 
-            async with async_session_factory() as db:
-                result = await lab_execute_tool(name, args or {}, db, None)
-        except EvaluatorValidationError:
-            raise
-        except Exception as exc:  # noqa: BLE001 — an unknown/failed tool is agent-visible text
-            result = _safe_err(exc)
+                async with async_session_factory() as db:
+                    result = await lab_execute_tool(name, args or {}, db, None)
+            except EvaluatorValidationError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — legacy failure is agent-visible text
+                result = _safe_err(exc)
         observations.append({"tool": name, "arguments": dict(args or {}), "result": result})
         return result
 
@@ -595,9 +1290,10 @@ class OpenModelSolver:
     def close(self) -> None:
         if self._runner is not None:
             try:
-                from src.database import engine
+                if self._production_tool_dispatcher is None:
+                    from src.database import engine
 
-                self._runner.run(engine.dispose())
+                    self._runner.run(engine.dispose())
             except Exception:  # noqa: BLE001 — best-effort cleanup
                 pass
             self._runner.close()
@@ -620,10 +1316,290 @@ _RUN_PYTHON_TOOL_DEF = {
 }
 
 
+_ROUND6_PRODUCTION_FACTORY_TOKEN = object()
+
+
+def _create_admitted_round6_solver(**kwargs) -> OpenModelSolver:
+    """Private production factory; injected sampling ports are never accepted here."""
+
+    if kwargs.get("renderer") is not None or kwargs.get("sample_fn") is not None:
+        raise ValueError("production Round-6 factory forbids injected sampling ports")
+    if kwargs.get("_production_tool_dispatcher") is None:
+        raise ValueError("production Round-6 factory requires the offline tool dispatcher")
+    if kwargs.get("frozen_decoding_authority") is None:
+        raise ValueError("production Round-6 factory requires frozen decoding authority")
+    return OpenModelSolver(
+        **kwargs,
+        _production_factory_token=_ROUND6_PRODUCTION_FACTORY_TOKEN,
+    )
+
+
 # --- production backend (ALL tinker/cookbook imports live below, function-local) -----------------
 
 
-def _build_tinker_backend(
+def build_offline_tinker_renderer(
+    model: str,
+    *,
+    tokenizer_authority: LocalTokenizerAuthority,
+    repository_root: Path,
+) -> RendererPort:
+    """Construct a renderer from the complete authenticated local tokenizer snapshot."""
+
+    from lab.qualification.experiment_spec import LocalTokenizerAuthority  # noqa: PLC0415
+
+    authority = LocalTokenizerAuthority.model_validate(tokenizer_authority)
+    if authority.model_id != model:
+        raise ValueError("tokenizer authority model differs from renderer model")
+    root = Path(repository_root).resolve()
+    snapshot = (root / authority.snapshot_path).resolve()
+    if root != snapshot and root not in snapshot.parents:
+        raise ValueError("tokenizer snapshot escapes the authenticated repository")
+    if not snapshot.is_dir():
+        raise ValueError("authenticated tokenizer snapshot is absent")
+    actual_paths = tuple(sorted(path for path in snapshot.rglob("*") if path.is_file()))
+    actual_uris = tuple(path.relative_to(root).as_posix() for path in actual_paths)
+    expected_uris = tuple(item.uri for item in authority.files)
+    if actual_uris != expected_uris:
+        raise ValueError("tokenizer snapshot file population moved")
+    by_uri = {item.uri: item for item in authority.files}
+    for path, uri in zip(actual_paths, actual_uris, strict=True):
+        payload = path.read_bytes()
+        ref = by_uri[uri]
+        if len(payload) != ref.size_bytes or sha256_bytes(payload) != ref.sha256:
+            raise ValueError(f"tokenizer snapshot bytes moved: {uri}")
+
+    from tinker_cookbook import model_info, renderers  # noqa: PLC0415
+    from transformers import AutoTokenizer  # noqa: PLC0415
+
+    base_rname = model_info.get_recommended_renderer_name(model)
+    rname = _DISABLE_THINKING_RENDERER.get(base_rname, base_rname)
+    # cookbook 0.4.3 splits tokenizer names on ``:`` before checking local paths,
+    # which truncates every absolute Windows path to its drive letter and can fall
+    # through to a Hugging Face network lookup.  Load the already authenticated
+    # snapshot directly and explicitly prohibit remote fallback.
+    tokenizer = AutoTokenizer.from_pretrained(
+        str(snapshot),
+        local_files_only=True,
+        trust_remote_code=False,
+    )
+    inner = renderers.get_renderer(rname, tokenizer, model_name=model)
+    return _CookbookRenderer(inner)
+
+
+def _build_admitted_tinker_sampler(
+    model: str,
+    *,
+    renderer: RendererPort,
+    adapter_path: str | None,
+    adapter_binding_sha256: str | None,
+    effective_model_identity: str,
+    max_new_tokens: int,
+    temperature: float,
+    top_p: float,
+    context_limit: int = 32768,
+    frozen_decoding_authority: DecodingContract | None = None,
+    admission_controller=None,
+    admission_decision=None,
+    provider_seed: int | None = None,
+    admission_purpose=None,
+) -> SampleFn:
+    """Create the admitted sampling port after an offline renderer already exists."""
+    from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+    purpose = admission_purpose or AdmissionPurpose.PAID_EVALUATION
+    if (adapter_path is None) != (adapter_binding_sha256 is None):
+        raise ValueError("adapter path and binding digest must be jointly present or absent")
+    if temperature > 0 and provider_seed is None:
+        raise ValueError("stochastic provider sampling requires the request-authority seed")
+    if not isinstance(renderer, _CookbookRenderer):
+        raise TypeError("production Tinker sampling requires the authenticated cookbook renderer")
+    # Resolve and authenticate every sampling value before constructing a service client.
+    # Mismatched frozen authority must fail without opening any provider-side session.
+    stop_sequences = tuple(renderer._r.get_stop_sequences())
+    if not stop_sequences or any(type(token) is not int or token < 0 for token in stop_sequences):
+        raise RuntimeError("pinned Qwen renderer must expose nonnegative integer stop tokens")
+    stop_token_set = frozenset(stop_sequences)
+    sampling_params_payload = {
+        "max_tokens": max_new_tokens,
+        "temperature": str(Decimal(str(temperature))),
+        "top_p": str(Decimal(str(top_p))),
+        "stop": stop_sequences,
+        "seed": provider_seed,
+    }
+    if frozen_decoding_authority is not None:
+        from lab.qualification.experiment_spec import DecodingContract  # noqa: PLC0415
+
+        decoding = DecodingContract.model_validate(frozen_decoding_authority)
+        if (
+            max_new_tokens != decoding.max_new_tokens
+            or Decimal(str(temperature)) != Decimal(str(decoding.temperature))
+            or Decimal(str(top_p)) != Decimal(str(decoding.top_p))
+            or context_limit != decoding.context_limit
+            or stop_sequences != decoding.stop_sequences
+            or decoding.stop_sequences_sha256 != sha256_digest(stop_sequences)
+            or provider_seed is None
+            or type(provider_seed) is not int
+            or not 0 <= provider_seed <= 2**32 - 1
+        ):
+            raise RuntimeError(
+                "actual Tinker sampling settings differ from frozen decoding authority"
+            )
+        sampling_params_sha256 = sha256_digest(decoding.model_dump(mode="json"))
+    else:
+        sampling_params_sha256 = sha256_digest(sampling_params_payload)
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=purpose,
+    )
+    import tinker  # noqa: PLC0415
+    from tinker import types as ttypes  # noqa: PLC0415
+
+    enforce_admission(
+        admission_controller,
+        admission_decision,
+        purpose=purpose,
+    )
+    service = tinker.ServiceClient()
+    try:
+        holder = service.holder
+        holder_execute_with_retries = holder.execute_with_retries
+    except AttributeError as exc:
+        raise RuntimeError(
+            "Tinker service does not expose the pinned one-shot request authority"
+        ) from exc
+    if not callable(holder_execute_with_retries):
+        raise RuntimeError("Tinker holder retry authority is not callable")
+
+    # RetryConfig does not disable InternalClientHolder's five-minute retry loop in
+    # Tinker 0.22.7. Replace it before client creation with a one-shot delegate.
+    async def execute_once(func, *args, **kwargs):
+        return await func(*args, **kwargs)
+
+    try:
+        holder.execute_with_retries = execute_once
+    except (AttributeError, TypeError) as exc:
+        raise RuntimeError("Tinker holder retry authority cannot be disabled") from exc
+    if holder.execute_with_retries is not execute_once:
+        raise RuntimeError("Tinker holder retained hidden retry logic")
+
+    retry_config = tinker.RetryConfig(enable_retry_logic=False)
+    sampling = (
+        service.create_sampling_client(model_path=adapter_path, retry_config=retry_config)
+        if adapter_path
+        else service.create_sampling_client(base_model=model, retry_config=retry_config)
+    )
+    try:
+        retry_enabled = sampling.retry_handler.config.enable_retry_logic
+    except AttributeError as exc:
+        raise RuntimeError("sampling client does not expose its retry-disable authority") from exc
+    if retry_enabled is not False:
+        raise RuntimeError("sampling client retained hidden retry logic")
+    try:
+        send_request_once = sampling._send_asample_request
+    except AttributeError as exc:
+        raise RuntimeError("sampling client does not expose its provider-send boundary") from exc
+    if not callable(send_request_once):
+        raise RuntimeError("sampling client provider-send boundary is not callable")
+
+    # SamplingClient loops on None/429 even with RetryConfig disabled. Grant one
+    # provider-send permit per sample call; hidden redispatch fails before network.
+    send_state = {"active": False, "count": 0}
+
+    async def guarded_send_request(*args, **kwargs):
+        if not send_state["active"]:
+            raise RuntimeError("Tinker attempted a provider send outside an admitted sample call")
+        if send_state["count"] != 0:
+            raise RuntimeError("Tinker attempted a second provider send for one sample call")
+        send_state["count"] = 1
+        result = await send_request_once(*args, **kwargs)
+        if result is None:
+            raise RuntimeError(
+                "Tinker returned a retry/backpressure result; a fresh admitted run is required"
+            )
+        return result
+
+    try:
+        sampling._send_asample_request = guarded_send_request
+    except (AttributeError, TypeError) as exc:
+        raise RuntimeError("Tinker provider-send boundary cannot be guarded") from exc
+    if sampling._send_asample_request is not guarded_send_request:
+        raise RuntimeError("Tinker provider-send boundary retained hidden redispatch authority")
+    # STOP SEQUENCES are load-bearing (probe finding 2): without them sampling runs past the
+    # end-of-turn marker to max_tokens — the probe's model echoed the 28k tool result verbatim
+    # for exactly 3 x max_new_tokens and exhausted as malformed.
+    params = ttypes.SamplingParams(
+        max_tokens=max_new_tokens,
+        temperature=temperature,
+        top_p=top_p,
+        stop=list(stop_sequences),
+        seed=provider_seed,
+    )
+
+    async def sample_fn(prompt_tokens: list[int], _max_new: int):
+        # Defense in depth for callers that retain and invoke the production port directly.
+        if _max_new != max_new_tokens:
+            raise RuntimeError("runtime max_new_tokens differs from frozen sampling authority")
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=purpose,
+        )
+        model_input = ttypes.ModelInput.from_ints(tokens=prompt_tokens)
+        if send_state["active"]:
+            raise RuntimeError("concurrent use of the one-shot Tinker sampler is prohibited")
+        send_state["active"] = True
+        send_state["count"] = 0
+        try:
+            resp = await sampling.sample_async(
+                prompt=model_input, num_samples=1, sampling_params=params
+            )
+            if send_state["count"] != 1:
+                raise RuntimeError(
+                    "Tinker sample response did not follow exactly one provider send"
+                )
+        finally:
+            send_state["active"] = False
+        sequences = getattr(resp, "sequences", None)
+        if not isinstance(sequences, (list, tuple)) or len(sequences) != 1:
+            raise RuntimeError("Tinker sample response must contain exactly one sequence")
+        sequence = sequences[0]
+        stop_reason = sequence.stop_reason
+        if not isinstance(stop_reason, str):
+            stop_reason = getattr(stop_reason, "value", None) or str(stop_reason)
+        if stop_reason not in {"stop", "length"}:
+            raise RuntimeError("Tinker returned an unsupported stop reason")
+        tokens = getattr(sequence, "tokens", None)
+        if not isinstance(tokens, (list, tuple)) or any(
+            type(token) is not int or token < 0 for token in tokens
+        ):
+            raise RuntimeError("Tinker returned invalid sampled token ids")
+        stop_positions = [index for index, token in enumerate(tokens) if token in stop_token_set]
+        if stop_reason == "stop":
+            if stop_positions != [len(tokens) - 1]:
+                raise RuntimeError(
+                    "stopped Tinker sequence must end with exactly one sampled stop token"
+                )
+        elif stop_positions:
+            raise RuntimeError("length-limited Tinker sequence must not contain a stop token")
+        return ProviderSampleResponse(
+            tokens=tuple(tokens),
+            stop_reason=stop_reason,
+            provider_seed=provider_seed,
+            sampling_params_sha256=sampling_params_sha256,
+            actual_model_identity=effective_model_identity,
+            actual_adapter_path=adapter_path,
+            adapter_binding_sha256=adapter_binding_sha256,
+            backend_identity="tinker",
+        )
+
+    sample_fn.provider_seed = provider_seed
+    sample_fn.sampling_params_sha256 = sampling_params_sha256
+
+    return sample_fn
+
+
+def _build_legacy_tinker_backend(
     model: str,
     *,
     adapter_path: str | None,
@@ -632,44 +1608,30 @@ def _build_tinker_backend(
     top_p: float,
     admission_controller=None,
     admission_decision=None,
+    admission_purpose=None,
 ) -> tuple[RendererPort, SampleFn]:
-    """Resolve the tinker-cookbook renderer + a Tinker SamplingClient into the loop's ports.
-    FUNCTION-LOCAL imports (the claude_agent_sdk precedent): the module imports hermetically
-    without the SDK installed; deps in lab/experiments/requirements-tinker.txt."""
+    """Preserve the Round-4/5 backend for historical runners outside Round-6 production."""
+
     from lab.qualification.admission import AdmissionPurpose, enforce_admission
 
-    enforce_admission(
-        admission_controller,
-        admission_decision,
-        purpose=AdmissionPurpose.PAID_EVALUATION,
-    )
+    purpose = admission_purpose or AdmissionPurpose.PAID_EVALUATION
+    enforce_admission(admission_controller, admission_decision, purpose=purpose)
     import tinker  # noqa: PLC0415
     from tinker import types as ttypes  # noqa: PLC0415
-    from tinker_cookbook import model_info, renderers  # noqa: PLC0415
+    from tinker_cookbook import model_info, renderers, tokenizer_utils  # noqa: PLC0415
 
-    enforce_admission(
-        admission_controller,
-        admission_decision,
-        purpose=AdmissionPurpose.PAID_EVALUATION,
-    )
+    enforce_admission(admission_controller, admission_decision, purpose=purpose)
     service = tinker.ServiceClient()
     sampling = (
         service.create_sampling_client(model_path=adapter_path)
         if adapter_path
         else service.create_sampling_client(base_model=model)
     )
-    from tinker_cookbook import tokenizer_utils  # noqa: PLC0415
-
-    base_rname = model_info.get_recommended_renderer_name(model)
-    # plan decision 6: think policy = DISABLED, byte-identical across SFT/RL/eval. Explicit
-    # per-family map (verified against get_renderer's registry, cookbook 0.4.3) — never munge.
-    rname = _DISABLE_THINKING_RENDERER.get(base_rname, base_rname)
+    base_renderer_name = model_info.get_recommended_renderer_name(model)
+    renderer_name = _DISABLE_THINKING_RENDERER.get(base_renderer_name, base_renderer_name)
     tokenizer = tokenizer_utils.get_tokenizer(model)
-    inner = renderers.get_renderer(rname, tokenizer, model_name=model)
+    inner = renderers.get_renderer(renderer_name, tokenizer, model_name=model)
     renderer = _CookbookRenderer(inner)
-    # STOP SEQUENCES are load-bearing (probe finding 2): without them sampling runs past the
-    # end-of-turn marker to max_tokens — the probe's model echoed the 28k tool result verbatim
-    # for exactly 3 x max_new_tokens and exhausted as malformed.
     params = ttypes.SamplingParams(
         max_tokens=max_new_tokens,
         temperature=temperature,
@@ -678,18 +1640,61 @@ def _build_tinker_backend(
     )
 
     async def sample_fn(prompt_tokens: list[int], _max_new: int):
-        # Defense in depth for callers that retain and invoke the production port directly.
-        enforce_admission(
-            admission_controller,
-            admission_decision,
-            purpose=AdmissionPurpose.PAID_EVALUATION,
-        )
+        enforce_admission(admission_controller, admission_decision, purpose=purpose)
         model_input = ttypes.ModelInput.from_ints(tokens=prompt_tokens)
-        resp = await sampling.sample_async(
+        response = await sampling.sample_async(
             prompt=model_input, num_samples=1, sampling_params=params
         )
-        return list(resp.sequences[0].tokens)
+        return list(response.sequences[0].tokens)
 
+    return renderer, sample_fn
+
+
+def _build_tinker_backend(
+    model: str,
+    *,
+    adapter_path: str | None,
+    adapter_binding_sha256: str | None = None,
+    effective_model_identity: str | None = None,
+    max_new_tokens: int,
+    temperature: float,
+    top_p: float,
+    context_limit: int = 32768,
+    frozen_decoding_authority: DecodingContract | None = None,
+    admission_controller=None,
+    admission_decision=None,
+    provider_seed: int | None = None,
+    admission_purpose=None,
+    tokenizer_authority: LocalTokenizerAuthority | None = None,
+    repository_root: Path | None = None,
+) -> tuple[RendererPort, SampleFn]:
+    """Compose an offline renderer with the separately admitted sampling client."""
+
+    if tokenizer_authority is None or repository_root is None:
+        raise ValueError("production renderer requires exact local tokenizer authority")
+    if adapter_path is not None and effective_model_identity is None:
+        raise ValueError("candidate sampling requires immutable effective model identity")
+    renderer = build_offline_tinker_renderer(
+        model,
+        tokenizer_authority=tokenizer_authority,
+        repository_root=repository_root,
+    )
+    sample_fn = _build_admitted_tinker_sampler(
+        model,
+        renderer=renderer,
+        adapter_path=adapter_path,
+        adapter_binding_sha256=adapter_binding_sha256,
+        effective_model_identity=effective_model_identity or model,
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+        top_p=top_p,
+        context_limit=context_limit,
+        frozen_decoding_authority=frozen_decoding_authority,
+        admission_controller=admission_controller,
+        admission_decision=admission_decision,
+        provider_seed=provider_seed,
+        admission_purpose=admission_purpose,
+    )
     return renderer, sample_fn
 
 
@@ -702,6 +1707,8 @@ def preflight_tinker_sampling(
     admission_decision=None,
     spend_reserve_fn=None,
     spend_commit_fn=None,
+    tokenizer_authority: LocalTokenizerAuthority | None = None,
+    repository_root: Path | None = None,
 ) -> dict[str, int | float]:
     """One-token paid loadability probe, charged to the same strict arm meter as the gate."""
     from lab.qualification.admission import AdmissionPurpose, enforce_admission
@@ -719,6 +1726,9 @@ def preflight_tinker_sampling(
         top_p=1.0,
         admission_controller=admission_controller,
         admission_decision=admission_decision,
+        provider_seed=None,
+        tokenizer_authority=tokenizer_authority,
+        repository_root=repository_root,
     )
     messages = renderer.initial_messages("Sampling loadability preflight.", [])
     prompt_tokens = renderer.prompt_tokens(messages)
@@ -735,9 +1745,12 @@ def preflight_tinker_sampling(
     )
     runner = asyncio.Runner()
     try:
-        sampled_tokens = list(runner.run(sample_fn(prompt_tokens, 1)))
+        sampled_response = runner.run(sample_fn(prompt_tokens, 1))
     finally:
         runner.close()
+    if not isinstance(sampled_response, ProviderSampleResponse):
+        raise TypeError("sampling preflight omitted the exact provider stop reason")
+    sampled_tokens = list(sampled_response.tokens)
     if len(sampled_tokens) > 1:
         raise RuntimeError(f"one-token preflight returned {len(sampled_tokens)} tokens")
     if spend_commit_fn is not None:

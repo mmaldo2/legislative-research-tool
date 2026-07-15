@@ -7,6 +7,8 @@ scalar predecessor descriptor; it is deliberately absent from the U7 ZIP.
 from __future__ import annotations
 
 import argparse
+import io
+import os
 import re
 import tempfile
 import zipfile
@@ -31,6 +33,7 @@ from .u7_experiment_contract import (
     verify_historical_u6_lineage,
     verify_u7_commit_order,
     verify_u7_dependencies,
+    verify_u7_precommit_order,
 )
 
 
@@ -82,12 +85,37 @@ def reachable_u7_refs(root_path: Path, store: LocalAuthorityStore) -> tuple[Arti
     return tuple(refs[digest] for digest in sorted(refs))
 
 
+def _publish_immutable_bytes(path: Path, payload: bytes) -> None:
+    """Atomically publish bytes without ever replacing a divergent destination."""
+
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise U7VerificationError(f"refusing to replace divergent evidence at {path}")
+        return
+    fd, raw_staged = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    staged = Path(raw_staged)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(staged, path)
+        except FileExistsError:
+            if path.read_bytes() != payload:
+                raise U7VerificationError(f"refusing to replace divergent evidence at {path}")
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def create_u7_delta_bundle(root_path: Path, store: LocalAuthorityStore, bundle_path: Path) -> None:
     refs = reachable_u7_refs(root_path, store)
     if not refs:
         raise U7VerificationError("cannot create an empty U7 delta")
-    bundle_path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for ref in refs:
             payload = store.get_bytes(ref)
             info = zipfile.ZipInfo(
@@ -97,6 +125,7 @@ def create_u7_delta_bundle(root_path: Path, store: LocalAuthorityStore, bundle_p
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o100644 << 16
             zf.writestr(info, payload, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    _publish_immutable_bytes(bundle_path, buffer.getvalue())
 
 
 def restore_u7_delta_bundle(
@@ -122,27 +151,97 @@ def restore_u7_delta_bundle(
             if sha256_bytes(payload) != match.group(2):
                 raise U7VerificationError("U7 delta member failed its digest")
             staged.append(payload)
-    # Validate all member bytes before publishing any object.
+    if root_path is not None:
+        # Resolve the closure in an isolated store first.  A malformed, extra, or missing
+        # bundle must not publish even content-addressed debris to the destination CAS.
+        with tempfile.TemporaryDirectory() as raw:
+            staging_store = LocalAuthorityStore(Path(raw) / "store")
+            for payload in staged:
+                staging_store.put_bytes(payload)
+            try:
+                expected = {
+                    f"sha256/{ref.sha256[:2]}/{ref.sha256}"
+                    for ref in reachable_u7_refs(root_path, staging_store)
+                }
+            except (ArtifactCorruptionError, FileNotFoundError) as exc:
+                raise U7VerificationError("U7 delta is incomplete") from exc
+            if set(names) != expected:
+                raise U7VerificationError("U7 delta member set is not exact")
+    # Only a fully authenticated member set may mutate the destination CAS.
     for payload in staged:
         store.put_bytes(payload)
-    if root_path is not None:
+
+
+def require_u7_delta_tamper_rejection(bundle_path: Path, root_path: Path) -> None:
+    """Prove a same-name payload mutation is rejected without destination CAS writes."""
+
+    with zipfile.ZipFile(bundle_path) as source:
+        members = [(info.filename, source.read(info)) for info in source.infolist()]
+    if not members:
+        raise U7VerificationError("cannot mutation-test an empty U7 delta")
+    with tempfile.TemporaryDirectory() as raw:
+        workspace = Path(raw)
+        tampered_path = workspace / "tampered.zip"
+        with zipfile.ZipFile(tampered_path, "w") as tampered:
+            for index, (name, payload) in enumerate(members):
+                tampered.writestr(name, payload + b"tamper" if index == 0 else payload)
+        probe_store = LocalAuthorityStore(workspace / "probe-store")
         try:
-            expected = {
-                f"sha256/{ref.sha256[:2]}/{ref.sha256}"
-                for ref in reachable_u7_refs(root_path, store)
-            }
-        except (ArtifactCorruptionError, FileNotFoundError) as exc:
-            raise U7VerificationError("U7 delta is incomplete") from exc
-        if set(names) != expected:
-            raise U7VerificationError("U7 delta member set is not exact")
+            restore_u7_delta_bundle(tampered_path, probe_store, root_path)
+        except U7VerificationError as exc:
+            if "failed its digest" not in str(exc):
+                raise U7VerificationError(
+                    "U7 delta tamper probe was rejected for the wrong reason"
+                ) from exc
+        else:
+            raise U7VerificationError("U7 delta payload mutation survived restore")
+        if probe_store.root.exists():
+            raise U7VerificationError("U7 delta tamper probe mutated the destination CAS")
 
 
-def verify_u7_evidence_root(
+def _committed_path(repo: Path, path: Path, label: str) -> str:
+    try:
+        return path.resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError as exc:
+        raise U7VerificationError(f"committed U7 {label} path is outside the repository") from exc
+
+
+def verify_committed_u7_evidence_artifacts(
+    repo: Path,
+    evidence_commit_sha: str,
+    root_path: Path,
+    bundle_path: Path | None = None,
+    *,
+    committed_root_path: Path | None = None,
+    committed_bundle_path: Path | None = None,
+) -> None:
+    """Bind verified local evidence bytes to exact paths at the evidence commit."""
+
+    if not re.fullmatch(r"[0-9a-f]{40}", evidence_commit_sha):
+        raise U7VerificationError("evidence commit must be an exact lowercase Git commit SHA")
+    root_authority = committed_root_path or root_path
+    root_relative = _committed_path(repo, root_authority, "root")
+    if git_show(repo, evidence_commit_sha, root_relative) != root_path.read_bytes():
+        raise U7VerificationError("U7 root differs from its evidence commit")
+    if bundle_path is None:
+        if committed_bundle_path is not None:
+            raise U7VerificationError("committed bundle path supplied without local bundle bytes")
+        return
+    bundle_authority = committed_bundle_path or bundle_path
+    bundle_relative = _committed_path(repo, bundle_authority, "bundle")
+    if git_show(repo, evidence_commit_sha, bundle_relative) != bundle_path.read_bytes():
+        raise U7VerificationError("U7 bundle differs from its evidence commit")
+
+
+def _verify_u7_evidence_root(
     root_path: Path,
     store: LocalAuthorityStore,
     *,
     repo: Path = Path.cwd(),
-    evidence_commit_sha: str = "HEAD",
+    evidence_commit_sha: str | None,
+    bundle_path: Path | None = None,
+    committed_root_path: Path | None = None,
+    committed_bundle_path: Path | None = None,
 ) -> tuple[U7EvidenceRoot, U7EvidenceManifest]:
     repo = repo.resolve()
     root, manifest = load_u7_closure(root_path, store)
@@ -247,20 +346,38 @@ def verify_u7_evidence_root(
     ):
         raise U7VerificationError("U7 profile or compiled plan differs from frozen authority")
     try:
-        verify_u7_commit_order(
-            repo,
-            manifest.implementation_commit_sha,
-            manifest.spec_commit_sha,
-            profile.prereg_commit_sha,
-            manifest.profile_commit_sha,
-            evidence_commit_sha,
-        )
+        if evidence_commit_sha is None:
+            verify_u7_precommit_order(
+                repo,
+                manifest.implementation_commit_sha,
+                manifest.spec_commit_sha,
+                profile.prereg_commit_sha,
+                manifest.profile_commit_sha,
+            )
+        else:
+            verify_u7_commit_order(
+                repo,
+                manifest.implementation_commit_sha,
+                manifest.spec_commit_sha,
+                profile.prereg_commit_sha,
+                manifest.profile_commit_sha,
+                evidence_commit_sha,
+            )
         inventory = _load_document(store, manifest.dependency_inventory, U7DependencyInventory)
         if inventory.implementation_commit_sha != manifest.implementation_commit_sha:
             raise U7VerificationError("U7 dependency inventory targets another implementation")
         verify_u7_dependencies(repo, store, inventory)
     except U7ContractError as exc:
         raise U7VerificationError(str(exc)) from exc
+    if evidence_commit_sha is not None:
+        verify_committed_u7_evidence_artifacts(
+            repo,
+            evidence_commit_sha,
+            root_path,
+            bundle_path,
+            committed_root_path=committed_root_path,
+            committed_bundle_path=committed_bundle_path,
+        )
 
     # Rebuild from the authenticated inputs into a clean store.  Equality proves the root
     # and manifest are complete deterministic functions of the frozen authority.
@@ -283,13 +400,57 @@ def verify_u7_evidence_root(
     return root, manifest
 
 
+def verify_u7_staged_candidate_noncertifying(
+    root_path: Path,
+    store: LocalAuthorityStore,
+    *,
+    repo: Path = Path.cwd(),
+    bundle_path: Path | None = None,
+) -> tuple[U7EvidenceRoot, U7EvidenceManifest]:
+    """Verify a precommit candidate without granting certification or READY state."""
+
+    root, manifest = _verify_u7_evidence_root(
+        root_path,
+        store,
+        repo=repo,
+        evidence_commit_sha=None,
+        bundle_path=bundle_path,
+    )
+    if root.qualification_state != "draft" or manifest.qualification_state != "draft":
+        raise U7VerificationError("precommit U7 staging may emit only draft authority")
+    return root, manifest
+
+
+def verify_u7_evidence_root(
+    root_path: Path,
+    store: LocalAuthorityStore,
+    *,
+    repo: Path = Path.cwd(),
+    evidence_commit_sha: str,
+    bundle_path: Path | None = None,
+    committed_root_path: Path | None = None,
+    committed_bundle_path: Path | None = None,
+) -> tuple[U7EvidenceRoot, U7EvidenceManifest]:
+    """Strictly certify evidence committed after the frozen profile boundary."""
+
+    return _verify_u7_evidence_root(
+        root_path,
+        store,
+        repo=repo,
+        evidence_commit_sha=evidence_commit_sha,
+        bundle_path=bundle_path,
+        committed_root_path=committed_root_path,
+        committed_bundle_path=committed_bundle_path,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--evidence-commit", default="HEAD")
+    parser.add_argument("--evidence-commit", required=True)
     args = parser.parse_args()
     store = LocalAuthorityStore(args.store)
     if args.bundle:
@@ -299,6 +460,7 @@ def main() -> int:
         store,
         repo=args.repo,
         evidence_commit_sha=args.evidence_commit,
+        bundle_path=args.bundle,
     )
     print(
         f"verified U7 {manifest.qualification_state}; blockers={manifest.blockers}; "
@@ -316,6 +478,9 @@ __all__ = [
     "create_u7_delta_bundle",
     "load_u7_closure",
     "reachable_u7_refs",
+    "require_u7_delta_tamper_rejection",
     "restore_u7_delta_bundle",
+    "verify_committed_u7_evidence_artifacts",
     "verify_u7_evidence_root",
+    "verify_u7_staged_candidate_noncertifying",
 ]

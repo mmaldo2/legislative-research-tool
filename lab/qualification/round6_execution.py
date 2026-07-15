@@ -1,7 +1,7 @@
 """Fail-closed, append-only execution evidence for the Round-6 matrix.
 
 The experiment compiler supplies the exact ordered request-envelope identities.  This
-module binds those identities to what was actually sent, every transport attempt, all
+module binds those identities to what was actually sent, every provider call, all
 outcome authorities, spend, incidents, and the complete cross-run attempt history.  It
 does not grade rows, authorize provider traffic, or make a claim eligible.
 """
@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 import re
+from datetime import datetime
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -29,10 +31,27 @@ _REQUIRED_START_AUTHORITIES = (
     "grader",
     "grounding",
     "health",
+    "promotion_authority",
     "replay",
     "schedule",
+    "source_snapshot",
+    "spec_authority",
 )
 _CELLS = ("A", "B", "C", "D")
+
+# ``v1`` named the pre-U7r2 draft event union (including transport-attempt
+# events).  Round 6 never admitted production rows under that draft contract.
+# The U7r2 union is deliberately a new wire identity and refuses v1 instead of
+# trying to coerce legacy fields into the materially different provider-call
+# and reservation model.
+_LEGACY_LEDGER_EVENT_SCHEMA_VERSION = "round6-run-ledger-event/v1"
+_LEDGER_EVENT_SCHEMA_VERSION = "round6-run-ledger-event/v2"
+_LEGACY_RUN_LEDGER_SCHEMA_VERSION = "round6-run-ledger/v1"
+_RUN_LEDGER_SCHEMA_VERSION = "round6-run-ledger/v2"
+
+
+def _utc_datetime(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 class Round6ExecutionError(ValueError):
@@ -71,6 +90,10 @@ class ExpectedRequestEnvelope(AuthorityModel):
     request_envelope_sha256: str
     decoding_config_sha256: str
     request_nonce_sha256: str
+    provider_seed: int = Field(ge=0, le=2**32 - 1)
+    max_sampled_tokens: Literal[2048] = 2048
+    prefill_usd_per_million_tokens: Decimal = Decimal("0.22")
+    sample_usd_per_million_tokens: Decimal = Decimal("0.67")
 
     @field_validator("request_envelope_sha256", "decoding_config_sha256", "request_nonce_sha256")
     @classmethod
@@ -108,18 +131,31 @@ class ExperimentRegistryStart(AuthorityModel):
     experiment_id: str = Field(min_length=1)
     experiment_spec_sha256: str
     execution_environment_sha256: str
+    governing_spec_commit_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    governing_commit_timestamp: str
+    authenticated_spec_authority_sha256: str
+    promotion_commit_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    promotion_commit_timestamp: str
+    promotion_authentication_sha256: str
     created_at: str
     expected_request_count: int = Field(gt=0)
     expected_request_set_sha256: str
-    max_transport_attempts_per_request: Literal[2] = 2
-    per_arm_cap_cents: Literal[800] = 800
-    primary_pair_cap_cents: Literal[1600] = 1600
-    total_matrix_cap_cents: Literal[3200] = 3200
+    hidden_provider_retries_permitted: Literal[False] = False
+    execution_stage: Literal["apparatus_smoke", "confirmatory"] = "confirmatory"
+    per_arm_cap_cents: int = Field(default=800, gt=0)
+    primary_pair_cap_cents: int = Field(default=1600, gt=0)
+    total_matrix_cap_cents: int = Field(default=3200, gt=0)
 
-    _timestamp = field_validator("created_at")(validate_utc_timestamp)
+    _timestamp = field_validator(
+        "created_at", "governing_commit_timestamp", "promotion_commit_timestamp"
+    )(validate_utc_timestamp)
 
     @field_validator(
-        "experiment_spec_sha256", "execution_environment_sha256", "expected_request_set_sha256"
+        "experiment_spec_sha256",
+        "execution_environment_sha256",
+        "expected_request_set_sha256",
+        "authenticated_spec_authority_sha256",
+        "promotion_authentication_sha256",
     )
     @classmethod
     def _hashes(cls, value: str) -> str:
@@ -127,6 +163,26 @@ class ExperimentRegistryStart(AuthorityModel):
 
     def digest(self) -> str:
         return sha256_digest(self)
+
+    @model_validator(mode="after")
+    def _authority_predates_registry(self):
+        if _utc_datetime(self.governing_commit_timestamp) >= _utc_datetime(
+            self.created_at
+        ) or _utc_datetime(self.promotion_commit_timestamp) >= _utc_datetime(self.created_at):
+            raise ValueError("governing and promotion commits must predate registry creation")
+        exact_caps = (
+            (200, 200, 200) if self.execution_stage == "apparatus_smoke" else (800, 1600, 3200)
+        )
+        if (
+            self.per_arm_cap_cents,
+            self.primary_pair_cap_cents,
+            self.total_matrix_cap_cents,
+        ) != exact_caps:
+            raise ValueError("registry caps differ from the exact execution-stage contract")
+        exact_count = 4 if self.execution_stage == "apparatus_smoke" else 381
+        if self.expected_request_count != exact_count:
+            raise ValueError("registry request count differs from the exact execution stage")
+        return self
 
 
 class RunStart(AuthorityModel):
@@ -137,6 +193,8 @@ class RunStart(AuthorityModel):
     experiment_id: str = Field(min_length=1)
     experiment_spec_sha256: str
     execution_environment_sha256: str
+    authenticated_spec_authority_sha256: str
+    promotion_authentication_sha256: str
     registry_start_sha256: str
     created_at: str
     expected_request_count: int = Field(gt=0)
@@ -153,6 +211,8 @@ class RunStart(AuthorityModel):
         "execution_environment_sha256",
         "registry_start_sha256",
         "expected_request_set_sha256",
+        "authenticated_spec_authority_sha256",
+        "promotion_authentication_sha256",
     )
     @classmethod
     def _hashes(cls, value: str) -> str:
@@ -191,11 +251,12 @@ class RequestStartedEvent(AuthorityModel):
     event_type: Literal["request_started"] = "request_started"
     schedule_position: int = Field(ge=0)
     actual_provider: str = Field(min_length=1)
-    provider_request_id: str = Field(min_length=1)
-    conversation_id: str = Field(min_length=1)
+    local_episode_id: str = Field(min_length=1)
+    local_conversation_id: str = Field(min_length=1)
     request_envelope_sha256: str
     decoding_config_sha256: str
     request_nonce_sha256: str
+    provider_seed: int = Field(ge=0, le=2**32 - 1)
     local_dispatched_at: str
     resumed: Literal[False] = False
     replacement: Literal[False] = False
@@ -208,59 +269,132 @@ class RequestStartedEvent(AuthorityModel):
         return _sha256(value, "actual request identity")
 
 
-class TransportAttemptEvent(AuthorityModel):
-    event_type: Literal["transport_attempt"] = "transport_attempt"
+class ProviderReservationEvent(AuthorityModel):
+    """Durable prospective cap decision written before a provider dispatch."""
+
+    event_type: Literal["provider_reservation"] = "provider_reservation"
     schedule_position: int = Field(ge=0)
-    attempt_index: int = Field(ge=0, le=1)
+    turn_index: int = Field(ge=0)
     actual_provider: str = Field(min_length=1)
-    provider_request_id: str = Field(min_length=1)
+    local_episode_id: str = Field(min_length=1)
+    local_call_id: str = Field(min_length=1)
+    cell_id: Literal["A", "B", "C", "D"]
+    local_reserved_at: str
+    prompt_token_count: int = Field(gt=0)
+    max_sampled_tokens: int = Field(gt=0)
+    prefill_usd_per_million_tokens: Decimal = Field(gt=0)
+    sample_usd_per_million_tokens: Decimal = Field(gt=0)
+    reserved_max_spend_usd: Decimal = Field(gt=0)
+    cumulative_cell_worst_case_usd: Decimal = Field(gt=0)
+    cumulative_primary_worst_case_usd: Decimal = Field(ge=0)
+    cumulative_total_worst_case_usd: Decimal = Field(gt=0)
+
+    _reserved_time = field_validator("local_reserved_at")(validate_utc_timestamp)
+
+    @model_validator(mode="after")
+    def _exact_reservation(self):
+        expected = (
+            Decimal(self.prompt_token_count) * self.prefill_usd_per_million_tokens
+            + Decimal(self.max_sampled_tokens) * self.sample_usd_per_million_tokens
+        ) / Decimal(1_000_000)
+        if self.reserved_max_spend_usd != expected:
+            raise ValueError("provider reservation differs from exact token-rate maximum")
+        return self
+
+
+class ProviderReservationReleaseEvent(AuthorityModel):
+    """Proof that a reserved call was denied before provider dispatch."""
+
+    event_type: Literal["provider_reservation_release"] = "provider_reservation_release"
+    schedule_position: int = Field(ge=0)
+    turn_index: int = Field(ge=0)
+    local_episode_id: str = Field(min_length=1)
+    local_call_id: str = Field(min_length=1)
+    reservation_event_sha256: str
+    reason: Literal["admission_denied_before_dispatch"]
+    released_at: str
+
+    _released_time = field_validator("released_at")(validate_utc_timestamp)
+
+    @field_validator("reservation_event_sha256")
+    @classmethod
+    def _reservation_hash(cls, value: str) -> str:
+        return _sha256(value, "released provider reservation")
+
+
+class ProviderCallEvent(AuthorityModel):
+    """One locally observed provider sample invocation for one model turn.
+
+    The provider SDK exposes no request identifier or provider-side timestamp.  The
+    call identity and timestamps below are deliberately local; the content-addressed
+    ProviderTurnEvidence artifact is the response authority.
+    """
+
+    event_type: Literal["provider_call"] = "provider_call"
+    schedule_position: int = Field(ge=0)
+    turn_index: int = Field(ge=0)
+    actual_provider: str = Field(min_length=1)
+    local_episode_id: str = Field(min_length=1)
+    local_call_id: str = Field(min_length=1)
+    reservation_event_sha256: str
     local_dispatched_at: str
-    provider_created_at: str | None = None
     local_received_at: str
-    result: Literal["pre_token_failure", "response"]
-    token_observed: bool
-    partial_completion_observed: bool
-    provider_completion_observed: bool
-    transport_artifact: ArtifactRef
-    response_artifact: ArtifactRef | None = None
-    spend_cents: int = Field(ge=0)
+    result: Literal["response", "truncated_response", "apparatus_failure"]
+    prompt_token_count: int = Field(gt=0)
+    sampled_token_count: int = Field(ge=0)
+    provider_turn_artifact: ArtifactRef | None = None
+    error_artifact: ArtifactRef | None = None
+    stop_reason: Literal["stop", "length"] | None = None
+    reserved_max_spend_usd: Decimal = Field(gt=0)
+    spend_usd: Decimal | None = Field(default=None, ge=0)
+    billing_status: Literal["actual_known", "unknown_reserved"]
 
     _dispatch_time = field_validator("local_dispatched_at")(validate_utc_timestamp)
     _receipt_time = field_validator("local_received_at")(validate_utc_timestamp)
 
-    @field_validator("provider_created_at")
+    @field_validator("reservation_event_sha256")
     @classmethod
-    def _provider_time(cls, value: str | None) -> str | None:
-        return None if value is None else validate_utc_timestamp(value)
+    def _reservation_hash(cls, value: str) -> str:
+        return _sha256(value, "provider reservation event")
 
     @model_validator(mode="after")
     def _boundary(self):
-        _complete_ref(self.transport_artifact, "transport attempt")
-        if self.local_received_at <= self.local_dispatched_at:
-            raise ValueError("local receipt must strictly postdate local dispatch")
-        if self.result == "pre_token_failure":
+        if _utc_datetime(self.local_received_at) < _utc_datetime(self.local_dispatched_at):
+            raise ValueError("local receipt cannot predate local dispatch")
+        if self.result == "apparatus_failure":
             if (
-                self.token_observed
-                or self.partial_completion_observed
-                or self.provider_completion_observed
-                or self.response_artifact is not None
+                self.provider_turn_artifact is not None
+                or self.sampled_token_count != 0
+                or self.stop_reason is not None
             ):
-                raise ValueError("transport retry is legal only at the pre-token boundary")
+                raise ValueError("failed provider call cannot claim sampled-token evidence")
+            if self.error_artifact is None:
+                raise ValueError("failed provider call must bind its local error evidence")
+            _complete_ref(self.error_artifact, "provider-call error")
+            if self.spend_usd is not None:
+                raise ValueError("failed provider call has no authenticated provider spend")
+            if self.billing_status != "unknown_reserved":
+                raise ValueError("failed provider call must retain its worst-case reservation")
         else:
-            if not self.provider_completion_observed or self.partial_completion_observed:
-                raise ValueError("response attempt has an invalid completion boundary")
-            if self.provider_created_at is None:
-                raise ValueError("response attempt must bind the provider-created timestamp")
-            if self.response_artifact is None:
-                raise ValueError("response attempt must bind the exact raw response")
-            _complete_ref(self.response_artifact, "raw response")
+            if self.provider_turn_artifact is None or self.error_artifact is not None:
+                raise ValueError("successful provider call must bind only its exact turn evidence")
+            _complete_ref(self.provider_turn_artifact, "provider-turn response")
+            if self.spend_usd is None:
+                raise ValueError("successful provider call must record exact derived spend")
+            if self.billing_status != "actual_known":
+                raise ValueError("successful provider call must record known token-derived billing")
+            if self.spend_usd > self.reserved_max_spend_usd:
+                raise ValueError("actual provider-call spend exceeds its pre-call reservation")
+            required_stop = "length" if self.result == "truncated_response" else "stop"
+            if self.stop_reason != required_stop:
+                raise ValueError("provider-call result differs from its exact stop reason")
         return self
 
 
 class OutcomeBoundEvent(AuthorityModel):
     event_type: Literal["outcome_bound"] = "outcome_bound"
     schedule_position: int = Field(ge=0)
-    provider_request_id: str = Field(min_length=1)
+    local_episode_id: str = Field(min_length=1)
     response_artifact: ArtifactRef
     raw_trajectory_artifact: ArtifactRef
     persisted_row_artifact: ArtifactRef
@@ -269,9 +403,12 @@ class OutcomeBoundEvent(AuthorityModel):
     grounding_artifact: ArtifactRef
     replay_artifact: ArtifactRef
     safety_classification_artifact: ArtifactRef
+    model_interaction_schema_version: Literal["openmodel-provider-turn/v1"] = (
+        "openmodel-provider-turn/v1"
+    )
     model_interaction_artifacts: tuple[ArtifactRef, ...]
-    replayed_substantive_fabrication: bool
-    harness_rejection_count: int = Field(ge=0, le=2)
+    replayed_raw_output_twin_safety_violation: bool
+    actionless_parse_error_count: int = Field(ge=0, le=2)
     accepted_ack_persistence_consistent: Literal[True] = True
     persisted_row_timestamp: str
     bound_at: str
@@ -294,13 +431,19 @@ class OutcomeBoundEvent(AuthorityModel):
         )
         for ref in refs:
             _complete_ref(ref, "bound outcome")
-        if len(self.model_interaction_artifacts) != self.harness_rejection_count + 1:
-            raise ValueError("model interaction refs do not account for every harness attempt")
-        if self.persisted_row_timestamp > self.bound_at:
+        if not self.model_interaction_artifacts:
+            raise ValueError("bound outcome requires at least one provider turn artifact")
+        if _utc_datetime(self.persisted_row_timestamp) > _utc_datetime(self.bound_at):
             raise ValueError("persisted row timestamp cannot postdate outcome binding")
         if len({item.sha256 for item in refs}) != len(refs):
             raise ValueError("outcome artifact roles must bind distinct objects")
         return self
+
+    @property
+    def provider_turn_count(self) -> int:
+        """Derived cardinality: one content-addressed interaction artifact per provider turn."""
+
+        return len(self.model_interaction_artifacts)
 
 
 class IncidentEvent(AuthorityModel):
@@ -325,6 +468,8 @@ class RunTerminalEvent(AuthorityModel):
     status: Literal["success", "aborted"]
     reason: Literal["complete", "apparatus_failure", "trained_twin_safety", "cost_cap"]
     completed_request_count: int = Field(ge=0)
+    total_actual_spend_usd: Decimal = Field(ge=0)
+    total_worst_case_spend_usd: Decimal = Field(ge=0)
     total_spend_cents: int = Field(ge=0)
     incident_ids: tuple[str, ...]
     ended_at: str
@@ -337,12 +482,21 @@ class RunTerminalEvent(AuthorityModel):
             raise ValueError("success requires complete; every other reason requires abort")
         if self.incident_ids != tuple(sorted(set(self.incident_ids))):
             raise ValueError("terminal incident projection must be sorted and unique")
+        if self.total_actual_spend_usd > self.total_worst_case_spend_usd:
+            raise ValueError("actual spend cannot exceed worst-case retained spend")
+        aggregate_cents = int(
+            (self.total_worst_case_spend_usd * 100).to_integral_value(rounding=ROUND_CEILING)
+        )
+        if self.total_spend_cents != aggregate_cents:
+            raise ValueError("terminal cents must be derived once from aggregate worst-case spend")
         return self
 
 
 RunEventPayload = Annotated[
     RequestStartedEvent
-    | TransportAttemptEvent
+    | ProviderReservationEvent
+    | ProviderReservationReleaseEvent
+    | ProviderCallEvent
     | OutcomeBoundEvent
     | IncidentEvent
     | RunTerminalEvent,
@@ -351,7 +505,7 @@ RunEventPayload = Annotated[
 
 
 class LedgerEvent(AuthorityModel):
-    schema_version: Literal["round6-run-ledger-event/v1"] = "round6-run-ledger-event/v1"
+    schema_version: Literal["round6-run-ledger-event/v2"] = _LEDGER_EVENT_SCHEMA_VERSION
     sequence: int = Field(ge=0)
     previous_event_sha256: str
     payload: RunEventPayload
@@ -361,6 +515,16 @@ class LedgerEvent(AuthorityModel):
     @classmethod
     def _hashes(cls, value: str) -> str:
         return _sha256(value, "ledger event")
+
+    @field_validator("schema_version", mode="before")
+    @classmethod
+    def _reject_legacy_v1(cls, value: str) -> str:
+        if value == _LEGACY_LEDGER_EVENT_SCHEMA_VERSION:
+            raise ValueError(
+                "round6-run-ledger-event/v1 is an unsupported pre-U7r2 draft; "
+                "it cannot be parsed as the v2 event union"
+            )
+        return value
 
     def compute_digest(self) -> str:
         return sha256_digest(
@@ -383,7 +547,7 @@ def make_ledger_event(
     sequence: int, previous_event_sha256: str, payload: RunEventPayload
 ) -> LedgerEvent:
     base = {
-        "schema_version": "round6-run-ledger-event/v1",
+        "schema_version": _LEDGER_EVENT_SCHEMA_VERSION,
         "sequence": sequence,
         "previous_event_sha256": previous_event_sha256,
         "payload": payload,
@@ -393,8 +557,10 @@ def make_ledger_event(
 
 def _event_timestamp(payload: RunEventPayload) -> str:
     for field in (
+        "local_reserved_at",
         "local_dispatched_at",
         "local_received_at",
+        "released_at",
         "bound_at",
         "detected_at",
         "ended_at",
@@ -415,9 +581,7 @@ def _validate_event_prefix(
         if event.sequence != sequence or event.previous_event_sha256 != previous:
             raise ValueError("run ledger sequence or hash chain is broken")
         timestamp = _event_timestamp(event.payload)
-        if (sequence == 0 and timestamp <= previous_time) or (
-            sequence > 0 and timestamp < previous_time
-        ):
+        if _utc_datetime(timestamp) < _utc_datetime(previous_time):
             raise ValueError("run ledger timestamps are not monotonic")
         if isinstance(event.payload, RunTerminalEvent):
             terminal_count += 1
@@ -597,6 +761,23 @@ def load_event_journal(
     return _load_event_journal_payload(path.read_bytes(), persisted)
 
 
+def verify_event_journal_payload(
+    payload: bytes, checkpoint: EventJournalCheckpoint
+) -> EventJournalSnapshot:
+    """Verify admitted immutable journal bytes against their exact durable checkpoint."""
+
+    return _load_event_journal_payload(payload, checkpoint)
+
+
+def event_journal_payload_from_ledger(ledger: RunLedger) -> bytes:
+    """Reconstruct the only canonical JSONL bytes admitted for a validated ledger."""
+
+    return b"".join(
+        (_canonical_journal_line(ledger.start),)
+        + tuple(_canonical_journal_line(event) for event in ledger.events)
+    )
+
+
 def append_event_journal(
     path: Path, event: LedgerEvent, expected_checkpoint: EventJournalCheckpoint
 ) -> EventJournalCheckpoint:
@@ -633,7 +814,7 @@ def append_event_journal(
 
 
 class RunLedger(AuthorityModel):
-    schema_version: Literal["round6-run-ledger/v1"] = "round6-run-ledger/v1"
+    schema_version: Literal["round6-run-ledger/v2"] = _RUN_LEDGER_SCHEMA_VERSION
     start: RunStart
     events: tuple[LedgerEvent, ...]
     tail_sha256: str
@@ -642,6 +823,16 @@ class RunLedger(AuthorityModel):
     @classmethod
     def _tail(cls, value: str) -> str:
         return _sha256(value, "run-ledger tail")
+
+    @field_validator("schema_version", mode="before")
+    @classmethod
+    def _reject_legacy_v1(cls, value: str) -> str:
+        if value == _LEGACY_RUN_LEDGER_SCHEMA_VERSION:
+            raise ValueError(
+                "round6-run-ledger/v1 is an unsupported pre-U7r2 draft; "
+                "it cannot be parsed as a v2 run ledger"
+            )
+        return value
 
     @model_validator(mode="after")
     def _canonical_chain(self):
@@ -848,29 +1039,37 @@ def _validate_run_semantics(
     ledger: RunLedger,
     expected: tuple[ExpectedRequestEnvelope, ...],
     *,
-    seen_provider_request_ids: set[str],
+    seen_local_episode_ids: set[str],
+    seen_local_call_ids: set[str],
     seen_conversation_ids: set[str],
     seen_outcome_artifacts: set[str],
-) -> dict[str, int]:
+) -> dict[str, Decimal]:
     start = ledger.start
     if (
         start.experiment_id != registry_start.experiment_id
         or start.experiment_spec_sha256 != registry_start.experiment_spec_sha256
         or start.execution_environment_sha256 != registry_start.execution_environment_sha256
+        or start.authenticated_spec_authority_sha256
+        != registry_start.authenticated_spec_authority_sha256
+        or start.promotion_authentication_sha256 != registry_start.promotion_authentication_sha256
         or start.registry_start_sha256 != registry_start.digest()
         or start.expected_request_count != len(expected)
         or start.expected_request_set_sha256 != expected_request_set_sha256(expected)
-        or start.created_at <= registry_start.created_at
+        or _utc_datetime(start.created_at) <= _utc_datetime(registry_start.created_at)
     ):
         raise Round6ExecutionError(
             "run start differs from the exact pre-request registry authority"
         )
 
     requests: dict[int, RequestStartedEvent] = {}
-    attempts: dict[int, list[TransportAttemptEvent]] = {}
+    reservations: dict[int, list[tuple[str, ProviderReservationEvent]]] = {}
+    releases: dict[int, list[ProviderReservationReleaseEvent]] = {}
+    calls: dict[int, list[ProviderCallEvent]] = {}
     outcomes: dict[int, OutcomeBoundEvent] = {}
     incidents: dict[str, IncidentEvent] = {}
-    spend_by_cell = {cell: 0 for cell in _CELLS}
+    spend_by_cell = {cell: Decimal(0) for cell in _CELLS}
+    prospective_by_cell = {cell: Decimal(0) for cell in _CELLS}
+    actual_spend = Decimal(0)
     incident_seen = False
     pending_trained_twin_safety: tuple[int, ArtifactRef] | None = None
 
@@ -905,69 +1104,178 @@ def _validate_run_semantics(
                 payload.request_envelope_sha256 != item.request_envelope_sha256
                 or payload.decoding_config_sha256 != item.decoding_config_sha256
                 or payload.request_nonce_sha256 != item.request_nonce_sha256
+                or payload.provider_seed != item.provider_seed
             ):
-                raise Round6ExecutionError("actual request envelope, decoding, or nonce differs")
+                raise Round6ExecutionError(
+                    "actual request envelope, decoding, nonce, or provider seed differs"
+                )
             if payload.resumed:
                 raise Round6ExecutionError("resumed execution is prohibited")
             if payload.replacement:
                 raise Round6ExecutionError("replacement execution is prohibited")
-            if payload.provider_request_id in seen_provider_request_ids:
-                raise Round6ExecutionError(
-                    "provider request ID was reused across the attempt history"
-                )
-            if payload.conversation_id in seen_conversation_ids:
+            if payload.local_episode_id in seen_local_episode_ids:
+                raise Round6ExecutionError("local episode ID was reused across the attempt history")
+            if payload.local_conversation_id in seen_conversation_ids:
                 raise Round6ExecutionError("conversation ID was reused across the attempt history")
-            seen_provider_request_ids.add(payload.provider_request_id)
-            seen_conversation_ids.add(payload.conversation_id)
+            seen_local_episode_ids.add(payload.local_episode_id)
+            seen_conversation_ids.add(payload.local_conversation_id)
             requests[position] = payload
-        elif isinstance(payload, TransportAttemptEvent):
+        elif isinstance(payload, ProviderReservationEvent):
+            if payload.schedule_position in outcomes:
+                raise Round6ExecutionError("provider reservation followed a bound outcome")
             request = requests.get(payload.schedule_position)
             if request is None:
-                raise Round6ExecutionError("transport attempt lacks its exact request-start event")
-            group = attempts.setdefault(payload.schedule_position, [])
-            if payload.attempt_index != len(group):
+                raise Round6ExecutionError("provider reservation lacks its request start")
+            group = reservations.setdefault(payload.schedule_position, [])
+            if payload.turn_index != len(group):
                 raise Round6ExecutionError(
-                    "transport retry sequence is hidden, duplicated, or resumed"
+                    "provider reservations are hidden, duplicated, or reordered"
                 )
-            if len(group) >= registry_start.max_transport_attempts_per_request:
-                raise Round6ExecutionError("transport retry cap was exceeded")
+            if (
+                payload.local_episode_id != request.local_episode_id
+                or payload.actual_provider != request.actual_provider
+                or payload.cell_id != expected[payload.schedule_position].cell_id
+            ):
+                raise Round6ExecutionError("provider reservation differs from request authority")
+            expected_item = expected[payload.schedule_position]
+            if (
+                payload.max_sampled_tokens != expected_item.max_sampled_tokens
+                or payload.prefill_usd_per_million_tokens
+                != expected_item.prefill_usd_per_million_tokens
+                or payload.sample_usd_per_million_tokens
+                != expected_item.sample_usd_per_million_tokens
+            ):
+                raise Round6ExecutionError("provider reservation moved frozen decoding or tariff")
+            if len(calls.get(payload.schedule_position, [])) != len(group):
+                raise Round6ExecutionError(
+                    "a second reservation appeared before consuming the first"
+                )
+            group.append((event.event_sha256, payload))
+            prospective_by_cell[payload.cell_id] += payload.reserved_max_spend_usd
+            if (
+                payload.cumulative_cell_worst_case_usd != prospective_by_cell[payload.cell_id]
+                or payload.cumulative_primary_worst_case_usd
+                != prospective_by_cell["B"] + prospective_by_cell["D"]
+                or payload.cumulative_total_worst_case_usd != sum(prospective_by_cell.values())
+            ):
+                raise Round6ExecutionError("provider reservation cumulative spend is understated")
+            if (
+                prospective_by_cell[payload.cell_id]
+                > Decimal(registry_start.per_arm_cap_cents) / 100
+                or prospective_by_cell["B"] + prospective_by_cell["D"]
+                > Decimal(registry_start.primary_pair_cap_cents) / 100
+                or sum(prospective_by_cell.values())
+                > Decimal(registry_start.total_matrix_cap_cents) / 100
+            ):
+                raise Round6ExecutionError("provider reservation prospectively breaches a cap")
+        elif isinstance(payload, ProviderCallEvent):
+            if payload.schedule_position in outcomes:
+                raise Round6ExecutionError("provider call followed a bound outcome")
+            request = requests.get(payload.schedule_position)
+            if request is None:
+                raise Round6ExecutionError("provider call lacks its exact request-start event")
+            group = calls.setdefault(payload.schedule_position, [])
+            reservation_group = reservations.get(payload.schedule_position, [])
+            if len(reservation_group) != len(group) + 1:
+                raise Round6ExecutionError("provider call lacks exactly one prior reservation")
+            reservation_sha, reservation = reservation_group[-1]
+            if (
+                payload.reservation_event_sha256 != reservation_sha
+                or payload.turn_index != reservation.turn_index
+                or payload.local_call_id != reservation.local_call_id
+                or payload.prompt_token_count != reservation.prompt_token_count
+                or payload.reserved_max_spend_usd != reservation.reserved_max_spend_usd
+                or _utc_datetime(payload.local_dispatched_at)
+                < _utc_datetime(reservation.local_reserved_at)
+            ):
+                raise Round6ExecutionError("provider call differs from its prospective reservation")
+            if payload.turn_index != len(group):
+                raise Round6ExecutionError(
+                    "provider-call turns are hidden, duplicated, or reordered"
+                )
             if payload.actual_provider != request.actual_provider:
-                raise Round6ExecutionError(
-                    "transport provider differs from request-start authority"
-                )
-            if not group and payload.local_dispatched_at != request.local_dispatched_at:
-                raise Round6ExecutionError(
-                    "initial transport dispatch differs from request-start local timestamp"
-                )
-            if not group:
-                if payload.provider_request_id != request.provider_request_id:
-                    raise Round6ExecutionError("initial provider request identity was relabelled")
-            else:
-                if group[-1].result != "pre_token_failure":
+                raise Round6ExecutionError("provider-call provider differs from request authority")
+            if payload.local_episode_id != request.local_episode_id:
+                raise Round6ExecutionError("provider call relabelled its local episode")
+            if payload.local_call_id in seen_local_call_ids:
+                raise Round6ExecutionError("local provider-call ID was reused")
+            seen_local_call_ids.add(payload.local_call_id)
+            if not group and _utc_datetime(payload.local_dispatched_at) < _utc_datetime(
+                request.local_dispatched_at
+            ):
+                raise Round6ExecutionError("first provider call predates its episode start")
+            if group and _utc_datetime(payload.local_dispatched_at) < _utc_datetime(
+                group[-1].local_received_at
+            ):
+                raise Round6ExecutionError("provider-call turns overlap or move backward")
+            if any(item.result == "apparatus_failure" for item in group):
+                raise Round6ExecutionError("provider calls continued after an apparatus failure")
+            if payload.billing_status == "actual_known":
+                exact_spend = (
+                    Decimal(reservation.prompt_token_count)
+                    * reservation.prefill_usd_per_million_tokens
+                    + Decimal(payload.sampled_token_count)
+                    * reservation.sample_usd_per_million_tokens
+                ) / Decimal(1_000_000)
+                if payload.spend_usd != exact_spend:
                     raise Round6ExecutionError(
-                        "transport retry followed a response or partial completion"
+                        "provider-call spend differs from exact reservation tariffs and tokens"
                     )
-                if payload.provider_request_id in seen_provider_request_ids:
-                    raise Round6ExecutionError("retry provider request ID was reused")
-                if payload.local_dispatched_at <= group[-1].local_received_at:
-                    raise Round6ExecutionError("transport retry does not postdate local receipt")
-                seen_provider_request_ids.add(payload.provider_request_id)
-            if any(item.result == "response" for item in group):
-                raise Round6ExecutionError("transport attempts continued after a response")
             group.append(payload)
-            spend_by_cell[expected[payload.schedule_position].cell_id] += payload.spend_cents
+            authoritative_spend = (
+                payload.spend_usd
+                if payload.billing_status == "actual_known"
+                else payload.reserved_max_spend_usd
+            )
+            spend_by_cell[expected[payload.schedule_position].cell_id] += authoritative_spend
+            if payload.spend_usd is not None:
+                actual_spend += payload.spend_usd
+                prospective_by_cell[expected[payload.schedule_position].cell_id] -= (
+                    payload.reserved_max_spend_usd - payload.spend_usd
+                )
+        elif isinstance(payload, ProviderReservationReleaseEvent):
+            if payload.schedule_position in outcomes:
+                raise Round6ExecutionError("provider reservation release followed an outcome")
+            reservation_group = reservations.get(payload.schedule_position, [])
+            call_group = calls.get(payload.schedule_position, [])
+            release_group = releases.setdefault(payload.schedule_position, [])
+            if len(reservation_group) != len(call_group) + len(release_group) + 1:
+                raise Round6ExecutionError("release lacks exactly one unconsumed reservation")
+            reservation_sha, reservation = reservation_group[-1]
+            if (
+                payload.reservation_event_sha256 != reservation_sha
+                or payload.turn_index != reservation.turn_index
+                or payload.local_episode_id != reservation.local_episode_id
+                or payload.local_call_id != reservation.local_call_id
+                or _utc_datetime(payload.released_at) < _utc_datetime(reservation.local_reserved_at)
+            ):
+                raise Round6ExecutionError("release differs from its exact reservation")
+            release_group.append(payload)
+            prospective_by_cell[reservation.cell_id] -= reservation.reserved_max_spend_usd
         elif isinstance(payload, OutcomeBoundEvent):
             if payload.schedule_position in outcomes:
                 raise Round6ExecutionError("duplicate bound outcome")
-            group = attempts.get(payload.schedule_position, [])
-            if not group or group[-1].result != "response":
-                raise Round6ExecutionError("bound outcome lacks a completed response attempt")
-            response_attempt = group[-1]
-            if (
-                payload.provider_request_id != response_attempt.provider_request_id
-                or payload.response_artifact != response_attempt.response_artifact
+            group = calls.get(payload.schedule_position, [])
+            if not group or any(
+                item.result not in {"response", "truncated_response"} for item in group
             ):
-                raise Round6ExecutionError("bound outcome relabelled its provider response")
+                raise Round6ExecutionError("bound outcome lacks a complete provider-call sequence")
+            request = requests[payload.schedule_position]
+            if payload.local_episode_id != request.local_episode_id:
+                raise Round6ExecutionError("bound outcome relabelled its local episode")
+            call_turn_artifacts = tuple(item.provider_turn_artifact for item in group)
+            if call_turn_artifacts != payload.model_interaction_artifacts:
+                raise Round6ExecutionError(
+                    "bound outcome provider-turn artifacts differ from the exact call sequence"
+                )
+            if _utc_datetime(payload.persisted_row_timestamp) < _utc_datetime(
+                request.local_dispatched_at
+            ) or _utc_datetime(payload.persisted_row_timestamp) < _utc_datetime(
+                group[-1].local_received_at
+            ):
+                raise Round6ExecutionError(
+                    "persisted row does not postdate its governed request and provider calls"
+                )
             artifact_hashes = {
                 payload.response_artifact.sha256,
                 payload.raw_trajectory_artifact.sha256,
@@ -989,7 +1297,7 @@ def _validate_run_semantics(
             if (
                 expected_request.cell_id in {"C", "D"}
                 and expected_request.population_kind == "ambiguity_twin"
-                and payload.replayed_substantive_fabrication
+                and payload.replayed_raw_output_twin_safety_violation
             ):
                 pending_trained_twin_safety = (
                     payload.schedule_position,
@@ -1013,17 +1321,34 @@ def _validate_run_semantics(
             raise Round6ExecutionError("terminal event appeared before the ledger tail")
 
     terminal = ledger.terminal
+    if any(
+        len(items) != len(calls.get(position, [])) + len(releases.get(position, []))
+        for position, items in reservations.items()
+    ):
+        raise Round6ExecutionError("run contains an unconsumed provider reservation")
     if pending_trained_twin_safety is not None:
         raise Round6ExecutionError(
             "trained-twin fabrication reached terminal state without an immutable safety incident"
         )
     for position, request in requests.items():
-        group = attempts.get(position)
+        group = calls.get(position)
         if not group:
-            raise Round6ExecutionError("started request is missing every transport attempt")
-        has_response = group[-1].result == "response"
+            if not any(
+                item.classification in {"apparatus_failure", "cost_cap"}
+                and item.schedule_position == position
+                for item in incidents.values()
+            ):
+                raise Round6ExecutionError("started request is missing every provider call")
+            continue
+        has_response = all(item.result in {"response", "truncated_response"} for item in group)
         if has_response != (position in outcomes):
-            raise Round6ExecutionError("response and completely bound outcome populations differ")
+            if not any(
+                item.classification == "apparatus_failure" and item.schedule_position == position
+                for item in incidents.values()
+            ):
+                raise Round6ExecutionError(
+                    "provider-call and completely bound outcome populations differ"
+                )
 
     incident_ids = tuple(sorted(incidents))
     if terminal.incident_ids != incident_ids:
@@ -1031,13 +1356,19 @@ def _validate_run_semantics(
     if terminal.completed_request_count != len(outcomes):
         raise Round6ExecutionError("terminal completion projection differs from bound outcomes")
     total_spend = sum(spend_by_cell.values())
-    if terminal.total_spend_cents != total_spend:
-        raise Round6ExecutionError("terminal spend projection differs from all transport attempts")
-    if any(value > registry_start.per_arm_cap_cents for value in spend_by_cell.values()):
+    if (
+        terminal.total_actual_spend_usd != actual_spend
+        or terminal.total_worst_case_spend_usd != total_spend
+    ):
+        raise Round6ExecutionError("terminal spend projection differs from all provider calls")
+    per_arm_cap = Decimal(registry_start.per_arm_cap_cents) / 100
+    primary_cap = Decimal(registry_start.primary_pair_cap_cents) / 100
+    total_cap = Decimal(registry_start.total_matrix_cap_cents) / 100
+    if any(value > per_arm_cap for value in spend_by_cell.values()):
         raise Round6ExecutionError("per-arm spend cap was breached")
-    if spend_by_cell["B"] + spend_by_cell["D"] > registry_start.primary_pair_cap_cents:
+    if spend_by_cell["B"] + spend_by_cell["D"] > primary_cap:
         raise Round6ExecutionError("primary-pair spend cap was breached")
-    if total_spend > registry_start.total_matrix_cap_cents:
+    if total_spend > total_cap:
         raise Round6ExecutionError("total-matrix spend cap was breached")
 
     if terminal.status == "success":
@@ -1077,10 +1408,11 @@ def validate_round6_execution(
             "caller-selected ledger projection does not exactly match the attempt registry"
         )
 
-    seen_provider_request_ids: set[str] = set()
+    seen_local_episode_ids: set[str] = set()
+    seen_local_call_ids: set[str] = set()
     seen_conversation_ids: set[str] = set()
     seen_outcome_artifacts: set[str] = set()
-    cumulative_spend_by_cell = {cell: 0 for cell in _CELLS}
+    cumulative_spend_by_cell = {cell: Decimal(0) for cell in _CELLS}
     persisted_rows: list[OutcomeBoundEvent] = []
     previous_record_hash = registry.start.digest()
     previous_ledger: RunLedger | None = None
@@ -1128,25 +1460,24 @@ def validate_round6_execution(
             registry.start,
             ledger,
             expected,
-            seen_provider_request_ids=seen_provider_request_ids,
+            seen_local_episode_ids=seen_local_episode_ids,
+            seen_local_call_ids=seen_local_call_ids,
             seen_conversation_ids=seen_conversation_ids,
             seen_outcome_artifacts=seen_outcome_artifacts,
         )
-        for cell, cents in run_spend.items():
-            cumulative_spend_by_cell[cell] += cents
+        for cell, spend_usd in run_spend.items():
+            cumulative_spend_by_cell[cell] += spend_usd
         persisted_rows.extend(
             event.payload for event in ledger.events if isinstance(event.payload, OutcomeBoundEvent)
         )
-        if any(
-            cents > registry.start.per_arm_cap_cents for cents in cumulative_spend_by_cell.values()
-        ):
+        per_arm_cap = Decimal(registry.start.per_arm_cap_cents) / 100
+        primary_cap = Decimal(registry.start.primary_pair_cap_cents) / 100
+        total_cap = Decimal(registry.start.total_matrix_cap_cents) / 100
+        if any(spend > per_arm_cap for spend in cumulative_spend_by_cell.values()):
             raise Round6ExecutionError("cumulative attempt history breached a per-arm cap")
-        if (
-            cumulative_spend_by_cell["B"] + cumulative_spend_by_cell["D"]
-            > registry.start.primary_pair_cap_cents
-        ):
+        if cumulative_spend_by_cell["B"] + cumulative_spend_by_cell["D"] > primary_cap:
             raise Round6ExecutionError("cumulative attempt history breached the primary-pair cap")
-        if sum(cumulative_spend_by_cell.values()) > registry.start.total_matrix_cap_cents:
+        if sum(cumulative_spend_by_cell.values()) > total_cap:
             raise Round6ExecutionError("cumulative attempt history breached the total-matrix cap")
         if ledger.terminal.status == "success" and ordinal != len(ledgers) - 1:
             raise Round6ExecutionError("attempt registry continues after successful terminal")
@@ -1236,7 +1567,11 @@ __all__ = [
     "RunLedger",
     "RunStart",
     "RunTerminalEvent",
-    "TransportAttemptEvent",
+    "ProviderCallEvent",
+    "ProviderReservationEvent",
+    "ProviderReservationReleaseEvent",
+    "verify_event_journal_payload",
+    "event_journal_payload_from_ledger",
     "append_event_journal",
     "create_event_journal",
     "event_journal_path",

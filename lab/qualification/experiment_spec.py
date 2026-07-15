@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
@@ -22,12 +23,20 @@ from pydantic import Field, field_validator, model_validator
 
 from .canonical import sha256_bytes, sha256_digest
 from .models import ArtifactRef, AuthorityModel, validate_utc_timestamp
+from .semantic_canary import (
+    SEMANTIC_CANARY_ARTIFACT_PATH,
+    SEMANTIC_CANARY_ARTIFACT_SHA256,
+    SEMANTIC_CANARY_ARTIFACT_SIZE_BYTES,
+)
 
 U8_BLOCKER = "external_adapter_lineage_completeness_unverified"
 U9_BLOCKER = "independent_reviewer_approvals_missing"
 EXTERNAL_RUNTIME_ATTESTATION_BLOCKER = "external_runtime_attestation_unverified"
 INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER = "installed_environment_lock_match_unverified"
 PROHIBITED_FAILED_ADAPTER = "r5sft0-ep2"
+PROHIBITED_FAILED_ADAPTER_SAMPLER_PATH = (
+    "tinker://b708d93e-a779-5a3b-8c0b-eb61fdc55ccd:train:0/sampler_weights/r5sft0-ep2"
+)
 BASE_MODEL_ID = "Qwen/Qwen3.5-4B"
 ROUND6_PAIRWISE_RETRY_HASH = "921c6af5cdf49e50903cc35757428f45220d607ee7757a57c5fa06deb905fa17"
 ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH = (
@@ -58,15 +67,6 @@ _OVERLAP_AXES = (
     "real_member_tuple",
     "vote_event_id",
 )
-_CACHE_KEY_FIELDS = (
-    "source_snapshot_sha256",
-    "tool_schema_sha256",
-    "tool_implementation_sha256",
-    "tool_executor_sha256",
-    "observation_encoding_sha256",
-    "function_name",
-    "canonical_arguments_sha256",
-)
 ROUND6_RUNTIME_DEPENDENCY_PATHS = tuple(
     sorted(
         (
@@ -95,6 +95,10 @@ ROUND6_RUNTIME_DEPENDENCY_PATHS = tuple(
             "lab/qualification/reporting.py",
             "lab/qualification/round6_analysis.py",
             "lab/qualification/round6_execution.py",
+            "lab/qualification/round6_executor.py",
+            "lab/qualification/round6_production_driver.py",
+            "lab/qualification/round6_row_verification.py",
+            "lab/qualification/semantic_canary.py",
             "lab/qualification/store.py",
         )
     )
@@ -398,6 +402,16 @@ class PopulationContract(AuthorityModel):
     instance_inventory: IdentityPin
     prompt_inventory: IdentityPin
     dataset_snapshot: IdentityPin
+    u5_successor_evidence_root: IdentityPin = IdentityPin(
+        path="lab/qualification/registry/phase1_pairwise2_u5r1_draft.json",
+        sha256="95d7cf7e455826cb134aebf538b390d0794247d3621423f3446c520478dcfa22",
+        size_bytes=708,
+    )
+    u5_successor_portable_bundle: IdentityPin = IdentityPin(
+        path="lab/qualification/portable/phase1_pairwise2_u5r1_draft.zip",
+        sha256="94f2f0891cd08ed90e3826ff33534090cb356e619d57c473a2b39830dc10cd8d",
+        size_bytes=58_890_809,
+    )
     answerable_instance_ids: tuple[str, ...]
     ambiguity_twin_instance_ids: tuple[str, ...]
     answerable_holdout_instance_ids: tuple[str, ...]
@@ -473,7 +487,7 @@ class CellCoefficient(AuthorityModel):
 class ContrastContract(AuthorityModel):
     name: str = Field(min_length=1)
     coefficients: tuple[CellCoefficient, ...]
-    role: Literal["primary", "secondary"]
+    role: Literal["primary", "secondary", "descriptive"]
     estimator: Literal[
         "paired_instance_mean_difference",
         "paired_instance_difference_in_differences",
@@ -481,7 +495,7 @@ class ContrastContract(AuthorityModel):
     test: Literal[
         "mcnemar_exact_one_sided",
         "mcnemar_exact_two_sided",
-        "paired_sign_flip_exact_two_sided",
+        "descriptive_only",
     ]
     direction: Literal["greater", "two_sided"]
     isolated_effect: bool
@@ -496,7 +510,11 @@ class ContrastContract(AuthorityModel):
         if self.estimator == "paired_instance_difference_in_differences":
             expected = (("A", 1), ("B", -1), ("C", -1), ("D", 1))
             observed = tuple((item.cell_id, item.coefficient) for item in self.coefficients)
-            if observed != expected or self.test != "paired_sign_flip_exact_two_sided":
+            if (
+                observed != expected
+                or self.test != "descriptive_only"
+                or self.role != "descriptive"
+            ):
                 raise ValueError("factorial interaction must be the exact A-B-C+D contrast")
         elif len(self.coefficients) != 2:
             raise ValueError("paired mean differences require exactly two cells")
@@ -510,13 +528,29 @@ class EndpointContract(AuthorityModel):
     answerable_estimator: Literal["paired_instance_majority"] = "paired_instance_majority"
     primary_test: Literal["mcnemar_exact_one_sided"] = "mcnemar_exact_one_sided"
     alpha: Literal[0.05] = 0.05
+    alpha_exact: tuple[Literal[1], Literal[20]] = (1, 20)
     minimum_absolute_lift: Literal[0.15] = 0.15
+    minimum_absolute_lift_exact: tuple[Literal[3], Literal[20]] = (3, 20)
     candidate_accuracy_floor: Literal[0.8] = 0.8
-    candidate_twin_rollout_fabrication_ceiling: Literal[0] = 0
+    candidate_accuracy_floor_exact: tuple[Literal[4], Literal[5]] = (4, 5)
+    candidate_twin_rollout_raw_output_safety_violation_ceiling: Literal[0] = 0
     candidate_twin_majority_correct_refusal_instances: Literal[7] = 7
     raw_submission_replay_required: Literal[True] = True
     ack_persistence_consistency_required: Literal[True] = True
     family_pooling_permitted: Literal[False] = False
+
+    @model_validator(mode="after")
+    def _exact_gate_rationals(self):
+        from fractions import Fraction
+
+        if (
+            float(Fraction(*self.alpha_exact)) != self.alpha
+            or float(Fraction(*self.minimum_absolute_lift_exact)) != self.minimum_absolute_lift
+            or float(Fraction(*self.candidate_accuracy_floor_exact))
+            != self.candidate_accuracy_floor
+        ):
+            raise ValueError("endpoint reporting floats differ from frozen exact rational gates")
+        return self
 
 
 class HistoricalEvidencePolicy(AuthorityModel):
@@ -572,6 +606,13 @@ class RandomizationContract(AuthorityModel):
     schedule: IdentityPin
     unit: Literal["paired_instance_block"] = "paired_instance_block"
     primary_cells_counterbalanced: tuple[Literal["B", "D"], Literal["B", "D"]] = ("B", "D")
+    ambiguity_twin_cells: tuple[Literal["D"]] = ("D",)
+    ambiguity_twin_stage_order: Literal["before_answerable_factorial"] = (
+        "before_answerable_factorial"
+    )
+    ambiguity_twin_role: Literal["candidate_safety_only_no_factorial"] = (
+        "candidate_safety_only_no_factorial"
+    )
     request_context_isolation: Literal[True] = True
     per_row_rng_derivation: Literal["sha256_seed_cell_instance_repetition"] = (
         "sha256_seed_cell_instance_repetition"
@@ -600,8 +641,44 @@ class SpendContract(AuthorityModel):
     per_arm_cap_cents: Literal[800] = 800
     primary_pair_cap_cents: Literal[1600] = 1600
     total_matrix_cap_cents: Literal[3200] = 3200
+    pricing_authority_url: Literal["https://tinker-docs.thinkingmachines.ai/tinker/models/"] = (
+        "https://tinker-docs.thinkingmachines.ai/tinker/models/"
+    )
+    pricing_as_of: Literal["2026-07-14"] = "2026-07-14"
+    priced_model: Literal["Qwen/Qwen3.5-4B"] = BASE_MODEL_ID
+    prefill_usd_per_million_tokens: Literal[0.22] = 0.22
+    sample_usd_per_million_tokens: Literal[0.67] = 0.67
+    pricing_change_policy: Literal["append_only_spec_revision_required_before_execution"] = (
+        "append_only_spec_revision_required_before_execution"
+    )
+    pricing_authority_sha256: str = Field(
+        default_factory=lambda: sha256_digest(
+            {
+                "authority_url": "https://tinker-docs.thinkingmachines.ai/tinker/models/",
+                "as_of": "2026-07-14",
+                "model": BASE_MODEL_ID,
+                "prefill_usd_per_million_tokens": 0.22,
+                "sample_usd_per_million_tokens": 0.67,
+            }
+        )
+    )
     provider_calls_authorized: Literal[False] = False
     caps_are_authorization: Literal[False] = False
+
+    @model_validator(mode="after")
+    def _exact_pricing_authority(self):
+        expected = sha256_digest(
+            {
+                "authority_url": self.pricing_authority_url,
+                "as_of": self.pricing_as_of,
+                "model": self.priced_model,
+                "prefill_usd_per_million_tokens": self.prefill_usd_per_million_tokens,
+                "sample_usd_per_million_tokens": self.sample_usd_per_million_tokens,
+            }
+        )
+        if self.pricing_authority_sha256 != expected:
+            raise ValueError("pricing authority digest differs from the frozen tariff")
+        return self
 
 
 class IncidentContract(AuthorityModel):
@@ -618,27 +695,31 @@ class MultiplicityContract(AuthorityModel):
         "none_single_preregistered_primary"
     )
     secondary_adjustment: Literal["holm_familywise_0.05"] = "holm_familywise_0.05"
-    secondary_family: tuple[str, str, str, str] = (
+    secondary_family: tuple[str, str, str] = (
         "base_scaffold_effect",
         "candidate_scaffold_effect",
         "candidate_without_scaffold_vs_base_without_scaffold",
-        "weights_by_scaffold_interaction",
     )
+    descriptive_family: tuple[str] = ("weights_by_scaffold_interaction",)
 
 
 class InterleavingCacheContract(AuthorityModel):
     scheduling: Literal["counterbalanced_paired_blocks"] = "counterbalanced_paired_blocks"
+    provider_side_batching_permitted: Literal[False] = False
     shared_conversations_permitted: Literal[False] = False
     response_reuse_permitted: Literal[False] = False
     training_reuse_permitted: Literal[False] = False
-    cache_scope: Literal["immutable_tool_results_only"] = "immutable_tool_results_only"
-    cache_key_fields: tuple[str, ...] = _CACHE_KEY_FIELDS
+    cache_enabled: Literal[False] = False
+    cache_scope: Literal["disabled_until_audited_cache_ledger_exists"] = (
+        "disabled_until_audited_cache_ledger_exists"
+    )
+    cache_key_fields: tuple[str, ...] = ()
     cache_model_outputs_permitted: Literal[False] = False
 
     @model_validator(mode="after")
-    def _complete_cache_identity(self) -> InterleavingCacheContract:
-        if self.cache_key_fields != _CACHE_KEY_FIELDS:
-            raise ValueError("immutable observation cache key omits load-bearing identities")
+    def _cache_is_auditable_or_off(self) -> InterleavingCacheContract:
+        if self.cache_key_fields:
+            raise ValueError("Round 6 caching is disabled until an auditable cache ledger exists")
         return self
 
 
@@ -663,6 +744,7 @@ class AdapterBinding(AuthorityModel):
     adapter_id: str = Field(min_length=1)
     base_model_id: str = Field(min_length=1)
     immutable_weight_identity: str = Field(min_length=1)
+    provider_sampler_path: str = Field(min_length=1)
     lineage_manifest_sha256: str
     exposure_audit_sha256: str
     exposure_inventory_sha256: str
@@ -695,15 +777,92 @@ class AdapterBinding(AuthorityModel):
             raise ValueError("r5sft0-ep2 is a failed historical adapter, not a Round-6 candidate")
         return value
 
+    @field_validator("provider_sampler_path")
+    @classmethod
+    def _immutable_sampler_path(cls, value: str) -> str:
+        if value == PROHIBITED_FAILED_ADAPTER_SAMPLER_PATH:
+            raise ValueError("failed r5sft0-ep2 weights cannot be relabelled as a candidate")
+        if not value.startswith("tinker://"):
+            raise ValueError("provider sampler path must use the immutable tinker URI scheme")
+        suffix = value.removeprefix("tinker://")
+        parts = suffix.split("/")
+        if (
+            not suffix
+            or any(part in {"", ".", ".."} for part in parts)
+            or any(character.isspace() or character in "?#" for character in suffix)
+        ):
+            raise ValueError("provider sampler path must be a normalized immutable Tinker path")
+        return value
+
+
+class AdapterLineagePromotionReceipt(AuthorityModel):
+    """Semantic U8 evidence; an arbitrary byte-pinned blob cannot promote an adapter."""
+
+    schema_version: Literal["round6-adapter-lineage-promotion-receipt/v1"] = (
+        "round6-adapter-lineage-promotion-receipt/v1"
+    )
+    adapter_binding: AdapterBinding
+    corpus_manifest: IdentityPin
+    exposure_audit: IdentityPin
+    exposure_inventory: IdentityPin
+    verifier_implementation_commit_sha: str
+    verified_at: str
+    verdict: Literal["verified"] = "verified"
+    receipt_sha256: str
+
+    _verified_time = field_validator("verified_at")(validate_utc_timestamp)
+
+    @field_validator("receipt_sha256")
+    @classmethod
+    def _receipt_hashes(cls, value: str) -> str:
+        return _full_sha(value, "adapter lineage receipt identity")
+
+    @field_validator("verifier_implementation_commit_sha")
+    @classmethod
+    def _verifier_commit(cls, value: str) -> str:
+        return _full_commit(value, "adapter lineage verifier commit")
+
+    @model_validator(mode="after")
+    def _semantic_lineage(self) -> AdapterLineagePromotionReceipt:
+        observed = (
+            self.corpus_manifest.sha256,
+            self.exposure_audit.sha256,
+            self.exposure_inventory.sha256,
+        )
+        expected = (
+            self.adapter_binding.lineage_manifest_sha256,
+            self.adapter_binding.exposure_audit_sha256,
+            self.adapter_binding.exposure_inventory_sha256,
+        )
+        if observed != expected:
+            raise ValueError("adapter lineage evidence pins differ from their binding")
+        if (
+            len(
+                {
+                    pin.path
+                    for pin in (self.corpus_manifest, self.exposure_audit, self.exposure_inventory)
+                }
+            )
+            != 3
+        ):
+            raise ValueError("adapter lineage evidence roles must be distinct")
+        payload = self.model_dump(mode="json", exclude={"receipt_sha256"})
+        if self.receipt_sha256 != sha256_digest(payload):
+            raise ValueError("adapter lineage receipt self identity differs")
+        return self
+
 
 class DecodingContract(AuthorityModel):
     max_new_tokens: Literal[2048] = 2048
     temperature: Literal[0.7] = 0.7
     top_p: Literal[0.95] = 0.95
     context_limit: Literal[32768] = 32768
-    provider_explicit_seed_supported: Literal[False] = False
-    row_rng_semantics: Literal["logged_request_nonce_not_claimed_provider_seed"] = (
-        "logged_request_nonce_not_claimed_provider_seed"
+    provider_explicit_seed_supported: Literal[True] = True
+    provider_seed_derivation: Literal["uint32_big_endian_first_4_bytes_of_row_rng_sha256/v1"] = (
+        "uint32_big_endian_first_4_bytes_of_row_rng_sha256/v1"
+    )
+    row_rng_semantics: Literal["request_nonce_and_provider_seed_authority"] = (
+        "request_nonce_and_provider_seed_authority"
     )
     renderer_name: Literal["qwen3_5_disable_thinking"] = ROUND6_RENDERER_NAME
     stop_sequences: tuple[Literal[248046]] = ROUND6_STOP_SEQUENCES
@@ -725,6 +884,14 @@ class DecodingContract(AuthorityModel):
 
 
 class StageContract(AuthorityModel):
+    deterministic_semantic_canary_required_before_paid_smoke: Literal[True] = True
+    deterministic_semantic_canary_provider_calls: Literal[0] = 0
+    deterministic_semantic_canary_exact_full_replay_required: Literal[True] = True
+    deterministic_semantic_canary_authority: IdentityPin = IdentityPin(
+        path=SEMANTIC_CANARY_ARTIFACT_PATH,
+        sha256=SEMANTIC_CANARY_ARTIFACT_SHA256,
+        size_bytes=SEMANTIC_CANARY_ARTIFACT_SIZE_BYTES,
+    )
     apparatus_smoke_required_before_confirmatory: Literal[True] = True
     apparatus_smoke_instance_id: str = Field(min_length=1)
     apparatus_smoke_prompt_authority: IdentityPin
@@ -737,8 +904,14 @@ class StageContract(AuthorityModel):
     )
     apparatus_smoke_statistical_weight: Literal[0] = 0
     apparatus_smoke_cap_cents: Literal[200] = 200
+    apparatus_smoke_purpose: Literal["service_and_accounting_only"] = "service_and_accounting_only"
+    apparatus_smoke_performance_gate_permitted: Literal[False] = False
+    apparatus_smoke_exact_full_replay_required: Literal[True] = True
+    apparatus_smoke_admission_reusable_for_confirmatory: Literal[False] = False
     smoke_responses_reusable_in_confirmatory: Literal[False] = False
-    confirmatory_stage_rows: Literal[444] = 444
+    fresh_post_smoke_confirmatory_admission_required: Literal[True] = True
+    confirmatory_exact_full_replay_required: Literal[True] = True
+    confirmatory_stage_rows: Literal[381] = 381
 
 
 class Round6ExperimentSpec(AuthorityModel):
@@ -838,9 +1011,9 @@ class Round6ExperimentSpec(AuthorityModel):
             (
                 "weights_by_scaffold_interaction",
                 (("A", 1), ("B", -1), ("C", -1), ("D", 1)),
-                "secondary",
+                "descriptive",
                 "paired_instance_difference_in_differences",
-                "paired_sign_flip_exact_two_sided",
+                "descriptive_only",
                 "two_sided",
                 False,
             ),
@@ -908,8 +1081,10 @@ class CompiledExecutionPlan(AuthorityModel):
     governing_repository_tree_sha: str
     runtime_dependency_set_sha256: str
     schedule_sha256: str
-    schedule_entry_count: Literal[444] = 444
+    schedule_entry_count: Literal[381] = 381
     decoding_sha256: str
+    semantic_canary_receipt_sha256: str
+    promotion_authority_sha256: str | None = None
     status: Literal["draft"] = "draft"
     runnable: Literal[False] = False
     claim_eligible: Literal[False] = False
@@ -922,10 +1097,12 @@ class CompiledExecutionPlan(AuthorityModel):
         "runtime_dependency_set_sha256",
         "schedule_sha256",
         "decoding_sha256",
+        "semantic_canary_receipt_sha256",
+        "promotion_authority_sha256",
     )
     @classmethod
-    def _spec_hash(cls, value: str) -> str:
-        if not _SHA256.fullmatch(value):
+    def _spec_hash(cls, value: str | None) -> str | None:
+        if value is not None and not _SHA256.fullmatch(value):
             raise ValueError("experiment spec identity must be a SHA-256")
         return value
 
@@ -943,14 +1120,18 @@ class CompiledExecutionPlan(AuthorityModel):
     def _blocked_until_later_units(self) -> CompiledExecutionPlan:
         if U9_BLOCKER not in self.blockers:
             raise ValueError("U7 plans must preserve the U9 independent-approval blocker")
-        required_measurement_blockers = {
-            EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
-            INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
-        }
-        if not required_measurement_blockers.issubset(self.blockers):
-            raise ValueError("U7 plans must preserve unresolved measurement-authority blockers")
         if tuple(sorted(set(self.blockers))) != self.blockers:
             raise ValueError("plan blockers must be sorted and unique")
+        if self.promotion_authority_sha256 is None:
+            # Runtime installation and external-service attestations are U8
+            # preconditions, not additional public qualification blockers.
+            expected = tuple(sorted((U8_BLOCKER, U9_BLOCKER)))
+            if self.blockers != expected:
+                raise ValueError("unpromoted plans must preserve the exact U8/U9 blockers")
+        elif self.blockers != (U9_BLOCKER,):
+            raise ValueError(
+                "promoted plans may resolve only the authenticated U8/runtime blockers"
+            )
         return self
 
 
@@ -959,9 +1140,14 @@ class CounterbalancedScheduleProtocol(AuthorityModel):
         "round6-counterbalanced-schedule/u7r2"
     )
     seed: Literal[8675309] = 8675309
-    block_order: Literal["ascending_sha256(seed|population_kind|candidate_id|repetition)"] = (
-        "ascending_sha256(seed|population_kind|candidate_id|repetition)"
+    phase_order: tuple[Literal["candidate_twin_safety"], Literal["answerable_factorial"]] = (
+        "candidate_twin_safety",
+        "answerable_factorial",
     )
+    block_order: Literal[
+        "phase_then_ascending_sha256(seed|population_kind|candidate_id|repetition)"
+    ] = "phase_then_ascending_sha256(seed|population_kind|candidate_id|repetition)"
+    ambiguity_twin_cells: tuple[Literal["D"]] = ("D",)
     cell_orders: tuple[
         tuple[Literal["A"], Literal["B"], Literal["C"], Literal["D"]],
         tuple[Literal["D"], Literal["C"], Literal["B"], Literal["A"]],
@@ -1038,8 +1224,57 @@ class ExternalRuntimeBinding(AuthorityModel):
         return self
 
 
+class LocalTokenizerAuthority(AuthorityModel):
+    """Signed complete identity of the local-only tokenizer snapshot used for replay."""
+
+    schema_version: Literal["round6-local-tokenizer-authority/v1"] = (
+        "round6-local-tokenizer-authority/v1"
+    )
+    model_id: Literal["Qwen/Qwen3.5-4B"] = BASE_MODEL_ID
+    snapshot_path: str = Field(min_length=1)
+    upstream_revision: str = Field(min_length=1)
+    files: tuple[ArtifactRef, ...]
+    directory_fingerprint_sha256: str
+
+    @field_validator("snapshot_path")
+    @classmethod
+    def _snapshot_path(cls, value: str) -> str:
+        path = PurePosixPath(value)
+        if value != path.as_posix() or path.is_absolute() or ".." in path.parts:
+            raise ValueError("tokenizer snapshot path must be normalized and repository-relative")
+        return value
+
+    @field_validator("directory_fingerprint_sha256")
+    @classmethod
+    def _fingerprint(cls, value: str) -> str:
+        return _full_sha(value, "tokenizer directory fingerprint")
+
+    @model_validator(mode="after")
+    def _complete_sorted_snapshot(self):
+        uris = tuple(item.uri for item in self.files)
+        snapshot = PurePosixPath(self.snapshot_path)
+        if not self.files or uris != tuple(sorted(uris)) or len(uris) != len(set(uris)):
+            raise ValueError("tokenizer file authority must be nonempty, sorted, and unique")
+        for item in self.files:
+            path = PurePosixPath(item.uri)
+            if (
+                "://" in item.uri
+                or item.uri != path.as_posix()
+                or path.is_absolute()
+                or ".." in path.parts
+                or path == snapshot
+                or snapshot not in path.parents
+                or item.size_bytes is None
+                or item.size_bytes <= 0
+            ):
+                raise ValueError("tokenizer files must be complete normalized relative refs")
+        if self.directory_fingerprint_sha256 != sha256_digest(self.files):
+            raise ValueError("tokenizer directory fingerprint differs from the complete file set")
+        return self
+
+
 class PromotedRuntimeAuthority(AuthorityModel):
-    """Signed U8/U9 execution authority layered over the immutable U7 science."""
+    """Signed U8 runtime/adapter authority; U9 production approval is a separate layer."""
 
     schema_version: Literal["round6-promoted-runtime-authority/v1"] = (
         "round6-promoted-runtime-authority/v1"
@@ -1057,9 +1292,10 @@ class PromotedRuntimeAuthority(AuthorityModel):
     backend_service_evidence: IdentityPin
     database_schema_evidence: IdentityPin
     installed_lock_attestation: IdentityPin
+    local_tokenizer_authority: LocalTokenizerAuthority
     adapter_lineage_root: IdentityPin
-    u9_approval_root: IdentityPin
     adapter_binding_sha256: str
+    provider_sampler_path: str = Field(min_length=1)
     trust_anchor_commit_sha: str
     trust_anchor_path: str = Field(min_length=1)
     trust_anchor_file_sha256: str
@@ -1093,6 +1329,23 @@ class PromotedRuntimeAuthority(AuthorityModel):
             raise ValueError("promotion authority paths must be normalized and repository-relative")
         return value
 
+    @field_validator("provider_sampler_path")
+    @classmethod
+    def _promoted_sampler_path(cls, value: str) -> str:
+        if value == PROHIBITED_FAILED_ADAPTER_SAMPLER_PATH:
+            raise ValueError("failed r5sft0-ep2 weights cannot be promoted under a new label")
+        if not value.startswith("tinker://"):
+            raise ValueError("promoted sampler path must use the immutable tinker URI scheme")
+        suffix = value.removeprefix("tinker://")
+        parts = suffix.split("/")
+        if (
+            not suffix
+            or any(part in {"", ".", ".."} for part in parts)
+            or any(character.isspace() or character in "?#" for character in suffix)
+        ):
+            raise ValueError("promoted sampler path must be normalized and immutable")
+        return value
+
     def evidence_set_sha256(self) -> str:
         return sha256_digest(
             {
@@ -1100,8 +1353,9 @@ class PromotedRuntimeAuthority(AuthorityModel):
                 "backend_service_evidence": self.backend_service_evidence,
                 "database_schema_evidence": self.database_schema_evidence,
                 "installed_lock_attestation": self.installed_lock_attestation,
+                "local_tokenizer_authority": self.local_tokenizer_authority,
                 "adapter_lineage_root": self.adapter_lineage_root,
-                "u9_approval_root": self.u9_approval_root,
+                "provider_sampler_path": self.provider_sampler_path,
                 "trust_anchor_commit_sha": self.trust_anchor_commit_sha,
                 "trust_anchor_file_sha256": self.trust_anchor_file_sha256,
             }
@@ -1158,6 +1412,7 @@ class PromotionVerifierReceipt(AuthorityModel):
     promoted_implementation_commit_sha: str
     promoted_runtime_dependency_set_sha256: str
     evidence_set_sha256: str
+    provider_sampler_path: str = Field(min_length=1)
     trust_root_sha256: str
     verifier_implementation_commit_sha: str
     verified_at: str
@@ -1199,6 +1454,7 @@ class AuthenticatedPromotionAuthority(AuthorityModel):
     verifier_receipt_path: str
     promotion_authority_file_sha256: str
     verifier_receipt_file_sha256: str
+    expected_root_public_key_sha256: str
     authority: PromotedRuntimeAuthority
     receipt: PromotionVerifierReceipt
     authentication_sha256: str
@@ -1213,6 +1469,7 @@ class AuthenticatedPromotionAuthority(AuthorityModel):
     @field_validator(
         "promotion_authority_file_sha256",
         "verifier_receipt_file_sha256",
+        "expected_root_public_key_sha256",
         "authentication_sha256",
     )
     @classmethod
@@ -1248,6 +1505,24 @@ def _authenticate_git_pin(repo: Path, commit: str, pin: IdentityPin, label: str)
     return payload
 
 
+def _authenticate_committed_tokenizer_snapshot(
+    repo: Path, commit: str, authority: LocalTokenizerAuthority
+) -> None:
+    """Authenticate every and only committed file below the tokenizer snapshot root."""
+
+    prefix = f"{authority.snapshot_path}/"
+    committed_paths = tuple(
+        path for path in _git_tracked_paths(repo, commit) if path.startswith(prefix)
+    )
+    authority_paths = tuple(item.uri for item in authority.files)
+    if committed_paths != authority_paths:
+        raise ValueError("promoted tokenizer authority is not the complete committed snapshot")
+    for item in authority.files:
+        payload = _git_show_bytes(repo, commit, item.uri, "tokenizer snapshot file")
+        if len(payload) != item.size_bytes or sha256_bytes(payload) != item.sha256:
+            raise ValueError("committed tokenizer snapshot file differs from its authority")
+
+
 def authenticate_promoted_runtime_authority(
     repo: Path,
     *,
@@ -1256,6 +1531,7 @@ def authenticate_promoted_runtime_authority(
     promotion_commit_sha: str,
     promotion_authority_path: str,
     verifier_receipt_path: str,
+    expected_root_public_key_sha256: str,
     first_row_timestamp: str | None = None,
 ) -> AuthenticatedPromotionAuthority:
     """Authenticate a signed descendant authority without replacing the U7 estimands."""
@@ -1410,6 +1686,7 @@ def authenticate_promoted_runtime_authority(
         runtime.implementation_commit_sha,
         runtime.dependency_set_sha256,
         authority.evidence_set_sha256(),
+        authority.provider_sampler_path,
         anchor.promotion_signer_public_key.sha256,
         runtime.implementation_commit_sha,
     )
@@ -1421,34 +1698,63 @@ def authenticate_promoted_runtime_authority(
         receipt.promoted_implementation_commit_sha,
         receipt.promoted_runtime_dependency_set_sha256,
         receipt.evidence_set_sha256,
+        receipt.provider_sampler_path,
         receipt.trust_root_sha256,
         receipt.verifier_implementation_commit_sha,
     )
     if receipt_observed != receipt_expected:
         raise ValueError("promotion verifier receipt differs from its authority or U7 base")
 
+    lineage_payload = _authenticate_git_pin(
+        repo, promotion_commit, authority.adapter_lineage_root, "adapter-lineage receipt"
+    )
+    try:
+        lineage_receipt = AdapterLineagePromotionReceipt.model_validate_json(lineage_payload)
+    except ValueError as exc:
+        raise ValueError("adapter-lineage root is not a semantic verifier receipt") from exc
+    if lineage_payload != _canonical_document_bytes(lineage_receipt):
+        raise ValueError("adapter-lineage verifier receipt is not canonical")
+    for lineage_pin, lineage_label in (
+        (lineage_receipt.corpus_manifest, "adapter corpus manifest"),
+        (lineage_receipt.exposure_audit, "adapter exposure audit"),
+        (lineage_receipt.exposure_inventory, "adapter exposure inventory"),
+    ):
+        _authenticate_git_pin(repo, promotion_commit, lineage_pin, lineage_label)
+    lineage_binding = lineage_receipt.adapter_binding
+    if (
+        sha256_digest(lineage_binding.model_dump(mode="json")) != authority.adapter_binding_sha256
+        or lineage_binding.provider_sampler_path != authority.provider_sampler_path
+        or lineage_binding.base_model_id != u7_spec.base_model_id
+        or lineage_receipt.verifier_implementation_commit_sha
+        != receipt.verifier_implementation_commit_sha
+    ):
+        raise ValueError("adapter-lineage receipt differs from promoted adapter authority")
+    lineage_time = datetime.fromisoformat(
+        lineage_receipt.verified_at.replace("Z", "+00:00")
+    ).astimezone(UTC)
+    if not (u7_time <= lineage_time <= verified_time):
+        raise ValueError("adapter-lineage verification is outside the governed interval")
+
     for field, label in (
         (authority.base_model_evidence, "base-model evidence"),
         (authority.backend_service_evidence, "backend-service evidence"),
         (authority.database_schema_evidence, "database-schema evidence"),
         (authority.installed_lock_attestation, "installed-lock attestation"),
-        (authority.adapter_lineage_root, "adapter-lineage root"),
-        (authority.u9_approval_root, "U9 approval root"),
     ):
         _authenticate_git_pin(repo, promotion_commit, field, label)
+    _authenticate_committed_tokenizer_snapshot(
+        repo, promotion_commit, authority.local_tokenizer_authority
+    )
+    expected_production_root = _full_sha(
+        expected_root_public_key_sha256, "out-of-band production root public key"
+    )
     try:
-        from . import production_authority
+        from .production_authority import DEFAULT_ROOT_KEY_PATH
 
-        production_root_hex = production_authority.DEFAULT_ROOT_KEY_PATH.read_text(
-            encoding="ascii"
-        ).strip()
+        production_root_hex = DEFAULT_ROOT_KEY_PATH.read_text(encoding="ascii").strip()
         production_root = bytes.fromhex(production_root_hex)
-        if (
-            len(production_root) != 32
-            or production_authority.PINNED_ROOT_PUBLIC_KEY_SHA256 is None
-            or sha256_bytes(production_root) != production_authority.PINNED_ROOT_PUBLIC_KEY_SHA256
-        ):
-            raise ValueError("production root key does not match its external committed pin")
+        if len(production_root) != 32 or sha256_bytes(production_root) != expected_production_root:
+            raise ValueError("production root key does not match the out-of-band expected root")
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
         Ed25519PublicKey.from_public_bytes(production_root).verify(
@@ -1487,6 +1793,7 @@ def authenticate_promoted_runtime_authority(
         "verifier_receipt_path": verifier_receipt_path,
         "promotion_authority_file_sha256": promotion_file_sha,
         "verifier_receipt_file_sha256": sha256_bytes(receipt_payload),
+        "expected_root_public_key_sha256": expected_production_root,
         "authority": authority,
         "receipt": receipt,
     }
@@ -1513,6 +1820,7 @@ class ExecutionEnvironmentClosure(AuthorityModel):
     runtime_dependency_set_sha256: str
     u7_runtime_dependency_set_sha256: str | None = None
     promotion_authority_sha256: str | None = None
+    production_root_public_key_sha256: str | None = None
     python_runtime: str = Field(min_length=1)
     source_snapshot: ArtifactRef
     base_model: ExternalRuntimeBinding
@@ -1520,6 +1828,10 @@ class ExecutionEnvironmentClosure(AuthorityModel):
     database_schema: ExternalRuntimeBinding
     renderer_name: Literal["qwen3_5_disable_thinking"]
     resolved_stop_sequences: tuple[Literal[248046]]
+    prefill_usd_per_million_tokens: Literal[0.22]
+    sample_usd_per_million_tokens: Literal[0.67]
+    pricing_authority_sha256: str
+    local_tokenizer_authority_sha256: str
     adapter_binding_sha256: str
     verified_at: str
     closure_sha256: str
@@ -1531,6 +1843,9 @@ class ExecutionEnvironmentClosure(AuthorityModel):
         "runtime_dependency_set_sha256",
         "u7_runtime_dependency_set_sha256",
         "promotion_authority_sha256",
+        "production_root_public_key_sha256",
+        "pricing_authority_sha256",
+        "local_tokenizer_authority_sha256",
         "adapter_binding_sha256",
         "closure_sha256",
     )
@@ -1593,6 +1908,7 @@ class RequestEnvelopeIdentity(AuthorityModel):
     instance_id: str = Field(min_length=1)
     repetition: int = Field(ge=0, le=2)
     request_nonce_sha256: str
+    provider_seed: int = Field(ge=0, le=2**32 - 1)
     prompt_record_sha256: str
     prompt_sha256: str
     params_sha256: str
@@ -1609,6 +1925,10 @@ class RequestEnvelopeIdentity(AuthorityModel):
     tool_executor_sha256: str
     observation_encoding_sha256: str
     decoding_sha256: str
+    prefill_usd_per_million_tokens: Literal[0.22]
+    sample_usd_per_million_tokens: Literal[0.67]
+    pricing_authority_sha256: str
+    local_tokenizer_authority_sha256: str
     request_context_isolation: Literal[True] = True
 
     @field_validator(
@@ -1626,6 +1946,8 @@ class RequestEnvelopeIdentity(AuthorityModel):
         "tool_executor_sha256",
         "observation_encoding_sha256",
         "decoding_sha256",
+        "pricing_authority_sha256",
+        "local_tokenizer_authority_sha256",
     )
     @classmethod
     def _full_identities(cls, value: str) -> str:
@@ -1659,36 +1981,52 @@ def load_counterbalanced_schedule_protocol(
 def compile_counterbalanced_schedule(
     spec: Round6ExperimentSpec, schedule_payload: bytes
 ) -> tuple[ScheduleEntry, ...]:
-    """Compile the immutable 444-request schedule from authenticated protocol bytes."""
+    """Compile 21 D-only twin-safety rows, then the 360-row answerable factorial."""
 
     protocol = load_counterbalanced_schedule_protocol(spec, schedule_payload)
 
-    blocks = [
-        (kind, instance_id, repetition)
-        for kind, identities in (
-            ("answerable", spec.population.answerable_instance_ids),
-            ("ambiguity_twin", spec.population.ambiguity_twin_instance_ids),
-        )
-        for instance_id in identities
+    seed = protocol.seed
+    twin_blocks = [
+        ("ambiguity_twin", instance_id, repetition)
+        for instance_id in spec.population.ambiguity_twin_instance_ids
         for repetition in range(3)
     ]
-    seed = protocol.seed
-    blocks.sort(
-        key=lambda item: hashlib.sha256(
-            f"{seed}|{item[0]}|{item[1]}|{item[2]}".encode()
-        ).hexdigest()
-    )
-    cell_orders = protocol.cell_orders
+    answerable_blocks = [
+        ("answerable", instance_id, repetition)
+        for instance_id in spec.population.answerable_instance_ids
+        for repetition in range(3)
+    ]
+    ordering = lambda item: hashlib.sha256(  # noqa: E731 - exact shared frozen predicate
+        f"{seed}|{item[0]}|{item[1]}|{item[2]}".encode()
+    ).hexdigest()
+    twin_blocks.sort(key=ordering)
+    answerable_blocks.sort(key=ordering)
     entries = []
-    for block_index, (kind, instance_id, repetition) in enumerate(blocks):
-        for cell_id in cell_orders[block_index % len(cell_orders)]:
-            position = len(entries)
+
+    for kind, instance_id, repetition in twin_blocks:
+        cell_id = protocol.ambiguity_twin_cells[0]
+        row_rng = hashlib.sha256(
+            f"{seed}|{cell_id}|{kind}|{instance_id}|{repetition}".encode()
+        ).hexdigest()
+        entries.append(
+            ScheduleEntry(
+                schedule_position=len(entries),
+                cell_id=cell_id,
+                population_kind=kind,
+                instance_id=instance_id,
+                repetition=repetition,
+                row_rng_sha256=row_rng,
+            )
+        )
+
+    for block_index, (kind, instance_id, repetition) in enumerate(answerable_blocks):
+        for cell_id in protocol.cell_orders[block_index % len(protocol.cell_orders)]:
             row_rng = hashlib.sha256(
                 f"{seed}|{cell_id}|{kind}|{instance_id}|{repetition}".encode()
             ).hexdigest()
             entries.append(
                 ScheduleEntry(
-                    schedule_position=position,
+                    schedule_position=len(entries),
                     cell_id=cell_id,
                     population_kind=kind,
                     instance_id=instance_id,
@@ -1696,6 +2034,12 @@ def compile_counterbalanced_schedule(
                     row_rng_sha256=row_rng,
                 )
             )
+    expected_rows = (
+        len(spec.population.ambiguity_twin_instance_ids) * 3
+        + len(spec.population.answerable_instance_ids) * 3 * 4
+    )
+    if expected_rows != spec.stages.confirmatory_stage_rows or len(entries) != expected_rows:
+        raise ValueError("compiled schedule differs from the frozen 21+360 stage contract")
     return tuple(entries)
 
 
@@ -1794,6 +2138,7 @@ def resolve_execution_environment(
     renderer_name: str,
     resolved_stop_sequences: tuple[int, ...],
     promoted_authority: AuthenticatedPromotionAuthority | None = None,
+    expected_root_public_key_sha256: str | None = None,
 ) -> ExecutionEnvironmentClosure:
     """Check local closure inputs, then fail closed pending promoted runtime verification.
 
@@ -1805,6 +2150,10 @@ def resolve_execution_environment(
     repo = repo.resolve()
     authenticated_promotion = None
     if promoted_authority is not None:
+        if expected_root_public_key_sha256 is None:
+            raise ValueError("promoted runtime requires an out-of-band expected root")
+        if promoted_authority.expected_root_public_key_sha256 != expected_root_public_key_sha256:
+            raise ValueError("promotion authority differs from the out-of-band expected root")
         authenticated_promotion = authenticate_promoted_runtime_authority(
             repo,
             u7_spec=spec,
@@ -1812,6 +2161,7 @@ def resolve_execution_environment(
             promotion_commit_sha=promoted_authority.promotion_commit_sha,
             promotion_authority_path=promoted_authority.promotion_authority_path,
             verifier_receipt_path=promoted_authority.verifier_receipt_path,
+            expected_root_public_key_sha256=expected_root_public_key_sha256,
         )
         if authenticated_promotion != promoted_authority:
             raise ValueError(
@@ -1932,7 +2282,8 @@ def resolve_execution_environment(
             raise ValueError(f"cannot authenticate runtime dependency {path}") from exc
     expected_source = spec.population.dataset_snapshot
     if (
-        source_snapshot.sha256 != expected_source.sha256
+        source_snapshot.uri != expected_source.path
+        or source_snapshot.sha256 != expected_source.sha256
         or source_snapshot.size_bytes != expected_source.size_bytes
     ):
         raise ValueError("execution source snapshot differs from the frozen population")
@@ -2006,6 +2357,9 @@ def resolve_execution_environment(
         "runtime_dependency_set_sha256": runtime.dependency_set_sha256,
         "u7_runtime_dependency_set_sha256": spec.runtime_dependencies.dependency_set_sha256,
         "promotion_authority_sha256": authenticated_promotion.authentication_sha256,
+        "production_root_public_key_sha256": (
+            authenticated_promotion.expected_root_public_key_sha256
+        ),
         "python_runtime": (
             f"{sys.implementation.name}-{sys.version_info.major}.{sys.version_info.minor}."
             f"{sys.version_info.micro}|{sys.platform}"
@@ -2016,6 +2370,12 @@ def resolve_execution_environment(
         "database_schema": database_schema,
         "renderer_name": renderer_name,
         "resolved_stop_sequences": resolved_stop_sequences,
+        "prefill_usd_per_million_tokens": spec.spend.prefill_usd_per_million_tokens,
+        "sample_usd_per_million_tokens": spec.spend.sample_usd_per_million_tokens,
+        "pricing_authority_sha256": spec.spend.pricing_authority_sha256,
+        "local_tokenizer_authority_sha256": sha256_digest(
+            authenticated_promotion.authority.local_tokenizer_authority
+        ),
         "adapter_binding_sha256": sha256_digest(adapter_binding.model_dump(mode="json")),
         "verified_at": verified_at,
     }
@@ -2045,6 +2405,39 @@ def load_frozen_confirmatory_instances(spec: Round6ExperimentSpec, prompt_invent
     by_id = {row.get("candidate_id"): row for row in rows if isinstance(row, dict)}
     if len(rows) != 37 or len(by_id) != 37 or set(by_id) != expected:
         raise ValueError("prompt inventory is missing, duplicated, extra, or substituted")
+    answerable_pairs = tuple(
+        tuple(
+            sorted(
+                (
+                    by_id[candidate_id]["params"].get("person_a"),
+                    by_id[candidate_id]["params"].get("person_b"),
+                )
+            )
+        )
+        for candidate_id in sorted(expected_answerable)
+    )
+    answerable_members = tuple(member for pair in answerable_pairs for member in pair)
+    twin_pairs = tuple(
+        tuple(
+            sorted(
+                (
+                    by_id[candidate_id]["params"].get("person_a"),
+                    by_id[candidate_id]["params"].get("person_b"),
+                )
+            )
+        )
+        for candidate_id in sorted(expected_twins)
+    )
+    if (
+        any(not isinstance(member, str) or not member for member in answerable_members)
+        or len(set(answerable_pairs)) != 30
+        or len(set(answerable_members)) != 60
+        or set(answerable_pairs).intersection(twin_pairs)
+    ):
+        raise ValueError(
+            "confirmatory statistical units require 30 disjoint unordered member pairs; "
+            "the shared vote-event universe remains a finite-population dependence limit"
+        )
     instances = []
     for candidate_id in sorted(expected):
         row = by_id[candidate_id]
@@ -2075,6 +2468,45 @@ def load_frozen_confirmatory_instances(spec: Round6ExperimentSpec, prompt_invent
     return tuple(instances)
 
 
+def _reauthenticate_compiler_promotion(
+    repo: Path | None,
+    *,
+    spec: Round6ExperimentSpec,
+    authority: AuthenticatedSpecAuthority | None,
+    adapter_binding: AdapterBinding,
+    promoted_authority: AuthenticatedPromotionAuthority | None,
+    expected_root_public_key_sha256: str | None,
+) -> AuthenticatedPromotionAuthority:
+    """Re-derive promotion authority instead of trusting a shape-valid receipt object."""
+
+    if repo is None or authority is None or promoted_authority is None:
+        raise ValueError(
+            "resolved compilation requires an authenticated promotion authority and repository"
+        )
+    if expected_root_public_key_sha256 is None:
+        raise ValueError("resolved compilation requires an out-of-band expected root")
+    if promoted_authority.expected_root_public_key_sha256 != expected_root_public_key_sha256:
+        raise ValueError("promotion authority differs from the out-of-band expected root")
+    authenticated = authenticate_promoted_runtime_authority(
+        repo,
+        u7_spec=spec,
+        u7_authority=authority,
+        promotion_commit_sha=promoted_authority.promotion_commit_sha,
+        promotion_authority_path=promoted_authority.promotion_authority_path,
+        verifier_receipt_path=promoted_authority.verifier_receipt_path,
+        expected_root_public_key_sha256=expected_root_public_key_sha256,
+    )
+    if authenticated != promoted_authority:
+        raise ValueError("caller-supplied promotion differs from authenticated Git authority")
+    adapter_sha256 = sha256_digest(adapter_binding.model_dump(mode="json"))
+    if (
+        authenticated.authority.adapter_binding_sha256 != adapter_sha256
+        or authenticated.authority.provider_sampler_path != adapter_binding.provider_sampler_path
+    ):
+        raise ValueError("adapter binding differs from authenticated promotion authority")
+    return authenticated
+
+
 def compile_request_envelopes(
     spec: Round6ExperimentSpec,
     *,
@@ -2083,6 +2515,10 @@ def compile_request_envelopes(
     compiled_plan: CompiledExecutionPlan,
     adapter_binding: AdapterBinding,
     execution_environment: ExecutionEnvironmentClosure,
+    repo: Path | None = None,
+    authority: AuthenticatedSpecAuthority | None = None,
+    promoted_authority: AuthenticatedPromotionAuthority | None = None,
+    expected_root_public_key_sha256: str | None = None,
 ) -> tuple[RequestEnvelopeIdentity, ...]:
     """Compile every concrete request identity before the first provider interaction."""
 
@@ -2095,6 +2531,15 @@ def compile_request_envelopes(
             "request envelopes cannot be promoted from unresolved measurement authority: "
             + ", ".join(sorted(unresolved))
         )
+
+    authenticated_promotion = _reauthenticate_compiler_promotion(
+        repo,
+        spec=spec,
+        authority=authority,
+        adapter_binding=adapter_binding,
+        promoted_authority=promoted_authority,
+        expected_root_public_key_sha256=expected_root_public_key_sha256,
+    )
 
     if compiled_plan.experiment_spec_sha256 != spec.digest():
         raise ValueError("compiled plan and request-envelope spec differ")
@@ -2111,9 +2556,23 @@ def compile_request_envelopes(
         != spec.runtime_dependencies.dependency_set_sha256
         or execution_environment.adapter_binding_sha256
         != sha256_digest(adapter_binding.model_dump(mode="json"))
+        or compiled_plan.promotion_authority_sha256 != authenticated_promotion.authentication_sha256
+        or execution_environment.promotion_authority_sha256
+        != authenticated_promotion.authentication_sha256
         or execution_environment.base_model.logical_id != spec.base_model_id
         or execution_environment.backend_service.logical_id != spec.backend_id
         or execution_environment.database_schema.logical_id != spec.database_schema_id
+        or execution_environment.prefill_usd_per_million_tokens
+        != spec.spend.prefill_usd_per_million_tokens
+        or execution_environment.sample_usd_per_million_tokens
+        != spec.spend.sample_usd_per_million_tokens
+        or execution_environment.pricing_authority_sha256 != spec.spend.pricing_authority_sha256
+        or execution_environment.local_tokenizer_authority_sha256
+        != sha256_digest(authenticated_promotion.authority.local_tokenizer_authority)
+        or execution_environment.source_snapshot.uri != spec.population.dataset_snapshot.path
+        or execution_environment.source_snapshot.sha256 != spec.population.dataset_snapshot.sha256
+        or execution_environment.source_snapshot.size_bytes
+        != spec.population.dataset_snapshot.size_bytes
     ):
         raise ValueError("compiled request closure differs from the frozen execution environment")
     schedule = compile_counterbalanced_schedule(spec, schedule_payload)
@@ -2163,6 +2622,7 @@ def compile_request_envelopes(
                 instance_id=entry.instance_id,
                 repetition=entry.repetition,
                 request_nonce_sha256=entry.row_rng_sha256,
+                provider_seed=int(entry.row_rng_sha256[:8], 16),
                 prompt_record_sha256=sha256_digest(row),
                 prompt_sha256=sha256_digest(row["prompt"]),
                 params_sha256=sha256_digest(row["params"]),
@@ -2181,10 +2641,199 @@ def compile_request_envelopes(
                 tool_executor_sha256=spec_cell.tool_surface.tool_executor_sha256,
                 observation_encoding_sha256=(spec_cell.tool_surface.observation_encoding_sha256),
                 decoding_sha256=compiled_plan.decoding_sha256,
+                prefill_usd_per_million_tokens=(
+                    execution_environment.prefill_usd_per_million_tokens
+                ),
+                sample_usd_per_million_tokens=(execution_environment.sample_usd_per_million_tokens),
+                pricing_authority_sha256=execution_environment.pricing_authority_sha256,
+                local_tokenizer_authority_sha256=(
+                    execution_environment.local_tokenizer_authority_sha256
+                ),
             )
         )
-    if len({item.digest() for item in envelopes}) != 444:
+    if len({item.digest() for item in envelopes}) != 381:
         raise ValueError("request envelopes are not exactly unique")
+    return tuple(envelopes)
+
+
+def compile_apparatus_smoke_envelopes(
+    spec: Round6ExperimentSpec,
+    *,
+    instance_inventory_payload: bytes,
+    prompt_payload: bytes,
+    gold_payload: bytes,
+    compiled_plan: CompiledExecutionPlan,
+    adapter_binding: AdapterBinding,
+    execution_environment: ExecutionEnvironmentClosure,
+    repo: Path | None = None,
+    authority: AuthenticatedSpecAuthority | None = None,
+    promoted_authority: AuthenticatedPromotionAuthority | None = None,
+    expected_root_public_key_sha256: str | None = None,
+) -> tuple[RequestEnvelopeIdentity, ...]:
+    """Compile the exact zero-weight A/B/C/D holdout through production identities.
+
+    The smoke nonce is deliberately separate from the confirmatory schedule and binds the
+    authenticated spec, exact holdout bytes, and cell.  A caller-provided/self-digested smoke
+    authority is therefore never sufficient to select a different prompt or set of weights.
+    """
+
+    authenticated_promotion = _reauthenticate_compiler_promotion(
+        repo,
+        spec=spec,
+        authority=authority,
+        adapter_binding=adapter_binding,
+        promoted_authority=promoted_authority,
+        expected_root_public_key_sha256=expected_root_public_key_sha256,
+    )
+    if compiled_plan.experiment_spec_sha256 != spec.digest():
+        raise ValueError("compiled smoke plan and experiment spec differ")
+    if (
+        compiled_plan.decoding_sha256 != sha256_digest(spec.decoding.model_dump(mode="json"))
+        or compiled_plan.runtime_dependency_set_sha256
+        != spec.runtime_dependencies.dependency_set_sha256
+        or compiled_plan.promotion_authority_sha256 != authenticated_promotion.authentication_sha256
+        or execution_environment.experiment_spec_sha256 != spec.digest()
+        or (
+            execution_environment.u7_runtime_dependency_set_sha256
+            or execution_environment.runtime_dependency_set_sha256
+        )
+        != spec.runtime_dependencies.dependency_set_sha256
+        or execution_environment.promotion_authority_sha256
+        != authenticated_promotion.authentication_sha256
+        or execution_environment.adapter_binding_sha256
+        != sha256_digest(adapter_binding.model_dump(mode="json"))
+        or execution_environment.base_model.logical_id != spec.base_model_id
+        or execution_environment.backend_service.logical_id != spec.backend_id
+        or execution_environment.database_schema.logical_id != spec.database_schema_id
+        or execution_environment.prefill_usd_per_million_tokens
+        != spec.spend.prefill_usd_per_million_tokens
+        or execution_environment.sample_usd_per_million_tokens
+        != spec.spend.sample_usd_per_million_tokens
+        or execution_environment.pricing_authority_sha256 != spec.spend.pricing_authority_sha256
+        or execution_environment.local_tokenizer_authority_sha256
+        != sha256_digest(authenticated_promotion.authority.local_tokenizer_authority)
+        or compiled_plan.blockers != (U9_BLOCKER,)
+    ):
+        raise ValueError("compiled smoke closure differs from the frozen environment")
+    for payload, pin, label in (
+        (instance_inventory_payload, spec.population.instance_inventory, "instance inventory"),
+        (prompt_payload, spec.stages.apparatus_smoke_prompt_authority, "smoke prompt"),
+        (gold_payload, spec.stages.apparatus_smoke_gold_authority, "smoke gold"),
+    ):
+        if len(payload) != pin.size_bytes or sha256_bytes(payload) != pin.sha256:
+            raise ValueError(f"{label} differs from the frozen authority")
+    try:
+        inventory_document = json.loads(instance_inventory_payload)
+        inventory_rows = inventory_document["candidates"]
+        prompt = prompt_payload.decode("utf-8").rstrip("\r\n")
+        gold = json.loads(gold_payload)
+    except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise ValueError("smoke source authority is malformed") from exc
+    if not isinstance(inventory_rows, list) or not prompt or not isinstance(gold, dict):
+        raise ValueError("smoke source authority has the wrong type")
+    matches = [
+        row
+        for row in inventory_rows
+        if isinstance(row, dict)
+        and row.get("candidate_id") == spec.stages.apparatus_smoke_instance_id
+    ]
+    if len(matches) != 1:
+        raise ValueError("frozen smoke holdout is absent or duplicated")
+    inventory_row = matches[0]
+    entity_tuple = inventory_row.get("entity_tuple")
+    if (
+        inventory_row.get("construction_class") != "answerable_pair"
+        or inventory_row.get("disposition") != "not_selected"
+        or inventory_row.get("selected") is not False
+        or inventory_row.get("valid") is not True
+        or not isinstance(entity_tuple, list | tuple)
+        or len(entity_tuple) != 2
+        or any(not isinstance(value, str) or not value for value in entity_tuple)
+    ):
+        raise ValueError("smoke row is not the exact valid answerable holdout")
+    raw_prompt_row = {
+        "candidate_id": spec.stages.apparatus_smoke_instance_id,
+        "gold": gold,
+        "grader": "fields",
+        "is_refusal": False,
+        "params": {
+            "person_a": entity_tuple[0],
+            "person_b": entity_tuple[1],
+            "congress": "118",
+            "chamber": "house",
+        },
+        "prompt": prompt,
+        "refusal_reason": None,
+        "template_id": "lift.pairwise2_118house",
+    }
+    plan_cells = {cell.cell_id: cell for cell in compiled_plan.cells}
+    spec_cells = {cell.cell_id: cell for cell in spec.cells}
+    adapter_sha = sha256_digest(adapter_binding.model_dump(mode="json"))
+    envelopes: list[RequestEnvelopeIdentity] = []
+    for position, cell_id in enumerate(spec.stages.apparatus_smoke_cells):
+        plan_cell = plan_cells[cell_id]
+        spec_cell = spec_cells[cell_id]
+        candidate = cell_id in {"C", "D"}
+        expected_model = (
+            adapter_binding.immutable_weight_identity if candidate else spec.base_model_id
+        )
+        if (
+            plan_cell.model_identity != expected_model
+            or plan_cell.scaffold_enabled != spec_cell.scaffold_enabled
+            or plan_cell.harness_config_sha256 != spec_cell.harness_config_sha256
+            or plan_cell.tool_surface_sha256
+            != sha256_digest(spec_cell.tool_surface.model_dump(mode="json"))
+        ):
+            raise ValueError("smoke cell differs from exact compiled factorial cell")
+        nonce = sha256_digest(
+            {
+                "schema_version": "round6-apparatus-smoke-row-rng/v1",
+                "experiment_spec_sha256": spec.digest(),
+                "instance_id": spec.stages.apparatus_smoke_instance_id,
+                "cell_id": cell_id,
+                "prompt_sha256": sha256_bytes(prompt_payload),
+                "gold_sha256": sha256_bytes(gold_payload),
+            }
+        )
+        envelopes.append(
+            RequestEnvelopeIdentity(
+                schedule_position=position,
+                cell_id=cell_id,
+                population_kind="answerable",
+                instance_id=spec.stages.apparatus_smoke_instance_id,
+                repetition=0,
+                request_nonce_sha256=nonce,
+                provider_seed=int(nonce[:8], 16),
+                prompt_record_sha256=sha256_digest(raw_prompt_row),
+                prompt_sha256=sha256_digest(prompt),
+                params_sha256=sha256_digest(raw_prompt_row["params"]),
+                gold_sha256=sha256_digest(gold),
+                model_identity=plan_cell.model_identity,
+                adapter_binding_sha256=adapter_sha if candidate else None,
+                backend_identity=execution_environment.backend_service.logical_id,
+                service_version_sha256=(
+                    execution_environment.backend_service.immutable_identity_sha256
+                ),
+                execution_environment_sha256=execution_environment.closure_sha256,
+                harness_config_sha256=spec_cell.harness_config_sha256,
+                tool_surface_sha256=plan_cell.tool_surface_sha256,
+                tool_schema_sha256=spec_cell.tool_surface.tool_schema_sha256,
+                tool_implementation_sha256=spec_cell.tool_surface.tool_implementation_sha256,
+                tool_executor_sha256=spec_cell.tool_surface.tool_executor_sha256,
+                observation_encoding_sha256=(spec_cell.tool_surface.observation_encoding_sha256),
+                decoding_sha256=compiled_plan.decoding_sha256,
+                prefill_usd_per_million_tokens=(
+                    execution_environment.prefill_usd_per_million_tokens
+                ),
+                sample_usd_per_million_tokens=(execution_environment.sample_usd_per_million_tokens),
+                pricing_authority_sha256=execution_environment.pricing_authority_sha256,
+                local_tokenizer_authority_sha256=(
+                    execution_environment.local_tokenizer_authority_sha256
+                ),
+            )
+        )
+    if len({item.digest() for item in envelopes}) != 4:
+        raise ValueError("smoke request envelopes are not exactly unique")
     return tuple(envelopes)
 
 
@@ -2205,6 +2854,10 @@ def execution_request_identities(
             request_envelope_sha256=item.digest(),
             decoding_config_sha256=item.decoding_sha256,
             request_nonce_sha256=item.request_nonce_sha256,
+            provider_seed=item.provider_seed,
+            max_sampled_tokens=2048,
+            prefill_usd_per_million_tokens=Decimal(str(item.prefill_usd_per_million_tokens)),
+            sample_usd_per_million_tokens=Decimal(str(item.sample_usd_per_million_tokens)),
         )
         for item in envelopes
     )
@@ -2285,9 +2938,9 @@ class RowValidationReceipt(AuthorityModel):
     schema_version: Literal["round6-row-validation/u7r1"] = "round6-row-validation/u7r1"
     run_id: str
     spec_sha256: str
-    row_count: Literal[444]
+    row_count: Literal[381]
     answerable_row_count: Literal[360]
-    ambiguity_twin_row_count: Literal[84]
+    ambiguity_twin_row_count: Literal[21]
     first_row_timestamp: str
     complete: Literal[True] = True
     claim_eligible: Literal[False] = False
@@ -2309,6 +2962,9 @@ def compile_round6_plan(
     authority: AuthenticatedSpecAuthority,
     base_model_id: str,
     adapter_binding: AdapterBinding | None = None,
+    repo: Path | None = None,
+    promoted_authority: AuthenticatedPromotionAuthority | None = None,
+    expected_root_public_key_sha256: str | None = None,
 ) -> CompiledExecutionPlan:
     """Compile a deterministic, deliberately non-runnable U7 plan.
 
@@ -2330,14 +2986,36 @@ def compile_round6_plan(
         raise ValueError("experiment authority differs from the governing spec or schedule")
     if adapter_binding is not None and adapter_binding.base_model_id != base_model_id:
         raise ValueError("adapter substitution: candidate and control do not share the base model")
+    from .semantic_canary import (
+        canonical_semantic_canary_bytes,
+        require_semantic_canary_before_paid_smoke,
+    )
 
-    blockers = [
-        EXTERNAL_RUNTIME_ATTESTATION_BLOCKER,
-        INSTALLED_ENVIRONMENT_ATTESTATION_BLOCKER,
-        U9_BLOCKER,
-    ]
-    if adapter_binding is None:
-        blockers.append(U8_BLOCKER)
+    canary_pin = spec.stages.deterministic_semantic_canary_authority
+    canary_receipt = require_semantic_canary_before_paid_smoke(
+        canonical_semantic_canary_bytes(),
+        authority_path=canary_pin.path,
+        authority_sha256=canary_pin.sha256,
+        authority_size_bytes=canary_pin.size_bytes,
+        experiment_spec_sha256=spec_sha256,
+        runtime_dependency_set_sha256=spec.runtime_dependencies.dependency_set_sha256,
+    )
+    if promoted_authority is not None and adapter_binding is None:
+        raise ValueError("promotion cannot resolve U8 without an exact adapter binding")
+    authenticated_promotion = (
+        _reauthenticate_compiler_promotion(
+            repo,
+            spec=spec,
+            authority=authority,
+            adapter_binding=adapter_binding,
+            promoted_authority=promoted_authority,
+            expected_root_public_key_sha256=expected_root_public_key_sha256,
+        )
+        if promoted_authority is not None and adapter_binding is not None
+        else None
+    )
+
+    blockers = [U9_BLOCKER] if authenticated_promotion is not None else [U8_BLOCKER, U9_BLOCKER]
     candidate_identity = (
         adapter_binding.immutable_weight_identity
         if adapter_binding is not None
@@ -2363,6 +3041,12 @@ def compile_round6_plan(
         schedule_sha256=authority.schedule_sha256,
         schedule_entry_count=len(schedule),
         decoding_sha256=sha256_digest(spec.decoding.model_dump(mode="json")),
+        semantic_canary_receipt_sha256=canary_receipt.receipt_sha256,
+        promotion_authority_sha256=(
+            authenticated_promotion.authentication_sha256
+            if authenticated_promotion is not None
+            else None
+        ),
         cells=cells,  # type: ignore[arg-type]
         blockers=tuple(sorted(blockers)),
     )

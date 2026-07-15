@@ -284,13 +284,13 @@ def _signed_controller(
     monkeypatch.setattr(production_authority, "DEFAULT_BUNDLE_PATH", bundle_path)
     monkeypatch.setattr(production_authority, "DEFAULT_ROOT_KEY_PATH", key_path)
     monkeypatch.setattr(production_authority, "DEFAULT_REQUEST_PATH", request_path)
-    monkeypatch.setattr(
-        production_authority,
-        "PINNED_ROOT_PUBLIC_KEY_SHA256",
-        sha256_bytes(public_key),
-    )
     monkeypatch.setattr(production_authority, "_utc_now", lambda: NOW)
-    return AdmissionController.from_signed_authority(), request
+    return (
+        AdmissionController.from_signed_authority(
+            expected_root_public_key_sha256=sha256_bytes(public_key)
+        ),
+        request,
+    )
 
 
 def _start_files(

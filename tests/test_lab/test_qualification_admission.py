@@ -169,7 +169,13 @@ def _public_key_bytes(private: Ed25519PrivateKey) -> bytes:
     )
 
 
-def _trusted_production_setup(tmp_path, *, qualify=True, spec_schema="experiment-spec/v1"):
+def _trusted_production_setup(
+    tmp_path,
+    *,
+    qualify=True,
+    spec_schema="experiment-spec/v1",
+    component_identities=None,
+):
     """Build authority using the same typed evidence/signature path as production."""
     spec_payload = canonical_json_bytes({"schema_version": spec_schema})
     spec_path = tmp_path / "experiment-spec.json"
@@ -181,7 +187,7 @@ def _trusted_production_setup(tmp_path, *, qualify=True, spec_schema="experiment
         size_bytes=len(spec_payload),
     )
     registry = QualificationRegistry(tmp_path / "trusted-registry")
-    components = {
+    components = component_identities or {
         ComponentKind.BACKEND: ComponentIdentity(
             kind=ComponentKind.BACKEND, name="messages-api", version="sha256:backend"
         ),
@@ -208,16 +214,17 @@ def _trusted_production_setup(tmp_path, *, qualify=True, spec_schema="experiment
         "task_data_approval": _private_key("independent task-data reviewer"),
         "technical_approval": _private_key("independent technical reviewer"),
     }
-    verifier_trust = []
+    verifier_trust = {}
     for component in components.values():
         for dimension in registry.policy_for(component).required_evidence:
-            verifier_trust.append(
-                VerifierTrust(
-                    component_kind=component.kind,
-                    dimension=dimension,
-                    implementation_sha256=verifier_ref.sha256,
-                )
+            item = VerifierTrust(
+                component_kind=component.kind,
+                dimension=dimension,
+                implementation_sha256=verifier_ref.sha256,
             )
+            verifier_trust[
+                (item.component_kind.value, item.dimension, item.implementation_sha256)
+            ] = item
     reviewer_trust = [
         ReviewerTrust(
             approval_kind=kind,
@@ -229,7 +236,7 @@ def _trusted_production_setup(tmp_path, *, qualify=True, spec_schema="experiment
     trust_policy = QualificationTrustPolicy(
         verifiers=tuple(
             sorted(
-                verifier_trust,
+                verifier_trust.values(),
                 key=lambda item: (
                     item.component_kind.value,
                     item.dimension,
@@ -248,13 +255,15 @@ def _trusted_production_setup(tmp_path, *, qualify=True, spec_schema="experiment
 
     records = {}
     events = {}
-    publication_order = (
-        components[ComponentKind.BACKEND],
-        components[ComponentKind.HARNESS_CONFIG],
-        components[ComponentKind.MODEL],
-        components[ComponentKind.SUBMISSION_SCHEMA],
-        components[ComponentKind.TASK],
-        components[ComponentKind.TOOL_SURFACE],
+    publication_order = tuple(
+        sorted(
+            components.values(),
+            key=lambda component: (
+                component.kind.value,
+                component.name,
+                component.version,
+            ),
+        )
     )
     for component in publication_order:
         policy = registry.policy_for(component)
@@ -500,13 +509,10 @@ def _signed_production_setup(tmp_path, monkeypatch, *, qualify=True):
     monkeypatch.setattr(production_authority, "DEFAULT_BUNDLE_PATH", bundle_path)
     monkeypatch.setattr(production_authority, "DEFAULT_ROOT_KEY_PATH", key_path)
     monkeypatch.setattr(production_authority, "DEFAULT_REQUEST_PATH", request_path)
-    monkeypatch.setattr(
-        production_authority,
-        "PINNED_ROOT_PUBLIC_KEY_SHA256",
-        sha256_bytes(_public_key_bytes(root_private)),
-    )
     monkeypatch.setattr(production_authority, "_utc_now", lambda: NOW)
-    controller = AdmissionController.from_signed_authority()
+    controller = AdmissionController.from_signed_authority(
+        expected_root_public_key_sha256=sha256_bytes(_public_key_bytes(root_private))
+    )
     return controller, request, components, records, events, bundle_path
 
 
@@ -541,6 +547,8 @@ def test_signed_controller_authority_fields_cannot_be_retargeted(tmp_path, monke
         controller.repository_root = tmp_path / "attacker-repository"
     with pytest.raises(AttributeError, match="immutable"):
         controller.clock = lambda: EVIDENCE_AT
+    with pytest.raises(AttributeError, match="immutable"):
+        controller.expected_root_public_key_sha256 = "f" * 64
 
     assert (
         enforce_admission(
@@ -623,6 +631,15 @@ def test_production_admission_exclusively_reserves_signed_output_namespace(tmp_p
     )
     with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
         second.authorize(request)
+
+
+def test_signed_controller_rejects_a_caller_substituted_root_identity(tmp_path, monkeypatch):
+    controller, _request, *_rest = _signed_production_setup(tmp_path, monkeypatch)
+
+    with pytest.raises(RuntimeError, match="externally supplied expected digest"):
+        AdmissionController.from_signed_authority(expected_root_public_key_sha256="f" * 64)
+
+    assert controller.expected_root_public_key_sha256 != "f" * 64
 
 
 def test_production_admission_rejects_preexisting_output_namespace(tmp_path):
@@ -772,13 +789,17 @@ def test_signed_authority_rejects_forgery_expiry_and_worktree_drift(tmp_path, mo
     original = bundle_path.read_bytes()
     bundle_path.write_bytes(original.replace(b"experiment-spec", b"experiment_spac", 1))
     with pytest.raises(RuntimeError, match="signature|verification"):
-        AdmissionController.from_signed_authority()
+        AdmissionController.from_signed_authority(
+            expected_root_public_key_sha256=controller.expected_root_public_key_sha256
+        )
     bundle_path.write_bytes(original)
     from lab.qualification import production_authority
 
     monkeypatch.setattr(production_authority, "_utc_now", lambda: "2099-01-01T00:00:00Z")
     with pytest.raises(RuntimeError, match="not currently valid"):
-        AdmissionController.from_signed_authority()
+        AdmissionController.from_signed_authority(
+            expected_root_public_key_sha256=controller.expected_root_public_key_sha256
+        )
 
 
 def test_direct_or_testing_controller_cannot_mint_enforceable_production_authority(tmp_path):
@@ -902,7 +923,9 @@ def test_signed_bundle_rollover_changes_provenance_and_invalidates_old_decision(
     )
     bundle_path.write_bytes(canonical_json_bytes(rolled))
 
-    replacement = AdmissionController.from_signed_authority()
+    replacement = AdmissionController.from_signed_authority(
+        expected_root_public_key_sha256=controller.expected_root_public_key_sha256
+    )
     with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
         replacement.authorize(request)
     with pytest.raises(AdmissionDeniedError, match="authority moved|revalidation"):

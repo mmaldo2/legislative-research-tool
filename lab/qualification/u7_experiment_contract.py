@@ -42,9 +42,7 @@ U6_BLOCKERS = (
 )
 U7_BLOCKERS = (
     "external_adapter_lineage_completeness_unverified",
-    "external_runtime_attestation_unverified",
     "independent_reviewer_approvals_missing",
-    "installed_environment_lock_match_unverified",
 )
 U7_SUCCESSOR_SEQUENCE = (
     "complete_u8",
@@ -111,31 +109,49 @@ U7_DEPENDENCY_PATHS = tuple(
             "pyproject.toml",
             "uv.lock",
             "lab/ablation.py",
+            "lab/experiments/requirements-tinker.txt",
             "lab/harness_frame.py",
             "lab/harness_mechanisms.py",
             "lab/manifest.py",
+            "lab/openmodel_driver.py",
             "lab/qualification/admission.py",
+            "lab/qualification/build_round6_u7r2_spec.py",
             "lab/qualification/build_u7_experiment_contract.py",
+            "lab/qualification/build_u7_experiment_profile.py",
             "lab/qualification/canonical.py",
             "lab/qualification/claim_reporting.py",
+            "lab/qualification/coverage.py",
             "lab/qualification/experiment_spec.py",
             "lab/qualification/models.py",
+            "lab/qualification/replay.py",
             "lab/qualification/reporting.py",
             "lab/qualification/round6_analysis.py",
             "lab/qualification/round6_execution.py",
+            "lab/qualification/round6_executor.py",
+            "lab/qualification/round6_production_driver.py",
+            "lab/qualification/round6_row_verification.py",
+            "lab/qualification/semantic_canary.py",
             "lab/qualification/side_effect_inventory.py",
             "lab/qualification/store.py",
             "lab/qualification/u7_experiment_contract.py",
             "lab/qualification/verify_u7_experiment_contract.py",
             "tests/test_lab/test_ablation.py",
+            "tests/test_lab/test_build_round6_u7r2_spec.py",
             "tests/test_lab/test_claim_reporting.py",
             "tests/test_lab/test_harness_frame.py",
             "tests/test_lab/test_manifest.py",
+            "tests/test_lab/test_openmodel_driver.py",
             "tests/test_lab/test_qualification_admission.py",
+            "tests/test_lab/test_qualification_coverage.py",
             "tests/test_lab/test_qualification_experiment_spec.py",
+            "tests/test_lab/test_qualification_replay.py",
             "tests/test_lab/test_qualification_reporting.py",
             "tests/test_lab/test_qualification_round6_analysis.py",
             "tests/test_lab/test_qualification_round6_execution.py",
+            "tests/test_lab/test_round6_reservation_contract.py",
+            "tests/test_lab/test_round6_row_verification.py",
+            "tests/test_lab/test_qualification_semantic_canary.py",
+            "tests/test_lab/test_round6_production_driver.py",
             "tests/test_lab/test_qualification_side_effect_inventory.py",
             "tests/test_lab/test_qualification_u7_contract.py",
             "tests/test_lab/test_round6_legacy_runner_gate.py",
@@ -198,6 +214,27 @@ def verify_ancestor(repo: Path, older: str, newer: str) -> None:
         raise U7ContractError(
             f"commit ordering failed: {older} is not an ancestor of {newer}"
         ) from exc
+
+
+def _resolve_exact_commit(repo: Path, commit: str) -> None:
+    try:
+        resolved = subprocess.run(
+            ["git", "rev-parse", "--verify", f"{commit}^{{commit}}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise U7ContractError(f"cannot resolve exact U7 commit {commit}") from exc
+    if resolved != commit:
+        raise U7ContractError(f"U7 commit {commit} did not resolve to its exact identity")
+
+
+def _verify_strict_ancestor(repo: Path, older: str, newer: str) -> None:
+    if older == newer:
+        raise U7ContractError("U7 governance boundaries require distinct, strictly ordered commits")
+    verify_ancestor(repo, older, newer)
 
 
 class U6PredecessorDescriptor(AuthorityModel):
@@ -621,9 +658,8 @@ def _authenticate_nested_evidence(
         bundle_payload = parent_objects[bundle_ref["sha256"]]
     except KeyError as exc:
         raise U7ContractError(f"historical {prefix.upper()} evidence is missing") from exc
-    if (
-        root_payload != git_show(repo, evidence_commit_sha, root_path)
-        or bundle_payload != git_show(repo, evidence_commit_sha, bundle_path)
+    if root_payload != git_show(repo, evidence_commit_sha, root_path) or bundle_payload != git_show(
+        repo, evidence_commit_sha, bundle_path
     ):
         raise U7ContractError(
             f"historical {prefix.upper()} evidence differs from its adopted commit"
@@ -705,9 +741,7 @@ def _u3_population_from_chain(
         key=lambda item: item[0],
     )
     heldout = sorted(candidate_id for _, candidate_id in heldout_candidates[:23])
-    prompt_ids = sorted(
-        item.get("candidate_id") for item in prompts if isinstance(item, dict)
-    )
+    prompt_ids = sorted(item.get("candidate_id") for item in prompts if isinstance(item, dict))
     if (
         len(prompts) != 37
         or prompt_ids != sorted((*answerable, *ambiguity))
@@ -759,9 +793,7 @@ def verify_historical_u6_lineage(
 
     repo = repo.resolve()
     predecessor = verify_historical_u6_predecessor(repo)
-    u6_objects = _historical_u6_objects(
-        git_show(repo, U6_EVIDENCE_COMMIT_SHA, U6_BUNDLE_PATH)
-    )
+    u6_objects = _historical_u6_objects(git_show(repo, U6_EVIDENCE_COMMIT_SHA, U6_BUNDLE_PATH))
     u6_manifest = _canonical_historical_document(
         u6_objects[U6_MANIFEST_SHA256], "U6 evidence manifest"
     )
@@ -834,10 +866,8 @@ def require_u3_population_lineage(spec, authority: U3PopulationAuthority) -> Non
         )
         or population.answerable_instance_ids != authority.answerable_instance_ids
         or population.ambiguity_twin_instance_ids != authority.ambiguity_twin_instance_ids
-        or population.answerable_holdout_instance_ids
-        != authority.answerable_holdout_instance_ids
-        or spec.stages.apparatus_smoke_instance_id
-        not in authority.answerable_holdout_instance_ids
+        or population.answerable_holdout_instance_ids != authority.answerable_holdout_instance_ids
+        or spec.stages.apparatus_smoke_instance_id not in authority.answerable_holdout_instance_ids
     ):
         raise U7ContractError("Round-6 spec differs from authenticated U3r1 population lineage")
 
@@ -902,20 +932,62 @@ def verify_u7_commit_order(
     spec_commit_sha: str,
     prereg_commit_sha: str,
     profile_commit_sha: str,
-    evidence_commit_sha: str = "HEAD",
+    evidence_commit_sha: str,
 ) -> None:
-    for value in (
+    verify_u7_precommit_order(
+        repo,
         implementation_commit_sha,
         spec_commit_sha,
         prereg_commit_sha,
         profile_commit_sha,
-    ):
+    )
+    _commit(evidence_commit_sha, "U7 commit")
+    _resolve_exact_commit(repo, evidence_commit_sha)
+    _verify_strict_ancestor(repo, profile_commit_sha, evidence_commit_sha)
+
+
+def verify_u7_precommit_order(
+    repo: Path,
+    implementation_commit_sha: str,
+    spec_commit_sha: str,
+    prereg_commit_sha: str,
+    profile_commit_sha: str,
+) -> None:
+    """Validate every frozen boundary available before evidence bytes are committed."""
+
+    commits = (
+        U6_EVIDENCE_COMMIT_SHA,
+        implementation_commit_sha,
+        spec_commit_sha,
+        prereg_commit_sha,
+        profile_commit_sha,
+    )
+    for value in commits:
         _commit(value, "U7 commit")
-    verify_ancestor(repo, U6_EVIDENCE_COMMIT_SHA, implementation_commit_sha)
-    verify_ancestor(repo, implementation_commit_sha, spec_commit_sha)
+        _resolve_exact_commit(repo, value)
+    _verify_strict_ancestor(repo, U6_EVIDENCE_COMMIT_SHA, implementation_commit_sha)
+    _verify_strict_ancestor(repo, implementation_commit_sha, spec_commit_sha)
+    # Spec and preregistration are intentionally allowed to share the same freeze commit.
     verify_ancestor(repo, spec_commit_sha, prereg_commit_sha)
-    verify_ancestor(repo, prereg_commit_sha, profile_commit_sha)
-    verify_ancestor(repo, profile_commit_sha, evidence_commit_sha)
+    _verify_strict_ancestor(repo, prereg_commit_sha, profile_commit_sha)
+
+
+def require_u7_compiled_plan_authority(compiled_plan) -> None:
+    """Reject a compiled artifact that relaxes the frozen U7 fail-closed state."""
+
+    if (
+        tuple(compiled_plan.blockers) != tuple(sorted(U7_BLOCKERS))
+        or compiled_plan.runnable
+        or compiled_plan.claim_eligible
+    ):
+        raise U7ContractError("U7 compiled plan authority differs from the frozen contract")
+
+
+def require_u7_profile_spec_identity(profile: U7ExperimentProfile, spec_bytes: bytes) -> None:
+    """Reject a profile whose byte identity no longer names the supplied spec."""
+
+    if profile.spec_file_sha256 != sha256_bytes(spec_bytes):
+        raise U7ContractError("U7 profile spec identity differs from the frozen spec bytes")
 
 
 def _stored_document(store: LocalAuthorityStore, model: AuthorityModel) -> ArtifactRef:
@@ -940,6 +1012,8 @@ def build_u7_mutation_report(
         raise U7ContractError(f"U7 mutation survived: {label}")
 
     outcomes = []
+    require_u7_compiled_plan_authority(compiled_plan)
+    require_u7_profile_spec_identity(profile, spec_bytes)
     outcomes.append(
         schema_reject(
             U7ExperimentProfile,
@@ -947,14 +1021,19 @@ def build_u7_mutation_report(
             "claim_eligibility_flip",
         )
     )
-    if tuple(getattr(compiled_plan, "blockers")) == tuple(sorted(U7_BLOCKERS)):
+    mutated_compiled_plan = compiled_plan.model_copy(
+        update={"blockers": tuple(sorted(U7_BLOCKERS))[1:]}
+    )
+    try:
+        require_u7_compiled_plan_authority(mutated_compiled_plan)
+    except U7ContractError:
         outcomes.append(
             U7MutationOutcome(
                 name="compiled_plan_blocker_deletion", rejection_mode="cross_artifact"
             )
         )
     else:
-        raise U7ContractError("U7 compiled plan does not begin with the exact blockers")
+        raise U7ContractError("U7 mutation survived: compiled_plan_blocker_deletion")
     outcomes.append(
         schema_reject(
             U7DependencyInventory,
@@ -979,14 +1058,17 @@ def build_u7_mutation_report(
             "predecessor_root_substitution",
         )
     )
-    if profile.spec_file_sha256 == sha256_bytes(spec_bytes):
+    mutated_profile = profile.model_copy(update={"spec_file_sha256": "0" * 64})
+    try:
+        require_u7_profile_spec_identity(mutated_profile, spec_bytes)
+    except U7ContractError:
         outcomes.append(
             U7MutationOutcome(
                 name="profile_spec_identity_substitution", rejection_mode="cross_artifact"
             )
         )
     else:
-        raise U7ContractError("U7 profile spec identity is already substituted")
+        raise U7ContractError("U7 mutation survived: profile_spec_identity_substitution")
     outcomes.append(
         schema_reject(
             U7ExperimentProfile,
@@ -1029,7 +1111,7 @@ def build_u7_evidence(
     spec_commit_sha: str,
     profile_path: str,
     profile_commit_sha: str,
-    evidence_commit_sha: str = "HEAD",
+    evidence_commit_sha: str | None,
 ) -> BuiltU7Evidence:
     repo = repo.resolve()
     predecessor, u3_population = verify_historical_u6_lineage(repo)
@@ -1057,14 +1139,23 @@ def build_u7_evidence(
     profile = U7ExperimentProfile.model_validate_json(profile_bytes)
     if profile_bytes != canonical_document_bytes(profile):
         raise U7ContractError("U7 experiment profile is not canonical")
-    verify_u7_commit_order(
-        repo,
-        implementation_commit_sha,
-        spec_commit_sha,
-        profile.prereg_commit_sha,
-        profile_commit_sha,
-        evidence_commit_sha,
-    )
+    if evidence_commit_sha is None:
+        verify_u7_precommit_order(
+            repo,
+            implementation_commit_sha,
+            spec_commit_sha,
+            profile.prereg_commit_sha,
+            profile_commit_sha,
+        )
+    else:
+        verify_u7_commit_order(
+            repo,
+            implementation_commit_sha,
+            spec_commit_sha,
+            profile.prereg_commit_sha,
+            profile_commit_sha,
+            evidence_commit_sha,
+        )
     authenticated_spec, authenticated_spec_bytes, schedule_bytes, authority = (
         authenticate_experiment_authority(
             repo,
@@ -1190,8 +1281,11 @@ __all__ = [
     "build_u7_dependency_inventory",
     "build_u7_evidence",
     "require_u3_population_lineage",
+    "require_u7_compiled_plan_authority",
+    "require_u7_profile_spec_identity",
     "verify_historical_u6_lineage",
     "verify_historical_u6_predecessor",
     "verify_u7_commit_order",
+    "verify_u7_precommit_order",
     "verify_u7_dependencies",
 ]
