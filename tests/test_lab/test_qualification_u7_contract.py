@@ -87,6 +87,26 @@ def test_u7_dependency_inventory_names_existing_repository_files():
     assert missing == ()
 
 
+def test_portable_u7_delta_is_never_text_normalized():
+    repo = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "check-attr",
+            "text",
+            "--",
+            "lab/qualification/portable/phase1_pairwise2_u7r2_delta.zip",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.strip().endswith("text: unset")
+
+
 def test_u7_dependency_inventory_rejects_production_driver_omission():
     files = tuple(
         NamedArtifactRef(name=path, artifact=_fake_ref(f"{index + 1:064x}"))
