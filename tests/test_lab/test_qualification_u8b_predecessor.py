@@ -10,11 +10,15 @@ import pytest
 from pydantic import ValidationError
 
 from lab.qualification.canonical import canonical_json_bytes, sha256_digest
-from lab.qualification.external_lineage_availability import EXPECTED_MISSING_ARTIFACT_CODES
+from lab.qualification.external_lineage_availability import (
+    EXPECTED_MISSING_ARTIFACT_CODES,
+    RepositoryLineageEvidenceError,
+)
 from lab.qualification.u8b_predecessor import (
     U8BPredecessorBlockerRecord,
     _reject_secrets,
     build_u8b_predecessor_record,
+    inventory_reachable_candidate_history,
 )
 
 
@@ -42,6 +46,39 @@ def _validate_json_payload(payload: dict[str, object]) -> U8BPredecessorBlockerR
     return U8BPredecessorBlockerRecord.model_validate_json(
         json.dumps(_payload_with_digest(payload), sort_keys=True)
     )
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _candidate_history_repo(tmp_path: Path) -> tuple[Path, Path]:
+    repo = tmp_path / "history-repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "u8b@example.invalid")
+    _git(repo, "config", "user.name", "U8B Test")
+    candidate_path = repo / "unexpected" / "round6-candidate.json"
+    candidate_path.parent.mkdir()
+    candidate_path.write_text(
+        json.dumps(
+            {
+                "candidate_id": "round6-candidate",
+                "immutable_weight_sha256": "a" * 64,
+                "provider_sampler_path": "tinker://run/sampler_weights/candidate",
+            }
+        ),
+        encoding="utf-8",
+    )
+    _git(repo, "add", "unexpected/round6-candidate.json")
+    _git(repo, "commit", "-m", "add unexpected candidate")
+    return repo, candidate_path
 
 
 def test_record_selects_stopping_decision_a_and_preserves_all_authority_blocks(
@@ -132,6 +169,27 @@ def test_committed_blocker_is_canonical_and_rebuilds_from_its_bound_commit() -> 
         allow_ancestor_commit=True,
     )
     assert canonical_json_bytes(rebuilt) == payload
+
+
+def test_unexpected_path_candidate_fires(tmp_path: Path) -> None:
+    repo, _ = _candidate_history_repo(tmp_path)
+    with pytest.raises(RepositoryLineageEvidenceError, match="candidate-like Round-6"):
+        inventory_reachable_candidate_history(
+            repo=repo,
+            implementation_commit_sha=_git(repo, "rev-parse", "HEAD"),
+        )
+
+
+def test_deleted_historical_candidate_still_fires(tmp_path: Path) -> None:
+    repo, candidate_path = _candidate_history_repo(tmp_path)
+    candidate_path.unlink()
+    _git(repo, "add", "unexpected/round6-candidate.json")
+    _git(repo, "commit", "-m", "delete unexpected candidate")
+    with pytest.raises(RepositoryLineageEvidenceError, match="candidate-like Round-6"):
+        inventory_reachable_candidate_history(
+            repo=repo,
+            implementation_commit_sha=_git(repo, "rev-parse", "HEAD"),
+        )
 
 
 def test_deleting_one_matrix_row_fires_even_after_rehash(

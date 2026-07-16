@@ -11,6 +11,7 @@ import argparse
 import importlib.metadata
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Literal
 
@@ -26,6 +27,7 @@ from .external_lineage_availability import (
     EXPECTED_MISSING_ARTIFACT_CODES,
     ExternalLineageAvailabilityAssessment,
     MissingArtifactCode,
+    RepositoryLineageEvidenceError,
     assess_u8_external_lineage_availability,
     validate_repository_relative_path,
 )
@@ -160,6 +162,23 @@ _UNDOCUMENTED_REQUIRED_SURFACES = (
     "provider-authenticated immutable weight digest",
     "provider-signed service and lineage binding package",
     "explicit endpoint no-fallback attestation",
+)
+
+_HISTORY_SEARCH_PATTERN = (
+    "tinker://|round6_candidate_adapter|immutable_weight_sha256|"
+    "provider_sampler_path|candidate_id"
+)
+_HISTORY_DATA_SUFFIXES = frozenset(
+    {".json", ".jsonl", ".yaml", ".yml", ".md", ".txt", ".log"}
+)
+_ROUND6_MARKER = re.compile(
+    r"(?:round[-_ ]?6|round6_candidate_adapter|\br6[-_/a-z0-9]*)",
+    re.IGNORECASE,
+)
+_TINKER_URI = re.compile(r"tinker://[^\s\"']+", re.IGNORECASE)
+_IDENTITY_VALUE = re.compile(
+    r"(?:candidate_id|adapter_id)[\"']?\s*[:=]\s*[\"']([^\"']+)",
+    re.IGNORECASE,
 )
 
 ProviderCapabilityCode = Literal[
@@ -387,6 +406,33 @@ class U8BProviderContractAssessment(AuthorityModel):
         return self
 
 
+class ReachableHistoryInventory(AuthorityModel):
+    schema_version: Literal["u8b-reachable-history-inventory/v1"] = (
+        "u8b-reachable-history-inventory/v1"
+    )
+    scope: Literal["all_ancestors_of_implementation_commit"] = (
+        "all_ancestors_of_implementation_commit"
+    )
+    search_pattern: Literal[
+        "tinker://|round6_candidate_adapter|immutable_weight_sha256|"
+        "provider_sampler_path|candidate_id"
+    ] = _HISTORY_SEARCH_PATTERN
+    examined_blob_count: int = Field(gt=0)
+    examined_blob_manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    candidate_like_hits: tuple[str, ...] = ()
+    exact_fresh_candidate_found: Literal[False] = False
+    inventory_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _fail_closed_inventory(self) -> ReachableHistoryInventory:
+        if self.candidate_like_hits:
+            raise ValueError("reachable history inventory contains candidate-like evidence")
+        payload = self.model_dump(mode="json", exclude={"inventory_sha256"})
+        if self.inventory_sha256 != sha256_digest(payload):
+            raise ValueError("reachable history inventory digest differs")
+        return self
+
+
 class U8BPredecessorBlockerRecord(AuthorityModel):
     schema_version: Literal["u8b-predecessor-blocker/v1"] = "u8b-predecessor-blocker/v1"
     phase: Literal["U8B-phase-1"] = "U8B-phase-1"
@@ -395,6 +441,7 @@ class U8BPredecessorBlockerRecord(AuthorityModel):
     repository_assessment: ExternalLineageAvailabilityAssessment
     installed_sdk_observation: InstalledSDKObservation
     provider_capability_observations: tuple[ProviderCapabilityObservation, ...]
+    reachable_history_inventory: ReachableHistoryInventory
     evidence_matrix: tuple[U8BEvidenceMatrixRow, ...]
     predecessor: U8BCandidateCreationPredecessor
     provider_contract: U8BProviderContractAssessment
@@ -473,6 +520,107 @@ def inspect_installed_tinker_sdk() -> InstalledSDKObservation:
     return InstalledSDKObservation(**values, observation_sha256=sha256_digest(values))
 
 
+def _git_optional(repo: Path, *args: str) -> bytes | None:
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+    except subprocess.CalledProcessError:
+        return None
+    except OSError as exc:
+        raise RepositoryLineageEvidenceError(
+            f"unable to inventory reachable history: git {' '.join(args)}"
+        ) from exc
+
+
+def inventory_reachable_candidate_history(
+    *, repo: Path, implementation_commit_sha: str
+) -> ReachableHistoryInventory:
+    """Fail on concrete Round-6 candidate evidence anywhere in reachable text history."""
+
+    repo = repo.resolve()
+    log_payload = _git_optional(
+        repo,
+        "log",
+        implementation_commit_sha,
+        "--no-renames",
+        "-G",
+        _HISTORY_SEARCH_PATTERN,
+        "--format=@@%H",
+        "--name-only",
+    )
+    if log_payload is None:
+        raise RepositoryLineageEvidenceError("unable to enumerate candidate-like history")
+
+    commit: str | None = None
+    changed_pairs: set[tuple[str, str]] = set()
+    for raw_line in log_payload.decode("utf-8").splitlines():
+        line = raw_line.strip()
+        if line.startswith("@@"):
+            commit = line[2:]
+        elif line and commit is not None and Path(line).suffix.lower() in _HISTORY_DATA_SUFFIXES:
+            changed_pairs.add((commit, line))
+
+    examined: set[str] = set()
+    hits: set[str] = set()
+    for changed_commit, path in sorted(changed_pairs):
+        parents_payload = _git_optional(repo, "rev-list", "--parents", "-n", "1", changed_commit)
+        if parents_payload is None:
+            raise RepositoryLineageEvidenceError("unable to enumerate history parents")
+        revisions = parents_payload.decode("ascii").strip().split()
+        for revision in revisions:
+            blob = _git_optional(repo, "show", f"{revision}:{path}")
+            if blob is None:
+                continue
+            try:
+                content = blob.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            blob_sha256 = sha256_bytes(blob)
+            token = f"{revision}:{path}:{blob_sha256}"
+            examined.add(token)
+            tinker_uris = _TINKER_URI.findall(content)
+            identity_values = _IDENTITY_VALUE.findall(content)
+            round6_identity = any(
+                _ROUND6_MARKER.search(value) is not None
+                for value in (*tinker_uris, *identity_values)
+            )
+            round6_path = _ROUND6_MARKER.search(path) is not None
+            complete_identity_fields = all(
+                marker in content
+                for marker in (
+                    "candidate_id",
+                    "immutable_weight_sha256",
+                    "provider_sampler_path",
+                )
+            )
+            if round6_identity or (round6_path and (tinker_uris or complete_identity_fields)):
+                hits.add(token)
+
+    if hits:
+        raise RepositoryLineageEvidenceError(
+            "candidate-like Round-6 evidence exists in reachable history: "
+            + ", ".join(sorted(hits))
+        )
+    if not examined:
+        raise RepositoryLineageEvidenceError(
+            "reachable history inventory examined no candidate-relevant text blobs"
+        )
+    values = {
+        "schema_version": "u8b-reachable-history-inventory/v1",
+        "scope": "all_ancestors_of_implementation_commit",
+        "search_pattern": _HISTORY_SEARCH_PATTERN,
+        "examined_blob_count": len(examined),
+        "examined_blob_manifest_sha256": sha256_digest(tuple(sorted(examined))),
+        "candidate_like_hits": (),
+        "exact_fresh_candidate_found": False,
+    }
+    return ReachableHistoryInventory(**values, inventory_sha256=sha256_digest(values))
+
+
 def build_u8b_predecessor_record(
     *,
     repo: Path,
@@ -487,6 +635,10 @@ def build_u8b_predecessor_record(
         repo=repo,
         verifier_implementation_commit_sha=implementation_commit_sha,
         allow_ancestor_commit=allow_ancestor_commit,
+    )
+    history_inventory = inventory_reachable_candidate_history(
+        repo=repo,
+        implementation_commit_sha=implementation_commit_sha,
     )
     sdk = inspect_installed_tinker_sdk()
     capabilities = tuple(
@@ -518,6 +670,7 @@ def build_u8b_predecessor_record(
         "repository_assessment": repository_assessment,
         "installed_sdk_observation": sdk,
         "provider_capability_observations": capabilities,
+        "reachable_history_inventory": history_inventory,
         "evidence_matrix": matrix,
         "predecessor": U8BCandidateCreationPredecessor(),
         "provider_contract": U8BProviderContractAssessment(),
@@ -562,10 +715,12 @@ __all__ = [
     "InstalledSDKFile",
     "InstalledSDKObservation",
     "ProviderCapabilityObservation",
+    "ReachableHistoryInventory",
     "U8BCandidateCreationPredecessor",
     "U8BEvidenceMatrixRow",
     "U8BPredecessorBlockerRecord",
     "U8BProviderContractAssessment",
     "build_u8b_predecessor_record",
     "inspect_installed_tinker_sdk",
+    "inventory_reachable_candidate_history",
 ]
