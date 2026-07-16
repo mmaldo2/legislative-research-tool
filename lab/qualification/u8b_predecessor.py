@@ -177,6 +177,11 @@ _IDENTITY_VALUE = re.compile(
     r"(?:candidate_id|adapter_id)[\"']?\s*[:=]\s*[\"']([^\"']+)",
     re.IGNORECASE,
 )
+_NON_AUTHORITY_VERIFIER_PATHS = frozenset(
+    {
+        "lab/qualification/u8b_predecessor.py",
+    }
+)
 
 ProviderCapabilityCode = Literal[
     "checkpoint_path_and_metadata_surface",
@@ -597,8 +602,8 @@ def inventory_reachable_candidate_history(
             candidate_like = round6_identity or (
                 round6_path and (tinker_uris or complete_identity_fields)
             )
-            is_non_authority_source = path.startswith("tests/") or (
-                path.startswith("lab/qualification/") and path.endswith(".py")
+            is_non_authority_source = (
+                path.startswith("tests/") or path in _NON_AUTHORITY_VERIFIER_PATHS
             )
             if candidate_like and not is_non_authority_source:
                 hits.add(token)
