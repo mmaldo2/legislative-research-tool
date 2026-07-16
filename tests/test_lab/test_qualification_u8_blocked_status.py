@@ -72,7 +72,7 @@ def test_two_builds_and_verification_are_byte_identical(status: U8BlockedStatus)
 
 
 def test_rehashed_claim_or_completion_relabel_is_rejected(status: U8BlockedStatus) -> None:
-    payload = status.model_dump(mode="json")
+    payload = status.model_dump(mode="python")
     payload["verdicts"]["claim_eligible"] = True
     payload["verdicts"]["u8_complete"] = True
     payload["status"] = "complete"
@@ -84,7 +84,7 @@ def test_rehashed_claim_or_completion_relabel_is_rejected(status: U8BlockedStatu
 
 
 def test_missing_or_reordered_blocker_is_rejected(status: U8BlockedStatus) -> None:
-    payload = status.model_dump(mode="json")
+    payload = status.model_dump(mode="python")
     payload["blockers"] = tuple(reversed(payload["blockers"][:-1]))
     payload["status_sha256"] = sha256_digest(
         {key: value for key, value in payload.items() if key != "status_sha256"}
@@ -92,7 +92,7 @@ def test_missing_or_reordered_blocker_is_rejected(status: U8BlockedStatus) -> No
     with pytest.raises(ValidationError, match="blocker population"):
         U8BlockedStatus.model_validate(payload)
 
-    payload = status.model_dump(mode="json")
+    payload = status.model_dump(mode="python")
     payload["external_lineage_missing_artifact_codes"] = tuple(
         payload["external_lineage_missing_artifact_codes"][:-1]
     )
