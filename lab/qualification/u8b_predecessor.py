@@ -103,6 +103,42 @@ _SDK_PATHS = (
     "tinker/types/weights_info_response.py",
 )
 
+_AUDITED_SDK_VERSION = "0.22.7"
+_AUDITED_SDK_FILES: dict[str, tuple[str, int]] = {
+    "tinker/lib/public_interfaces/rest_client.py": (
+        "c3ecb3d665cad7c0c8c667eb74f5a0ba6712840b68ec753b27d70ed47aad3d7c",
+        39870,
+    ),
+    "tinker/lib/public_interfaces/service_client.py": (
+        "d67e8d9154e23935d58c8a555343a56993e4e90001452336fc246f6f4de6d6ab",
+        20514,
+    ),
+    "tinker/types/_pydantic_types/save_weights_for_sampler_response.py": (
+        "cff8bb2e127e136caaff91a47bb560f44f8eeb636a2b2d882639b3a3468f7163",
+        668,
+    ),
+    "tinker/types/checkpoint.py": (
+        "2ff969ce3bdede63ae84b712327050c8dc9e5c618f2c02bc9964dc0a1ee54d50",
+        1909,
+    ),
+    "tinker/types/checkpoint_archive_url_response.py": (
+        "cd92095c0733807a201f00fe25087c18618c483f196cfa3129b682adf1ed8433",
+        310,
+    ),
+    "tinker/types/save_weights_response.py": (
+        "d90cc5ef56d24b8aff20d916fcfedd3ca350102f3f668729c7260ce0bdd4baf5",
+        301,
+    ),
+    "tinker/types/training_run.py": (
+        "ffa42e84e9b745f3314c8c5b60a9c78c059183a4d61021918947e8d83a1d978e",
+        1075,
+    ),
+    "tinker/types/weights_info_response.py": (
+        "bd911cf01fc5be3fc323fb1e2a165d9e00da909da6ec3898b6f708c57e451c84",
+        353,
+    ),
+}
+
 _CANDIDATE_CREATION_CAPTURE_REQUIREMENTS = (
     "canonical corrected-corpus manifest with file hashes and row counts",
     "canonical training configuration, dependency lock, and runtime identity",
@@ -224,8 +260,15 @@ class InstalledSDKObservation(AuthorityModel):
 
     @model_validator(mode="after")
     def _exact_observation(self) -> InstalledSDKObservation:
+        if self.version != _AUDITED_SDK_VERSION:
+            raise ValueError("installed SDK version differs from the audited version")
         if tuple(item.path for item in self.files) != _SDK_PATHS:
             raise ValueError("installed SDK file inventory differs")
+        if any(
+            (item.sha256, item.size_bytes) != _AUDITED_SDK_FILES[item.path]
+            for item in self.files
+        ):
+            raise ValueError("installed SDK content differs from the audited package")
         payload = self.model_dump(mode="json", exclude={"observation_sha256"})
         if self.observation_sha256 != sha256_digest(payload):
             raise ValueError("installed SDK observation digest differs")

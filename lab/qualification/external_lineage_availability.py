@@ -150,9 +150,6 @@ def validate_repository_relative_path(value: str, label: str) -> str:
     return value
 
 
-_relative_path = validate_repository_relative_path
-
-
 def _commit(value: str) -> str:
     if not _COMMIT.fullmatch(value):
         raise ValueError("verifier commit must be a full lowercase Git commit")
@@ -171,7 +168,7 @@ class CommittedArtifactEvidence(AuthorityModel):
     @field_validator("path")
     @classmethod
     def _path(cls, value: str) -> str:
-        return _relative_path(value, "committed evidence path")
+        return validate_repository_relative_path(value, "committed evidence path")
 
     @field_validator("sha256")
     @classmethod
@@ -216,7 +213,7 @@ class MissingArtifactObservation(AuthorityModel):
     @field_validator("expected_path")
     @classmethod
     def _path(cls, value: str) -> str:
-        return _relative_path(value, "expected lineage artifact path")
+        return validate_repository_relative_path(value, "expected lineage artifact path")
 
     @field_validator("verifier_implementation_commit_sha")
     @classmethod

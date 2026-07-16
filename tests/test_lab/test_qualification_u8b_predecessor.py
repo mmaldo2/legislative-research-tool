@@ -114,6 +114,25 @@ def test_record_has_a_canonical_round_trip(record: U8BPredecessorBlockerRecord):
         U8BPredecessorBlockerRecord.from_canonical_bytes(noncanonical)
 
 
+def test_committed_blocker_is_canonical_and_rebuilds_from_its_bound_commit():
+    root = Path(__file__).resolve().parents[2]
+    payload = (
+        root / "lab" / "qualification" / "specs" / "u8b_predecessor_blocker.json"
+    ).read_bytes()
+    stored = U8BPredecessorBlockerRecord.from_canonical_bytes(payload)
+    subprocess.run(
+        ["git", "merge-base", "--is-ancestor", stored.implementation_commit_sha, "HEAD"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+    rebuilt = build_u8b_predecessor_record(
+        repo=root,
+        implementation_commit_sha=stored.implementation_commit_sha,
+    )
+    assert canonical_json_bytes(rebuilt) == payload
+
+
 def test_deleting_one_matrix_row_fires_even_after_rehash(record: U8BPredecessorBlockerRecord):
     payload = record.model_dump(mode="json")
     payload["evidence_matrix"] = payload["evidence_matrix"][:-1]
@@ -142,6 +161,15 @@ def test_sdk_file_inventory_substitution_is_rejected(record: U8BPredecessorBlock
     payload = record.model_dump(mode="json")
     payload["installed_sdk_observation"]["files"][0]["path"] = "tinker/substituted.py"
     with pytest.raises(ValidationError, match="SDK file inventory differs"):
+        _validate_json_payload(payload)
+
+
+def test_sdk_content_substitution_is_rejected_even_after_rehash(
+    record: U8BPredecessorBlockerRecord,
+):
+    payload = record.model_dump(mode="json")
+    payload["installed_sdk_observation"]["files"][0]["sha256"] = "0" * 64
+    with pytest.raises(ValidationError, match="SDK content differs"):
         _validate_json_payload(payload)
 
 
