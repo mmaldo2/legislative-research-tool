@@ -180,6 +180,7 @@ _IDENTITY_VALUE = re.compile(
 _NON_AUTHORITY_VERIFIER_PATHS = frozenset(
     {
         "lab/qualification/adapter_lineage.py",
+        "lab/qualification/specs/u8b_predecessor_blocker.json",
         "lab/qualification/u8b_predecessor.py",
     }
 )
