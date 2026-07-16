@@ -2,9 +2,9 @@
 
 Date: 2026-07-16  
 Branch: `codex/u8b-external-lineage`  
-Implementation commit: `b7c73ade919c67ac2ce6905750f0bb97a2191c4d`  
+Implementation commit: `9d1b5410a5f4683d3c7b83b6cc40324f803de42e`  
 Machine record: `lab/qualification/specs/u8b_predecessor_blocker.json`  
-Record SHA-256: `314928f9037e5ef3079b52c2a3c72540858d581a596d06fc8db1c48f9709b2be`
+Record SHA-256: `9e5d66967358760a74bb69774a33518dca1a2f293bc1b64e048a6167dbf5d9d1`
 
 ## Decision
 
@@ -44,15 +44,15 @@ The committed evidence supports the following conclusions:
 The machine record binds that history conclusion, not only the expected-path snapshot. Its scan
 covers every candidate-relevant UTF-8 blob introduced, changed, or deleted across every ancestor
 of the implementation commit, including Python registries, extensionless manifests, and opaque
-candidate identifiers. Test fixtures and two exact frozen verifier-source paths are classified as
-non-authority. It examined 134 distinct
+candidate identifiers. Test fixtures, two exact frozen verifier-source paths, and the
+schema-validated blocker record itself are classified as non-candidate. It examined 136 distinct
 revision/path/blob identities with manifest SHA-256
-`3ba43ca3cd49905a5581bf54c814a87d68ccd5437ee2abae9b43e4dec4879592`; inventory SHA-256 is
-`b13f7317c98a86750c718a31f0882fb42a7f512046f74e4ff1de4c27a16b3ce9`. Any concrete Round-6
+`6e737a579e42192bba3bd5ad90f9061cf62544f6c4acc1db1463d469aeced991`; inventory SHA-256 is
+`8336bc84b0fb89b89494e2fe7867a7adfb8372da9e69828c3f3c90c935cd5c32`. Any concrete Round-6
 identity or Tinker path at an unexpected path, including a later-deleted one, stops Decision A.
 
 The repository-only availability assessment is
-`791460be7b33d3457296094e7583f7adc940697da0210c99efe7b7651dd2132a`.
+`2b2c8ddc20f3b95dcf75cfdaa2e141062698ea36da4315e4386d0f8fe3cfe445`.
 It binds ten committed source artifacts at the implementation commit. Their exact common basis
 set, used by every matrix row, is:
 
@@ -72,7 +72,7 @@ fcdeefebd0607c08cae3fb5e6486fba080a9aa0e6ee83fa63a1d06518a2412d9
 ## Ten-proposition evidence matrix
 
 For every row below: local basis is the exact ten-hash set above at implementation commit
-`b7c73ade919c67ac2ce6905750f0bb97a2191c4d`; evidence class is
+`9d1b5410a5f4683d3c7b83b6cc40324f803de42e`; evidence class is
 `committed_absence_observation`; exact-candidate authentication is `false`; authorized external
 operation is `none_no_candidate`; transmitted data is `none`; expected cost is `$0.00`; and the
 verdict is `missing_predecessor`. The canonical JSON contains the full proposition text and all
