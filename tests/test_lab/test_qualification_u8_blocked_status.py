@@ -66,8 +66,8 @@ def test_blocked_record_is_exact_and_non_certifying(status: U8BlockedStatus) -> 
 
 def test_two_builds_and_verification_are_byte_identical(status: U8BlockedStatus) -> None:
     repeated = build_u8_blocked_status(repo=REPO, implementation_commit_sha=_head())
-    payload = canonical_json_bytes(status)
-    assert canonical_json_bytes(repeated) == payload
+    payload = canonical_json_bytes(status) + b"\n"
+    assert canonical_json_bytes(repeated) + b"\n" == payload
     assert verify_u8_blocked_status(payload, repo=REPO, implementation_commit_sha=_head()) == status
 
 

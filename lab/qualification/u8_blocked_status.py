@@ -396,7 +396,7 @@ def verify_u8_blocked_status(
         repo=repo,
         implementation_commit_sha=implementation_commit_sha,
     )
-    if observed != expected or payload != canonical_json_bytes(expected):
+    if observed != expected or payload != canonical_json_bytes(expected) + b"\n":
         raise ValueError("U8 blocked-status bytes differ from deterministic reconstruction")
     return observed
 
