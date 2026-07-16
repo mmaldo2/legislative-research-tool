@@ -168,9 +168,6 @@ _HISTORY_SEARCH_PATTERN = (
     "tinker://|round6_candidate_adapter|immutable_weight_sha256|"
     "provider_sampler_path|candidate_id"
 )
-_HISTORY_DATA_SUFFIXES = frozenset(
-    {".json", ".jsonl", ".yaml", ".yml", ".md", ".txt", ".log"}
-)
 _ROUND6_MARKER = re.compile(
     r"(?:round[-_ ]?6|round6_candidate_adapter|\br6[-_/a-z0-9]*)",
     re.IGNORECASE,
@@ -561,7 +558,7 @@ def inventory_reachable_candidate_history(
         line = raw_line.strip()
         if line.startswith("@@"):
             commit = line[2:]
-        elif line and commit is not None and Path(line).suffix.lower() in _HISTORY_DATA_SUFFIXES:
+        elif line and commit is not None:
             changed_pairs.add((commit, line))
 
     examined: set[str] = set()
@@ -597,7 +594,13 @@ def inventory_reachable_candidate_history(
                     "provider_sampler_path",
                 )
             )
-            if round6_identity or (round6_path and (tinker_uris or complete_identity_fields)):
+            candidate_like = round6_identity or (
+                round6_path and (tinker_uris or complete_identity_fields)
+            )
+            is_non_authority_source = path.startswith("tests/") or (
+                path.startswith("lab/qualification/") and path.endswith(".py")
+            )
+            if candidate_like and not is_non_authority_source:
                 hits.add(token)
 
     if hits:

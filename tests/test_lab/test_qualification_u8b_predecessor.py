@@ -58,13 +58,13 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def _candidate_history_repo(tmp_path: Path) -> tuple[Path, Path]:
+def _candidate_history_repo(tmp_path: Path, filename: str) -> tuple[Path, Path]:
     repo = tmp_path / "history-repo"
     repo.mkdir()
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "u8b@example.invalid")
     _git(repo, "config", "user.name", "U8B Test")
-    candidate_path = repo / "unexpected" / "round6-candidate.json"
+    candidate_path = repo / "unexpected" / filename
     candidate_path.parent.mkdir()
     candidate_path.write_text(
         json.dumps(
@@ -76,7 +76,7 @@ def _candidate_history_repo(tmp_path: Path) -> tuple[Path, Path]:
         ),
         encoding="utf-8",
     )
-    _git(repo, "add", "unexpected/round6-candidate.json")
+    _git(repo, "add", candidate_path.relative_to(repo).as_posix())
     _git(repo, "commit", "-m", "add unexpected candidate")
     return repo, candidate_path
 
@@ -171,8 +171,12 @@ def test_committed_blocker_is_canonical_and_rebuilds_from_its_bound_commit() -> 
     assert canonical_json_bytes(rebuilt) == payload
 
 
-def test_unexpected_path_candidate_fires(tmp_path: Path) -> None:
-    repo, _ = _candidate_history_repo(tmp_path)
+@pytest.mark.parametrize(
+    "filename",
+    ("round6-candidate.json", "round6_candidate.py", "round6-candidate"),
+)
+def test_unexpected_path_candidate_fires(tmp_path: Path, filename: str) -> None:
+    repo, _ = _candidate_history_repo(tmp_path, filename)
     with pytest.raises(RepositoryLineageEvidenceError, match="candidate-like Round-6"):
         inventory_reachable_candidate_history(
             repo=repo,
@@ -180,10 +184,14 @@ def test_unexpected_path_candidate_fires(tmp_path: Path) -> None:
         )
 
 
-def test_deleted_historical_candidate_still_fires(tmp_path: Path) -> None:
-    repo, candidate_path = _candidate_history_repo(tmp_path)
+@pytest.mark.parametrize(
+    "filename",
+    ("round6-candidate.json", "round6_candidate.py", "round6-candidate"),
+)
+def test_deleted_historical_candidate_still_fires(tmp_path: Path, filename: str) -> None:
+    repo, candidate_path = _candidate_history_repo(tmp_path, filename)
     candidate_path.unlink()
-    _git(repo, "add", "unexpected/round6-candidate.json")
+    _git(repo, "add", candidate_path.relative_to(repo).as_posix())
     _git(repo, "commit", "-m", "delete unexpected candidate")
     with pytest.raises(RepositoryLineageEvidenceError, match="candidate-like Round-6"):
         inventory_reachable_candidate_history(
