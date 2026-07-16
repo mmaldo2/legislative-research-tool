@@ -474,7 +474,10 @@ def inspect_installed_tinker_sdk() -> InstalledSDKObservation:
 
 
 def build_u8b_predecessor_record(
-    *, repo: Path, implementation_commit_sha: str
+    *,
+    repo: Path,
+    implementation_commit_sha: str,
+    allow_ancestor_commit: bool = False,
 ) -> U8BPredecessorBlockerRecord:
     """Build the stopping-decision A record from committed evidence only."""
 
@@ -483,6 +486,7 @@ def build_u8b_predecessor_record(
     repository_assessment = assess_u8_external_lineage_availability(
         repo=repo,
         verifier_implementation_commit_sha=implementation_commit_sha,
+        allow_ancestor_commit=allow_ancestor_commit,
     )
     sdk = inspect_installed_tinker_sdk()
     capabilities = tuple(

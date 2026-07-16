@@ -483,13 +483,16 @@ def assess_u8_external_lineage_availability(
     verifier_implementation_commit_sha: str,
     candidate_claim: CandidateIdentity | None = None,
     requested_status: LineageAssessmentStatus = LineageAssessmentStatus.INCOMPLETE,
+    allow_ancestor_commit: bool = False,
 ) -> ExternalLineageAvailabilityAssessment:
     """Assess only committed repository availability without provider calls."""
 
     repo = repo.resolve()
     commit = _commit(verifier_implementation_commit_sha)
     current_head = _git(repo, "rev-parse", "HEAD").decode("ascii").strip()
-    if current_head != commit:
+    if allow_ancestor_commit:
+        _git(repo, "merge-base", "--is-ancestor", commit, current_head)
+    elif current_head != commit:
         raise ValueError("verifier commit input must equal the current repository HEAD")
     if requested_status != LineageAssessmentStatus.INCOMPLETE:
         raise ValueError("availability assessment cannot request VERIFIED")
