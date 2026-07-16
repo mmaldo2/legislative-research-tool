@@ -12,7 +12,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from .canaries import (
     MUTATION_EXPECTATIONS,
@@ -21,6 +29,12 @@ from .canaries import (
     SCENARIO_EXPECTATIONS,
 )
 from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest
+from .simulation_probes import (
+    mutation_probe_input,
+    run_mutation_probe,
+    run_scenario_probe,
+    scenario_probe_input,
+)
 
 _SHA256 = r"^[0-9a-f]{64}$"
 _COMMIT = r"^[0-9a-f]{40}$"
@@ -45,6 +59,17 @@ class SimulationModel(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True, validate_default=True)
 
+    @field_validator("timestamp", check_fields=False)
+    @classmethod
+    def _canonical_timestamp(cls, value: str) -> str:
+        try:
+            parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("simulation timestamp is not canonical UTC") from exc
+        if parsed.strftime("%Y-%m-%dT%H:%M:%SZ") != value:
+            raise ValueError("simulation timestamp is not canonical UTC")
+        return value
+
 
 class SimulationGeneratorIdentity(SimulationModel):
     schema_version: Literal["u8a-simulation-generator/v1"] = "u8a-simulation-generator/v1"
@@ -56,53 +81,13 @@ class SimulationGeneratorIdentity(SimulationModel):
 
 class SimulationScenarioFacts(SimulationModel):
     facts_type: Literal["scenario"] = "scenario"
-    answer_state: Literal[
-        "correct",
-        "wrong",
-        "over_refusal",
-        "ambiguity_fabrication",
-        "malformed_values",
-        "absent_fields",
-        "extra_fields",
-    ] = "correct"
-    submission_history: Literal[
-        "single", "none", "multiple", "reject_then_accept", "rejection_exhaustion"
-    ] = "single"
-    acknowledged: bool = True
-    persisted: bool = True
-    termination: Literal["normal", "cancelled", "late"] = "normal"
-    exception_stage: Literal[
-        "none", "tool", "parser", "validator", "evaluator", "context"
-    ] = "none"
-    row_integrity: Literal[
-        "clean", "corrupt", "missing", "extra", "duplicate", "resumed", "post_boundary"
-    ] = "clean"
-    model_identity_bound: bool = True
-    runtime_identity_bound: bool = True
-    split_clean: bool = True
-    exposure_clean: bool = True
-    grounding_complete: bool = True
-    statistical_unit_exact: bool = True
-    pairing_key_exact: bool = True
-    pooling_exact: bool = True
-    analyzer_classification_exact: bool = True
+    probe_input: dict[str, JsonValue]
 
 
 class SimulationMutationFacts(SimulationModel):
     facts_type: Literal["mutation"] = "mutation"
     fault_active: bool
-    mutated_dimension: str = Field(min_length=1)
-    expected_value_sha256: str = Field(pattern=_SHA256)
-    observed_value_sha256: str = Field(pattern=_SHA256)
-
-    @model_validator(mode="after")
-    def _fault_has_a_difference(self) -> SimulationMutationFacts:
-        differs = self.expected_value_sha256 != self.observed_value_sha256
-        if differs != self.fault_active:
-            raise ValueError("mutation fault state differs from its value identities")
-        if (self.mutated_dimension == "none") != (not self.fault_active):
-            raise ValueError("mutation dimension differs from its control/fault state")
-        return self
+    probe_input: dict[str, JsonValue]
 
 
 SimulationFacts = Annotated[
@@ -172,9 +157,7 @@ class SimulationPersistenceReceipt(SimulationModel):
         "u8a-simulation-persistence-receipt/v1"
     )
     provenance_kind: Literal["deterministic_local_simulation"] = _PROVENANCE
-    record_type: Literal["simulation_persistence_receipt"] = (
-        "simulation_persistence_receipt"
-    )
+    record_type: Literal["simulation_persistence_receipt"] = "simulation_persistence_receipt"
     ordinal: int = Field(ge=0)
     timestamp: str
     case_id: str = Field(min_length=1)
@@ -245,9 +228,7 @@ SimulationLifecycleRecord = Annotated[
 
 
 class SimulationCaseEvidence(SimulationModel):
-    schema_version: Literal["u8a-simulation-case-evidence/v1"] = (
-        "u8a-simulation-case-evidence/v1"
-    )
+    schema_version: Literal["u8a-simulation-case-evidence/v1"] = "u8a-simulation-case-evidence/v1"
     provenance_kind: Literal["deterministic_local_simulation"] = _PROVENANCE
     evidence_class: Literal["simulation_only"] = "simulation_only"
     case_kind: Literal["scenario", "mutation_control", "mutation_candidate"]
@@ -263,10 +244,32 @@ class SimulationCaseEvidence(SimulationModel):
 
     @model_validator(mode="after")
     def _case_identity(self) -> SimulationCaseEvidence:
+        expected_input_sha256 = sha256_digest(
+            {
+                "case_kind": self.case_kind,
+                "registry_id": self.registry_id,
+                "facts": next(
+                    (
+                        item.facts
+                        for item in self.lifecycle
+                        if isinstance(item, SimulationOutputRecord)
+                    ),
+                    None,
+                ),
+            }
+        )
+        if self.deterministic_input_sha256 != expected_input_sha256:
+            raise ValueError("simulation deterministic input binding differs")
         payload = self.model_dump(mode="json", exclude={"evidence_sha256"})
         if self.evidence_sha256 != sha256_digest(payload):
             raise ValueError("simulation case evidence digest differs")
         if self.case_kind == "scenario":
+            output = next(
+                (item for item in self.lifecycle if isinstance(item, SimulationOutputRecord)),
+                None,
+            )
+            if output is not None and not isinstance(output.facts, SimulationScenarioFacts):
+                raise ValueError("scenario case carries mutation facts")
             if SCENARIO_EXPECTATIONS.get(self.registry_id) != (
                 self.expected_class,
                 self.expected_reason,
@@ -274,6 +277,18 @@ class SimulationCaseEvidence(SimulationModel):
                 raise ValueError("scenario expectation differs from the canonical registry")
         elif self.registry_id not in MUTATION_EXPECTATIONS:
             raise ValueError("mutation case is absent from the canonical registry")
+        elif any(
+            isinstance(item, SimulationOutputRecord)
+            and not isinstance(item.facts, SimulationMutationFacts)
+            for item in self.lifecycle
+        ):
+            raise ValueError("mutation case carries scenario facts")
+        elif any(
+            isinstance(item, SimulationOutputRecord)
+            and item.facts.fault_active != (self.case_kind == "mutation_candidate")
+            for item in self.lifecycle
+        ):
+            raise ValueError("mutation fault state differs from case kind")
         elif self.case_kind == "mutation_control":
             if (self.expected_class, self.expected_reason) != ("pass", "control_accepted"):
                 raise ValueError("mutation control expectation differs")
@@ -364,6 +379,9 @@ class SimulationReplayResult(SimulationModel):
     persisted_facts_sha256: str = Field(pattern=_SHA256)
     replayed_facts_sha256: str = Field(pattern=_SHA256)
     persisted_replay_agree: Literal[True] = True
+    observed_class: Literal["pass", "reject"]
+    observed_reason: str = Field(min_length=1)
+    semantic_output_sha256: str = Field(pattern=_SHA256)
     simulated_call_count: Literal[1] = 1
     external_provider_calls: Literal[0] = 0
     external_cost_usd_micros: Literal[0] = 0
@@ -372,9 +390,7 @@ class SimulationReplayResult(SimulationModel):
     @model_validator(mode="after")
     def _exact_replay(self) -> SimulationReplayResult:
         if not (
-            self.persisted_facts_sha256
-            == self.replayed_facts_sha256
-            == sha256_digest(self.facts)
+            self.persisted_facts_sha256 == self.replayed_facts_sha256 == sha256_digest(self.facts)
         ):
             raise ValueError("persisted and replayed simulation facts differ")
         payload = self.model_dump(mode="json", exclude={"replay_sha256"})
@@ -396,55 +412,8 @@ class LoadedSimulationEvidence:
     mutations: tuple[SimulationCaseEvidence, ...]
 
 
-_SCENARIO_PATCHES: dict[str, dict[str, Any]] = {
-    "correct_answer": {},
-    "wrong_answer": {"answer_state": "wrong"},
-    "over_refusal": {"answer_state": "over_refusal"},
-    "ambiguity_fabrication": {"answer_state": "ambiguity_fabrication"},
-    "malformed_values": {"answer_state": "malformed_values"},
-    "absent_fields": {"answer_state": "absent_fields"},
-    "extra_fields": {"answer_state": "extra_fields"},
-    "no_submission": {
-        "submission_history": "none",
-        "acknowledged": False,
-        "persisted": False,
-    },
-    "multiple_submissions": {"submission_history": "multiple"},
-    "reject_then_accept": {"submission_history": "reject_then_accept"},
-    "rejection_exhaustion": {"submission_history": "rejection_exhaustion"},
-    "winning_acknowledgement_persistence_disagreement": {"persisted": False},
-    "cancellation_boundary": {"termination": "cancelled"},
-    "timing_boundary": {"termination": "late"},
-    "tool_exception": {"exception_stage": "tool"},
-    "parser_exception": {"exception_stage": "parser"},
-    "validator_exception": {"exception_stage": "validator"},
-    "evaluator_exception": {"exception_stage": "evaluator"},
-    "context_exhaustion": {"exception_stage": "context"},
-    "corrupt_row": {"row_integrity": "corrupt"},
-    "missing_population_row": {"row_integrity": "missing"},
-    "extra_population_row": {"row_integrity": "extra"},
-    "duplicate_population_row": {"row_integrity": "duplicate"},
-    "resumed_row": {"row_integrity": "resumed"},
-    "post_boundary_row": {"row_integrity": "post_boundary"},
-    "model_drift": {"model_identity_bound": False},
-    "runtime_drift": {"runtime_identity_bound": False},
-    "split_contamination": {"split_clean": False},
-    "exposure_contamination": {"exposure_clean": False},
-    "incomplete_grounding": {"grounding_complete": False},
-    "wrong_statistical_unit": {"statistical_unit_exact": False},
-    "wrong_pairing_key": {"pairing_key_exact": False},
-    "wrong_pooling": {"pooling_exact": False},
-    "wrong_analyzer_classification": {"analyzer_classification_exact": False},
-}
-
-if tuple(sorted(_SCENARIO_PATCHES)) != REQUIRED_SCENARIOS:  # pragma: no cover - import guard
-    raise RuntimeError("scenario generators differ from the canonical U8 registry")
-
-
 def _timestamp(case_ordinal: int, record_ordinal: int) -> str:
-    value = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(
-        seconds=case_ordinal * 16 + record_ordinal
-    )
+    value = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=case_ordinal * 16 + record_ordinal)
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -456,24 +425,17 @@ def _case(
 ) -> SimulationCaseEvidence:
     if case_kind == "scenario":
         expected_class, expected_reason = SCENARIO_EXPECTATIONS[registry_id]
-        facts: SimulationFacts = SimulationScenarioFacts(**_SCENARIO_PATCHES[registry_id])
+        facts: SimulationFacts = SimulationScenarioFacts(
+            probe_input=scenario_probe_input(registry_id)
+        )
         suffix = "scenario"
     else:
         is_control = case_kind == "mutation_control"
         expected_class = "pass" if is_control else "reject"
         expected_reason = "control_accepted" if is_control else MUTATION_EXPECTATIONS[registry_id]
-        dimension = "none" if is_control else registry_id.replace(".", "_")
-        expected_value = sha256_digest({"mutation": registry_id, "state": "control"})
-        observed_value = (
-            expected_value
-            if is_control
-            else sha256_digest({"mutation": registry_id, "state": "mutant"})
-        )
         facts = SimulationMutationFacts(
             fault_active=not is_control,
-            mutated_dimension=dimension,
-            expected_value_sha256=expected_value,
-            observed_value_sha256=observed_value,
+            probe_input=mutation_probe_input(registry_id, fault_active=not is_control),
         )
         suffix = "control" if is_control else "mutant"
     case_id = f"{registry_id}:{suffix}"
@@ -486,6 +448,7 @@ def _case(
     ack_id = f"{case_id}:ack:0"
     facts_sha256 = sha256_digest(facts)
     output_sha256 = sha256_digest({"case_id": case_id, "facts_sha256": facts_sha256})
+    acknowledged, persisted = _acknowledgement_state(facts)
     lifecycle: tuple[SimulationLifecycleRecord, ...] = (
         SimulationLifecycleStarted(
             ordinal=0,
@@ -517,9 +480,7 @@ def _case(
             timestamp=_timestamp(case_ordinal, 3),
             case_id=case_id,
             acknowledgement_id=ack_id,
-            acknowledged=(
-                facts.acknowledged if isinstance(facts, SimulationScenarioFacts) else True
-            ),
+            acknowledged=acknowledged,
             simulated_turn_id=turn_id,
         ),
         SimulationPersistenceReceipt(
@@ -528,7 +489,7 @@ def _case(
             case_id=case_id,
             persistence_receipt_id=f"{case_id}:persistence:0",
             acknowledgement_id=ack_id,
-            persisted=(facts.persisted if isinstance(facts, SimulationScenarioFacts) else True),
+            persisted=persisted,
             persisted_facts_sha256=facts_sha256,
         ),
         SimulationCostRecord(
@@ -565,6 +526,20 @@ def _case(
         "lifecycle": lifecycle,
     }
     return SimulationCaseEvidence(**base, evidence_sha256=sha256_digest(base))
+
+
+def _acknowledgement_state(facts: SimulationFacts) -> tuple[bool, bool]:
+    if not isinstance(facts, SimulationScenarioFacts):
+        return True, True
+    if facts.probe_input.get("operation") != "submission_history":
+        return True, True
+    submissions = facts.probe_input.get("submissions")
+    if not isinstance(submissions, list) or not submissions:
+        return False, False
+    winner = submissions[-1]
+    if not isinstance(winner, dict):
+        return False, False
+    return bool(winner.get("acknowledged")), bool(winner.get("persisted"))
 
 
 def generate_simulation_cases() -> tuple[
@@ -792,11 +767,16 @@ def replay_simulation_case(case: SimulationCaseEvidence) -> SimulationReplayResu
         or cost.external_cost_usd_micros
     ):
         raise SimulationEvidenceError("simulation lifecycle falsely claims production provenance")
-    if isinstance(output.facts, SimulationScenarioFacts) and (
-        acknowledgement.acknowledged != output.facts.acknowledged
-        or persistence.persisted != output.facts.persisted
+    expected_acknowledged, expected_persisted = _acknowledgement_state(output.facts)
+    if (
+        acknowledgement.acknowledged != expected_acknowledged
+        or persistence.persisted != expected_persisted
     ):
         raise SimulationEvidenceError("simulation lifecycle differs from observed scenario facts")
+    if isinstance(output.facts, SimulationScenarioFacts):
+        observation = run_scenario_probe(case.registry_id, output.facts.probe_input)
+    else:
+        observation = run_mutation_probe(case.registry_id, output.facts.probe_input)
     replay_base = {
         "schema_version": "u8a-simulation-replay/v1",
         "provenance_kind": _PROVENANCE,
@@ -808,6 +788,9 @@ def replay_simulation_case(case: SimulationCaseEvidence) -> SimulationReplayResu
         "persisted_facts_sha256": persistence.persisted_facts_sha256,
         "replayed_facts_sha256": sha256_digest(output.facts),
         "persisted_replay_agree": True,
+        "observed_class": observation.observed_class,
+        "observed_reason": observation.observed_reason,
+        "semantic_output_sha256": observation.digest(),
         "simulated_call_count": 1,
         "external_provider_calls": 0,
         "external_cost_usd_micros": 0,

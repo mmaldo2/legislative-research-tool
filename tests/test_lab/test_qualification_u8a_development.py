@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -24,13 +25,21 @@ from lab.qualification.u8a_development import (
     require_clean_bound_repository,
 )
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
 
 def _qualify(path: Path):
+    implementation_commit = subprocess.run(
+        ("git", "rev-parse", "HEAD"),
+        cwd=REPOSITORY_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
     return qualify_u8a_development(
         path,
-        authority_commit_sha="1" * 40,
-        implementation_commit_sha="2" * 40,
-        dependency_payloads={"canaries.py": b"registry", "runner.py": b"runner"},
+        implementation_commit_sha=implementation_commit,
+        repository_root=REPOSITORY_ROOT,
     )
 
 
@@ -42,8 +51,7 @@ def test_full_34_scenario_and_29_mutation_path_passes(tmp_path: Path) -> None:
     assert len(report.scenarios) == len(SCENARIO_EXPECTATIONS) == 34
     assert all(item.matched for item in report.scenarios)
     assert {
-        item.scenario: (item.observed_class, item.observed_reason)
-        for item in report.scenarios
+        item.scenario: (item.observed_class, item.observed_reason) for item in report.scenarios
     } == SCENARIO_EXPECTATIONS
 
     assert tuple(item.mutation for item in report.mutations) == REQUIRED_MUTATIONS
@@ -63,9 +71,7 @@ def test_acknowledgement_persistence_contradiction_must_fire(tmp_path: Path) -> 
     )
 
     assert outcome.observed_class == "reject"
-    assert outcome.observed_reason == (
-        "winning_acknowledgement_persistence_disagreement_rejected"
-    )
+    assert outcome.observed_reason == ("winning_acknowledgement_persistence_disagreement_rejected")
     assert outcome.matched is True
 
 
@@ -134,6 +140,23 @@ def test_dirty_or_unbound_repository_is_rejected(monkeypatch, tmp_path: Path) ->
 
     with pytest.raises(U8ARepositoryStateError, match="dirty"):
         require_clean_bound_repository(tmp_path, "3" * 40)
+
+
+def test_public_qualification_has_no_payload_or_authority_override(tmp_path: Path) -> None:
+    with pytest.raises(TypeError, match="dependency_payloads"):
+        qualify_u8a_development(
+            tmp_path,
+            implementation_commit_sha="2" * 40,
+            repository_root=tmp_path,
+            dependency_payloads={},  # type: ignore[call-arg]
+        )
+    with pytest.raises(TypeError, match="authority_commit_sha"):
+        qualify_u8a_development(
+            tmp_path,
+            implementation_commit_sha="2" * 40,
+            repository_root=tmp_path,
+            authority_commit_sha="1" * 40,  # type: ignore[call-arg]
+        )
 
 
 def test_noncanonical_report_bytes_are_rejected(tmp_path: Path) -> None:

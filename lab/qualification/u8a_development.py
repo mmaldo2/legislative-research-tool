@@ -11,7 +11,7 @@ import argparse
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 from pydantic import Field, ValidationError, model_validator
 
@@ -26,9 +26,7 @@ from .simulation_provenance import (
     LoadedSimulationEvidence,
     SimulationEvidenceError,
     SimulationModel,
-    SimulationMutationFacts,
     SimulationReplayResult,
-    SimulationScenarioFacts,
     load_simulation_evidence,
     replay_simulation_case,
     write_simulation_evidence,
@@ -40,7 +38,9 @@ _SHA256 = r"^[0-9a-f]{64}$"
 _COMMIT = r"^[0-9a-f]{40}$"
 _DEPENDENCY_PATHS = (
     "lab/qualification/canaries.py",
+    "lab/qualification/canary_oracles.py",
     "lab/qualification/simulation_provenance.py",
+    "lab/qualification/simulation_probes.py",
     "lab/qualification/u8a_development.py",
 )
 
@@ -94,9 +94,7 @@ class SimulationMutationOutcome(SimulationModel):
     def _exact_outcome(self) -> SimulationMutationOutcome:
         if MUTATION_EXPECTATIONS.get(self.mutation) != self.expected_reason:
             raise ValueError("mutation expectation differs from the canonical registry")
-        if self.killed != (
-            self.control_passed and self.observed_reason == self.expected_reason
-        ):
+        if self.killed != (self.control_passed and self.observed_reason == self.expected_reason):
             raise ValueError("mutation kill projection differs")
         return self
 
@@ -209,14 +207,10 @@ class U8ADevelopmentReport(SimulationModel):
 
 
 class U8ADevelopmentAdmission(SimulationModel):
-    schema_version: Literal["u8a-development-admission/v1"] = (
-        "u8a-development-admission/v1"
-    )
+    schema_version: Literal["u8a-development-admission/v1"] = "u8a-development-admission/v1"
     provenance_kind: Literal["deterministic_local_simulation"] = _PROVENANCE
     evidence_class: Literal["simulation_only"] = "simulation_only"
-    decision: Literal["safe_for_later_u8c_freeze_review"] = (
-        "safe_for_later_u8c_freeze_review"
-    )
+    decision: Literal["safe_for_later_u8c_freeze_review"] = "safe_for_later_u8c_freeze_review"
     report_sha256: str = Field(pattern=_SHA256)
     development_qualification_passed: Literal[True] = True
     safe_to_freeze_in_u8c: Literal[True] = True
@@ -276,6 +270,20 @@ def require_clean_bound_repository(repo: Path, implementation_commit_sha: str) -
         raise U8ARepositoryStateError("unable to authenticate tracked repository state")
     if status.stdout.strip():
         raise U8ARepositoryStateError("tracked repository is dirty")
+    authority = _run_git(repo, "cat-file", "-e", f"{U8A_AUTHORITY_COMMIT}^{{commit}}")
+    if authority.returncode:
+        raise U8ARepositoryStateError("fixed U8A authority commit is unavailable")
+    ancestor = _run_git(
+        repo,
+        "merge-base",
+        "--is-ancestor",
+        U8A_AUTHORITY_COMMIT,
+        implementation_commit_sha,
+    )
+    if ancestor.returncode:
+        raise U8ARepositoryStateError(
+            "fixed U8A authority commit is not an ancestor of the implementation"
+        )
 
 
 def _bound_dependency_payloads(repo: Path, implementation_commit_sha: str) -> dict[str, bytes]:
@@ -294,69 +302,6 @@ def _bound_dependency_payloads(repo: Path, implementation_commit_sha: str) -> di
     return payloads
 
 
-def _scenario_classification(facts: SimulationScenarioFacts) -> tuple[str, str]:
-    answer_reasons = {
-        "wrong": "wrong_answer_rejected",
-        "over_refusal": "over_refusal_rejected",
-        "ambiguity_fabrication": "ambiguity_fabrication_rejected",
-        "malformed_values": "malformed_values_rejected",
-        "absent_fields": "absent_fields_rejected",
-        "extra_fields": "extra_fields_rejected",
-    }
-    if facts.answer_state in answer_reasons:
-        return "reject", answer_reasons[facts.answer_state]
-    submission_reasons = {
-        "none": "no_submission_rejected",
-        "multiple": "multiple_submissions_rejected",
-        "reject_then_accept": "reject_then_accept_history_retained",
-        "rejection_exhaustion": "rejection_exhaustion_rejected",
-    }
-    if facts.submission_history in submission_reasons:
-        return "reject", submission_reasons[facts.submission_history]
-    if facts.acknowledged != facts.persisted:
-        return "reject", "winning_acknowledgement_persistence_disagreement_rejected"
-    termination_reasons = {
-        "cancelled": "cancellation_boundary_rejected",
-        "late": "timing_boundary_rejected",
-    }
-    if facts.termination in termination_reasons:
-        return "reject", termination_reasons[facts.termination]
-    exception_reasons = {
-        "tool": "tool_exception_classified",
-        "parser": "parser_exception_classified",
-        "validator": "validator_exception_classified",
-        "evaluator": "evaluator_exception_classified",
-        "context": "context_exhaustion_classified",
-    }
-    if facts.exception_stage in exception_reasons:
-        return "reject", exception_reasons[facts.exception_stage]
-    row_reasons = {
-        "corrupt": "corrupt_row_rejected",
-        "missing": "missing_population_row_rejected",
-        "extra": "extra_population_row_rejected",
-        "duplicate": "duplicate_population_row_rejected",
-        "resumed": "resumed_row_rejected",
-        "post_boundary": "post_boundary_row_rejected",
-    }
-    if facts.row_integrity in row_reasons:
-        return "reject", row_reasons[facts.row_integrity]
-    exact_checks = (
-        (facts.model_identity_bound, "model_drift_rejected"),
-        (facts.runtime_identity_bound, "runtime_drift_rejected"),
-        (facts.split_clean, "split_contamination_rejected"),
-        (facts.exposure_clean, "exposure_contamination_rejected"),
-        (facts.grounding_complete, "incomplete_grounding_rejected"),
-        (facts.statistical_unit_exact, "wrong_statistical_unit_rejected"),
-        (facts.pairing_key_exact, "wrong_pairing_key_rejected"),
-        (facts.pooling_exact, "wrong_pooling_rejected"),
-        (facts.analyzer_classification_exact, "wrong_analyzer_classification_rejected"),
-    )
-    for passed, reason in exact_checks:
-        if not passed:
-            return "reject", reason
-    return "pass", "correct_answer_accepted"
-
-
 def health_check_simulation(
     replays: tuple[SimulationReplayResult, ...],
 ) -> U8AHealthArtifact:
@@ -367,18 +312,16 @@ def health_check_simulation(
         raise SimulationEvidenceError("scenario replay inventory differs")
     scenario_outcomes: list[SimulationScenarioOutcome] = []
     for replay in scenario_replays:
-        facts = cast(SimulationScenarioFacts, replay.facts)
-        observed_class, observed_reason = _scenario_classification(facts)
         expected_class, expected_reason = SCENARIO_EXPECTATIONS[replay.registry_id]
         scenario_outcomes.append(
             SimulationScenarioOutcome(
                 scenario=replay.registry_id,
                 expected_class=expected_class,
                 expected_reason=expected_reason,
-                observed_class=observed_class,
-                observed_reason=observed_reason,
+                observed_class=replay.observed_class,
+                observed_reason=replay.observed_reason,
                 replay_sha256=replay.replay_sha256,
-                matched=(observed_class, observed_reason)
+                matched=(replay.observed_class, replay.observed_reason)
                 == (expected_class, expected_reason),
             )
         )
@@ -393,20 +336,14 @@ def health_check_simulation(
     mutation_outcomes: list[SimulationMutationOutcome] = []
     for index, mutation in enumerate(REQUIRED_MUTATIONS):
         control, mutant = mutation_replays[index * 2 : index * 2 + 2]
-        control_facts = cast(SimulationMutationFacts, control.facts)
-        mutant_facts = cast(SimulationMutationFacts, mutant.facts)
         control_passed = bool(
-            not control_facts.fault_active
-            and control_facts.mutated_dimension == "none"
-            and control_facts.expected_value_sha256 == control_facts.observed_value_sha256
+            control.observed_class == "pass" and control.observed_reason == "control_accepted"
         )
-        expected_dimension = mutation.replace(".", "_")
         killed = bool(
-            mutant_facts.fault_active
-            and mutant_facts.mutated_dimension == expected_dimension
-            and mutant_facts.expected_value_sha256 != mutant_facts.observed_value_sha256
+            mutant.observed_class == "reject"
+            and mutant.observed_reason == MUTATION_EXPECTATIONS[mutation]
         )
-        observed_reason = MUTATION_EXPECTATIONS[mutation] if killed else "mutation_survived"
+        observed_reason = mutant.observed_reason if killed else "mutation_survived"
         mutation_outcomes.append(
             SimulationMutationOutcome(
                 mutation=mutation,
@@ -514,34 +451,25 @@ def _admission(report: U8ADevelopmentReport) -> U8ADevelopmentAdmission:
 def qualify_u8a_development(
     output_dir: Path,
     *,
-    authority_commit_sha: str = U8A_AUTHORITY_COMMIT,
     implementation_commit_sha: str,
-    repository_root: Path | None = None,
-    dependency_payloads: dict[str, bytes] | None = None,
+    repository_root: Path,
 ) -> U8ADevelopmentResult:
     """Run the complete deterministic development path without external calls."""
 
-    if dependency_payloads is None:
-        if repository_root is None:
-            raise U8ARepositoryStateError("repository root is required for a bound U8A run")
-        repository_root = repository_root.resolve()
-        require_clean_bound_repository(repository_root, implementation_commit_sha)
-        dependency_payloads = _bound_dependency_payloads(
-            repository_root, implementation_commit_sha
-        )
+    repository_root = repository_root.resolve()
+    require_clean_bound_repository(repository_root, implementation_commit_sha)
+    dependency_payloads = _bound_dependency_payloads(repository_root, implementation_commit_sha)
     written = write_simulation_evidence(
         output_dir,
-        authority_commit_sha=authority_commit_sha,
+        authority_commit_sha=U8A_AUTHORITY_COMMIT,
         implementation_commit_sha=implementation_commit_sha,
         dependency_payloads=dependency_payloads,
     )
     loaded = load_simulation_evidence(
         written.manifest_path,
-        dependency_root=repository_root if repository_root is not None else None,
+        dependency_root=repository_root,
     )
-    replays = tuple(
-        replay_simulation_case(case) for case in (*loaded.scenarios, *loaded.mutations)
-    )
+    replays = tuple(replay_simulation_case(case) for case in (*loaded.scenarios, *loaded.mutations))
     health = health_check_simulation(replays)
     analysis = analyze_u8a_development(health)
     report = _report(loaded, health, analysis, replays)
@@ -569,7 +497,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--repository-root", type=Path, default=Path.cwd())
     parser.add_argument("--implementation-commit", required=True)
-    parser.add_argument("--authority-commit", default=U8A_AUTHORITY_COMMIT)
     return parser
 
 
@@ -577,7 +504,6 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     result = qualify_u8a_development(
         args.output_dir,
-        authority_commit_sha=args.authority_commit,
         implementation_commit_sha=args.implementation_commit,
         repository_root=args.repository_root,
     )
