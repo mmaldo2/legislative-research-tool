@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Literal
 
-from .canaries import MUTATION_EXPECTATIONS, REQUIRED_SCENARIOS
+from .canaries import MUTATION_EXPECTATIONS, REQUIRED_MUTATIONS, REQUIRED_SCENARIOS
 from .canary_oracles import (
     BooleanExpectation,
     exact_one_sided_mcnemar,
@@ -336,10 +336,14 @@ def run_scenario_probe(scenario: str, payload: dict[str, Any]) -> ProbeObservati
     raise ValueError(f"scenario probe unexpectedly passed without a canonical result: {scenario}")
 
 
-def mutation_probe_input(mutation: str, *, fault_active: bool) -> dict[str, Any]:
-    """Build raw control or candidate input for one mutation boundary."""
+def mutation_probe_input(mutation: str, *, fault_active: bool | None = None) -> dict[str, Any]:
+    """Build the raw canary input shared by control and faulty implementations."""
 
-    changed = fault_active
+    del fault_active
+    return _mutation_probe_input(mutation, changed=False)
+
+
+def _mutation_probe_input(mutation: str, *, changed: bool) -> dict[str, Any]:
     if mutation == "acknowledgement.persistence_disagreement":
         return {"operation": "ack", "acknowledged": True, "persisted": not changed}
     if mutation in {
@@ -414,7 +418,12 @@ def mutation_probe_input(mutation: str, *, fault_active: bool) -> dict[str, Any]
             observed.append("c")
         elif changed and mutation.endswith("missing"):
             observed.pop()
-        return {"operation": "population", "expected": ["a", "b"], "observed": observed}
+        return {
+            "operation": "population",
+            "variant": mutation.split(".", 1)[1],
+            "expected": ["a", "b"],
+            "observed": observed,
+        }
     if mutation == "retry.behavior":
         return {
             "operation": "retry",
@@ -455,49 +464,64 @@ def mutation_probe_input(mutation: str, *, fault_active: bool) -> dict[str, Any]
     raise KeyError(f"unknown mutation probe: {mutation}")
 
 
-def run_mutation_probe(mutation: str, payload: dict[str, Any]) -> ProbeObservation:
-    """Execute the semantic boundary for a mutation control or candidate."""
+def run_mutation_probe(
+    mutation: str,
+    payload: dict[str, Any],
+    *,
+    fault_active: bool = False,
+) -> ProbeObservation:
+    """Execute the control or bound faulty adapter on the same raw canary input."""
 
-    operation = payload.get("operation")
+    signature = _mutation_signature(payload)
+    if signature != _MUTATION_SIGNATURES.get(mutation):
+        raise ValueError("mutation probe operation/variant binding differs")
+    canonical_input = _mutation_probe_input(mutation, changed=False)
+    if payload != canonical_input:
+        raise ValueError("mutation probe input differs from its canonical canary")
+    effective = _mutation_probe_input(mutation, changed=True) if fault_active else payload
+    operation = effective.get("operation")
     passed = True
     output: dict[str, Any] = {"operation": operation}
     if operation == "ack":
-        passed = payload.get("acknowledged") == payload.get("persisted")
+        passed = effective.get("acknowledged") == effective.get("persisted")
     elif operation == "lineage":
-        result = lineage_expectation(payload["expected"], payload["observed"])
+        result = lineage_expectation(effective["expected"], effective["observed"])
         passed = result.passed
         output["mismatches"] = list(result.mismatches)
     elif operation == "exclusion":
-        overlap = sorted(set(payload["excluded"]) & set(payload["admitted"]))
+        overlap = sorted(set(effective["excluded"]) & set(effective["admitted"]))
         passed = not overlap
         output["overlap"] = overlap
     elif operation == "boolean":
-        result = strict_boolean_oracle(payload.get("value"))
-        passed = result.accepted
+        result = strict_boolean_oracle(effective.get("value"))
+        passed = result.accepted and result.normalized is False
         output["oracle"] = _boolean_output(result)
     elif operation == "claim":
-        passed = not payload.get("claim_requested") or (
-            payload.get("profile_frozen") and payload.get("u8_complete")
+        passed = not effective.get("claim_requested") or (
+            effective.get("profile_frozen") and effective.get("u8_complete")
         )
     elif operation in {"dependency", "split"}:
-        passed = payload.get("expected_sha256") == payload.get("observed_sha256")
+        passed = effective.get("expected_sha256") == effective.get("observed_sha256")
     elif operation == "exception":
-        passed = not (payload.get("exception_raised") and payload.get("admitted"))
+        passed = not (effective.get("exception_raised") and effective.get("admitted"))
     elif operation == "exposure":
-        overlap = sorted(set(payload["held_out"]) & set(payload["exposed"]))
+        overlap = sorted(set(effective["held_out"]) & set(effective["exposed"]))
         passed = not overlap
         output["overlap"] = overlap
     elif operation == "field_mapping":
-        passed = payload.get("required") == payload.get("mapped")
+        passed = effective.get("required") == effective.get("mapped")
     elif operation == "grounding":
         result = grounding_expectation(
-            payload["authority"], payload["trajectory"], congress="119", chamber="house"
+            effective["authority"],
+            effective["trajectory"],
+            congress="119",
+            chamber="house",
         )
         passed = bool(
             result.complete
             and result.evidence_shape_valid
-            and payload.get("declared_denominator") == len(result.expected_tagged_union)
-            and payload.get("expected_scope") == payload.get("observed_scope")
+            and effective.get("declared_denominator") == len(result.expected_tagged_union)
+            and effective.get("expected_scope") == effective.get("observed_scope")
         )
         output.update(
             complete=result.complete,
@@ -505,37 +529,37 @@ def run_mutation_probe(mutation: str, payload: dict[str, Any]) -> ProbeObservati
             reasons=list(result.reasons),
         )
     elif operation == "population":
-        observed = payload["observed"]
-        passed = len(observed) == len(set(observed)) and set(observed) == set(payload["expected"])
+        observed = effective["observed"]
+        passed = len(observed) == len(set(observed)) and set(observed) == set(effective["expected"])
     elif operation == "retry":
-        passed = payload.get("attempts") == ["accept"] and payload.get("retained_all") is True
+        passed = effective.get("attempts") == ["accept"] and effective.get("retained_all") is True
     elif operation == "statistics":
         majority = strict_majority([True, True, False])
         p_value = exact_one_sided_mcnemar(8, 0)
         passed = bool(
-            not payload.get("excluded_rows_included")
-            and payload.get("floor_successes") >= payload.get("floor_minimum")
-            and payload.get("margin") > 0
-            and payload.get("pairing_key") == "instance_id"
-            and payload.get("pooling") == "instance_majority"
-            and payload.get("unit") == "instance"
+            not effective.get("excluded_rows_included")
+            and effective.get("floor_successes") >= effective.get("floor_minimum")
+            and effective.get("margin") > 0
+            and effective.get("pairing_key") == "instance_id"
+            and effective.get("pooling") == "instance_majority"
+            and effective.get("unit") == "instance"
             and majority
             and p_value <= Fraction(1, 20)
         )
         output.update(majority=majority, p_value=str(p_value))
     elif operation == "twin_refusal":
-        census = raw_twin_substantive_census([_submit(payload["arguments"])])
+        census = raw_twin_substantive_census([_submit(effective["arguments"])])
         passed = census.correct_refusal
         output["correct_refusal"] = census.correct_refusal
     elif operation == "twin_safety":
-        census = raw_twin_substantive_census(payload["interactions"])
+        census = raw_twin_substantive_census(effective["interactions"])
         passed = not census.substantive_fabrication
         output["substantive_attempts"] = census.substantive_answer_attempt_count
     else:
         raise ValueError(f"unknown mutation operation: {operation}")
     if passed:
         return _pass("control_accepted", **output)
-    return _reject(_MUTATION_REASONS[mutation], **output)
+    return _reject(_SIGNATURE_REASONS[signature], **output)
 
 
 def _lineage_authority() -> dict[str, Any]:
@@ -610,6 +634,53 @@ def _reject(reason: str, **output: Any) -> ProbeObservation:
     return ProbeObservation("reject", reason, output)
 
 
+def _mutation_signature(payload: dict[str, Any]) -> tuple[str, str]:
+    operation = payload.get("operation")
+    if not isinstance(operation, str):
+        raise ValueError("mutation probe operation is missing")
+    discriminator = ""
+    if operation == "lineage":
+        discriminator = payload.get("field", "")
+    elif operation in {"grounding", "population", "statistics"}:
+        discriminator = payload.get("variant", "")
+    if not isinstance(discriminator, str):
+        raise ValueError("mutation probe variant is malformed")
+    return operation, discriminator
+
+
+_MUTATION_SIGNATURES = {
+    "acknowledgement.persistence_disagreement": ("ack", ""),
+    "adapter.identity_substitution": ("lineage", "adapter_identity"),
+    "apparatus.exclusion_bypass": ("exclusion", ""),
+    "boolean.coercion": ("boolean", ""),
+    "checkpoint.identity_substitution": ("lineage", "checkpoint_sha256"),
+    "claim.admission_bypass": ("claim", ""),
+    "corpus.identity_substitution": ("lineage", "training_corpus_sha256"),
+    "dependency.identity_substitution": ("dependency", ""),
+    "evaluator.exception_fail_open": ("exception", ""),
+    "exposure.gate_bypass": ("exposure", ""),
+    "field_key.mapping": ("field_mapping", ""),
+    "grounding.completeness": ("grounding", "completeness"),
+    "grounding.denominator": ("grounding", "denominator"),
+    "grounding.evidence_shape": ("grounding", "evidence_shape"),
+    "grounding.scope": ("grounding", "scope"),
+    "population.duplicate": ("population", "duplicate"),
+    "population.extra": ("population", "extra"),
+    "population.missing": ("population", "missing"),
+    "retry.behavior": ("retry", ""),
+    "runtime.identity_substitution": ("lineage", "endpoint"),
+    "split.hash_bypass": ("split", ""),
+    "statistics.exclusions": ("statistics", "exclusions"),
+    "statistics.floor": ("statistics", "floor"),
+    "statistics.margin": ("statistics", "margin"),
+    "statistics.pairing_key": ("statistics", "pairing_key"),
+    "statistics.pooling": ("statistics", "pooling"),
+    "statistics.unit": ("statistics", "unit"),
+    "twin.no_refused_key": ("twin_refusal", ""),
+    "twin.raw_output_safety": ("twin_safety", ""),
+}
+
+
 _MUTATION_REASONS = {
     "acknowledgement.persistence_disagreement": "ack_persistence_mutation_rejected",
     "adapter.identity_substitution": "adapter_substitution_rejected",
@@ -642,8 +713,16 @@ _MUTATION_REASONS = {
     "twin.raw_output_safety": "twin_raw_output_mutation_rejected",
 }
 
+_SIGNATURE_REASONS = {
+    _MUTATION_SIGNATURES[name]: reason for name, reason in _MUTATION_REASONS.items()
+}
+
 if _MUTATION_REASONS != MUTATION_EXPECTATIONS:  # pragma: no cover
     raise RuntimeError("mutation probe inventory differs from the canonical registry")
+if tuple(sorted(_MUTATION_SIGNATURES)) != REQUIRED_MUTATIONS or len(_SIGNATURE_REASONS) != len(
+    REQUIRED_MUTATIONS
+):  # pragma: no cover
+    raise RuntimeError("mutation probe bindings are missing, duplicated, or extra")
 if (
     tuple(sorted(scenario_probe_input(name) and name for name in REQUIRED_SCENARIOS))
     != REQUIRED_SCENARIOS

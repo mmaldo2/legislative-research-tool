@@ -776,7 +776,11 @@ def replay_simulation_case(case: SimulationCaseEvidence) -> SimulationReplayResu
     if isinstance(output.facts, SimulationScenarioFacts):
         observation = run_scenario_probe(case.registry_id, output.facts.probe_input)
     else:
-        observation = run_mutation_probe(case.registry_id, output.facts.probe_input)
+        observation = run_mutation_probe(
+            case.registry_id,
+            output.facts.probe_input,
+            fault_active=output.facts.fault_active,
+        )
     replay_base = {
         "schema_version": "u8a-simulation-replay/v1",
         "provenance_kind": _PROVENANCE,

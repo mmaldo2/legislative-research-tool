@@ -163,8 +163,16 @@ def test_every_scenario_is_derived_by_a_semantic_probe() -> None:
 
 def test_every_mutation_runs_control_and_candidate_boundaries() -> None:
     for mutation in REQUIRED_MUTATIONS:
-        control = run_mutation_probe(mutation, mutation_probe_input(mutation, fault_active=False))
-        candidate = run_mutation_probe(mutation, mutation_probe_input(mutation, fault_active=True))
+        control = run_mutation_probe(
+            mutation,
+            mutation_probe_input(mutation, fault_active=False),
+            fault_active=False,
+        )
+        candidate = run_mutation_probe(
+            mutation,
+            mutation_probe_input(mutation, fault_active=True),
+            fault_active=True,
+        )
 
         assert (control.observed_class, control.observed_reason) == (
             "pass",
@@ -178,10 +186,28 @@ def test_every_mutation_runs_control_and_candidate_boundaries() -> None:
 
 def test_mutant_survives_when_candidate_executes_control_input() -> None:
     mutation = "boolean.coercion"
-    survivor = run_mutation_probe(mutation, mutation_probe_input(mutation, fault_active=False))
+    survivor = run_mutation_probe(
+        mutation,
+        mutation_probe_input(mutation, fault_active=False),
+        fault_active=False,
+    )
 
     assert survivor.observed_class == "pass"
     assert survivor.observed_reason == "control_accepted"
+
+
+def test_mutation_control_and_candidate_share_input_and_reject_cross_binding() -> None:
+    for mutation in REQUIRED_MUTATIONS:
+        assert mutation_probe_input(mutation, fault_active=False) == mutation_probe_input(
+            mutation, fault_active=True
+        )
+
+    with pytest.raises(ValueError, match="operation/variant binding"):
+        run_mutation_probe(
+            "boolean.coercion",
+            mutation_probe_input("dependency.identity_substitution"),
+            fault_active=True,
+        )
 
 
 def test_mutation_survival_blocks_the_analyzer(tmp_path: Path) -> None:

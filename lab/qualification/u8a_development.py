@@ -234,6 +234,16 @@ class U8ADevelopmentAdmission(SimulationModel):
             raise ValueError("development admission digest differs")
         return self
 
+    @classmethod
+    def from_canonical_bytes(cls, payload: bytes) -> U8ADevelopmentAdmission:
+        try:
+            admission = cls.model_validate_json(payload)
+        except ValidationError as exc:
+            raise ValueError("invalid U8A development admission") from exc
+        if canonical_json_bytes(admission) != payload:
+            raise ValueError("noncanonical U8A development admission")
+        return admission
+
 
 @dataclass(frozen=True)
 class U8ADevelopmentResult:
@@ -480,6 +490,8 @@ def qualify_u8a_development(
     admission_path.write_bytes(canonical_json_bytes(admission))
     if U8ADevelopmentReport.from_canonical_bytes(report_path.read_bytes()) != report:
         raise SimulationEvidenceError("persisted development report differs")
+    if U8ADevelopmentAdmission.from_canonical_bytes(admission_path.read_bytes()) != admission:
+        raise SimulationEvidenceError("persisted development admission differs")
     return U8ADevelopmentResult(
         loaded=loaded,
         replays=replays,

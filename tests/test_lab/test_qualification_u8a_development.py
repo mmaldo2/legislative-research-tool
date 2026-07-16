@@ -19,6 +19,7 @@ from lab.qualification.canaries import (
 from lab.qualification.canonical import canonical_json_bytes
 from lab.qualification.round6_analysis import CanonicalGradedMatrix
 from lab.qualification.u8a_development import (
+    U8ADevelopmentAdmission,
     U8ADevelopmentReport,
     U8ARepositoryStateError,
     qualify_u8a_development,
@@ -165,3 +166,11 @@ def test_noncanonical_report_bytes_are_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="noncanonical"):
         U8ADevelopmentReport.from_canonical_bytes(payload)
+
+
+def test_noncanonical_admission_bytes_are_rejected(tmp_path: Path) -> None:
+    result = _qualify(tmp_path)
+    payload = json.dumps(result.admission.model_dump(mode="json"), indent=2).encode()
+
+    with pytest.raises(ValueError, match="noncanonical"):
+        U8ADevelopmentAdmission.from_canonical_bytes(payload)
