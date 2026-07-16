@@ -20,6 +20,13 @@ from .external_lineage_availability import validate_repository_relative_path
 from .models import AuthorityModel
 from .store import atomic_write
 
+AUTHORITY_COMMIT_SHA = "213a272385b4225b1042e9a1c0976d65a040d356"
+AUTHORITY_RECORD_BYTES_SHA256 = (
+    "9db37fee5763647cc3572d1e63e1568e16b279835189c9824f0b744ad97a1990"
+)
+AUTHORITY_RECORD_SHA256 = "8f476ae96a5d743d98d3e3bcb81348beba2fedd0eb57931ad5a1f6c632e22014"
+AUTHORITY_RECORD_PATH = "lab/qualification/specs/u8b_tinker_native_authority_correction.json"
+
 HISTORICAL_AUTHORITY_SHA256S = {
     "docs/plans/2026-07-15-rev6.9-u8-canary-challenge-prereg.md": (
         "655a942b9888c6f673bd6144751c05ababc3ae7e43beec03faaea6621d0cfe4f"
@@ -232,6 +239,10 @@ if __name__ == "__main__":
 
 
 __all__ = [
+    "AUTHORITY_COMMIT_SHA",
+    "AUTHORITY_RECORD_BYTES_SHA256",
+    "AUTHORITY_RECORD_PATH",
+    "AUTHORITY_RECORD_SHA256",
     "HISTORICAL_AUTHORITY_SHA256S",
     "REQUIRED_TINKER_NATIVE_PREDICATES",
     "U8BAuthorityCorrection",

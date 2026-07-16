@@ -181,6 +181,7 @@ _NON_AUTHORITY_VERIFIER_PATHS = frozenset(
     {
         "lab/qualification/adapter_lineage.py",
         "lab/qualification/specs/u8b_predecessor_blocker.json",
+        "lab/qualification/tinker_native_lineage.py",
         "lab/qualification/u8b_predecessor.py",
     }
 )
