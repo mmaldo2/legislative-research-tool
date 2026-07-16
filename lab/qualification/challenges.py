@@ -949,7 +949,12 @@ def check_blinded_challenges(directory: Path | str) -> BlindedChallengeResults:
     freeze_document = _parse_json_object(freeze_payload, "freeze")
     packages, forbidden_keys, commitment_sha256 = _validate_freeze(freeze_document)
 
-    entries = list(root.iterdir())
+    corrected_sibling = root / "corrected_v2"
+    if corrected_sibling.exists() and (
+        corrected_sibling.is_symlink() or not corrected_sibling.is_dir()
+    ):
+        raise ChallengeValidationError("corrected v2 sibling authority is indirect or malformed")
+    entries = [entry for entry in root.iterdir() if entry.name != corrected_sibling.name]
     if any(entry.is_symlink() or not entry.is_file() for entry in entries):
         raise ChallengeValidationError("challenge directory contains indirect or non-file entries")
     expected_names = {FREEZE_FILENAME, *(entry["path"] for entry in packages)}
