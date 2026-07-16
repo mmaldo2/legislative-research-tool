@@ -179,6 +179,7 @@ _IDENTITY_VALUE = re.compile(
 )
 _NON_AUTHORITY_VERIFIER_PATHS = frozenset(
     {
+        "lab/qualification/adapter_lineage.py",
         "lab/qualification/u8b_predecessor.py",
     }
 )
@@ -599,8 +600,8 @@ def inventory_reachable_candidate_history(
                     "provider_sampler_path",
                 )
             )
-            candidate_like = round6_identity or (
-                round6_path and (tinker_uris or complete_identity_fields)
+            candidate_like = (
+                complete_identity_fields or round6_identity or (round6_path and tinker_uris)
             )
             is_non_authority_source = (
                 path.startswith("tests/") or path in _NON_AUTHORITY_VERIFIER_PATHS

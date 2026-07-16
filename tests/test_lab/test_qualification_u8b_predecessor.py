@@ -66,12 +66,18 @@ def _candidate_history_repo(tmp_path: Path, relative_path: str) -> tuple[Path, P
     _git(repo, "config", "user.name", "U8B Test")
     candidate_path = repo / relative_path
     candidate_path.parent.mkdir(parents=True)
+    neutral_identity = relative_path == "lab/experiments/fresh_candidate.py"
     candidate_path.write_text(
         json.dumps(
             {
-                "candidate_id": "round6-candidate",
+                "round": 6,
+                "candidate_id": "fresh-20260716" if neutral_identity else "round6-candidate",
                 "immutable_weight_sha256": "a" * 64,
-                "provider_sampler_path": "tinker://run/sampler_weights/candidate",
+                "provider_sampler_path": (
+                    "tinker://opaque-run/sampler_weights/ep3"
+                    if neutral_identity
+                    else "tinker://run/sampler_weights/candidate"
+                ),
             }
         ),
         encoding="utf-8",
@@ -178,6 +184,7 @@ def test_committed_blocker_is_canonical_and_rebuilds_from_its_bound_commit() -> 
         "unexpected/round6_candidate.py",
         "unexpected/round6-candidate",
         "lab/qualification/round6_candidate_registry.py",
+        "lab/experiments/fresh_candidate.py",
     ),
 )
 def test_unexpected_path_candidate_fires(tmp_path: Path, relative_path: str) -> None:
@@ -196,6 +203,7 @@ def test_unexpected_path_candidate_fires(tmp_path: Path, relative_path: str) -> 
         "unexpected/round6_candidate.py",
         "unexpected/round6-candidate",
         "lab/qualification/round6_candidate_registry.py",
+        "lab/experiments/fresh_candidate.py",
     ),
 )
 def test_deleted_historical_candidate_still_fires(
