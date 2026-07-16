@@ -137,7 +137,7 @@ _FINDING_SOURCE_PATHS: dict[FindingCode, tuple[str, ...]] = {
 }
 
 
-def _relative_path(value: str, label: str) -> str:
+def validate_repository_relative_path(value: str, label: str) -> str:
     path = PurePosixPath(value)
     if (
         value != path.as_posix()
@@ -148,6 +148,9 @@ def _relative_path(value: str, label: str) -> str:
     ):
         raise ValueError(f"{label} must be a normalized repository-relative path")
     return value
+
+
+_relative_path = validate_repository_relative_path
 
 
 def _commit(value: str) -> str:
@@ -572,4 +575,5 @@ __all__ = [
     "RepositoryLineageEvidenceError",
     "RepositoryLineageFinding",
     "assess_u8_external_lineage_availability",
+    "validate_repository_relative_path",
 ]

@@ -11,19 +11,26 @@ import argparse
 import importlib.metadata
 import json
 import re
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
-from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest
+from .canonical import (
+    canonical_json_bytes,
+    sha256_bytes,
+    sha256_digest,
+    validate_canonical_bytes,
+)
 from .external_lineage_availability import (
     EXPECTED_MISSING_ARTIFACT_CODES,
     ExternalLineageAvailabilityAssessment,
     MissingArtifactCode,
     assess_u8_external_lineage_availability,
+    validate_repository_relative_path,
 )
 from .models import AuthorityModel
+from .store import atomic_write
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -32,40 +39,6 @@ _SECRET_MATERIAL = re.compile(
     r"(?:Bearer\s+[A-Za-z0-9._~+/=-]{12,}|TINKER_API_KEY\s*=|sk-[A-Za-z0-9_-]{12,})",
     re.IGNORECASE,
 )
-
-_EXPECTED_PATH_BY_CODE: dict[MissingArtifactCode, str] = {
-    "applicable_canary_evidence_missing": (
-        "lab/qualification/external_lineage/round6_candidate/provider_evidence_envelope.json"
-    ),
-    "checkpoint_selection_evidence_missing": (
-        "lab/qualification/external_lineage/round6_candidate/adapter_lineage_authority.json"
-    ),
-    "corrected_corpus_manifest_missing": (
-        "lab/qualification/external_lineage/round6_candidate/"
-        "corrected_training_corpus_manifest.json"
-    ),
-    "exact_round6_candidate_identity_missing": (
-        "lab/qualification/external_lineage/round6_candidate/adapter_lineage_authority.json"
-    ),
-    "immutable_candidate_weight_identity_missing": (
-        "lab/qualification/external_lineage/round6_candidate/adapter_lineage_authority.json"
-    ),
-    "immutable_checkpoint_identity_missing": (
-        "lab/qualification/external_lineage/round6_candidate/adapter_lineage_authority.json"
-    ),
-    "provider_endpoint_identity_missing": (
-        "lab/qualification/external_lineage/round6_candidate/provider_evidence_envelope.json"
-    ),
-    "provider_no_fallback_evidence_missing": (
-        "lab/qualification/external_lineage/round6_candidate/provider_evidence_envelope.json"
-    ),
-    "provider_signed_binding_evidence_missing": (
-        "lab/qualification/external_lineage/round6_candidate/provider_evidence_envelope.json"
-    ),
-    "training_configuration_evidence_missing": (
-        "lab/qualification/external_lineage/round6_candidate/adapter_lineage_authority.json"
-    ),
-}
 
 _PROPOSITION_BY_CODE: dict[MissingArtifactCode, str] = {
     "applicable_canary_evidence_missing": (
@@ -130,6 +103,29 @@ _SDK_PATHS = (
     "tinker/types/weights_info_response.py",
 )
 
+_CANDIDATE_CREATION_CAPTURE_REQUIREMENTS = (
+    "canonical corrected-corpus manifest with file hashes and row counts",
+    "canonical training configuration, dependency lock, and runtime identity",
+    "fresh training run, base model, adapter, and checkpoint identifiers",
+    "training and sampler checkpoint paths plus downloaded archive content hashes",
+    "precommitted checkpoint-selection rule and selected checkpoint receipt",
+    "sampling endpoint introspection binding base_model and exact model_path",
+    "provider-authenticated service binding and explicit no-fallback evidence, if available",
+    "applicable behavioral canary challenge and response bound to the exact endpoint",
+)
+
+_PARTIAL_PROVIDER_SURFACES = (
+    "checkpoint path and metadata",
+    "checkpoint archive download",
+    "sampler base_model and model_path introspection",
+)
+
+_UNDOCUMENTED_REQUIRED_SURFACES = (
+    "provider-authenticated immutable weight digest",
+    "provider-signed service and lineage binding package",
+    "explicit endpoint no-fallback attestation",
+)
+
 ProviderCapabilityCode = Literal[
     "checkpoint_path_and_metadata_surface",
     "download_archive_surface",
@@ -186,13 +182,6 @@ _PROVIDER_CAPABILITY_FINDINGS: dict[ProviderCapabilityCode, tuple[str, str, tupl
 }
 
 
-def _relative_path(value: str) -> str:
-    path = PurePosixPath(value)
-    if value != path.as_posix() or path.is_absolute() or ".." in path.parts or ":" in value:
-        raise ValueError("path must be normalized and repository/package relative")
-    return value
-
-
 def _reject_secrets(value: object) -> None:
     serialized = json.dumps(
         value,
@@ -212,7 +201,7 @@ class InstalledSDKFile(AuthorityModel):
     @field_validator("path")
     @classmethod
     def _path(cls, value: str) -> str:
-        return _relative_path(value)
+        return validate_repository_relative_path(value, "installed SDK path")
 
 
 class InstalledSDKObservation(AuthorityModel):
@@ -286,7 +275,7 @@ class U8BEvidenceMatrixRow(AuthorityModel):
     @field_validator("expected_local_artifact")
     @classmethod
     def _artifact_path(cls, value: str) -> str:
-        return _relative_path(value)
+        return validate_repository_relative_path(value, "expected lineage artifact path")
 
     @field_validator("local_basis_sha256s")
     @classmethod
@@ -301,7 +290,6 @@ class U8BEvidenceMatrixRow(AuthorityModel):
     def _exact_row(self) -> U8BEvidenceMatrixRow:
         if (
             self.proposition != _PROPOSITION_BY_CODE[self.reason]
-            or self.expected_local_artifact != _EXPECTED_PATH_BY_CODE[self.reason]
             or self.expected_receipt != _EXPECTED_RECEIPT_BY_CODE[self.reason]
         ):
             raise ValueError("U8B evidence row differs from its exact missing proposition")
@@ -321,15 +309,17 @@ class U8BCandidateCreationPredecessor(AuthorityModel):
     training_authorized_here: Literal[False] = False
     provider_call_requested_here: Literal[False] = False
     evidence_to_capture_during_authorized_creation: tuple[str, ...] = (
-        "canonical corrected-corpus manifest with file hashes and row counts",
-        "canonical training configuration, dependency lock, and runtime identity",
-        "fresh training run, base model, adapter, and checkpoint identifiers",
-        "training and sampler checkpoint paths plus downloaded archive content hashes",
-        "precommitted checkpoint-selection rule and selected checkpoint receipt",
-        "sampling endpoint introspection binding base_model and exact model_path",
-        "provider-authenticated service binding and explicit no-fallback evidence, if available",
-        "applicable behavioral canary challenge and response bound to the exact endpoint",
+        _CANDIDATE_CREATION_CAPTURE_REQUIREMENTS
     )
+
+    @model_validator(mode="after")
+    def _exact_capture_requirements(self) -> U8BCandidateCreationPredecessor:
+        if (
+            self.evidence_to_capture_during_authorized_creation
+            != _CANDIDATE_CREATION_CAPTURE_REQUIREMENTS
+        ):
+            raise ValueError("candidate-creation evidence requirements differ")
+        return self
 
 
 class U8BProviderContractAssessment(AuthorityModel):
@@ -339,18 +329,19 @@ class U8BProviderContractAssessment(AuthorityModel):
     status: Literal["not_satisfiable_from_publicly_documented_interface"] = (
         "not_satisfiable_from_publicly_documented_interface"
     )
-    partial_surfaces: tuple[str, ...] = (
-        "checkpoint path and metadata",
-        "checkpoint archive download",
-        "sampler base_model and model_path introspection",
-    )
-    undocumented_required_surfaces: tuple[str, ...] = (
-        "provider-authenticated immutable weight digest",
-        "provider-signed service and lineage binding package",
-        "explicit endpoint no-fallback attestation",
-    )
+    partial_surfaces: tuple[str, ...] = _PARTIAL_PROVIDER_SURFACES
+    undocumented_required_surfaces: tuple[str, ...] = _UNDOCUMENTED_REQUIRED_SURFACES
     provider_impossibility_claimed: Literal[False] = False
     provider_confirmation_or_authority_revision_required: Literal[True] = True
+
+    @model_validator(mode="after")
+    def _exact_contract_surfaces(self) -> U8BProviderContractAssessment:
+        if (
+            self.partial_surfaces != _PARTIAL_PROVIDER_SURFACES
+            or self.undocumented_required_surfaces != _UNDOCUMENTED_REQUIRED_SURFACES
+        ):
+            raise ValueError("provider contract surface inventory differs")
+        return self
 
 
 class U8BPredecessorBlockerRecord(AuthorityModel):
@@ -397,6 +388,7 @@ class U8BPredecessorBlockerRecord(AuthorityModel):
             if (
                 row.local_basis_sha256s != observation.basis_artifact_sha256s
                 or row.local_verifier_commit_sha != observation.verifier_implementation_commit_sha
+                or row.expected_local_artifact != observation.expected_path
             ):
                 raise ValueError("U8B evidence row differs from its repository observation")
         payload = self.model_dump(mode="json", exclude={"record_sha256"})
@@ -407,12 +399,9 @@ class U8BPredecessorBlockerRecord(AuthorityModel):
 
     @classmethod
     def from_canonical_bytes(cls, payload: bytes) -> U8BPredecessorBlockerRecord:
-        try:
-            record = cls.model_validate_json(payload)
-        except ValidationError as exc:
-            raise ValueError("invalid U8B predecessor blocker record") from exc
-        if canonical_json_bytes(record) != payload:
-            raise ValueError("noncanonical U8B predecessor blocker record")
+        record = validate_canonical_bytes(payload, cls)
+        if not isinstance(record, cls):
+            raise TypeError("canonical validator returned an unexpected model type")
         return record
 
 
@@ -467,7 +456,7 @@ def build_u8b_predecessor_record(
         U8BEvidenceMatrixRow(
             reason=code,
             proposition=_PROPOSITION_BY_CODE[code],
-            expected_local_artifact=_EXPECTED_PATH_BY_CODE[code],
+            expected_local_artifact=observations[code].expected_path,
             local_basis_sha256s=observations[code].basis_artifact_sha256s,
             local_verifier_commit_sha=implementation_commit_sha,
             expected_receipt=_EXPECTED_RECEIPT_BY_CODE[code],
@@ -496,7 +485,6 @@ def build_u8b_predecessor_record(
         "u8c_freeze_or_execution_authorized": False,
         "u9_started": False,
     }
-    _reject_secrets(values)
     return U8BPredecessorBlockerRecord(**values, record_sha256=sha256_digest(values))
 
 
@@ -514,8 +502,7 @@ def main() -> int:
     if args.output is None:
         print(payload.decode("utf-8"))
     else:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_bytes(payload)
+        atomic_write(args.output, payload)
         print(f"wrote {args.output}: {record.record_sha256}")
     return 0
 

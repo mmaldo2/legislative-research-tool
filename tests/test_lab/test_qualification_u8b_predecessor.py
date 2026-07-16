@@ -145,6 +145,24 @@ def test_sdk_file_inventory_substitution_is_rejected(record: U8BPredecessorBlock
         _validate_json_payload(payload)
 
 
+def test_candidate_creation_capture_substitution_is_rejected(
+    record: U8BPredecessorBlockerRecord,
+):
+    payload = record.model_dump(mode="json")
+    payload["predecessor"]["evidence_to_capture_during_authorized_creation"][0] = "substituted"
+    with pytest.raises(ValidationError, match="evidence requirements differ"):
+        _validate_json_payload(payload)
+
+
+def test_provider_contract_surface_substitution_is_rejected(
+    record: U8BPredecessorBlockerRecord,
+):
+    payload = record.model_dump(mode="json")
+    payload["provider_contract"]["undocumented_required_surfaces"][0] = "substituted"
+    with pytest.raises(ValidationError, match="surface inventory differs"):
+        _validate_json_payload(payload)
+
+
 def test_durable_record_secret_guard_fires():
     with pytest.raises(ValueError, match="secret material"):
         _reject_secrets({"accidental": "Bearer abcdefghijklmnopqrstuvwxyz"})
