@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import zipfile
 from io import BytesIO
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -225,7 +226,7 @@ def _ordering(repo: Path, implementation_commit_sha: str) -> U8OrderingEvidence:
         U8_CHALLENGE_REVEAL_COMMIT,
         implementation_commit_sha,
     )
-    for earlier, later in zip(chain, chain[1:], strict=True):
+    for earlier, later in pairwise(chain):
         _require_ancestor(repo, earlier, later)
     return U8OrderingEvidence()
 
