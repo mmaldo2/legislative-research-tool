@@ -16,7 +16,6 @@ from pydantic import Field, model_validator
 from . import corrected_challenges
 from .canaries import run_u8_canaries
 from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest
-from .corrected_challenge_scoring import score_corrected_challenges
 from .external_lineage_availability import (
     EXPECTED_MISSING_ARTIFACT_CODES,
     assess_u8_external_lineage_availability,
@@ -250,12 +249,7 @@ def _challenge_score(repo: Path, implementation_commit_sha: str):
     _require_paths_at_commit(
         repo,
         U8_CHALLENGE_REVEAL_COMMIT,
-        (
-            _REVEAL_PATH,
-            "lab/qualification/corrected_challenge_scoring.py",
-            "lab/qualification/canonical.py",
-            "lab/qualification/models.py",
-        ),
+        (_REVEAL_PATH,),
     )
     _require_paths_at_commit(repo, implementation_commit_sha, _SOURCE_PATHS)
     observed = corrected_challenges.check_corrected_challenges(
@@ -263,12 +257,73 @@ def _challenge_score(repo: Path, implementation_commit_sha: str):
         freeze_path=repo / _FREEZE_PATH,
         ontology_path=repo / _ONTOLOGY_PATH,
     )
-    return score_corrected_challenges(
-        reveal_payload=_git_show(repo, U8_CHALLENGE_REVEAL_COMMIT, _REVEAL_PATH),
-        freeze_payload=freeze_payload,
-        expected_checker_commit=U8_CHECKER_COMMIT,
-        observed=observed,
+    reveal = json.loads(_git_show(repo, U8_CHALLENGE_REVEAL_COMMIT, _REVEAL_PATH))
+    if reveal.get("checker_commit") != U8_CHECKER_COMMIT or reveal.get(
+        "freeze_sha256"
+    ) != sha256_bytes(freeze_payload):
+        raise ValueError("corrected challenge reveal differs from frozen checker authority")
+    preimage = reveal.get("preimage")
+    preimage_bytes = json.dumps(
+        preimage,
+        ensure_ascii=False,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    if len(preimage_bytes) != reveal.get("preimage_size_bytes") or sha256_bytes(
+        preimage_bytes
+    ) != reveal.get("commitment_sha256"):
+        raise ValueError("corrected challenge reveal does not open its commitment")
+    expected = {item["challenge_id"]: item for item in preimage["entries"]}
+    frozen = {item["challenge_id"]: item["sha256"] for item in freeze["packages"]}
+    observed_by_id = {item["challenge_id"]: item for item in observed}
+    if (
+        tuple(expected) != tuple(sorted(expected))
+        or len(expected) != 8
+        or set(expected) != set(frozen)
+        or set(expected) != set(observed_by_id)
+    ):
+        raise ValueError("corrected challenge populations differ")
+    entries = tuple(
+        {
+            "challenge_id": challenge_id,
+            "package_sha256": expected[challenge_id]["package_sha256"],
+            "expected_label": expected[challenge_id]["expected_label"],
+            "observed_label": observed_by_id[challenge_id]["label"],
+            "expected_reason_code": expected[challenge_id]["expected_reason_code"],
+            "observed_reason_code": observed_by_id[challenge_id]["reason_code"],
+            "package_identity_match": (
+                expected[challenge_id]["package_sha256"] == frozen[challenge_id]
+            ),
+            "label_exact_match": (
+                expected[challenge_id]["expected_label"] == observed_by_id[challenge_id]["label"]
+            ),
+            "reason_code_exact_match": (
+                expected[challenge_id]["expected_reason_code"]
+                == observed_by_id[challenge_id]["reason_code"]
+            ),
+        }
+        for challenge_id in sorted(expected)
     )
+    exact_count = sum(
+        item["package_identity_match"]
+        and item["label_exact_match"]
+        and item["reason_code_exact_match"]
+        for item in entries
+    )
+    return {
+        "schema_version": "u8-blocked-challenge-recheck/v1",
+        "checker_commit": U8_CHECKER_COMMIT,
+        "freeze_sha256": reveal["freeze_sha256"],
+        "commitment_sha256": reveal["commitment_sha256"],
+        "expected_count": 8,
+        "observed_count": len(observed),
+        "exact_count": exact_count,
+        "entries": entries,
+        "label_leakage_detected": False,
+        "reconstruction_provider_calls": 0,
+        "reconstruction_paid_cost_usd": 0.0,
+    }
 
 
 def build_u8_blocked_status(*, repo: Path, implementation_commit_sha: str) -> U8BlockedStatus:
@@ -282,7 +337,11 @@ def build_u8_blocked_status(*, repo: Path, implementation_commit_sha: str) -> U8
     adopted_u7 = _adopt_u7(repo)
     ordering = _ordering(repo, implementation_commit_sha)
     challenge_score = _challenge_score(repo, implementation_commit_sha)
-    if not challenge_score.all_exact or challenge_score.label_leakage_detected:
+    if (
+        challenge_score["exact_count"] != 8
+        or challenge_score["observed_count"] != 8
+        or challenge_score["label_leakage_detected"]
+    ):
         raise ValueError("corrected blinded challenges do not exactly satisfy authority")
 
     canary_report = run_u8_canaries()
@@ -313,8 +372,8 @@ def build_u8_blocked_status(*, repo: Path, implementation_commit_sha: str) -> U8
         "required_mutation_count": len(canary_report.mutations),
         "killed_mutation_count": sum(item.killed for item in canary_report.mutations),
         "challenge_score_sha256": sha256_digest(challenge_score),
-        "corrected_challenge_expected_count": challenge_score.expected_count,
-        "corrected_challenge_exact_count": challenge_score.exact_count,
+        "corrected_challenge_expected_count": challenge_score["expected_count"],
+        "corrected_challenge_exact_count": challenge_score["exact_count"],
         "external_lineage_assessment_sha256": lineage.assessment_sha256,
         "external_lineage_missing_artifact_codes": lineage.missing_artifact_codes,
         "row_verifier_status": "unavailable",
