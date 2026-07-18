@@ -11,6 +11,7 @@ import hashlib
 import itertools
 import json
 import re
+import subprocess
 import zipfile
 from collections import Counter, defaultdict
 from datetime import date, datetime
@@ -28,6 +29,12 @@ from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest
 from .models import AuthorityModel
 from .store import atomic_write
 from .u8b_finalization_authority import SELECTION_STRATA
+from .u8b_party_selection_successor import (
+    FROZEN_PARTY_CUTOFF,
+    FROZEN_PARTY_TRANSITION_YEAR,
+    PartySelectionSuccessorPrereg,
+    task_event_identity,
+)
 from .u8b_selection_algorithm import (
     POOL_PER_STRATUM,
     CandidateDecision,
@@ -43,8 +50,11 @@ PREREG_PATH = "lab/qualification/specs/u8b_selection_algorithm_prereg.json"
 BLOCKER_PATH = "lab/qualification/specs/u8b_preflight_finalization_blocked.json"
 U3_ARCHIVE_PATH = "lab/qualification/portable/phase1_pairwise2_u3r1_draft.zip"
 ROUND6_SNAPSHOT_PATH = "lab/runs/round6_twin_intake_instances.jsonl"
-PORTABLE_ARCHIVE_PATH = "lab/qualification/portable/u8b_checkpoint_selection_v1.zip"
-FINALIZED_SPEC_PATH = "lab/qualification/specs/u8b_checkpoint_selection_finalized.json"
+SUCCESSOR_PREREG_PATH = "lab/qualification/specs/u8b_party_selection_successor_prereg.json"
+SUCCESSOR_DOC_PATH = "docs/plans/2026-07-18-u8b-party-selection-successor-prereg.md"
+SUCCESSOR_MODULE_PATH = "lab/qualification/u8b_party_selection_successor.py"
+PORTABLE_ARCHIVE_PATH = "lab/qualification/portable/u8b_checkpoint_selection_v2.zip"
+FINALIZED_SPEC_PATH = "lab/qualification/specs/u8b_checkpoint_selection_successor_finalized.json"
 BUILDER_PATH = "lab/qualification/u8b_checkpoint_selection_finalize.py"
 CONSTRUCTION_ADDENDUM_PATH = "docs/plans/2026-07-17-u8b-candidate-construction-addendum.md"
 
@@ -199,7 +209,10 @@ def _make_candidate(
         refusal_reason=refusal_reason,
         supervised_target_member_ids=target_members,
         semantic_entity_tuple=_semantic_tuple(template_id, params, is_refusal),
-        task_specific_target_event_ids=target_events,
+        task_specific_target_event_ids=tuple(
+            task_event_identity(template_id, target_members, event_id)
+            for event_id in target_events
+        ),
         fictional_components=fictional_components,
         pair_bound_gold_sha256=pair_hash,
         refusal_target_identity=refusal_target_identity,
@@ -244,44 +257,34 @@ def _fixed_window_rows(cur: Any) -> tuple[list[dict[str, Any]], dict[str, dict[s
 
 def _party_rows(cur: Any) -> list[dict[str, Any]]:
     cur.execute(
-        "WITH eligible AS ("
-        " SELECT vr.person_id, vr.vote_event_id, p.name, p.party AS current_party,"
+        "WITH snapshot_party AS ("
+        " SELECT person_id, MIN(party) AS snapshot_party"
+        " FROM person_party_spans"
+        " WHERE start_date<=DATE '2026-06-24' AND DATE '2026-06-24'<end_date"
+        " GROUP BY person_id HAVING COUNT(*)=1"
+        "), eligible AS ("
+        " SELECT vr.person_id, vr.vote_event_id, p.name,"
         " MIN(pps.party) AS asof_party, ve.vote_date, s.identifier AS congress"
         " FROM vote_records vr JOIN vote_events ve ON ve.id=vr.vote_event_id"
         " JOIN bills b ON b.id=ve.bill_id JOIN sessions s ON s.id=b.session_id"
         " JOIN people p ON p.id=vr.person_id"
         " JOIN person_party_spans pps ON pps.person_id=vr.person_id"
         "  AND ve.vote_date>=pps.start_date AND ve.vote_date<pps.end_date"
-        " WHERE ve.chamber='house' AND ve.vote_date IS NOT NULL AND p.party IS NOT NULL"
-        "  AND s.identifier ~ '^[0-9]+$' AND s.identifier::integer<118"
-        " GROUP BY vr.person_id, vr.vote_event_id, p.name, p.party, ve.vote_date, s.identifier"
-        " HAVING COUNT(DISTINCT pps.party)=1"
-        "), all_house_party_facts AS ("
-        " SELECT vr.person_id, MIN(pps.party) AS asof_party, ve.vote_date"
-        " FROM vote_records vr JOIN vote_events ve ON ve.id=vr.vote_event_id"
-        " JOIN person_party_spans pps ON pps.person_id=vr.person_id"
-        "  AND ve.vote_date>=pps.start_date AND ve.vote_date<pps.end_date"
-        " WHERE ve.chamber='house' AND ve.vote_date IS NOT NULL"
-        " GROUP BY vr.person_id, vr.vote_event_id, ve.vote_date"
-        " HAVING COUNT(DISTINCT pps.party)=1"
-        "), switching_years AS ("
-        " SELECT person_id, EXTRACT(YEAR FROM vote_date)::integer AS vote_year"
-        " FROM all_house_party_facts"
-        " GROUP BY person_id, EXTRACT(YEAR FROM vote_date)::integer"
+        " WHERE s.identifier='119' AND ve.chamber='house'"
+        "  AND ve.vote_date<=DATE '2026-06-24'"
+        "  AND EXTRACT(YEAR FROM ve.vote_date)::integer=2026"
+        " GROUP BY vr.person_id, vr.vote_event_id, p.name, ve.vote_date, s.identifier"
+        " HAVING COUNT(*)=1"
+        "), transition_members AS ("
+        " SELECT person_id FROM eligible GROUP BY person_id"
         " HAVING COUNT(DISTINCT asof_party)>1"
         "), classified AS ("
-        " SELECT e.*, CASE"
-        "  WHEN e.asof_party=(CASE WHEN e.current_party='ID' THEN 'I' ELSE e.current_party END)"
-        "   THEN 'control'"
-        "  WHEN sy.person_id IS NOT NULL AND e.asof_party<>(CASE WHEN e.current_party='ID' THEN 'I' ELSE e.current_party END)"
-        "   THEN 'switcher' ELSE NULL END AS kind"
-        " FROM eligible e LEFT JOIN switching_years sy ON sy.person_id=e.person_id"
-        "  AND sy.vote_year=EXTRACT(YEAR FROM e.vote_date)::integer"
-        "), ranked AS ("
-        " SELECT *, ROW_NUMBER() OVER (PARTITION BY kind, person_id ORDER BY vote_event_id) AS rn"
-        " FROM classified WHERE kind IS NOT NULL"
-        ") SELECT person_id, vote_event_id, name, current_party, asof_party, vote_date, congress, kind"
-        " FROM ranked WHERE kind='switcher' OR (kind='control' AND rn=1)"
+        " SELECT e.*, s.snapshot_party, CASE WHEN e.asof_party=s.snapshot_party"
+        " THEN 'control' ELSE 'switcher' END AS kind"
+        " FROM eligible e JOIN transition_members t USING(person_id)"
+        " JOIN snapshot_party s USING(person_id)"
+        ") SELECT person_id, vote_event_id, name, snapshot_party, asof_party,"
+        " vote_date, congress, kind FROM classified"
         " ORDER BY kind, person_id, vote_event_id"
     )
     return [
@@ -290,14 +293,14 @@ def _party_rows(cur: Any) -> list[dict[str, Any]]:
             "person_id": pid,
             "vote_event_id": eid,
             "name": name,
-            "current_party": current,
+            "snapshot_party": snapshot,
             "asof_party": asof,
             "vote_date": vote_date.isoformat(),
             "congress": congress,
             "chamber": "house",
             "kind": kind,
         }
-        for pid, eid, name, current, asof, vote_date, congress, kind in cur.fetchall()
+        for pid, eid, name, snapshot, asof, vote_date, congress, kind in cur.fetchall()
     ]
 
 
@@ -622,6 +625,7 @@ def _finalize_candidate_evidence(
         for candidate in party_candidates
     }
     party_year_rows: list[dict[str, Any]] = []
+    party_snapshot_rows: list[dict[str, Any]] = []
     if year_keys:
         people = sorted({person_id for person_id, _year in year_keys})
         placeholders = ",".join(["%s"] * len(people))
@@ -629,9 +633,13 @@ def _finalize_candidate_evidence(
             "SELECT vr.person_id, vr.vote_event_id, ve.vote_date, pps.start_date, "
             "pps.end_date, pps.party "
             "FROM vote_records vr JOIN vote_events ve ON ve.id=vr.vote_event_id "
+            "JOIN bills b ON b.id=ve.bill_id JOIN sessions s ON s.id=b.session_id "
             "JOIN person_party_spans pps ON pps.person_id=vr.person_id "
             " AND ve.vote_date>=pps.start_date AND ve.vote_date<pps.end_date "
-            f"WHERE ve.chamber='house' AND vr.person_id IN ({placeholders}) "
+            f"WHERE s.identifier='119' AND ve.chamber='house' "
+            "AND ve.vote_date<=DATE '2026-06-24' "
+            "AND EXTRACT(YEAR FROM ve.vote_date)::integer=2026 "
+            f"AND vr.person_id IN ({placeholders}) "
             "ORDER BY vr.person_id, vr.vote_event_id, pps.start_date, pps.end_date, pps.party",
             people,
         )
@@ -645,11 +653,33 @@ def _finalize_candidate_evidence(
                         "vote_event_id": event_id,
                         "vote_date": vote_date.isoformat(),
                         "vote_year": vote_date.year,
+                        "congress": "119",
+                        "chamber": "house",
                         "span_start_date": start_date.isoformat(),
                         "span_end_date": end_date.isoformat(),
                         "span_party": party,
                     }
                 )
+
+        cur.execute(
+            "SELECT person_id, start_date, end_date, party "
+            "FROM person_party_spans "
+            f"WHERE person_id IN ({placeholders}) "
+            "AND start_date<=DATE '2026-06-24' AND DATE '2026-06-24'<end_date "
+            "ORDER BY person_id, start_date, end_date, party",
+            people,
+        )
+        for person_id, start_date, end_date, party in cur.fetchall():
+            party_snapshot_rows.append(
+                {
+                    "source_type": "party_snapshot_covering_span",
+                    "person_id": person_id,
+                    "snapshot_date": FROZEN_PARTY_CUTOFF,
+                    "span_start_date": start_date.isoformat(),
+                    "span_end_date": end_date.isoformat(),
+                    "span_party": party,
+                }
+            )
 
     party_fact_map = {
         (row["person_id"], row["vote_event_id"]): {
@@ -666,6 +696,9 @@ def _finalize_candidate_evidence(
     party_year_map: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for row in party_year_rows:
         party_year_map[(row["person_id"], row["vote_year"])].append(row)
+    party_snapshot_map: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in party_snapshot_rows:
+        party_snapshot_map[row["person_id"]].append(row)
 
     people_evidence = people_rows
     event_evidence = event_rows + people_rows
@@ -690,7 +723,7 @@ def _finalize_candidate_evidence(
             used_party_facts[key] = fact
             evidence = [fact] + party_year_map[
                 (candidate.params["person_id"], int(candidate.params["vote_year"]))
-            ]
+            ] + party_snapshot_map[candidate.params["person_id"]]
         else:
             evidence = [
                 row
@@ -709,6 +742,7 @@ def _finalize_candidate_evidence(
         + event_rows
         + list(used_party_facts.values())
         + party_year_rows
+        + party_snapshot_rows
     )
     return finalized, source_rows
 
@@ -751,26 +785,32 @@ def _accumulate_exposure_axes(
                 separators=(",", ":"),
             )
         )
+        target_members = tuple(
+            str(params[key])
+            for key in ("person_id", "person_a", "person_b")
+            if isinstance(params.get(key), str)
+        )
         event_id = params.get("vote_event_id")
         if isinstance(event_id, str):
-            index["task_specific_target_event_ids"].add(event_id)
+            index["task_specific_target_event_ids"].add(
+                task_event_identity(template_id, target_members, event_id)
+            )
         if template_id == "lift.covoting_118house" and not bool(row.get("is_refusal")):
             gold = row.get("gold")
             if isinstance(gold, (list, tuple, set)):
                 index["task_specific_target_event_ids"].update(
-                    str(value) for value in gold
+                    task_event_identity(template_id, target_members, str(value))
+                    for value in gold
                 )
-        target_members = tuple(
-            str(params[key])
-            for key in ("person_id", "person_a", "person_b")
-            if isinstance(params.get(key), str) and _MEMBER_RE.fullmatch(str(params[key]))
+        real_target_members = tuple(
+            member for member in target_members if _MEMBER_RE.fullmatch(member)
         )
-        if len(target_members) == 2 and not bool(row.get("is_refusal")) and "gold" in row:
+        if len(real_target_members) == 2 and not bool(row.get("is_refusal")) and "gold" in row:
             index["pair_bound_gold_sha256"].add(
                 sha256_digest(
                     {
                         "template_id": template_id,
-                        "members": sorted(target_members),
+                        "members": sorted(real_target_members),
                         "gold": _jsonable(row["gold"]),
                     }
                 )
@@ -1010,13 +1050,18 @@ class SelectedCase(AuthorityModel):
 
 
 class FinalizedSelectionRecord(AuthorityModel):
-    schema_version: Literal["u8b-checkpoint-selection-finalized/v1"] = (
-        "u8b-checkpoint-selection-finalized/v1"
+    schema_version: Literal["u8b-checkpoint-selection-finalized/v2"] = (
+        "u8b-checkpoint-selection-finalized/v2"
     )
     prereg_commit_sha: Literal[PREREG_COMMIT_SHA] = PREREG_COMMIT_SHA
     prereg_path: Literal[PREREG_PATH] = PREREG_PATH
     prereg_file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     prereg_record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    successor_prereg_path: Literal[SUCCESSOR_PREREG_PATH] = SUCCESSOR_PREREG_PATH
+    successor_prereg_file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    successor_prereg_record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    successor_prereg_commit_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    predecessor_v1_artifacts_excluded: Literal[True] = True
     builder_path: Literal[BUILDER_PATH] = BUILDER_PATH
     builder_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     construction_addendum_path: Literal[CONSTRUCTION_ADDENDUM_PATH] = CONSTRUCTION_ADDENDUM_PATH
@@ -1044,8 +1089,8 @@ class FinalizedSelectionRecord(AuthorityModel):
     model_calls: Literal[0] = 0
     training_calls: Literal[0] = 0
     actual_cost_usd: Literal["0.00"] = "0.00"
-    status: Literal["FINALIZED/OUTCOME_BLIND/LOCAL_ONLY"] = (
-        "FINALIZED/OUTCOME_BLIND/LOCAL_ONLY"
+    status: Literal["FINALIZED/SUCCESSOR_V2/OUTCOME_BLIND/LOCAL_ONLY"] = (
+        "FINALIZED/SUCCESSOR_V2/OUTCOME_BLIND/LOCAL_ONLY"
     )
     record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -1078,15 +1123,50 @@ def _write_archive(path: Path, members: dict[str, bytes]) -> None:
             )
 
 
+def _successor_commit_sha(repo: Path) -> str:
+    result = subprocess.run(
+        ["git", "log", "-1", "--format=%H", "--", SUCCESSOR_PREREG_PATH],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    commit_sha = result.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+        raise ValueError("successor prereg is not committed")
+    for relative in (
+        SUCCESSOR_PREREG_PATH,
+        SUCCESSOR_DOC_PATH,
+        SUCCESSOR_MODULE_PATH,
+        BUILDER_PATH,
+    ):
+        committed = subprocess.run(
+            ["git", "show", f"{commit_sha}:{relative}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+        if committed != (repo / relative).read_bytes():
+            raise ValueError(f"successor prospective binding differs from commit: {relative}")
+    return commit_sha
+
+
 def finalize_selection(repo: Path) -> FinalizedSelectionRecord:
     repo = repo.resolve()
     prereg_bytes = (repo / PREREG_PATH).read_bytes()
     prereg = json.loads(prereg_bytes)
+    successor_bytes = (repo / SUCCESSOR_PREREG_PATH).read_bytes()
+    successor = PartySelectionSuccessorPrereg.model_validate_json(successor_bytes)
+    successor_commit_sha = _successor_commit_sha(repo)
     if (
         prereg.get("selection_pool_generated") is not False
         or prereg.get("model_outcomes_observed") is not False
     ):
         raise ValueError("prospective selection prereg is not outcome-blind")
+    if successor.model_outcomes_observed is not False:
+        raise ValueError("party-selection successor prereg is not outcome-blind")
+    if successor.builder_sha256 != sha256_bytes((repo / BUILDER_PATH).read_bytes()):
+        raise ValueError("successor prereg does not bind this finalizer")
 
     index, exposure_meta = _build_exposure_index(repo)
     conn = psycopg2.connect(get_db_url())
@@ -1130,8 +1210,11 @@ def finalize_selection(repo: Path) -> FinalizedSelectionRecord:
     selected_payload = _jsonl([candidate.model_dump(mode="json") for candidate in selected])
     selection_set_sha256 = sha256_bytes(selected_payload)
     manifest = {
-        "schema_version": "u8b-checkpoint-selection-portable/v1",
+        "schema_version": "u8b-checkpoint-selection-portable/v2",
         "prereg_commit_sha": PREREG_COMMIT_SHA,
+        "successor_prereg_commit_sha": successor_commit_sha,
+        "successor_prereg_record_sha256": successor.record_sha256,
+        "predecessor_v1_artifacts_excluded": True,
         "selection_strata": list(SELECTION_STRATA),
         "selection_set_sha256": selection_set_sha256,
         "candidate_pool_sha256": sha256_bytes(candidate_payload),
@@ -1161,6 +1244,9 @@ def finalize_selection(repo: Path) -> FinalizedSelectionRecord:
     values = {
         "prereg_file_sha256": sha256_bytes(prereg_bytes),
         "prereg_record_sha256": prereg["record_sha256"],
+        "successor_prereg_file_sha256": sha256_bytes(successor_bytes),
+        "successor_prereg_record_sha256": successor.record_sha256,
+        "successor_prereg_commit_sha": successor_commit_sha,
         "builder_sha256": sha256_bytes((repo / BUILDER_PATH).read_bytes()),
         "construction_addendum_sha256": sha256_bytes(
             (repo / CONSTRUCTION_ADDENDUM_PATH).read_bytes()
@@ -1199,7 +1285,10 @@ def _candidate_evidence_from_snapshot(
         year_rows = source_index["party_year"].get(
             (candidate.params.get("person_id"), candidate.params.get("vote_year")), []
         )
-        return year_rows if fact is None else [fact] + year_rows
+        snapshot_rows = source_index["party_snapshot"].get(
+            candidate.params.get("person_id"), []
+        )
+        return year_rows + snapshot_rows if fact is None else [fact] + year_rows + snapshot_rows
     members = set(candidate.supervised_target_member_ids)
     return [
         row
@@ -1212,6 +1301,7 @@ def _index_source_snapshot(source_rows: list[dict[str, Any]]) -> dict[str, Any]:
     fixed: dict[str, list[dict[str, Any]]] = defaultdict(list)
     party_facts: dict[tuple[str, str], dict[str, Any]] = {}
     party_year: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    party_snapshot: dict[str, list[dict[str, Any]]] = defaultdict(list)
     people_rows: list[dict[str, Any]] = []
     event_rows: list[dict[str, Any]] = []
     for row in source_rows:
@@ -1222,6 +1312,8 @@ def _index_source_snapshot(source_rows: list[dict[str, Any]]) -> dict[str, Any]:
             party_facts[(row["person_id"], row["vote_event_id"])] = row
         elif source_type == "house_year_party_covering_span":
             party_year[(row["person_id"], row["vote_year"])].append(row)
+        elif source_type == "party_snapshot_covering_span":
+            party_snapshot[row["person_id"]].append(row)
         elif source_type == "people_universe":
             people_rows.append(row)
         elif source_type == "vote_event_universe":
@@ -1230,6 +1322,7 @@ def _index_source_snapshot(source_rows: list[dict[str, Any]]) -> dict[str, Any]:
         "fixed": fixed,
         "party_facts": party_facts,
         "party_year": party_year,
+        "party_snapshot": party_snapshot,
         "people_rows": people_rows,
         "event_rows": event_rows,
     }
@@ -1310,7 +1403,13 @@ def _verify_candidate_predicates(
     event_id = candidate.params["vote_event_id"]
     vote_year = int(candidate.params["vote_year"])
     fact = source_index["party_facts"].get((person_id, event_id))
-    if fact is None or fact["chamber"] != "house" or int(fact["congress"]) >= 118:
+    if (
+        fact is None
+        or fact["chamber"] != "house"
+        or fact["congress"] != "119"
+        or fact["vote_date"] > FROZEN_PARTY_CUTOFF
+        or vote_year != FROZEN_PARTY_TRANSITION_YEAR
+    ):
         raise ValueError(f"party candidate source-window predicate fails: {candidate.candidate_id}")
     year_rows = source_index["party_year"].get((person_id, vote_year), [])
     by_event: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -1322,7 +1421,7 @@ def _verify_candidate_predicates(
         by_event[row["vote_event_id"]].append(row)
     exact = by_event.get(event_id, [])
     exact_parties = {row["span_party"] for row in exact}
-    if len(exact_parties) != 1:
+    if len(exact) != 1 or len(exact_parties) != 1:
         raise ValueError(f"party candidate lacks one unique covering party: {candidate.candidate_id}")
     asof_party = next(iter(exact_parties))
     if candidate.gold != [asof_party]:
@@ -1332,14 +1431,22 @@ def _verify_candidate_predicates(
         for rows in by_event.values()
         if len(parties := {row["span_party"] for row in rows}) == 1
     }
-    current = people.get(person_id, {}).get("current_party")
-    normalized_current = "I" if current == "ID" else current
+    snapshot_rows = source_index["party_snapshot"].get(person_id, [])
+    snapshot_parties = {
+        row["span_party"]
+        for row in snapshot_rows
+        if row["snapshot_date"] == FROZEN_PARTY_CUTOFF
+        and row["span_start_date"] <= FROZEN_PARTY_CUTOFF < row["span_end_date"]
+    }
+    if len(snapshot_rows) != 1 or len(snapshot_parties) != 1:
+        raise ValueError(f"party candidate lacks one cutoff-covering party: {candidate.candidate_id}")
+    snapshot_party = next(iter(snapshot_parties))
     kind = candidate.params.get("kind")
-    if kind == "control" and asof_party != normalized_current:
+    if len(year_parties) <= 1:
+        raise ValueError(f"party candidate is not from a transition year: {candidate.candidate_id}")
+    if kind == "control" and asof_party != snapshot_party:
         raise ValueError(f"party control predicate fails: {candidate.candidate_id}")
-    if kind == "switcher" and not (
-        asof_party != normalized_current and len(year_parties) > 1
-    ):
+    if kind == "switcher" and asof_party == snapshot_party:
         raise ValueError(f"party switcher predicate fails: {candidate.candidate_id}")
 
 
@@ -1352,6 +1459,7 @@ def load_verified_finalized_selection(repo: Path) -> FinalizedSelectionRecord:
         raise ValueError("finalized selection spec is not canonical")
     checks = {
         PREREG_PATH: record.prereg_file_sha256,
+        SUCCESSOR_PREREG_PATH: record.successor_prereg_file_sha256,
         BUILDER_PATH: record.builder_sha256,
         CONSTRUCTION_ADDENDUM_PATH: record.construction_addendum_sha256,
         BLOCKER_PATH: record.preserved_blocker_file_sha256,
@@ -1360,6 +1468,8 @@ def load_verified_finalized_selection(repo: Path) -> FinalizedSelectionRecord:
     for relative, expected in checks.items():
         if sha256_bytes((repo / relative).read_bytes()) != expected:
             raise ValueError(f"finalized selection binding differs: {relative}")
+    if _successor_commit_sha(repo) != record.successor_prereg_commit_sha:
+        raise ValueError("successor prospective commit identity differs")
     with zipfile.ZipFile(repo / PORTABLE_ARCHIVE_PATH) as archive:
         if tuple(sorted(archive.namelist())) != tuple(sorted(ARCHIVE_MEMBERS)):
             raise ValueError("portable archive member set differs")

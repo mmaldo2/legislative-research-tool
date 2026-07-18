@@ -15,6 +15,7 @@ from lab.qualification.u8b_selection_algorithm import (
     SelectionCandidate,
     _selection_key,
 )
+from lab.qualification.u8b_party_selection_successor import task_event_identity
 
 
 def _candidate(**updates) -> SelectionCandidate:
@@ -76,7 +77,12 @@ def test_shared_extractor_fires_every_exact_exposure_axis() -> None:
         },
         training=False,
     )
-    assert {"event-1", "event-2"} <= covoting["task_specific_target_event_ids"]
+    assert {
+        task_event_identity(
+            "lift.covoting_118house", ("A000001", "B000002"), event_id
+        )
+        for event_id in ("event-1", "event-2")
+    } <= covoting["task_specific_target_event_ids"]
 
     name = _plausible_absent_name(0)
     refusal = _extract_exposure_axes(
@@ -105,7 +111,7 @@ def test_raw_party_closure_recomputes_switcher_kind_and_gold() -> None:
             "source_type": "people_universe",
             "person_id": "G000557",
             "name": "Rep. Example",
-            "current_party": "R",
+            "current_party": "D",
         },
         {"source_type": "vote_event_universe", "vote_event_id": "event-a"},
         {"source_type": "vote_event_universe", "vote_event_id": "event-b"},
@@ -113,30 +119,38 @@ def test_raw_party_closure_recomputes_switcher_kind_and_gold() -> None:
             "source_type": "party_at_vote_candidate_fact",
             "person_id": "G000557",
             "vote_event_id": "event-a",
-            "vote_date": "2015-01-03",
-            "vote_year": 2015,
-            "congress": "114",
+            "vote_date": "2026-01-07",
+            "vote_year": 2026,
+            "congress": "119",
             "chamber": "house",
         },
         {
             "source_type": "house_year_party_covering_span",
             "person_id": "G000557",
             "vote_event_id": "event-a",
-            "vote_date": "2015-01-03",
-            "vote_year": 2015,
-            "span_start_date": "2015-01-01",
-            "span_end_date": "2015-02-01",
-            "span_party": "D",
+            "vote_date": "2026-01-07",
+            "vote_year": 2026,
+            "span_start_date": "2025-01-03",
+            "span_end_date": "2026-02-01",
+            "span_party": "R",
         },
         {
             "source_type": "house_year_party_covering_span",
             "person_id": "G000557",
             "vote_event_id": "event-b",
-            "vote_date": "2015-02-03",
-            "vote_year": 2015,
-            "span_start_date": "2015-02-01",
-            "span_end_date": "2016-01-01",
-            "span_party": "R",
+            "vote_date": "2026-02-03",
+            "vote_year": 2026,
+            "span_start_date": "2026-02-01",
+            "span_end_date": "2027-01-03",
+            "span_party": "I",
+        },
+        {
+            "source_type": "party_snapshot_covering_span",
+            "person_id": "G000557",
+            "snapshot_date": "2026-06-24",
+            "span_start_date": "2026-02-01",
+            "span_end_date": "2027-01-03",
+            "span_party": "I",
         },
     ]
     candidate = _candidate(
@@ -146,11 +160,11 @@ def test_raw_party_closure_recomputes_switcher_kind_and_gold() -> None:
         params={
             "person_id": "G000557",
             "vote_event_id": "event-a",
-            "vote_year": 2015,
+            "vote_year": 2026,
             "kind": "switcher",
         },
         prompt="What party was Rep. Example representing when they voted on roll call event-a?",
-        gold=["D"],
+        gold=["R"],
         grader="set_match",
         semantic_entity_tuple=("party",),
     )
