@@ -11,7 +11,6 @@ from lab.qualification.u8b_checkpoint_selection_finalize import (
     _assert_candidate_identity_and_axes,
     _index_source_snapshot,
     _verify_candidate_predicates,
-    load_verified_finalized_selection_v3,
 )
 from lab.qualification.u8b_party_selection_successor import PRE118_FAILURE_CENSUS_SQL
 from lab.qualification.u8b_selection_algorithm import SelectionCandidate
@@ -24,6 +23,9 @@ from lab.qualification.u8b_selection_recertification_v3 import (
     PortableManifestV3,
     SelectionRecertificationV3Prereg,
     build_v3_prereg,
+)
+from lab.qualification.u8b_v3_verifier_decoder_correction import (
+    load_verified_v3_after_decoder_correction,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -163,7 +165,7 @@ def test_manifest_is_typed_exact_and_rejects_unknown_fields() -> None:
     reason="prospectively committed mutation suite activates after the one permitted v3 build",
 )
 def test_v3_artifact_recertifies_all_bound_fields() -> None:
-    record = load_verified_finalized_selection_v3(REPO)
+    record = load_verified_v3_after_decoder_correction(REPO)
     assert record.status == "FINALIZED/V3/RECERTIFIED/OUTCOME_BLIND/LOCAL_ONLY"
     assert record.complete_uncapped_support_archived is True
     assert record.global_hash_min_proved is True
