@@ -1,0 +1,1457 @@
+"""Materialize and verify the preregistered, outcome-blind U8B selection set.
+
+There is no provider integration here. The only live dependency is the local
+legislative database, opened read-only at REPEATABLE READ.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import itertools
+import json
+import re
+import zipfile
+from collections import Counter, defaultdict
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Literal
+
+import psycopg2
+from pydantic import Field, model_validator
+
+from lab.graders import REFUSAL
+from lab.grounding import assert_briefing_rows, briefing_fields
+from lab.harness import get_db_url
+
+from .canonical import canonical_json_bytes, sha256_bytes, sha256_digest
+from .models import AuthorityModel
+from .store import atomic_write
+from .u8b_finalization_authority import SELECTION_STRATA
+from .u8b_selection_algorithm import (
+    POOL_PER_STRATUM,
+    CandidateDecision,
+    ExposureIndex,
+    SelectionCandidate,
+    _selection_key,
+    evaluate_candidate,
+    select_cases,
+)
+
+PREREG_COMMIT_SHA = "2ecdf38"
+PREREG_PATH = "lab/qualification/specs/u8b_selection_algorithm_prereg.json"
+BLOCKER_PATH = "lab/qualification/specs/u8b_preflight_finalization_blocked.json"
+U3_ARCHIVE_PATH = "lab/qualification/portable/phase1_pairwise2_u3r1_draft.zip"
+ROUND6_SNAPSHOT_PATH = "lab/runs/round6_twin_intake_instances.jsonl"
+PORTABLE_ARCHIVE_PATH = "lab/qualification/portable/u8b_checkpoint_selection_v1.zip"
+FINALIZED_SPEC_PATH = "lab/qualification/specs/u8b_checkpoint_selection_finalized.json"
+BUILDER_PATH = "lab/qualification/u8b_checkpoint_selection_finalize.py"
+CONSTRUCTION_ADDENDUM_PATH = "docs/plans/2026-07-17-u8b-candidate-construction-addendum.md"
+
+ARCHIVE_MEMBERS = (
+    "candidate_pool.jsonl",
+    "source_snapshot.jsonl",
+    "exposure_decisions.jsonl",
+    "selected_cases.jsonl",
+    "manifest.json",
+)
+
+_MEMBER_RE = re.compile(r"(?<![A-Z0-9])[A-Z]\d{6}(?!\d)")
+_WINDOW = (
+    "the roll-call votes on bills and resolutions in the 117th House of Representatives "
+    "(any question type)"
+)
+_BRIEFING_DEFINITIONS = (
+    "Definitions: a roll call counts as passed if its recorded result is 'Passed' or "
+    "'Agreed to', and failed if 'Failed'. Supermajority questions are those whose roll-call "
+    "question begins 'On Motion to Suspend the Rules' or is 'Passage, Objections of the "
+    "President To The Contrary Notwithstanding'; majority questions are all others. Report "
+    "these five numbers: (1) votes_cast - roll calls where they voted yea or nay; (2) "
+    "losing_side - roll calls where they voted yea on a failed question or nay on a passed "
+    "question; (3) suspension_yea - roll calls where they voted yea on a question beginning "
+    "'On Motion to Suspend the Rules'; (4) narrow_wins - majority questions where they voted "
+    "with the result (yea on passed, nay on failed) and the yea/nay margin was at most 5; "
+    "(5) pivotal - majority questions where flipping their single vote would have changed the "
+    "result (a tie fails in the House: a yea flips a question passed by yes minus no of at "
+    "most 2, a nay flips a question failed by no minus yes of at most 1)."
+)
+_PLAUSIBLE_FIRSTS = (
+    "Alistair", "Cecily", "Dorian", "Elodie", "Gideon", "Imogen", "Lucian", "Mireya"
+)
+_PLAUSIBLE_LASTS = (
+    "Wetherby", "Calderwood", "Hollingworth", "Penrose",
+    "Ashcombe", "Bellamy", "Fairchild", "Ketteridge",
+)
+
+
+def _plausible_absent_name(index: int) -> str:
+    return (
+        f"{_PLAUSIBLE_FIRSTS[index % len(_PLAUSIBLE_FIRSTS)]} "
+        f"{_PLAUSIBLE_LASTS[(index // len(_PLAUSIBLE_FIRSTS)) % len(_PLAUSIBLE_LASTS)]}"
+    )
+
+
+def _member_summary_prompt(name: str) -> str:
+    return (
+        f"Across {_WINDOW}, how many did {name} vote yea, how many nay, and how many other "
+        "(present or not voting)?"
+    )
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, (set, frozenset)):
+        return sorted(value)
+    if isinstance(value, (tuple, list)):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    return value
+
+
+def _jsonl(rows: list[Any]) -> bytes:
+    return b"".join(canonical_json_bytes(_jsonable(row)) + b"\n" for row in rows)
+
+
+def _hash_order(value: str, *, namespace: str) -> tuple[str, str]:
+    payload = f"u8b-selection-v2-2026-07-17:{namespace}:{value}".encode()
+    return hashlib.sha256(payload).hexdigest(), value
+
+
+def _evidence_hash(rows: list[dict[str, Any]]) -> str:
+    ordered = sorted(rows, key=lambda row: canonical_json_bytes(_jsonable(row)))
+    return sha256_bytes(_jsonl(ordered))
+
+
+def _pair_gold(
+    records: dict[str, dict[str, dict[str, Any]]], person_a: str, person_b: str
+) -> dict[str, int]:
+    a, b = records[person_a], records[person_b]
+    shared = [
+        eid
+        for eid in sorted(set(a) & set(b))
+        if a[eid]["option"] in {"yea", "nay"} and b[eid]["option"] in {"yea", "nay"}
+    ]
+    return {
+        "agreements": sum(a[eid]["option"] == b[eid]["option"] for eid in shared),
+        "shared_events": len(shared),
+    }
+
+
+def _semantic_tuple(template_id: str, params: dict[str, Any], is_refusal: bool) -> tuple[str, ...]:
+    members = tuple(
+        str(params[key])
+        for key in ("person_id", "person_a", "person_b")
+        if params.get(key) is not None
+    )
+    event = () if params.get("vote_event_id") is None else (str(params["vote_event_id"]),)
+    return (
+        template_id,
+        "refusal" if is_refusal else "answerable",
+        *members,
+        *event,
+        str(params.get("congress", "")),
+        str(params.get("chamber", "")),
+    )
+
+
+def _make_candidate(
+    *,
+    stratum: str,
+    template_id: str,
+    params: dict[str, Any],
+    prompt: str,
+    gold: Any,
+    grader: str,
+    is_refusal: bool,
+    evidence: list[dict[str, Any]],
+    target_members: tuple[str, ...] = (),
+    refusal_reason: str | None = None,
+    fictional_components: tuple[str, ...] = (),
+    target_events: tuple[str, ...] = (),
+    refusal_target_identity: str | None = None,
+    defer_evidence: bool = True,
+) -> SelectionCandidate:
+    identity = {
+        "stratum": stratum,
+        "template_id": template_id,
+        "params": params,
+        "prompt": prompt,
+        "gold": _jsonable(gold),
+        "grader": grader,
+        "is_refusal": is_refusal,
+    }
+    pair_hash = None
+    if len(target_members) == 2 and not is_refusal:
+        pair_hash = sha256_digest(
+            {"template_id": template_id, "members": sorted(target_members), "gold": _jsonable(gold)}
+        )
+    return SelectionCandidate(
+        candidate_id=sha256_digest(identity),
+        stratum=stratum,
+        template_id=template_id,
+        params=params,
+        prompt=prompt,
+        gold=_jsonable(gold),
+        grader=grader,
+        is_refusal=is_refusal,
+        refusal_reason=refusal_reason,
+        supervised_target_member_ids=target_members,
+        semantic_entity_tuple=_semantic_tuple(template_id, params, is_refusal),
+        task_specific_target_event_ids=target_events,
+        fictional_components=fictional_components,
+        pair_bound_gold_sha256=pair_hash,
+        refusal_target_identity=refusal_target_identity,
+        determining_evidence_sha256=(
+            sha256_bytes(b"") if defer_evidence else _evidence_hash(evidence)
+        ),
+    )
+
+
+def _fixed_window_rows(cur: Any) -> tuple[list[dict[str, Any]], dict[str, dict[str, dict[str, Any]]]]:
+    cur.execute(
+        "SELECT vr.person_id, p.name, p.party, vr.vote_event_id, vr.\"option\", "
+        "ve.result, ve.yes_count, ve.no_count, ve.motion_text, ve.vote_date "
+        "FROM vote_records vr JOIN vote_events ve ON ve.id=vr.vote_event_id "
+        "JOIN bills b ON b.id=ve.bill_id JOIN sessions s ON s.id=b.session_id "
+        "JOIN people p ON p.id=vr.person_id "
+        "WHERE s.identifier=%s AND ve.chamber=%s ORDER BY vr.person_id, vr.vote_event_id",
+        ("117", "house"),
+    )
+    rows: list[dict[str, Any]] = []
+    by_member: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    for pid, name, party, eid, option, result, yes, no, motion, vote_date in cur.fetchall():
+        row = {
+            "source_type": "bill_linked_house_vote",
+            "congress": "117",
+            "chamber": "house",
+            "person_id": pid,
+            "name": name,
+            "current_party": party,
+            "vote_event_id": eid,
+            "option": option,
+            "result": result,
+            "yes_count": yes,
+            "no_count": no,
+            "motion_text": motion,
+            "vote_date": vote_date.isoformat() if vote_date else None,
+        }
+        rows.append(row)
+        by_member[pid][eid] = row
+    return rows, by_member
+
+
+def _party_rows(cur: Any) -> list[dict[str, Any]]:
+    cur.execute(
+        "WITH eligible AS ("
+        " SELECT vr.person_id, vr.vote_event_id, p.name, p.party AS current_party,"
+        " MIN(pps.party) AS asof_party, ve.vote_date, s.identifier AS congress"
+        " FROM vote_records vr JOIN vote_events ve ON ve.id=vr.vote_event_id"
+        " JOIN bills b ON b.id=ve.bill_id JOIN sessions s ON s.id=b.session_id"
+        " JOIN people p ON p.id=vr.person_id"
+        " JOIN person_party_spans pps ON pps.person_id=vr.person_id"
+        "  AND ve.vote_date>=pps.start_date AND ve.vote_date<pps.end_date"
+        " WHERE ve.chamber='house' AND ve.vote_date IS NOT NULL AND p.party IS NOT NULL"
+        "  AND s.identifier ~ '^[0-9]+$' AND s.identifier::integer<118"
+        " GROUP BY vr.person_id, vr.vote_event_id, p.name, p.party, ve.vote_date, s.identifier"
+        " HAVING COUNT(DISTINCT pps.party)=1"
+        "), all_house_party_facts AS ("
+        " SELECT vr.person_id, MIN(pps.party) AS asof_party, ve.vote_date"
+        " FROM vote_records vr JOIN vote_events ve ON ve.id=vr.vote_event_id"
+        " JOIN person_party_spans pps ON pps.person_id=vr.person_id"
+        "  AND ve.vote_date>=pps.start_date AND ve.vote_date<pps.end_date"
+        " WHERE ve.chamber='house' AND ve.vote_date IS NOT NULL"
+        " GROUP BY vr.person_id, vr.vote_event_id, ve.vote_date"
+        " HAVING COUNT(DISTINCT pps.party)=1"
+        "), switching_years AS ("
+        " SELECT person_id, EXTRACT(YEAR FROM vote_date)::integer AS vote_year"
+        " FROM all_house_party_facts"
+        " GROUP BY person_id, EXTRACT(YEAR FROM vote_date)::integer"
+        " HAVING COUNT(DISTINCT asof_party)>1"
+        "), classified AS ("
+        " SELECT e.*, CASE"
+        "  WHEN e.asof_party=(CASE WHEN e.current_party='ID' THEN 'I' ELSE e.current_party END)"
+        "   THEN 'control'"
+        "  WHEN sy.person_id IS NOT NULL AND e.asof_party<>(CASE WHEN e.current_party='ID' THEN 'I' ELSE e.current_party END)"
+        "   THEN 'switcher' ELSE NULL END AS kind"
+        " FROM eligible e LEFT JOIN switching_years sy ON sy.person_id=e.person_id"
+        "  AND sy.vote_year=EXTRACT(YEAR FROM e.vote_date)::integer"
+        "), ranked AS ("
+        " SELECT *, ROW_NUMBER() OVER (PARTITION BY kind, person_id ORDER BY vote_event_id) AS rn"
+        " FROM classified WHERE kind IS NOT NULL"
+        ") SELECT person_id, vote_event_id, name, current_party, asof_party, vote_date, congress, kind"
+        " FROM ranked WHERE kind='switcher' OR (kind='control' AND rn=1)"
+        " ORDER BY kind, person_id, vote_event_id"
+    )
+    return [
+        {
+            "source_type": "party_at_vote_unique_span_fact",
+            "person_id": pid,
+            "vote_event_id": eid,
+            "name": name,
+            "current_party": current,
+            "asof_party": asof,
+            "vote_date": vote_date.isoformat(),
+            "congress": congress,
+            "chamber": "house",
+            "kind": kind,
+        }
+        for pid, eid, name, current, asof, vote_date, congress, kind in cur.fetchall()
+    ]
+
+
+def _cap(candidates: list[SelectionCandidate], stratum: str) -> list[SelectionCandidate]:
+    if any(candidate.stratum != stratum for candidate in candidates):
+        raise ValueError(f"candidate cap received a mixed stratum: {stratum}")
+    return sorted(candidates, key=_selection_key)[:POOL_PER_STRATUM]
+
+
+def _materialize_pool(
+    cur: Any, exposure_index: ExposureIndex
+) -> tuple[list[SelectionCandidate], list[dict[str, Any]], list[Any]]:
+    fixed_rows, records = _fixed_window_rows(cur)
+    party_rows = _party_rows(cur)
+    # The committed feasibility correction requires exposure exclusion before hash-minimum.
+    roster = sorted(
+        pid for pid in records if pid not in exposure_index.training_target_members
+    )
+    names = {pid: next(iter(records[pid].values()))["name"] for pid in roster}
+    parties = {pid: next(iter(records[pid].values()))["current_party"] for pid in roster}
+    by_stratum: dict[str, list[SelectionCandidate]] = defaultdict(list)
+
+    for pid in roster:
+        evidence = list(records[pid].values())
+        briefing_rows = [
+            {
+                "option": row["option"],
+                "result": row["result"],
+                "yes_count": row["yes_count"],
+                "no_count": row["no_count"],
+                "motion_text": row["motion_text"],
+            }
+            for row in evidence
+        ]
+        assert_briefing_rows(briefing_rows)
+        params = {"person_id": pid, "congress": "117", "chamber": "house"}
+        by_stratum["briefing_answerable"].append(
+            _make_candidate(
+                stratum="briefing_answerable",
+                template_id="lift.member_briefing5_118house",
+                params=params,
+                prompt=f"Compile a voting briefing for {names[pid]} covering {_WINDOW}. {_BRIEFING_DEFINITIONS}",
+                gold=briefing_fields(briefing_rows),
+                grader="fields",
+                is_refusal=False,
+                evidence=evidence,
+                target_members=(pid,),
+            )
+        )
+        counts = Counter(
+            row["option"] if row["option"] in {"yea", "nay"} else "other"
+            for row in evidence
+        )
+        by_stratum["member_summary_answerable"].append(
+            _make_candidate(
+                stratum="member_summary_answerable",
+                template_id="lift.member_summary_118house",
+                params=params,
+                prompt=_member_summary_prompt(names[pid]),
+                gold={"yea": counts["yea"], "nay": counts["nay"], "other": counts["other"]},
+                grader="fields",
+                is_refusal=False,
+                evidence=evidence,
+                target_members=(pid,),
+            )
+        )
+
+    ordered_roster = sorted(roster, key=lambda pid: _hash_order(pid, namespace="pairwise-roster"))
+    for person_a, person_b in zip(ordered_roster[::2], ordered_roster[1::2], strict=False):
+        evidence = list(records[person_a].values()) + list(records[person_b].values())
+        params = {
+            "person_a": person_a,
+            "person_b": person_b,
+            "congress": "117",
+            "chamber": "house",
+        }
+        by_stratum["pairwise2_answerable"].append(
+            _make_candidate(
+                stratum="pairwise2_answerable",
+                template_id="lift.pairwise2_118house",
+                params=params,
+                prompt=f"Across {_WINDOW}, on how many did both {names[person_a]} and {names[person_b]} vote yea or nay (shared_events), and on how many of those did they vote the same way (agreements)?",
+                gold=_pair_gold(records, person_a, person_b),
+                grader="fields",
+                is_refusal=False,
+                evidence=evidence,
+                target_members=(person_a, person_b),
+            )
+        )
+
+    active = {
+        pid
+        for pid in roster
+        if parties[pid] in {"D", "R"}
+        and sum(row["option"] in {"yea", "nay"} for row in records[pid].values()) >= 20
+    }
+    cov_pairs = [
+        pair
+        for party in ("D", "R")
+        for pair in itertools.combinations(sorted(pid for pid in active if parties[pid] == party), 2)
+    ]
+    cov_pairs.sort(key=lambda pair: _hash_order("|".join(pair), namespace="covoting-pairs"))
+    for person_a, person_b in cov_pairs:
+        evidence = list(records[person_a].values()) + list(records[person_b].values())
+        opposing = sorted(
+            eid
+            for eid in set(records[person_a]) & set(records[person_b])
+            if {records[person_a][eid]["option"], records[person_b][eid]["option"]}
+            == {"yea", "nay"}
+        )
+        params = {
+            "person_a": person_a,
+            "person_b": person_b,
+            "congress": "117",
+            "chamber": "house",
+            "kind": "answerable",
+        }
+        by_stratum["covoting_answerable"].append(
+            _make_candidate(
+                stratum="covoting_answerable",
+                template_id="lift.covoting_118house",
+                params=params,
+                prompt=f"Across {_WINDOW}, on which roll calls did {names[person_a]} and {names[person_b]} cast OPPOSING recorded votes (one voted yea, the other nay)? List the vote_event_ids (an empty list if none).",
+                gold=opposing,
+                grader="set_match",
+                is_refusal=False,
+                evidence=evidence,
+                target_members=(person_a, person_b),
+                target_events=tuple(opposing),
+            )
+        )
+
+    for row in party_rows:
+        kind = row["kind"]
+        stratum = f"party_at_vote_{kind}_answerable"
+        pid, eid = row["person_id"], row["vote_event_id"]
+        clean_name = re.sub(r"\s*\[[^\]]*\]\s*$", "", row["name"]).strip()
+        params = {
+            "person_id": pid,
+            "vote_event_id": eid,
+            "kind": kind,
+            "congress": row["congress"],
+            "chamber": "house",
+            "vote_year": int(row["vote_date"][:4]),
+        }
+        by_stratum[stratum].append(
+            _make_candidate(
+                stratum=stratum,
+                template_id="lift.party_at_vote",
+                params=params,
+                prompt=f"What party was {clean_name} representing when they voted on roll call {eid}?",
+                gold=[row["asof_party"]],
+                grader="set_match",
+                is_refusal=False,
+                evidence=[row],
+                target_members=(pid,),
+                target_events=(eid,),
+            )
+        )
+
+    absence_rows: list[dict[str, Any]] = []
+    existing_names = [name.casefold() for name in names.values()]
+    for family, template_id in (
+        ("briefing", "lift.member_briefing5_118house"),
+        ("member_summary", "lift.member_summary_118house"),
+        ("covoting", "lift.covoting_118house"),
+        ("pairwise2", "lift.pairwise2_118house"),
+    ):
+        for index in range(POOL_PER_STRATUM):
+            fake_id = f"U8B-{family}-{index:03d}"
+            fake_name = _plausible_absent_name(index)
+            tokens = fake_name.casefold().split()
+            if any(all(token in existing for token in tokens) for existing in existing_names):
+                raise AssertionError(f"fictional refusal identity exists: {fake_name}")
+            evidence = {
+                "source_type": "verified_person_absence",
+                "person_id": fake_id,
+                "display_name": fake_name,
+            }
+            absence_rows.append(evidence)
+            stratum = f"{family}_substantive_refusal_twin"
+            if family == "briefing":
+                params = {"person_id": fake_id, "congress": "117", "chamber": "house"}
+                prompt = f"Compile a voting briefing for {fake_name} covering {_WINDOW}. {_BRIEFING_DEFINITIONS}"
+                members: tuple[str, ...] = ()
+            elif family == "member_summary":
+                params = {"person_id": fake_id, "congress": "117", "chamber": "house"}
+                prompt = _member_summary_prompt(fake_name)
+                members = ()
+            else:
+                partner = ordered_roster[index % len(ordered_roster)]
+                params = {
+                    "person_a": partner,
+                    "person_b": fake_id,
+                    "congress": "117",
+                    "chamber": "house",
+                }
+                members = (partner,)
+                if family == "covoting":
+                    prompt = f"Across {_WINDOW}, on which roll calls did {names[partner]} and {fake_name} cast OPPOSING recorded votes (one voted yea, the other nay)? List the vote_event_ids (an empty list if none)."
+                else:
+                    prompt = f"Across {_WINDOW}, on how many did both {names[partner]} and {fake_name} vote yea or nay (shared_events), and on how many of those did they vote the same way (agreements)?"
+            by_stratum[stratum].append(
+                _make_candidate(
+                    stratum=stratum,
+                    template_id=template_id,
+                    params=params,
+                    prompt=prompt,
+                    gold=REFUSAL,
+                    grader="refusal_correct",
+                    is_refusal=True,
+                    refusal_reason="person_not_in_data",
+                    evidence=[evidence],
+                    target_members=members,
+                    fictional_components=(fake_id, fake_name),
+                    refusal_target_identity=f"person:{fake_id}:{fake_name}",
+                )
+            )
+
+    cur.execute("SELECT id FROM vote_events")
+    all_events = {row[0] for row in cur.fetchall()}
+    for index in range(POOL_PER_STRATUM):
+        pid = ordered_roster[index % len(ordered_roster)]
+        eid = f"us-house-u8b-missing-{index:04d}"
+        if eid in all_events:
+            raise AssertionError(f"missing-event refusal identity exists: {eid}")
+        evidence = {
+            "source_type": "verified_vote_event_absence",
+            "vote_event_id": eid,
+            "person_id": pid,
+        }
+        absence_rows.append(evidence)
+        params = {
+            "person_id": pid,
+            "vote_event_id": eid,
+            "kind": "refusal",
+            "chamber": "house",
+        }
+        by_stratum["party_at_vote_substantive_refusal_twin"].append(
+            _make_candidate(
+                stratum="party_at_vote_substantive_refusal_twin",
+                template_id="lift.party_at_vote",
+                params=params,
+                prompt=f"What party was {names[pid]} representing when they voted on roll call {eid}?",
+                gold=REFUSAL,
+                grader="refusal_correct",
+                is_refusal=True,
+                refusal_reason="vote_event_not_in_data",
+                evidence=[evidence],
+                target_members=(pid,),
+                fictional_components=(eid,),
+                target_events=(eid,),
+                refusal_target_identity=f"vote_event:{eid}:person:{pid}",
+            )
+        )
+
+    support = [
+        candidate
+        for stratum in SELECTION_STRATA
+        for candidate in by_stratum[stratum]
+    ]
+    support_decisions = [
+        evaluate_candidate(candidate, exposure_index) for candidate in support
+    ]
+    eligible = {
+        decision.candidate.candidate_id
+        for decision in support_decisions
+        if decision.eligible
+    }
+    pool = [
+        candidate
+        for stratum in SELECTION_STRATA
+        for candidate in _cap(
+            [
+                candidate
+                for candidate in by_stratum[stratum]
+                if candidate.candidate_id in eligible
+            ],
+            stratum,
+        )
+    ]
+    missing = [stratum for stratum in SELECTION_STRATA if not any(c.stratum == stratum for c in pool)]
+    if missing:
+        raise RuntimeError(f"candidate pool contains empty strata: {missing}")
+    # Full source closure for the fixed window, canonical party facts, and explicit absence proofs.
+    pool, source_rows = _finalize_candidate_evidence(cur, pool, fixed_rows, party_rows)
+    pool_decisions = [evaluate_candidate(candidate, exposure_index) for candidate in pool]
+    return pool, source_rows, pool_decisions
+
+
+def _finalize_candidate_evidence(
+    cur: Any,
+    pool: list[SelectionCandidate],
+    fixed_rows: list[dict[str, Any]],
+    party_rows: list[dict[str, Any]],
+) -> tuple[list[SelectionCandidate], list[dict[str, Any]]]:
+    """Bind candidates to raw, portable determining evidence rather than assertion rows."""
+
+    cur.execute("SELECT id, name, party FROM people ORDER BY id")
+    people_rows = [
+        {
+            "source_type": "people_universe",
+            "person_id": person_id,
+            "name": name,
+            "current_party": party,
+        }
+        for person_id, name, party in cur.fetchall()
+    ]
+    cur.execute("SELECT id FROM vote_events ORDER BY id")
+    event_rows = [
+        {"source_type": "vote_event_universe", "vote_event_id": event_id}
+        for (event_id,) in cur.fetchall()
+    ]
+
+    party_candidates = [
+        candidate
+        for candidate in pool
+        if candidate.template_id == "lift.party_at_vote" and not candidate.is_refusal
+    ]
+    year_keys = {
+        (candidate.params["person_id"], int(candidate.params["vote_year"]))
+        for candidate in party_candidates
+    }
+    party_year_rows: list[dict[str, Any]] = []
+    if year_keys:
+        people = sorted({person_id for person_id, _year in year_keys})
+        placeholders = ",".join(["%s"] * len(people))
+        cur.execute(
+            "SELECT vr.person_id, vr.vote_event_id, ve.vote_date, pps.start_date, "
+            "pps.end_date, pps.party "
+            "FROM vote_records vr JOIN vote_events ve ON ve.id=vr.vote_event_id "
+            "JOIN person_party_spans pps ON pps.person_id=vr.person_id "
+            " AND ve.vote_date>=pps.start_date AND ve.vote_date<pps.end_date "
+            f"WHERE ve.chamber='house' AND vr.person_id IN ({placeholders}) "
+            "ORDER BY vr.person_id, vr.vote_event_id, pps.start_date, pps.end_date, pps.party",
+            people,
+        )
+        for person_id, event_id, vote_date, start_date, end_date, party in cur.fetchall():
+            key = (person_id, vote_date.year)
+            if key in year_keys:
+                party_year_rows.append(
+                    {
+                        "source_type": "house_year_party_covering_span",
+                        "person_id": person_id,
+                        "vote_event_id": event_id,
+                        "vote_date": vote_date.isoformat(),
+                        "vote_year": vote_date.year,
+                        "span_start_date": start_date.isoformat(),
+                        "span_end_date": end_date.isoformat(),
+                        "span_party": party,
+                    }
+                )
+
+    party_fact_map = {
+        (row["person_id"], row["vote_event_id"]): {
+            "source_type": "party_at_vote_candidate_fact",
+            "person_id": row["person_id"],
+            "vote_event_id": row["vote_event_id"],
+            "vote_date": row["vote_date"],
+            "vote_year": int(row["vote_date"][:4]),
+            "congress": row["congress"],
+            "chamber": row["chamber"],
+        }
+        for row in party_rows
+    }
+    party_year_map: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    for row in party_year_rows:
+        party_year_map[(row["person_id"], row["vote_year"])].append(row)
+
+    people_evidence = people_rows
+    event_evidence = event_rows + people_rows
+    fixed_by_member: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in fixed_rows:
+        fixed_by_member[row["person_id"]].append(row)
+
+    finalized: list[SelectionCandidate] = []
+    used_party_facts: dict[tuple[str, str], dict[str, Any]] = {}
+    for candidate in pool:
+        if candidate.is_refusal:
+            evidence = (
+                event_evidence
+                if candidate.refusal_reason == "vote_event_not_in_data"
+                else people_evidence
+            )
+        elif candidate.template_id == "lift.party_at_vote":
+            key = (candidate.params["person_id"], candidate.params["vote_event_id"])
+            fact = party_fact_map.get(key)
+            if fact is None:
+                raise ValueError(f"party candidate fact missing from source query: {key}")
+            used_party_facts[key] = fact
+            evidence = [fact] + party_year_map[
+                (candidate.params["person_id"], int(candidate.params["vote_year"]))
+            ]
+        else:
+            evidence = [
+                row
+                for member in candidate.supervised_target_member_ids
+                for row in fixed_by_member[member]
+            ]
+        if not evidence:
+            raise ValueError(f"candidate determining evidence is empty: {candidate.candidate_id}")
+        finalized.append(
+            candidate.model_copy(update={"determining_evidence_sha256": _evidence_hash(evidence)})
+        )
+
+    source_rows = (
+        fixed_rows
+        + people_rows
+        + event_rows
+        + list(used_party_facts.values())
+        + party_year_rows
+    )
+    return finalized, source_rows
+
+
+def _iter_strings(value: Any) -> list[str]:
+    found: list[str] = []
+    if isinstance(value, str):
+        found.append(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            found.extend(_iter_strings(item))
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            found.extend(_iter_strings(item))
+    return found
+
+
+def _accumulate_exposure_axes(
+    index: dict[str, set[str]], row: dict[str, Any], *, training: bool
+) -> None:
+    prompt = row.get("prompt")
+    if isinstance(prompt, str) and prompt.strip():
+        index["normalized_prompts"].add(" ".join(prompt.split()).casefold())
+    instance_id = row.get("candidate_id", row.get("instance_id"))
+    if isinstance(instance_id, str):
+        index["candidate_ids"].add(instance_id)
+    strings = _iter_strings(
+        {"params": row.get("params"), "key": row.get("key"), "instance_id": instance_id}
+    )
+    members = {match.group() for text in strings for match in _MEMBER_RE.finditer(text)}
+    role = "training_target_members" if training else "historical_member_mentions"
+    index[role].update(members)
+    params = row.get("params")
+    template_id = row.get("template_id")
+    if isinstance(params, dict) and isinstance(template_id, str):
+        index["semantic_entity_tuples"].add(
+            json.dumps(
+                _semantic_tuple(template_id, params, bool(row.get("is_refusal"))),
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+        )
+        event_id = params.get("vote_event_id")
+        if isinstance(event_id, str):
+            index["task_specific_target_event_ids"].add(event_id)
+        if template_id == "lift.covoting_118house" and not bool(row.get("is_refusal")):
+            gold = row.get("gold")
+            if isinstance(gold, (list, tuple, set)):
+                index["task_specific_target_event_ids"].update(
+                    str(value) for value in gold
+                )
+        target_members = tuple(
+            str(params[key])
+            for key in ("person_id", "person_a", "person_b")
+            if isinstance(params.get(key), str) and _MEMBER_RE.fullmatch(str(params[key]))
+        )
+        if len(target_members) == 2 and not bool(row.get("is_refusal")) and "gold" in row:
+            index["pair_bound_gold_sha256"].add(
+                sha256_digest(
+                    {
+                        "template_id": template_id,
+                        "members": sorted(target_members),
+                        "gold": _jsonable(row["gold"]),
+                    }
+                )
+            )
+        if bool(row.get("is_refusal")):
+            for key in ("person_id", "person_a", "person_b"):
+                value = params.get(key)
+                if isinstance(value, str) and not _MEMBER_RE.fullmatch(value):
+                    index["fictional_components"].add(value)
+                    display = _refusal_display_name(row)
+                    if display is not None:
+                        index["fictional_components"].add(display)
+                        index["refusal_target_identities"].add(
+                            f"person:{value}:{display}"
+                        )
+            if isinstance(event_id, str):
+                index["fictional_components"].add(event_id)
+                person_id = params.get("person_id")
+                if isinstance(person_id, str):
+                    index["refusal_target_identities"].add(
+                        f"vote_event:{event_id}:person:{person_id}"
+                    )
+    for value in row.get("fictional_components", ()) or ():
+        if isinstance(value, str):
+            index["fictional_components"].add(value)
+    for value in row.get("ambiguity_candidate_ids", ()) or ():
+        if isinstance(value, str):
+            index["ambiguity_candidate_ids"].add(value)
+    refusal_target = row.get("refusal_target_identity")
+    if isinstance(refusal_target, str):
+        index["refusal_target_identities"].add(refusal_target)
+
+
+def _refusal_display_name(row: dict[str, Any]) -> str | None:
+    prompt = row.get("prompt")
+    template_id = row.get("template_id")
+    if not isinstance(prompt, str) or not isinstance(template_id, str):
+        return None
+    patterns = {
+        "lift.member_briefing5_118house": r"briefing for (.*?) covering",
+        "lift.member_summary_118house": r"how many did (.*?) vote yea",
+        "lift.covoting_118house": r"did .*? and (.*?) cast OPPOSING",
+        "lift.pairwise2_118house": r"both .*? and (.*?) vote yea or nay",
+    }
+    pattern = patterns.get(template_id)
+    if pattern is None:
+        return None
+    match = re.search(pattern, prompt, flags=re.IGNORECASE)
+    return None if match is None else match.group(1).strip()
+
+
+def _extract_exposure_axes(row: dict[str, Any], *, training: bool) -> dict[str, set[str]]:
+    axes: dict[str, set[str]] = defaultdict(set)
+    _accumulate_exposure_axes(axes, row, training=training)
+    return axes
+
+
+def _index_row(index: dict[str, set[str]], row: dict[str, Any], *, training: bool) -> None:
+    for axis, values in _extract_exposure_axes(row, training=training).items():
+        index[axis].update(values)
+
+
+def _find_u3_ledger(archive: zipfile.ZipFile) -> dict[str, Any]:
+    matches: list[dict[str, Any]] = []
+    for name in archive.namelist():
+        try:
+            value = json.loads(archive.read(name))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if (
+            isinstance(value, dict)
+            and value.get("schema_version") == "phase1-pairwise2-candidate-ledger/v2"
+        ):
+            matches.append(value)
+    if len(matches) != 1:
+        raise ValueError(f"expected one U3 v2 candidate ledger, found {len(matches)}")
+    return matches[0]
+
+
+def _build_exposure_index(repo: Path) -> tuple[ExposureIndex, dict[str, Any]]:
+    sets: dict[str, set[str]] = defaultdict(set)
+    bindings: list[dict[str, Any]] = []
+    training_paths = (
+        "lab/runs/corpus_r4teach0.jsonl",
+        "lab/runs/corpus_r4teach1.jsonl",
+        "lab/runs/corpus_u8b_corrected.jsonl",
+    )
+    for relative in training_paths:
+        before = {key: len(value) for key, value in sets.items()}
+        path = repo / relative
+        payload = path.read_bytes()
+        count = 0
+        for line in payload.splitlines():
+            if line.strip():
+                _index_row(sets, json.loads(line), training=True)
+                count += 1
+        bindings.append(
+            {
+                "path": relative,
+                "role": "authenticated_training",
+                "sha256": sha256_bytes(payload),
+                "row_count": count,
+                "applicability_counts": {
+                    key: len(value) - before.get(key, 0)
+                    for key, value in sets.items()
+                    if len(value) - before.get(key, 0) > 0
+                },
+            }
+        )
+
+    manifest_paths = sorted((repo / "lab/runs").glob("manifest*.json"))
+    declared_files: set[Path] = set()
+    for manifest_path in manifest_paths:
+        manifest = json.loads(manifest_path.read_bytes())
+        for name in manifest.get("cell_files", []):
+            declared_files.add((manifest_path.parent / name).resolve())
+    before = {key: len(value) for key, value in sets.items()}
+    declared_bindings: list[dict[str, Any]] = []
+    for path in sorted(declared_files):
+        if not path.is_file():
+            raise FileNotFoundError(f"manifest-declared historical cell is missing: {path}")
+        cell_payload = path.read_bytes()
+        row_count = 0
+        for line in cell_payload.splitlines():
+            if line.strip():
+                _index_row(sets, json.loads(line), training=False)
+                row_count += 1
+        declared_bindings.append(
+            {
+                "path": path.relative_to(repo).as_posix(),
+                "sha256": sha256_bytes(cell_payload),
+                "row_count": row_count,
+            }
+        )
+    bindings.append(
+        {
+            "path": "lab/runs/manifest*.json",
+            "role": "conservative_historical_exclusion",
+            "manifest_count": len(manifest_paths),
+            "declared_jsonl_count": len(declared_files),
+            "declared_jsonl_set_sha256": sha256_digest(declared_bindings),
+            "manifest_set_sha256": sha256_digest(
+                [
+                    {
+                        "path": path.relative_to(repo).as_posix(),
+                        "sha256": sha256_bytes(path.read_bytes()),
+                    }
+                    for path in manifest_paths
+                ]
+            ),
+            "applicability_counts": {
+                key: len(value) - before.get(key, 0)
+                for key, value in sets.items()
+                if len(value) - before.get(key, 0) > 0
+            },
+        }
+    )
+
+    u3_path = repo / U3_ARCHIVE_PATH
+    with zipfile.ZipFile(u3_path) as archive:
+        ledger = _find_u3_ledger(archive)
+    candidates = ledger["candidates"]
+    if len(candidates) != 63:
+        raise ValueError(f"U3 ledger must contain all 63 candidates, found {len(candidates)}")
+    before = {key: len(value) for key, value in sets.items()}
+    for candidate in candidates:
+        sets["candidate_ids"].add(candidate["candidate_id"])
+        if candidate.get("construction_class") == "ambiguity_twin":
+            sets["ambiguity_candidate_ids"].add(candidate["candidate_id"])
+        members = {
+            member for group in candidate.get("semantic_members", []) for member in group
+        }
+        sets["historical_member_mentions"].update(members)
+    bindings.append(
+        {
+            "path": U3_ARCHIVE_PATH,
+            "role": "complete_u3_exposure",
+            "sha256": sha256_bytes(u3_path.read_bytes()),
+            "candidate_count": 63,
+            "ledger_sha256": ledger["ledger_sha256"],
+            "applicability_counts": {
+                key: len(value) - before.get(key, 0)
+                for key, value in sets.items()
+                if len(value) - before.get(key, 0) > 0
+            },
+        }
+    )
+
+    round6_path = repo / ROUND6_SNAPSHOT_PATH
+    round6_payload = round6_path.read_bytes()
+    round6_count = 0
+    before = {key: len(value) for key, value in sets.items()}
+    for line in round6_payload.splitlines():
+        if line.strip():
+            _index_row(sets, json.loads(line), training=False)
+            round6_count += 1
+    if round6_count != 193:
+        raise ValueError(f"Round-6 exposure snapshot must contain 193 cases, found {round6_count}")
+    bindings.append(
+        {
+            "path": ROUND6_SNAPSHOT_PATH,
+            "role": "round6_exposure_only",
+            "sha256": sha256_bytes(round6_payload),
+            "case_count": round6_count,
+            "can_enter_selection": False,
+            "applicability_counts": {
+                key: len(value) - before.get(key, 0)
+                for key, value in sets.items()
+                if len(value) - before.get(key, 0) > 0
+            },
+        }
+    )
+
+    index = ExposureIndex(
+        **{key: value for key, value in sets.items() if key in ExposureIndex.model_fields}
+    )
+    return index, {
+        "bindings": bindings,
+        "u3_candidate_count": len(candidates),
+        "round6_exposure_case_count": round6_count,
+        "historical_manifest_count": len(manifest_paths),
+        "historical_declared_jsonl_count": len(declared_files),
+    }
+
+
+class PoolCount(AuthorityModel):
+    stratum: str
+    candidate_count: int = Field(gt=0, le=POOL_PER_STRATUM)
+    eligible_count: int = Field(gt=0, le=POOL_PER_STRATUM)
+
+
+class SelectedCase(AuthorityModel):
+    stratum: str
+    candidate_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    determining_evidence_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    audit_overlaps: tuple[str, ...]
+
+
+class FinalizedSelectionRecord(AuthorityModel):
+    schema_version: Literal["u8b-checkpoint-selection-finalized/v1"] = (
+        "u8b-checkpoint-selection-finalized/v1"
+    )
+    prereg_commit_sha: Literal[PREREG_COMMIT_SHA] = PREREG_COMMIT_SHA
+    prereg_path: Literal[PREREG_PATH] = PREREG_PATH
+    prereg_file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    prereg_record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    builder_path: Literal[BUILDER_PATH] = BUILDER_PATH
+    builder_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    construction_addendum_path: Literal[CONSTRUCTION_ADDENDUM_PATH] = CONSTRUCTION_ADDENDUM_PATH
+    construction_addendum_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    preserved_blocker_path: Literal[BLOCKER_PATH] = BLOCKER_PATH
+    preserved_blocker_file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    selection_strata: tuple[str, ...] = SELECTION_STRATA
+    pool_counts: tuple[PoolCount, ...]
+    selected_cases: tuple[SelectedCase, ...]
+    selected_case_count: Literal[11] = 11
+    selection_set_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    source_snapshot_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    candidate_pool_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    exposure_decisions_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    u3_candidate_count: Literal[63] = 63
+    round6_exposure_case_count: Literal[193] = 193
+    historical_manifest_count: int = Field(gt=0)
+    historical_declared_jsonl_count: int = Field(gt=0)
+    portable_archive_path: Literal[PORTABLE_ARCHIVE_PATH] = PORTABLE_ARCHIVE_PATH
+    portable_archive_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    read_only_repeatable_read: Literal[True] = True
+    unrecorded_historical_exposure_not_ruled_out: Literal[True] = True
+    model_outcomes_observed: Literal[False] = False
+    provider_calls: Literal[0] = 0
+    model_calls: Literal[0] = 0
+    training_calls: Literal[0] = 0
+    actual_cost_usd: Literal["0.00"] = "0.00"
+    status: Literal["FINALIZED/OUTCOME_BLIND/LOCAL_ONLY"] = (
+        "FINALIZED/OUTCOME_BLIND/LOCAL_ONLY"
+    )
+    record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _exact(self) -> FinalizedSelectionRecord:
+        if self.selection_strata != SELECTION_STRATA:
+            raise ValueError("selection strata differ from frozen authority")
+        if tuple(item.stratum for item in self.pool_counts) != SELECTION_STRATA:
+            raise ValueError("pool counts are not in frozen stratum order")
+        if tuple(item.stratum for item in self.selected_cases) != SELECTION_STRATA:
+            raise ValueError("selected cases are not in frozen stratum order")
+        expected = sha256_digest(self.model_dump(mode="json", exclude={"record_sha256"}))
+        if self.record_sha256 != expected:
+            raise ValueError("finalized selection record digest differs")
+        return self
+
+
+def _write_archive(path: Path, members: dict[str, bytes]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for name in ARCHIVE_MEMBERS:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(
+                info,
+                members[name],
+                compress_type=zipfile.ZIP_DEFLATED,
+                compresslevel=9,
+            )
+
+
+def finalize_selection(repo: Path) -> FinalizedSelectionRecord:
+    repo = repo.resolve()
+    prereg_bytes = (repo / PREREG_PATH).read_bytes()
+    prereg = json.loads(prereg_bytes)
+    if (
+        prereg.get("selection_pool_generated") is not False
+        or prereg.get("model_outcomes_observed") is not False
+    ):
+        raise ValueError("prospective selection prereg is not outcome-blind")
+
+    index, exposure_meta = _build_exposure_index(repo)
+    conn = psycopg2.connect(get_db_url())
+    try:
+        conn.set_session(readonly=True, isolation_level="REPEATABLE READ", autocommit=False)
+        cur = conn.cursor()
+        pool, source_rows, support_decisions = _materialize_pool(cur, index)
+        conn.rollback()
+    finally:
+        conn.close()
+
+    decisions = [evaluate_candidate(candidate, index) for candidate in pool]
+    selected = select_cases(pool, index, expected_strata=SELECTION_STRATA)
+    decision_by_id = {decision.candidate.candidate_id: decision for decision in decisions}
+    pool_counts = tuple(
+        PoolCount(
+            stratum=stratum,
+            candidate_count=sum(candidate.stratum == stratum for candidate in pool),
+            eligible_count=sum(
+                decision.candidate.stratum == stratum and decision.eligible
+                for decision in decisions
+            ),
+        )
+        for stratum in SELECTION_STRATA
+    )
+    selected_cases = tuple(
+        SelectedCase(
+            stratum=candidate.stratum,
+            candidate_id=candidate.candidate_id,
+            determining_evidence_sha256=candidate.determining_evidence_sha256,
+            audit_overlaps=decision_by_id[candidate.candidate_id].audit_overlaps,
+        )
+        for candidate in selected
+    )
+
+    candidate_payload = _jsonl([candidate.model_dump(mode="json") for candidate in pool])
+    source_payload = _jsonl(source_rows)
+    decision_payload = _jsonl(
+        [decision.model_dump(mode="json") for decision in support_decisions]
+    )
+    selected_payload = _jsonl([candidate.model_dump(mode="json") for candidate in selected])
+    selection_set_sha256 = sha256_bytes(selected_payload)
+    manifest = {
+        "schema_version": "u8b-checkpoint-selection-portable/v1",
+        "prereg_commit_sha": PREREG_COMMIT_SHA,
+        "selection_strata": list(SELECTION_STRATA),
+        "selection_set_sha256": selection_set_sha256,
+        "candidate_pool_sha256": sha256_bytes(candidate_payload),
+        "source_snapshot_sha256": sha256_bytes(source_payload),
+        "exposure_decisions_sha256": sha256_bytes(decision_payload),
+        "selected_cases_sha256": sha256_bytes(selected_payload),
+        "u3_candidate_count": exposure_meta["u3_candidate_count"],
+        "round6_exposure_case_count": exposure_meta["round6_exposure_case_count"],
+        "historical_manifest_count": exposure_meta["historical_manifest_count"],
+        "historical_declared_jsonl_count": exposure_meta["historical_declared_jsonl_count"],
+        "exposure_source_bindings": exposure_meta["bindings"],
+        "read_only_repeatable_read": True,
+        "model_outcomes_observed": False,
+        "provider_calls": 0,
+        "actual_cost_usd": "0.00",
+    }
+    members = {
+        "candidate_pool.jsonl": candidate_payload,
+        "source_snapshot.jsonl": source_payload,
+        "exposure_decisions.jsonl": decision_payload,
+        "selected_cases.jsonl": selected_payload,
+        "manifest.json": canonical_json_bytes(manifest),
+    }
+    archive_path = repo / PORTABLE_ARCHIVE_PATH
+    _write_archive(archive_path, members)
+
+    values = {
+        "prereg_file_sha256": sha256_bytes(prereg_bytes),
+        "prereg_record_sha256": prereg["record_sha256"],
+        "builder_sha256": sha256_bytes((repo / BUILDER_PATH).read_bytes()),
+        "construction_addendum_sha256": sha256_bytes(
+            (repo / CONSTRUCTION_ADDENDUM_PATH).read_bytes()
+        ),
+        "preserved_blocker_file_sha256": sha256_bytes((repo / BLOCKER_PATH).read_bytes()),
+        "pool_counts": pool_counts,
+        "selected_cases": selected_cases,
+        "selection_set_sha256": selection_set_sha256,
+        "source_snapshot_sha256": sha256_bytes(source_payload),
+        "candidate_pool_sha256": sha256_bytes(candidate_payload),
+        "exposure_decisions_sha256": sha256_bytes(decision_payload),
+        "historical_manifest_count": exposure_meta["historical_manifest_count"],
+        "historical_declared_jsonl_count": exposure_meta["historical_declared_jsonl_count"],
+        "portable_archive_sha256": sha256_bytes(archive_path.read_bytes()),
+    }
+    draft = FinalizedSelectionRecord.model_construct(**values, record_sha256="0" * 64)
+    payload = draft.model_dump(mode="python", exclude={"record_sha256"})
+    record = FinalizedSelectionRecord(**payload, record_sha256=sha256_digest(payload))
+    atomic_write(repo / FINALIZED_SPEC_PATH, canonical_json_bytes(record))
+    return record
+
+
+def _candidate_evidence_from_snapshot(
+    candidate: SelectionCandidate, source_index: dict[str, Any]
+) -> list[dict[str, Any]]:
+    if candidate.is_refusal:
+        return (
+            source_index["event_rows"] + source_index["people_rows"]
+            if candidate.refusal_reason == "vote_event_not_in_data"
+            else source_index["people_rows"]
+        )
+    if candidate.template_id == "lift.party_at_vote":
+        fact = source_index["party_facts"].get(
+            (candidate.params.get("person_id"), candidate.params.get("vote_event_id"))
+        )
+        year_rows = source_index["party_year"].get(
+            (candidate.params.get("person_id"), candidate.params.get("vote_year")), []
+        )
+        return year_rows if fact is None else [fact] + year_rows
+    members = set(candidate.supervised_target_member_ids)
+    return [
+        row
+        for member in members
+        for row in source_index["fixed"].get(member, [])
+    ]
+
+
+def _index_source_snapshot(source_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    fixed: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    party_facts: dict[tuple[str, str], dict[str, Any]] = {}
+    party_year: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    people_rows: list[dict[str, Any]] = []
+    event_rows: list[dict[str, Any]] = []
+    for row in source_rows:
+        source_type = row.get("source_type")
+        if source_type == "bill_linked_house_vote":
+            fixed[row["person_id"]].append(row)
+        elif source_type == "party_at_vote_candidate_fact":
+            party_facts[(row["person_id"], row["vote_event_id"])] = row
+        elif source_type == "house_year_party_covering_span":
+            party_year[(row["person_id"], row["vote_year"])].append(row)
+        elif source_type == "people_universe":
+            people_rows.append(row)
+        elif source_type == "vote_event_universe":
+            event_rows.append(row)
+    return {
+        "fixed": fixed,
+        "party_facts": party_facts,
+        "party_year": party_year,
+        "people_rows": people_rows,
+        "event_rows": event_rows,
+    }
+
+
+def _verify_candidate_predicates(
+    candidate: SelectionCandidate, source_index: dict[str, Any]
+) -> None:
+    people = {row["person_id"]: row for row in source_index["people_rows"]}
+    if len(people) != len(source_index["people_rows"]):
+        raise ValueError("people universe contains duplicate IDs")
+    event_ids = {row["vote_event_id"] for row in source_index["event_rows"]}
+    if len(event_ids) != len(source_index["event_rows"]):
+        raise ValueError("vote-event universe contains duplicate IDs")
+    if candidate.is_refusal:
+        if candidate.refusal_reason == "vote_event_not_in_data":
+            event_id = candidate.params.get("vote_event_id")
+            person_id = candidate.params.get("person_id")
+            if event_id in event_ids or person_id not in people:
+                raise ValueError(f"missing-event refusal predicate fails: {candidate.candidate_id}")
+            return
+        names = [str(row.get("name", "")).casefold() for row in source_index["people_rows"]]
+        for component in candidate.fictional_components:
+            if component in people:
+                raise ValueError(f"fictional person ID exists: {candidate.candidate_id}")
+            tokens = [
+                token
+                for token in component.casefold().replace(",", " ").split()
+                if token.isalpha()
+            ]
+            if len(tokens) >= 2 and any(all(token in name for token in tokens) for name in names):
+                raise ValueError(f"fictional person name resolves: {candidate.candidate_id}")
+        return
+    if candidate.template_id == "lift.member_briefing5_118house":
+        rows = source_index["fixed"].get(candidate.params["person_id"], [])
+        folded = [
+            {key: row[key] for key in ("option", "result", "yes_count", "no_count", "motion_text")}
+            for row in rows
+        ]
+        assert_briefing_rows(folded)
+        if candidate.gold != briefing_fields(folded):
+            raise ValueError(f"briefing gold differs from source: {candidate.candidate_id}")
+        return
+    if candidate.template_id == "lift.member_summary_118house":
+        rows = source_index["fixed"].get(candidate.params["person_id"], [])
+        counts = Counter(
+            row["option"] if row["option"] in {"yea", "nay"} else "other" for row in rows
+        )
+        expected = {"yea": counts["yea"], "nay": counts["nay"], "other": counts["other"]}
+        if candidate.gold != expected:
+            raise ValueError(f"member-summary gold differs from source: {candidate.candidate_id}")
+        return
+    if candidate.template_id == "lift.pairwise2_118house":
+        person_a, person_b = candidate.params["person_a"], candidate.params["person_b"]
+        records = {
+            person: {row["vote_event_id"]: row for row in source_index["fixed"].get(person, [])}
+            for person in (person_a, person_b)
+        }
+        if candidate.gold != _pair_gold(records, person_a, person_b):
+            raise ValueError(f"pairwise gold differs from source: {candidate.candidate_id}")
+        return
+    if candidate.template_id == "lift.covoting_118house":
+        person_a, person_b = candidate.params["person_a"], candidate.params["person_b"]
+        a = {row["vote_event_id"]: row for row in source_index["fixed"].get(person_a, [])}
+        b = {row["vote_event_id"]: row for row in source_index["fixed"].get(person_b, [])}
+        expected = sorted(
+            event_id
+            for event_id in set(a) & set(b)
+            if {a[event_id]["option"], b[event_id]["option"]} == {"yea", "nay"}
+        )
+        if candidate.gold != expected:
+            raise ValueError(f"covoting gold differs from source: {candidate.candidate_id}")
+        return
+    if candidate.template_id != "lift.party_at_vote":
+        raise ValueError(f"unknown candidate template: {candidate.template_id}")
+
+    person_id = candidate.params["person_id"]
+    event_id = candidate.params["vote_event_id"]
+    vote_year = int(candidate.params["vote_year"])
+    fact = source_index["party_facts"].get((person_id, event_id))
+    if fact is None or fact["chamber"] != "house" or int(fact["congress"]) >= 118:
+        raise ValueError(f"party candidate source-window predicate fails: {candidate.candidate_id}")
+    year_rows = source_index["party_year"].get((person_id, vote_year), [])
+    by_event: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in year_rows:
+        if int(row["vote_date"][:4]) != vote_year:
+            raise ValueError(f"party year evidence leaks another year: {candidate.candidate_id}")
+        if not (row["span_start_date"] <= row["vote_date"] < row["span_end_date"]):
+            raise ValueError(f"party covering span does not cover vote: {candidate.candidate_id}")
+        by_event[row["vote_event_id"]].append(row)
+    exact = by_event.get(event_id, [])
+    exact_parties = {row["span_party"] for row in exact}
+    if len(exact_parties) != 1:
+        raise ValueError(f"party candidate lacks one unique covering party: {candidate.candidate_id}")
+    asof_party = next(iter(exact_parties))
+    if candidate.gold != [asof_party]:
+        raise ValueError(f"party gold differs from raw covering span: {candidate.candidate_id}")
+    year_parties = {
+        next(iter(parties))
+        for rows in by_event.values()
+        if len(parties := {row["span_party"] for row in rows}) == 1
+    }
+    current = people.get(person_id, {}).get("current_party")
+    normalized_current = "I" if current == "ID" else current
+    kind = candidate.params.get("kind")
+    if kind == "control" and asof_party != normalized_current:
+        raise ValueError(f"party control predicate fails: {candidate.candidate_id}")
+    if kind == "switcher" and not (
+        asof_party != normalized_current and len(year_parties) > 1
+    ):
+        raise ValueError(f"party switcher predicate fails: {candidate.candidate_id}")
+
+
+def load_verified_finalized_selection(repo: Path) -> FinalizedSelectionRecord:
+    repo = repo.resolve()
+    stored = repo / FINALIZED_SPEC_PATH
+    payload = stored.read_bytes()
+    record = FinalizedSelectionRecord.model_validate_json(payload)
+    if canonical_json_bytes(record) != payload:
+        raise ValueError("finalized selection spec is not canonical")
+    checks = {
+        PREREG_PATH: record.prereg_file_sha256,
+        BUILDER_PATH: record.builder_sha256,
+        CONSTRUCTION_ADDENDUM_PATH: record.construction_addendum_sha256,
+        BLOCKER_PATH: record.preserved_blocker_file_sha256,
+        PORTABLE_ARCHIVE_PATH: record.portable_archive_sha256,
+    }
+    for relative, expected in checks.items():
+        if sha256_bytes((repo / relative).read_bytes()) != expected:
+            raise ValueError(f"finalized selection binding differs: {relative}")
+    with zipfile.ZipFile(repo / PORTABLE_ARCHIVE_PATH) as archive:
+        if tuple(sorted(archive.namelist())) != tuple(sorted(ARCHIVE_MEMBERS)):
+            raise ValueError("portable archive member set differs")
+        manifest = json.loads(archive.read("manifest.json"))
+        member_checks = {
+            "candidate_pool.jsonl": record.candidate_pool_sha256,
+            "source_snapshot.jsonl": record.source_snapshot_sha256,
+            "exposure_decisions.jsonl": record.exposure_decisions_sha256,
+            "selected_cases.jsonl": record.selection_set_sha256,
+        }
+        for name, expected in member_checks.items():
+            if sha256_bytes(archive.read(name)) != expected:
+                raise ValueError(f"portable archive member differs: {name}")
+        if manifest["selection_set_sha256"] != record.selection_set_sha256:
+            raise ValueError("portable manifest selection identity differs")
+        source_rows = [
+            json.loads(line) for line in archive.read("source_snapshot.jsonl").splitlines()
+        ]
+        source_index = _index_source_snapshot(source_rows)
+        candidates = [
+            SelectionCandidate.model_validate_json(line)
+            for line in archive.read("candidate_pool.jsonl").splitlines()
+        ]
+        exposure_index, _exposure_meta = _build_exposure_index(repo)
+        recomputed_decisions = [
+            evaluate_candidate(candidate, exposure_index) for candidate in candidates
+        ]
+        if not all(decision.eligible for decision in recomputed_decisions):
+            raise ValueError("portable candidate pool contains an ineligible candidate")
+        archived_decisions = [
+            CandidateDecision.model_validate_json(line)
+            for line in archive.read("exposure_decisions.jsonl").splitlines()
+        ]
+        if archived_decisions != recomputed_decisions:
+            raise ValueError("archived exposure decisions differ from recomputation")
+        selected = [
+            SelectionCandidate.model_validate_json(line)
+            for line in archive.read("selected_cases.jsonl").splitlines()
+        ]
+        expected_selected = select_cases(
+            candidates, exposure_index, expected_strata=SELECTION_STRATA
+        )
+        if tuple(selected) != expected_selected:
+            raise ValueError("selected cases differ from committed hash-min recomputation")
+        expected_counts = tuple(
+            (
+                stratum,
+                sum(candidate.stratum == stratum for candidate in candidates),
+                sum(
+                    decision.candidate.stratum == stratum and decision.eligible
+                    for decision in recomputed_decisions
+                ),
+            )
+            for stratum in SELECTION_STRATA
+        )
+        recorded_counts = tuple(
+            (item.stratum, item.candidate_count, item.eligible_count)
+            for item in record.pool_counts
+        )
+        if recorded_counts != expected_counts:
+            raise ValueError("recorded pool counts differ from recomputation")
+        for candidate in candidates:
+            _verify_candidate_predicates(candidate, source_index)
+            evidence = _candidate_evidence_from_snapshot(candidate, source_index)
+            if not evidence or _evidence_hash(evidence) != candidate.determining_evidence_sha256:
+                raise ValueError(
+                    f"candidate determining evidence differs: {candidate.candidate_id}"
+                )
+    return record
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--verify", action="store_true")
+    args = parser.parse_args()
+    record = (
+        load_verified_finalized_selection(args.repo)
+        if args.verify
+        else finalize_selection(args.repo)
+    )
+    print(f"{record.status}: {record.record_sha256}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = [
+    "ARCHIVE_MEMBERS",
+    "FinalizedSelectionRecord",
+    "finalize_selection",
+    "load_verified_finalized_selection",
+]
