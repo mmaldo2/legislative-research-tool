@@ -44,6 +44,21 @@ from .u8b_selection_algorithm import (
     evaluate_candidate,
     select_cases,
 )
+from .u8b_selection_recertification_v3 import (
+    BUILDER_PATH as V3_BUILDER_PATH,
+    FROZEN_DATABASE_SNAPSHOT,
+    PREREG_PATH as V3_PREREG_PATH,
+    V3_ARCHIVE_PATH,
+    V3_FINALIZED_PATH,
+    AxisFingerprint,
+    DatabaseSnapshotV3,
+    ExposureBindingV3,
+    PortableManifestV3,
+    SelectedCaseV3,
+    SelectionRecertificationV3Prereg,
+    SupportCountV3,
+    compute_database_snapshot,
+)
 
 PREREG_COMMIT_SHA = "2ecdf38"
 PREREG_PATH = "lab/qualification/specs/u8b_selection_algorithm_prereg.json"
@@ -62,6 +77,14 @@ ARCHIVE_MEMBERS = (
     "candidate_pool.jsonl",
     "source_snapshot.jsonl",
     "exposure_decisions.jsonl",
+    "selected_cases.jsonl",
+    "manifest.json",
+)
+V3_ARCHIVE_MEMBERS = (
+    "support_candidates.jsonl",
+    "support_decisions.jsonl",
+    "capped_pool.jsonl",
+    "source_snapshot.jsonl",
     "selected_cases.jsonl",
     "manifest.json",
 )
@@ -312,13 +335,19 @@ def _cap(candidates: list[SelectionCandidate], stratum: str) -> list[SelectionCa
 
 def _materialize_pool(
     cur: Any, exposure_index: ExposureIndex
-) -> tuple[list[SelectionCandidate], list[dict[str, Any]], list[Any]]:
+) -> tuple[
+    list[SelectionCandidate],
+    list[dict[str, Any]],
+    list[CandidateDecision],
+    list[SelectionCandidate],
+    list[CandidateDecision],
+]:
     fixed_rows, records = _fixed_window_rows(cur)
     party_rows = _party_rows(cur)
     # The committed feasibility correction requires exposure exclusion before hash-minimum.
-    roster = sorted(
-        pid for pid in records if pid not in exposure_index.training_target_members
-    )
+    # v3 needs the complete pre-veto construction support. Exposure is applied
+    # below and every excluded candidate remains visible in the decision ledger.
+    roster = sorted(records)
     names = {pid: next(iter(records[pid].values()))["name"] for pid in roster}
     parties = {pid: next(iter(records[pid].values()))["current_party"] for pid in roster}
     by_stratum: dict[str, list[SelectionCandidate]] = defaultdict(list)
@@ -586,9 +615,19 @@ def _materialize_pool(
     if missing:
         raise RuntimeError(f"candidate pool contains empty strata: {missing}")
     # Full source closure for the fixed window, canonical party facts, and explicit absence proofs.
-    pool, source_rows = _finalize_candidate_evidence(cur, pool, fixed_rows, party_rows)
+    pool, source_rows = _finalize_candidate_evidence(
+        cur,
+        pool,
+        fixed_rows,
+        party_rows,
+        support_party_candidates=[
+            candidate
+            for candidate in support
+            if candidate.template_id == "lift.party_at_vote" and not candidate.is_refusal
+        ],
+    )
     pool_decisions = [evaluate_candidate(candidate, exposure_index) for candidate in pool]
-    return pool, source_rows, pool_decisions
+    return pool, source_rows, pool_decisions, support, support_decisions
 
 
 def _finalize_candidate_evidence(
@@ -596,6 +635,8 @@ def _finalize_candidate_evidence(
     pool: list[SelectionCandidate],
     fixed_rows: list[dict[str, Any]],
     party_rows: list[dict[str, Any]],
+    *,
+    support_party_candidates: list[SelectionCandidate] | None = None,
 ) -> tuple[list[SelectionCandidate], list[dict[str, Any]]]:
     """Bind candidates to raw, portable determining evidence rather than assertion rows."""
 
@@ -615,7 +656,7 @@ def _finalize_candidate_evidence(
         for (event_id,) in cur.fetchall()
     ]
 
-    party_candidates = [
+    party_candidates = support_party_candidates or [
         candidate
         for candidate in pool
         if candidate.template_id == "lift.party_at_vote" and not candidate.is_refusal
@@ -686,10 +727,14 @@ def _finalize_candidate_evidence(
             "source_type": "party_at_vote_candidate_fact",
             "person_id": row["person_id"],
             "vote_event_id": row["vote_event_id"],
+            "name": row["name"],
             "vote_date": row["vote_date"],
             "vote_year": int(row["vote_date"][:4]),
             "congress": row["congress"],
             "chamber": row["chamber"],
+            "asof_party": row["asof_party"],
+            "snapshot_party": row["snapshot_party"],
+            "kind": row["kind"],
         }
         for row in party_rows
     }
@@ -707,7 +752,12 @@ def _finalize_candidate_evidence(
         fixed_by_member[row["person_id"]].append(row)
 
     finalized: list[SelectionCandidate] = []
-    used_party_facts: dict[tuple[str, str], dict[str, Any]] = {}
+    used_party_facts: dict[tuple[str, str], dict[str, Any]] = {
+        (candidate.params["person_id"], candidate.params["vote_event_id"]): party_fact_map[
+            (candidate.params["person_id"], candidate.params["vote_event_id"])
+        ]
+        for candidate in party_candidates
+    }
     for candidate in pool:
         if candidate.is_refusal:
             evidence = (
@@ -1173,7 +1223,9 @@ def finalize_selection(repo: Path) -> FinalizedSelectionRecord:
     try:
         conn.set_session(readonly=True, isolation_level="REPEATABLE READ", autocommit=False)
         cur = conn.cursor()
-        pool, source_rows, support_decisions = _materialize_pool(cur, index)
+        pool, source_rows, support_decisions, _support, _all_support_decisions = (
+            _materialize_pool(cur, index)
+        )
         conn.rollback()
     finally:
         conn.close()
@@ -1409,6 +1461,7 @@ def _verify_candidate_predicates(
         or fact["congress"] != "119"
         or fact["vote_date"] > FROZEN_PARTY_CUTOFF
         or vote_year != FROZEN_PARTY_TRANSITION_YEAR
+        or fact["vote_year"] != vote_year
     ):
         raise ValueError(f"party candidate source-window predicate fails: {candidate.candidate_id}")
     year_rows = source_index["party_year"].get((person_id, vote_year), [])
@@ -1442,6 +1495,26 @@ def _verify_candidate_predicates(
         raise ValueError(f"party candidate lacks one cutoff-covering party: {candidate.candidate_id}")
     snapshot_party = next(iter(snapshot_parties))
     kind = candidate.params.get("kind")
+    expected_stratum = f"party_at_vote_{kind}_answerable"
+    if kind not in {"control", "switcher"} or candidate.stratum != expected_stratum:
+        raise ValueError(f"party kind/stratum mapping fails: {candidate.candidate_id}")
+    strict_fields = {"name", "asof_party", "snapshot_party", "kind"}
+    if strict_fields <= set(fact):
+        clean_name = re.sub(r"\s*\[[^\]]*\]\s*$", "", fact["name"]).strip()
+        expected_prompt = (
+            f"What party was {clean_name} representing when they voted on roll call {event_id}?"
+        )
+        if (
+            candidate.params.get("congress") != "119"
+            or candidate.params.get("chamber") != "house"
+            or fact["asof_party"] != asof_party
+            or fact["snapshot_party"] != snapshot_party
+            or fact["kind"] != kind
+            or candidate.prompt != expected_prompt
+        ):
+            raise ValueError(
+                f"party candidate metadata differs from source: {candidate.candidate_id}"
+            )
     if len(year_parties) <= 1:
         raise ValueError(f"party candidate is not from a transition year: {candidate.candidate_id}")
     if kind == "control" and asof_party != snapshot_party:
@@ -1541,16 +1614,544 @@ def load_verified_finalized_selection(repo: Path) -> FinalizedSelectionRecord:
     return record
 
 
+class FinalizedSelectionRecordV3(AuthorityModel):
+    schema_version: Literal["u8b-checkpoint-selection-finalized/v3"] = (
+        "u8b-checkpoint-selection-finalized/v3"
+    )
+    correction_prereg_path: Literal[V3_PREREG_PATH] = V3_PREREG_PATH
+    correction_prereg_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    correction_record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    correction_commit_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    builder_path: Literal[V3_BUILDER_PATH] = V3_BUILDER_PATH
+    builder_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    v2_status: Literal["REJECTED/VERIFIER_FALSE_PASS"] = "REJECTED/VERIFIER_FALSE_PASS"
+    database_snapshot: DatabaseSnapshotV3
+    support_counts: tuple[SupportCountV3, ...]
+    selected_cases: tuple[SelectedCaseV3, ...]
+    support_candidates_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    support_decisions_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    capped_pool_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    selected_cases_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    source_snapshot_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    exposure_index_fingerprints: tuple[AxisFingerprint, ...]
+    exposure_source_bindings: tuple[ExposureBindingV3, ...]
+    u3_candidate_count: Literal[63] = 63
+    round6_exposure_case_count: Literal[193] = 193
+    historical_manifest_count: int = Field(gt=0)
+    historical_declared_jsonl_count: int = Field(gt=0)
+    portable_archive_path: Literal[V3_ARCHIVE_PATH] = V3_ARCHIVE_PATH
+    portable_archive_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    read_only_repeatable_read: Literal[True] = True
+    complete_uncapped_support_archived: Literal[True] = True
+    global_hash_min_proved: Literal[True] = True
+    model_outcomes_observed: Literal[False] = False
+    provider_calls: Literal[0] = 0
+    model_calls: Literal[0] = 0
+    training_calls: Literal[0] = 0
+    actual_cost_usd: Literal["0.00"] = "0.00"
+    status: Literal["FINALIZED/V3/RECERTIFIED/OUTCOME_BLIND/LOCAL_ONLY"] = (
+        "FINALIZED/V3/RECERTIFIED/OUTCOME_BLIND/LOCAL_ONLY"
+    )
+    record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _exact_v3(self) -> "FinalizedSelectionRecordV3":
+        if tuple(item.stratum for item in self.support_counts) != SELECTION_STRATA:
+            raise ValueError("v3 support counts are out of order")
+        if tuple(item.stratum for item in self.selected_cases) != SELECTION_STRATA:
+            raise ValueError("v3 selected cases are out of order")
+        expected = sha256_digest(self.model_dump(mode="json", exclude={"record_sha256"}))
+        if self.record_sha256 != expected:
+            raise ValueError("v3 finalized selection digest differs")
+        return self
+
+
+def _candidate_core(candidate: SelectionCandidate) -> dict[str, Any]:
+    return candidate.model_dump(mode="json", exclude={"determining_evidence_sha256"})
+
+
+def _candidate_from_core(row: dict[str, Any]) -> SelectionCandidate:
+    return SelectionCandidate(
+        **row,
+        determining_evidence_sha256=sha256_bytes(b""),
+    )
+
+
+def _expected_candidate_id(candidate: SelectionCandidate) -> str:
+    return sha256_digest(
+        {
+            "stratum": candidate.stratum,
+            "template_id": candidate.template_id,
+            "params": candidate.params,
+            "prompt": candidate.prompt,
+            "gold": _jsonable(candidate.gold),
+            "grader": candidate.grader,
+            "is_refusal": candidate.is_refusal,
+        }
+    )
+
+
+def _assert_candidate_identity_and_axes(candidate: SelectionCandidate) -> None:
+    """Re-derive every candidate assertion used by exposure or selection."""
+
+    if candidate.candidate_id != _expected_candidate_id(candidate):
+        raise ValueError(f"candidate_id differs from authoritative fields: {candidate.candidate_id}")
+    params = candidate.params
+    target_members = tuple(
+        str(params[key])
+        for key in ("person_id", "person_a", "person_b")
+        if isinstance(params.get(key), str) and _MEMBER_RE.fullmatch(str(params[key]))
+    )
+    if candidate.is_refusal:
+        target_members = tuple(
+            member
+            for member in target_members
+            if member not in set(candidate.fictional_components)
+        )
+    if candidate.supervised_target_member_ids != target_members:
+        raise ValueError(f"candidate target members differ: {candidate.candidate_id}")
+    semantic = _semantic_tuple(candidate.template_id, params, candidate.is_refusal)
+    if candidate.semantic_entity_tuple != semantic:
+        raise ValueError(f"candidate semantic tuple differs: {candidate.candidate_id}")
+    authoritative = {
+        "template_id": candidate.template_id,
+        "params": params,
+        "prompt": candidate.prompt,
+        "gold": candidate.gold,
+        "is_refusal": candidate.is_refusal,
+    }
+    axes = _extract_exposure_axes(authoritative, training=False)
+    expected_pair = next(iter(axes.get("pair_bound_gold_sha256", ())), None)
+    if candidate.pair_bound_gold_sha256 != expected_pair:
+        raise ValueError(f"candidate pair-bound gold differs: {candidate.candidate_id}")
+    expected_events = tuple(sorted(axes.get("task_specific_target_event_ids", ())))
+    if tuple(sorted(candidate.task_specific_target_event_ids)) != expected_events:
+        raise ValueError(f"candidate task-event identities differ: {candidate.candidate_id}")
+    expected_fiction = tuple(sorted(axes.get("fictional_components", ())))
+    if tuple(sorted(candidate.fictional_components)) != expected_fiction:
+        raise ValueError(f"candidate fictional components differ: {candidate.candidate_id}")
+    expected_refusal = next(iter(axes.get("refusal_target_identities", ())), None)
+    if candidate.refusal_target_identity != expected_refusal:
+        raise ValueError(f"candidate refusal identity differs: {candidate.candidate_id}")
+    if candidate.ambiguity_candidate_ids:
+        raise ValueError(f"v3 construction does not emit ambiguity IDs: {candidate.candidate_id}")
+
+
+def _axis_fingerprints(index: ExposureIndex) -> tuple[AxisFingerprint, ...]:
+    return tuple(
+        AxisFingerprint(
+            axis=axis,
+            count=len(values),
+            sha256=sha256_digest(sorted(values)),
+        )
+        for axis, values in sorted(
+            (
+                (name, getattr(index, name))
+                for name in ExposureIndex.model_fields
+                if name != "schema_version"
+            ),
+            key=lambda item: item[0],
+        )
+    )
+
+
+def _normalize_exposure_binding(raw: dict[str, Any]) -> ExposureBindingV3:
+    details = {key: value for key, value in raw.items() if key != "applicability_counts"}
+    source_sha = raw.get("sha256") or raw.get("manifest_set_sha256")
+    if not isinstance(source_sha, str):
+        source_sha = sha256_digest(details)
+    unit_count = next(
+        (
+            int(raw[key])
+            for key in (
+                "row_count",
+                "declared_jsonl_count",
+                "candidate_count",
+                "case_count",
+            )
+            if key in raw
+        ),
+        0,
+    )
+    applicability = tuple(
+        AxisFingerprint(
+            axis=axis,
+            count=int(count),
+            sha256=sha256_digest(
+                {"path": raw["path"], "axis": axis, "new_value_count": int(count)}
+            ),
+        )
+        for axis, count in sorted(raw.get("applicability_counts", {}).items())
+    )
+    return ExposureBindingV3(
+        path=raw["path"],
+        role=raw["role"],
+        source_sha256=source_sha,
+        unit_count=unit_count,
+        details_sha256=sha256_digest(details),
+        applicability=applicability,
+    )
+
+
+def _normalized_exposure_meta(
+    index: ExposureIndex, meta: dict[str, Any]
+) -> tuple[tuple[AxisFingerprint, ...], tuple[ExposureBindingV3, ...]]:
+    return (
+        _axis_fingerprints(index),
+        tuple(_normalize_exposure_binding(item) for item in meta["bindings"]),
+    )
+
+
+def _write_v3_archive(path: Path, members: dict[str, bytes]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for name in V3_ARCHIVE_MEMBERS:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, members[name], compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+
+def _v3_correction_commit_sha(repo: Path) -> str:
+    result = subprocess.run(
+        ["git", "log", "-1", "--format=%H", "--", V3_PREREG_PATH],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    commit_sha = result.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+        raise ValueError("v3 correction prereg is not committed")
+    for relative in (
+        V3_PREREG_PATH,
+        "docs/plans/2026-07-18-u8b-selection-recertification-v3-correction.md",
+        "lab/qualification/u8b_selection_recertification_v3.py",
+        V3_BUILDER_PATH,
+    ):
+        committed = subprocess.run(
+            ["git", "show", f"{commit_sha}:{relative}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+        if committed != (repo / relative).read_bytes():
+            raise ValueError(f"v3 prospective binding differs from commit: {relative}")
+    return commit_sha
+
+
+def _decision_row(decision: CandidateDecision) -> dict[str, Any]:
+    return {
+        "candidate_id": decision.candidate.candidate_id,
+        "eligible": decision.eligible,
+        "rejection_reasons": list(decision.rejection_reasons),
+        "audit_overlaps": list(decision.audit_overlaps),
+    }
+
+
+def _support_counts(
+    support: list[SelectionCandidate], decisions: list[CandidateDecision]
+) -> tuple[SupportCountV3, ...]:
+    decision_by_id = {item.candidate.candidate_id: item for item in decisions}
+    return tuple(
+        SupportCountV3(
+            stratum=stratum,
+            support_count=sum(item.stratum == stratum for item in support),
+            eligible_count=sum(
+                item.stratum == stratum and decision_by_id[item.candidate_id].eligible
+                for item in support
+            ),
+            capped_count=min(
+                POOL_PER_STRATUM,
+                sum(
+                    item.stratum == stratum and decision_by_id[item.candidate_id].eligible
+                    for item in support
+                ),
+            ),
+        )
+        for stratum in SELECTION_STRATA
+    )
+
+
+def finalize_selection_v3(repo: Path) -> FinalizedSelectionRecordV3:
+    repo = repo.resolve()
+    prereg_bytes = (repo / V3_PREREG_PATH).read_bytes()
+    prereg = SelectionRecertificationV3Prereg.model_validate_json(prereg_bytes)
+    commit_sha = _v3_correction_commit_sha(repo)
+    if prereg.builder_sha256 != sha256_bytes((repo / V3_BUILDER_PATH).read_bytes()):
+        raise ValueError("v3 correction does not bind this builder")
+    index, exposure_meta = _build_exposure_index(repo)
+    exposure_fingerprints, exposure_bindings = _normalized_exposure_meta(index, exposure_meta)
+    conn = psycopg2.connect(get_db_url())
+    try:
+        conn.set_session(readonly=True, isolation_level="REPEATABLE READ", autocommit=False)
+        cur = conn.cursor()
+        observed_snapshot = compute_database_snapshot(cur)
+        if observed_snapshot != prereg.frozen_database_snapshot:
+            raise ValueError("live database differs from frozen v3 snapshot")
+        pool, source_rows, _pool_decisions, support, support_decisions = _materialize_pool(
+            cur, index
+        )
+        conn.rollback()
+    finally:
+        conn.close()
+    if len({item.candidate_id for item in support}) != len(support):
+        raise ValueError("v3 support candidate IDs are not unique")
+    for candidate in support:
+        _assert_candidate_identity_and_axes(candidate)
+    decisions_by_id = {item.candidate.candidate_id: item for item in support_decisions}
+    expected_pool_ids = [
+        candidate.candidate_id
+        for stratum in SELECTION_STRATA
+        for candidate in sorted(
+            [
+                item
+                for item in support
+                if item.stratum == stratum and decisions_by_id[item.candidate_id].eligible
+            ],
+            key=_selection_key,
+        )[:POOL_PER_STRATUM]
+    ]
+    if [item.candidate_id for item in pool] != expected_pool_ids:
+        raise ValueError("capped pool is not the global eligible hash prefix")
+    selected = select_cases(pool, index, expected_strata=SELECTION_STRATA)
+    source_index = _index_source_snapshot(source_rows)
+    for candidate in pool:
+        _assert_candidate_identity_and_axes(candidate)
+        _verify_candidate_predicates(candidate, source_index)
+        evidence = _candidate_evidence_from_snapshot(candidate, source_index)
+        if not evidence or _evidence_hash(evidence) != candidate.determining_evidence_sha256:
+            raise ValueError(f"candidate evidence differs: {candidate.candidate_id}")
+    selected_summaries = tuple(
+        SelectedCaseV3(
+            stratum=item.stratum,
+            candidate_id=item.candidate_id,
+            determining_evidence_sha256=item.determining_evidence_sha256,
+            audit_overlaps=decisions_by_id[item.candidate_id].audit_overlaps,
+        )
+        for item in selected
+    )
+    support_payload = _jsonl([_candidate_core(item) for item in support])
+    decision_payload = _jsonl([_decision_row(item) for item in support_decisions])
+    pool_payload = _jsonl([item.model_dump(mode="json") for item in pool])
+    source_payload = _jsonl(source_rows)
+    selected_payload = _jsonl([item.model_dump(mode="json") for item in selected])
+    counts = _support_counts(support, support_decisions)
+    manifest = PortableManifestV3(
+        correction_commit_sha=commit_sha,
+        correction_record_sha256=prereg.record_sha256,
+        database_snapshot=observed_snapshot,
+        support_counts=counts,
+        selected_cases=selected_summaries,
+        support_candidates_sha256=sha256_bytes(support_payload),
+        support_decisions_sha256=sha256_bytes(decision_payload),
+        capped_pool_sha256=sha256_bytes(pool_payload),
+        selected_cases_sha256=sha256_bytes(selected_payload),
+        source_snapshot_sha256=sha256_bytes(source_payload),
+        exposure_index_fingerprints=exposure_fingerprints,
+        exposure_source_bindings=exposure_bindings,
+        historical_manifest_count=exposure_meta["historical_manifest_count"],
+        historical_declared_jsonl_count=exposure_meta["historical_declared_jsonl_count"],
+    )
+    members = {
+        "support_candidates.jsonl": support_payload,
+        "support_decisions.jsonl": decision_payload,
+        "capped_pool.jsonl": pool_payload,
+        "source_snapshot.jsonl": source_payload,
+        "selected_cases.jsonl": selected_payload,
+        "manifest.json": canonical_json_bytes(manifest),
+    }
+    archive_path = repo / V3_ARCHIVE_PATH
+    _write_v3_archive(archive_path, members)
+    values = {
+        "correction_prereg_sha256": sha256_bytes(prereg_bytes),
+        "correction_record_sha256": prereg.record_sha256,
+        "correction_commit_sha": commit_sha,
+        "builder_sha256": sha256_bytes((repo / V3_BUILDER_PATH).read_bytes()),
+        "database_snapshot": observed_snapshot,
+        "support_counts": counts,
+        "selected_cases": selected_summaries,
+        "support_candidates_sha256": manifest.support_candidates_sha256,
+        "support_decisions_sha256": manifest.support_decisions_sha256,
+        "capped_pool_sha256": manifest.capped_pool_sha256,
+        "selected_cases_sha256": manifest.selected_cases_sha256,
+        "source_snapshot_sha256": manifest.source_snapshot_sha256,
+        "exposure_index_fingerprints": exposure_fingerprints,
+        "exposure_source_bindings": exposure_bindings,
+        "historical_manifest_count": exposure_meta["historical_manifest_count"],
+        "historical_declared_jsonl_count": exposure_meta["historical_declared_jsonl_count"],
+        "portable_archive_sha256": sha256_bytes(archive_path.read_bytes()),
+    }
+    draft = FinalizedSelectionRecordV3.model_construct(**values, record_sha256="0" * 64)
+    payload = draft.model_dump(mode="python", exclude={"record_sha256"})
+    record = FinalizedSelectionRecordV3(**payload, record_sha256=sha256_digest(payload))
+    atomic_write(repo / V3_FINALIZED_PATH, canonical_json_bytes(record))
+    return record
+
+
+def load_verified_finalized_selection_v3(
+    repo: Path,
+    *,
+    exposure_context: tuple[ExposureIndex, dict[str, Any]] | None = None,
+) -> FinalizedSelectionRecordV3:
+    repo = repo.resolve()
+    record_bytes = (repo / V3_FINALIZED_PATH).read_bytes()
+    record = FinalizedSelectionRecordV3.model_validate_json(record_bytes)
+    if canonical_json_bytes(record) != record_bytes:
+        raise ValueError("v3 finalized record is not canonical")
+    prereg_bytes = (repo / V3_PREREG_PATH).read_bytes()
+    prereg = SelectionRecertificationV3Prereg.model_validate_json(prereg_bytes)
+    if record.correction_prereg_sha256 != sha256_bytes(prereg_bytes):
+        raise ValueError("v3 correction prereg file binding differs")
+    if record.correction_record_sha256 != prereg.record_sha256:
+        raise ValueError("v3 correction record binding differs")
+    if record.builder_sha256 != sha256_bytes((repo / V3_BUILDER_PATH).read_bytes()):
+        raise ValueError("v3 builder binding differs")
+    if _v3_correction_commit_sha(repo) != record.correction_commit_sha:
+        raise ValueError("v3 correction commit binding differs")
+    archive_path = repo / V3_ARCHIVE_PATH
+    if sha256_bytes(archive_path.read_bytes()) != record.portable_archive_sha256:
+        raise ValueError("v3 archive binding differs")
+    with zipfile.ZipFile(archive_path) as archive:
+        if tuple(sorted(archive.namelist())) != tuple(sorted(V3_ARCHIVE_MEMBERS)):
+            raise ValueError("v3 archive member set differs")
+        raw = {name: archive.read(name) for name in V3_ARCHIVE_MEMBERS}
+    manifest = PortableManifestV3.model_validate_json(raw["manifest.json"])
+    if canonical_json_bytes(manifest) != raw["manifest.json"]:
+        raise ValueError("v3 manifest is not canonical")
+    member_hashes = {
+        "support_candidates_sha256": sha256_bytes(raw["support_candidates.jsonl"]),
+        "support_decisions_sha256": sha256_bytes(raw["support_decisions.jsonl"]),
+        "capped_pool_sha256": sha256_bytes(raw["capped_pool.jsonl"]),
+        "selected_cases_sha256": sha256_bytes(raw["selected_cases.jsonl"]),
+        "source_snapshot_sha256": sha256_bytes(raw["source_snapshot.jsonl"]),
+    }
+    for field, actual in member_hashes.items():
+        if getattr(manifest, field) != actual or getattr(record, field) != actual:
+            raise ValueError(f"v3 member binding differs: {field}")
+    compared_fields = (
+        "correction_commit_sha",
+        "correction_record_sha256",
+        "v2_status",
+        "database_snapshot",
+        "support_counts",
+        "selected_cases",
+        "exposure_index_fingerprints",
+        "exposure_source_bindings",
+        "u3_candidate_count",
+        "round6_exposure_case_count",
+        "historical_manifest_count",
+        "historical_declared_jsonl_count",
+        "read_only_repeatable_read",
+        "complete_uncapped_support_archived",
+        "global_hash_min_proved",
+        "model_outcomes_observed",
+        "provider_calls",
+        "model_calls",
+        "training_calls",
+        "actual_cost_usd",
+    )
+    for field in compared_fields:
+        if getattr(manifest, field) != getattr(record, field):
+            raise ValueError(f"v3 manifest/record field differs: {field}")
+    if manifest.database_snapshot != FROZEN_DATABASE_SNAPSHOT:
+        raise ValueError("v3 manifest database snapshot differs from frozen authority")
+    index, exposure_meta = exposure_context or _build_exposure_index(repo)
+    fingerprints, bindings = _normalized_exposure_meta(index, exposure_meta)
+    if fingerprints != manifest.exposure_index_fingerprints:
+        raise ValueError("v3 exposure-index fingerprints differ")
+    if bindings != manifest.exposure_source_bindings:
+        raise ValueError("v3 exposure source bindings differ")
+    if (
+        exposure_meta["historical_manifest_count"] != manifest.historical_manifest_count
+        or exposure_meta["historical_declared_jsonl_count"]
+        != manifest.historical_declared_jsonl_count
+    ):
+        raise ValueError("v3 exposure source counts differ")
+    support = [
+        _candidate_from_core(json.loads(line))
+        for line in raw["support_candidates.jsonl"].splitlines()
+    ]
+    if len({item.candidate_id for item in support}) != len(support):
+        raise ValueError("v3 support candidate IDs are not unique")
+    for candidate in support:
+        _assert_candidate_identity_and_axes(candidate)
+    decision_rows = [json.loads(line) for line in raw["support_decisions.jsonl"].splitlines()]
+    recomputed = [_decision_row(evaluate_candidate(item, index)) for item in support]
+    if decision_rows != recomputed:
+        raise ValueError("v3 support decisions differ from recomputation")
+    decisions = [evaluate_candidate(item, index) for item in support]
+    if _support_counts(support, decisions) != manifest.support_counts:
+        raise ValueError("v3 support counts differ from recomputation")
+    by_id = {item.candidate_id: item for item in support}
+    decision_by_id = {item.candidate.candidate_id: item for item in decisions}
+    expected_pool_ids = [
+        candidate.candidate_id
+        for stratum in SELECTION_STRATA
+        for candidate in sorted(
+            [
+                item
+                for item in support
+                if item.stratum == stratum and decision_by_id[item.candidate_id].eligible
+            ],
+            key=_selection_key,
+        )[:POOL_PER_STRATUM]
+    ]
+    pool = [
+        SelectionCandidate.model_validate_json(line)
+        for line in raw["capped_pool.jsonl"].splitlines()
+    ]
+    if [item.candidate_id for item in pool] != expected_pool_ids:
+        raise ValueError("v3 capped pool is not the global eligible hash prefix")
+    source_rows = [json.loads(line) for line in raw["source_snapshot.jsonl"].splitlines()]
+    source_index = _index_source_snapshot(source_rows)
+    for candidate in support:
+        _verify_candidate_predicates(candidate, source_index)
+    for candidate in pool:
+        if _candidate_core(candidate) != _candidate_core(by_id[candidate.candidate_id]):
+            raise ValueError(f"v3 capped candidate differs from support: {candidate.candidate_id}")
+        evidence = _candidate_evidence_from_snapshot(candidate, source_index)
+        if not evidence or _evidence_hash(evidence) != candidate.determining_evidence_sha256:
+            raise ValueError(f"v3 capped evidence differs: {candidate.candidate_id}")
+    selected = [
+        SelectionCandidate.model_validate_json(line)
+        for line in raw["selected_cases.jsonl"].splitlines()
+    ]
+    expected_selected = select_cases(pool, index, expected_strata=SELECTION_STRATA)
+    if tuple(selected) != expected_selected:
+        raise ValueError("v3 selected cases differ from global hash-min proof")
+    summaries = tuple(
+        SelectedCaseV3(
+            stratum=item.stratum,
+            candidate_id=item.candidate_id,
+            determining_evidence_sha256=item.determining_evidence_sha256,
+            audit_overlaps=decision_by_id[item.candidate_id].audit_overlaps,
+        )
+        for item in selected
+    )
+    if summaries != manifest.selected_cases or summaries != record.selected_cases:
+        raise ValueError("v3 selected-case summaries differ")
+    return record
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--v3", action="store_true")
     args = parser.parse_args()
-    record = (
-        load_verified_finalized_selection(args.repo)
-        if args.verify
-        else finalize_selection(args.repo)
-    )
+    if args.v3:
+        record = (
+            load_verified_finalized_selection_v3(args.repo)
+            if args.verify
+            else finalize_selection_v3(args.repo)
+        )
+    else:
+        record = (
+            load_verified_finalized_selection(args.repo)
+            if args.verify
+            else finalize_selection(args.repo)
+        )
     print(f"{record.status}: {record.record_sha256}")
     return 0
 
@@ -1562,6 +2163,10 @@ if __name__ == "__main__":
 __all__ = [
     "ARCHIVE_MEMBERS",
     "FinalizedSelectionRecord",
+    "FinalizedSelectionRecordV3",
+    "V3_ARCHIVE_MEMBERS",
     "finalize_selection",
+    "finalize_selection_v3",
     "load_verified_finalized_selection",
+    "load_verified_finalized_selection_v3",
 ]

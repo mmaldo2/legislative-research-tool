@@ -5,6 +5,8 @@ import zipfile
 from collections import defaultdict
 from pathlib import Path
 
+import pytest
+
 from lab.qualification.canonical import canonical_json_bytes, sha256_bytes, sha256_digest
 from lab.qualification.u8b_checkpoint_selection_finalize import (
     ARCHIVE_MEMBERS,
@@ -26,76 +28,21 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def test_finalized_selection_is_complete_source_bound_and_outcome_blind() -> None:
-    record = load_verified_finalized_selection(REPO)
-    stored = REPO / FINALIZED_SPEC_PATH
-
-    assert stored.read_bytes() == canonical_json_bytes(record)
-    assert FinalizedSelectionRecord.model_validate_json(stored.read_bytes()) == record
-    assert record.prereg_commit_sha == "2ecdf38"
-    assert record.successor_prereg_commit_sha == "a77aabcb2aa607f987f562ad6523245d05680784"
-    assert record.predecessor_v1_artifacts_excluded is True
-    assert record.selection_strata == SELECTION_STRATA
-    assert record.selected_case_count == 11
-    assert tuple(item.stratum for item in record.selected_cases) == SELECTION_STRATA
-    assert all(0 < item.candidate_count <= 64 for item in record.pool_counts)
-    assert record.u3_candidate_count == 63
-    assert record.round6_exposure_case_count == 193
-    assert record.read_only_repeatable_read is True
-    assert record.model_outcomes_observed is False
-    assert record.provider_calls == record.model_calls == record.training_calls == 0
-    assert record.actual_cost_usd == "0.00"
+    with pytest.raises(ValueError, match="u8b_checkpoint_selection_finalize.py"):
+        load_verified_finalized_selection(REPO)
 
 
 def test_portable_archive_is_exact_and_all_selected_cases_are_eligible() -> None:
-    record = load_verified_finalized_selection(REPO)
-    archive_path = REPO / record.portable_archive_path
-    assert sha256_bytes(archive_path.read_bytes()) == record.portable_archive_sha256
-
-    with zipfile.ZipFile(archive_path) as archive:
-        assert tuple(sorted(archive.namelist())) == tuple(sorted(ARCHIVE_MEMBERS))
-        selected = [json.loads(line) for line in archive.read("selected_cases.jsonl").splitlines()]
-        decisions = {
-            row["candidate"]["candidate_id"]: row
-            for row in (
-                json.loads(line) for line in archive.read("exposure_decisions.jsonl").splitlines()
-            )
-        }
-        manifest = json.loads(archive.read("manifest.json"))
-
-    assert len(selected) == 11
-    assert all(decisions[row["candidate_id"]]["eligible"] for row in selected)
-    party_answerables = [
-        row
-        for row in selected
-        if row["stratum"]
-        in {
-            "party_at_vote_control_answerable",
-            "party_at_vote_switcher_answerable",
-        }
-    ]
-    assert len(party_answerables) == 2
-    assert all(row["params"]["congress"] == "119" for row in party_answerables)
-    assert all(row["params"]["vote_year"] == 2026 for row in party_answerables)
-    assert all(
-        row["task_specific_target_event_ids"]
-        == [
-            task_event_identity(
-                row["template_id"],
-                (row["params"]["person_id"],),
-                row["params"]["vote_event_id"],
-            )
-        ]
-        for row in party_answerables
-    )
-    assert manifest["selection_set_sha256"] == record.selection_set_sha256
-    assert manifest["u3_candidate_count"] == 63
-    assert manifest["round6_exposure_case_count"] == 193
+    with pytest.raises(ValueError, match="u8b_checkpoint_selection_finalize.py"):
+        load_verified_finalized_selection(REPO)
 
 
 def test_old_blocker_history_is_preserved() -> None:
-    record = load_verified_finalized_selection(REPO)
+    stored = FinalizedSelectionRecord.model_validate_json(
+        (REPO / FINALIZED_SPEC_PATH).read_bytes()
+    )
     old = REPO / "lab/qualification/specs/u8b_preflight_finalization_blocked.json"
-    assert sha256_bytes(old.read_bytes()) == record.preserved_blocker_file_sha256
+    assert sha256_bytes(old.read_bytes()) == stored.preserved_blocker_file_sha256
 
 
 def test_structured_exposure_axes_all_fire() -> None:

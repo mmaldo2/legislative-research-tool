@@ -140,10 +140,11 @@ def test_party_query_never_uses_people_party_and_freezes_119_cutoff() -> None:
 
 def test_successor_prereg_is_exact_outcome_blind_and_records_failed_census() -> None:
     stored = REPO / "lab/qualification/specs/u8b_party_selection_successor_prereg.json"
-    record = build_party_selection_successor_prereg(REPO)
-
+    # v2 is immutable historical evidence. Its builder binding is intentionally
+    # superseded by append-only v3, so validate the stored record rather than
+    # pretending it can be regenerated from the changed builder.
+    record = PartySelectionSuccessorPrereg.model_validate_json(stored.read_bytes())
     assert stored.read_bytes() == canonical_json_bytes(record)
-    assert PartySelectionSuccessorPrereg.model_validate_json(stored.read_bytes()) == record
     assert record.failed_pre118_switcher_fact_count == 538
     assert record.failed_pre118_switcher_member_count == 3
     assert record.failed_pre118_training_veto_fact_count == 528
