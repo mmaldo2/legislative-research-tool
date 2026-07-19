@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from lab.qualification import u8b_topup_selection as topup
+from lab.qualification.canonical import canonical_json_bytes, validate_canonical_bytes
 from lab.qualification.u8b_selection_algorithm import ExposureIndex, SelectionCandidate
 
 REPO = Path(__file__).resolve().parents[2]
@@ -57,6 +58,22 @@ def test_self_distill_policy_binds_exact_round5_decoding_and_context() -> None:
     assert party.top_p == 0.95
     assert party.max_turns == 20
     assert party.timeout_seconds == 600
+
+
+def test_committed_authority_is_canonical_zero_cost_and_postdates_implementation() -> None:
+    stored = REPO / topup.AUTHORITY_PATH
+    record = validate_canonical_bytes(stored.read_bytes(), topup.TopupSelectionAuthority)
+
+    assert stored.read_bytes() == canonical_json_bytes(record)
+    assert record.status == "FROZEN/NO_IDENTITIES/NO_EXTERNAL_CALLS"
+    assert record.identities_materialized is False
+    assert record.observed_support_counts_recorded is False
+    assert record.provider_calls == record.model_calls == record.training_calls == 0
+    assert record.actual_cost_usd == "0.00"
+    assert record.final_training_corpus_rows == 1160
+    assert len(record.implementation_closure.dependencies) > 300
+    topup._authenticate_implementation_closure(REPO, record.implementation_closure)
+    assert topup._authority_commit(REPO, record)
 
 
 def test_prior_member_reuse_is_removed_without_removing_exact_vetoes(
