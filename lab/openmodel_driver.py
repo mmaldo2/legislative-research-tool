@@ -89,6 +89,7 @@ def mechanism_error_events(observations: Any) -> tuple[dict[str, Any], ...]:
         if isinstance(item, dict) and item.get("tool") == MECHANISM_ERROR_TOOL
     )
 
+
 if TYPE_CHECKING:
     from lab.qualification.experiment_spec import DecodingContract, LocalTokenizerAuthority
 
@@ -335,9 +336,7 @@ class ProviderTurnEvidence(AuthorityModel):
 class ProviderEpisodeEvidence(AuthorityModel):
     """Exact episode envelope over request identity and replayable model interactions."""
 
-    schema_version: Literal["openmodel-provider-episode/v1"] = (
-        "openmodel-provider-episode/v1"
-    )
+    schema_version: Literal["openmodel-provider-episode/v1"] = "openmodel-provider-episode/v1"
     local_episode_id: str = Field(min_length=1)
     schedule_position: int = Field(ge=0)
     request_envelope_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -569,6 +568,9 @@ class OpenModelSolver:
         frozen_decoding_authority: DecodingContract | None = None,
         _production_tool_dispatcher=None,
         _production_factory_token=None,
+        _gate2_guard=None,
+        _gate2_factory_token=None,
+        _gate2_tool_dispatcher=None,
     ):
         from lab.qualification.admission import AdmissionPurpose
 
@@ -592,6 +594,21 @@ class OpenModelSolver:
             _production_tool_dispatcher is not None or frozen_decoding_authority is not None
         ):
             raise ValueError("production authorities are forbidden outside production")
+        if _gate2_guard is not None:
+            if _gate2_factory_token is not _U8B_GATE2_OPENMODEL_FACTORY_TOKEN:
+                raise ValueError("Gate 2 provider authority requires the private factory")
+            if (
+                production_admission
+                or admission_controller is not None
+                or admission_decision is not None
+            ):
+                raise ValueError("Gate 2 authority cannot be combined with another admission path")
+            if renderer is None or sample_fn is None:
+                raise ValueError("Gate 2 requires its prospectively bound renderer and sampler")
+            if not callable(_gate2_tool_dispatcher):
+                raise ValueError("Gate 2 requires its frozen-tool dispatcher")
+        elif _gate2_tool_dispatcher is not None:
+            raise ValueError("Gate 2 tool dispatcher requires its authenticated guard")
         self._admission_purpose = getattr(
             getattr(admission_decision, "request", None),
             "purpose",
@@ -651,6 +668,8 @@ class OpenModelSolver:
         self._runner: asyncio.Runner | None = None
         self._admission_controller = admission_controller
         self._admission_decision = admission_decision
+        self._gate2_guard = _gate2_guard
+        self._gate2_tool_dispatcher = _gate2_tool_dispatcher
         self._spend_reserve_fn = spend_reserve_fn
         self._spend_commit_fn = spend_commit_fn
         if provider_call_sink is not None and not local_episode_id:
@@ -979,16 +998,16 @@ class OpenModelSolver:
             # last synchronous seam before every potentially paid request so an injected sampler
             # cannot bypass qualification and a suspension between turns stops loudly before
             # provider interaction or spend-meter movement.
-            from lab.qualification.admission import (
-                AdmissionDeniedError,
-                enforce_admission,
-            )
+            from lab.qualification.admission import AdmissionDeniedError, enforce_admission
 
-            enforce_admission(
-                self._admission_controller,
-                self._admission_decision,
-                purpose=self._admission_purpose,
-            )
+            if self._gate2_guard is not None:
+                self._gate2_guard.revalidate_before_provider()
+            else:
+                enforce_admission(
+                    self._admission_controller,
+                    self._admission_decision,
+                    purpose=self._admission_purpose,
+                )
             reservation_id = (
                 self._spend_reserve_fn(len(prompt_tokens), self.max_new_tokens)
                 if self._spend_reserve_fn is not None
@@ -1095,6 +1114,20 @@ class OpenModelSolver:
             message_stream.append(
                 _normalized_assistant_message(turn, turn_number=len(self._episode_tokens))
             )
+
+            if self._gate2_guard is not None and turn.malformed:
+                _record_provider_turn(
+                    prompt_tokens,
+                    sampled_tokens,
+                    stop_reason,
+                    configured_seed,
+                    sampling_params_sha256,
+                    sampled_response,
+                    turn_results,
+                    local_dispatched_at=call_dispatched_at,
+                    local_received_at=call_received_at,
+                )
+                raise RuntimeError("Gate 2 received malformed Tinker provider output")
 
             if not turn.tool_calls:
                 # an ACTIONLESS turn (malformed tool-call syntax, prose-only, or empty): nudge
@@ -1206,9 +1239,7 @@ class OpenModelSolver:
                     return _salvaged("success")  # accepted submit — the pinned literal
                 coerced = coerce_args_to_schema(args, tool_schemas.get(name, {}))
                 try:
-                    result = await self._dispatch_tool(
-                        name, coerced, observations, sandbox_files
-                    )
+                    result = await self._dispatch_tool(name, coerced, observations, sandbox_files)
                 except Exception:
                     # A production offline-dispatch failure is apparatus, not policy behavior.
                     # Preserve the exact paid model response before allowing it to fail loudly;
@@ -1267,8 +1298,9 @@ class OpenModelSolver:
                 obs["error_kind"] = "sandbox_infra"
             observations.append(obs)
             return result.text
-        if self._production_tool_dispatcher is not None:
-            result = await self._production_tool_dispatcher(name, dict(args or {}))
+        offline_dispatcher = self._production_tool_dispatcher or self._gate2_tool_dispatcher
+        if offline_dispatcher is not None:
+            result = await offline_dispatcher(name, dict(args or {}))
         else:
             try:
                 from src.database import async_session_factory
@@ -1290,7 +1322,7 @@ class OpenModelSolver:
     def close(self) -> None:
         if self._runner is not None:
             try:
-                if self._production_tool_dispatcher is None:
+                if self._production_tool_dispatcher is None and self._gate2_tool_dispatcher is None:
                     from src.database import engine
 
                     self._runner.run(engine.dispose())
@@ -1317,6 +1349,7 @@ _RUN_PYTHON_TOOL_DEF = {
 
 
 _ROUND6_PRODUCTION_FACTORY_TOKEN = object()
+_U8B_GATE2_OPENMODEL_FACTORY_TOKEN = object()
 
 
 def _create_admitted_round6_solver(**kwargs) -> OpenModelSolver:
@@ -1331,6 +1364,69 @@ def _create_admitted_round6_solver(**kwargs) -> OpenModelSolver:
     return OpenModelSolver(
         **kwargs,
         _production_factory_token=_ROUND6_PRODUCTION_FACTORY_TOKEN,
+    )
+
+
+def _create_u8b_gate2_openmodel_solver(
+    *,
+    gate2_guard,
+    renderer: RendererPort,
+    sample_fn: SampleFn,
+    spend_meter: SpendMeter,
+    spend_reserve_fn,
+    spend_commit_fn,
+    tool_dispatcher,
+) -> OpenModelSolver:
+    """Construct only the frozen r4sft0-ep2 self-distillation policy for U8B Gate 2."""
+
+    from lab.experiments.arm_registry import adapter
+    from lab.experiments.round5_corpus_run import ADAPTER_ID
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_execution import (
+        HARD_CAP_USD,
+        TINKER_PREFILL_PER_MTOK,
+        TINKER_SAMPLE_PER_MTOK,
+        Gate2ProviderGuard,
+    )
+
+    if not isinstance(gate2_guard, Gate2ProviderGuard):
+        raise TypeError("Gate 2 open-model factory requires the authenticated provider guard")
+    actual_tariffs = (
+        Decimal(str(spend_meter.prefill_per_mtok)),
+        Decimal(str(spend_meter.sample_per_mtok)),
+        Decimal(str(spend_meter.max_spend_usd)),
+    )
+    expected_tariffs = (
+        TINKER_PREFILL_PER_MTOK,
+        TINKER_SAMPLE_PER_MTOK,
+        HARD_CAP_USD,
+    )
+    if actual_tariffs != expected_tariffs:
+        raise ValueError("Gate 2 Tinker tariffs or hard cap differ from authority")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    registered = adapter(ADAPTER_ID)
+    return OpenModelSolver(
+        model=registered["base_model"],
+        renderer=renderer,
+        sample_fn=sample_fn,
+        adapter_path=registered["tinker_path"],
+        adapter_id=ADAPTER_ID,
+        context_limit=65_536,
+        max_new_tokens=2_048,
+        temperature=0.7,
+        top_p=0.95,
+        max_turns=20,
+        timeout_s=600.0,
+        max_spend_usd=spend_meter.max_spend_usd,
+        spend_meter=spend_meter,
+        prefill_per_mtok=spend_meter.prefill_per_mtok,
+        sample_per_mtok=spend_meter.sample_per_mtok,
+        harness_config=SCAFFOLD_PSGC_V1,
+        spend_reserve_fn=spend_reserve_fn,
+        spend_commit_fn=spend_commit_fn,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_OPENMODEL_FACTORY_TOKEN,
+        _gate2_tool_dispatcher=tool_dispatcher,
     )
 
 

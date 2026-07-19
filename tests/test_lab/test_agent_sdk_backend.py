@@ -349,3 +349,62 @@ def test_sdk_ours_surface_keeps_web_disallowed(monkeypatch):
         "mcp__lab__submit_answer",
     ]
     assert solver.policy["surface"] == "ours"
+
+
+def test_gate2_dispatch_is_durable_boundary_immediately_before_sdk_query(monkeypatch):
+    from lab.qualification.u8b_gate2_execution import Gate2ProviderGuard
+
+    events: list[str] = []
+    sdk_tools: dict = {}
+
+    def fake_revalidate(*, local_only=False):
+        events.append("guard-local" if local_only else "guard-full")
+
+    guard = object.__new__(Gate2ProviderGuard)
+    guard.revalidate_before_provider = fake_revalidate
+
+    def fake_create_server(name, version="1.0.0", tools=None):
+        for tool in tools or []:
+            sdk_tools[tool.name] = tool
+        return {"server": name}
+
+    async def frozen_dispatcher(name, arguments):
+        events.append(f"tool:{name}")
+        assert arguments == {"vote_event_id": "e1"}
+        return json.dumps({"vote_event_id": "e1", "records": []})
+
+    async def fake_query(*, prompt, options):
+        events.append("query")
+        await sdk_tools["get_vote_event"].handler({"vote_event_id": "e1"})
+        await sdk_tools["submit_answer"].handler({"count": 5})
+        if False:
+            yield
+
+    monkeypatch.setattr("claude_agent_sdk.create_sdk_mcp_server", fake_create_server)
+    monkeypatch.setattr("claude_agent_sdk.query", fake_query)
+    monkeypatch.setattr("lab.solvers.lab_execute_tool", AsyncMock(side_effect=_fake_exec))
+    monkeypatch.setattr(
+        "src.database.async_session_factory",
+        Mock(side_effect=AssertionError("Gate 2 must not open the live database")),
+    )
+
+    with pytest.raises(ValueError, match="budget"):
+        solvers._create_u8b_gate2_teacher_solver(
+            gate2_guard=guard,
+            max_budget_usd=0.5,
+            dispatch_fn=lambda: events.append("dispatch"),
+            tool_dispatcher=frozen_dispatcher,
+        )
+
+    solver = solvers._create_u8b_gate2_teacher_solver(
+        gate2_guard=guard,
+        max_budget_usd=0.4,
+        dispatch_fn=lambda: events.append("dispatch"),
+        tool_dispatcher=frozen_dispatcher,
+    )
+    assert solver.solve(_defection_inst()) == 5
+    solver.close()
+    assert events.count("dispatch") == 1
+    assert events.count("tool:get_vote_event") == 1
+    assert events.index("dispatch") + 1 == events.index("query")
+    assert events[events.index("dispatch") - 1] == "guard-full"

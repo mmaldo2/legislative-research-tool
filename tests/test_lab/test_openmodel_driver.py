@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -44,6 +45,7 @@ def _unit_test_admission_bypass(monkeypatch):
         "enforce_runtime_component_subset",
         lambda _controller, decision, **_kwargs: decision,
     )
+
 
 TEMPLATE = "lift.member_briefing5_118house"
 _LOCAL_EPISODE = "test-local-episode"
@@ -150,6 +152,103 @@ def _provider_turn(**kwargs):
     kwargs.setdefault("actual_adapter_path", None)
     kwargs.setdefault("adapter_binding_sha256", None)
     return ProviderTurnEvidence.create(**kwargs)
+
+
+def test_gate2_private_factory_freezes_openmodel_policy(monkeypatch) -> None:
+    from lab.qualification.u8b_gate2_execution import Gate2ProviderGuard
+
+    checks = []
+    guard = object.__new__(Gate2ProviderGuard)
+    guard.revalidate_before_provider = lambda *, local_only=False: checks.append(local_only)
+
+    async def sample_fn(_prompt_tokens, _max_new_tokens):
+        raise AssertionError("factory construction must not sample")
+
+    sample_fn.provider_seed = None
+
+    tool_calls = []
+
+    async def tool_dispatcher(name, arguments):
+        tool_calls.append((name, arguments))
+        return '{"vote_event_id":"e1","records":[]}'
+
+    sample_fn.sampling_params_sha256 = "b" * 64
+    meter = SpendMeter(0.22, 0.67, 60.0)
+    solver = omd._create_u8b_gate2_openmodel_solver(
+        gate2_guard=guard,
+        renderer=FakeRenderer([]),
+        sample_fn=sample_fn,
+        spend_meter=meter,
+        spend_reserve_fn=lambda *_args: "reservation",
+        spend_commit_fn=lambda *_args: None,
+        tool_dispatcher=tool_dispatcher,
+    )
+    try:
+        assert checks == [True]
+        assert solver.model == "Qwen/Qwen3.5-4B"
+        assert solver.adapter_id == "r4sft0-ep2"
+        assert solver.context_limit == 65_536
+        assert solver.max_new_tokens == 2_048
+        assert solver.max_turns == 20
+        assert solver.timeout_s == 600.0
+        assert (solver.temperature, solver.top_p) == (0.7, 0.95)
+        monkeypatch.setattr(
+            "src.database.async_session_factory",
+            Mock(side_effect=AssertionError("Gate 2 must not open the live database")),
+        )
+        observations = []
+        result = asyncio.run(
+            solver._dispatch_tool("get_vote_event", {"vote_event_id": "e1"}, observations, {})
+        )
+        assert result == '{"vote_event_id":"e1","records":[]}'
+        assert tool_calls == [("get_vote_event", {"vote_event_id": "e1"})]
+    finally:
+        solver.close()
+
+    with pytest.raises(ValueError, match="tariffs"):
+        omd._create_u8b_gate2_openmodel_solver(
+            gate2_guard=guard,
+            renderer=FakeRenderer([]),
+            sample_fn=sample_fn,
+            spend_meter=SpendMeter(0.21, 0.67, 60.0),
+            spend_reserve_fn=lambda *_args: "reservation",
+            spend_commit_fn=lambda *_args: None,
+            tool_dispatcher=tool_dispatcher,
+        )
+
+
+def test_gate2_malformed_provider_output_hard_stops() -> None:
+    from lab.qualification.u8b_gate2_execution import Gate2ProviderGuard
+
+    guard = object.__new__(Gate2ProviderGuard)
+    guard.revalidate_before_provider = lambda *, local_only=False: None
+
+    async def tool_dispatcher(_name, _arguments):
+        raise AssertionError("malformed output must stop before tool dispatch")
+
+    malformed_turns = (
+        _MALFORMED,
+        ParsedTurn(
+            text="",
+            malformed=True,
+            tool_calls=[("get_vote_event", {"vote_event_id": "e1"})],
+        ),
+    )
+    for turn in malformed_turns:
+        solver = omd._create_u8b_gate2_openmodel_solver(
+            gate2_guard=guard,
+            renderer=FakeRenderer([turn]),
+            sample_fn=_sampler(),
+            spend_meter=SpendMeter(0.22, 0.67, 60.0),
+            spend_reserve_fn=lambda *_args: "reservation",
+            spend_commit_fn=lambda *_args: None,
+            tool_dispatcher=tool_dispatcher,
+        )
+        try:
+            with pytest.raises(RuntimeError, match="malformed Tinker provider output"):
+                solver.solve(_Inst())
+        finally:
+            solver.close()
 
 
 def test_round4_ablation_constructs_legacy_openmodel_without_round6_authority(tmp_path):
@@ -621,13 +720,16 @@ def test_provider_turn_receipts_rederive_exact_multi_turn_stream(monkeypatch):
     assert [item.sampled_tokens for item in receipts] == [(11, 12), (21, 22)]
     assert all(item.prompt_tokens for item in receipts)
 
-    assert rederive_normalized_message_stream(
-        renderer,
-        receipts,
-        initial_messages=solver.trace_extras["provider_initial_messages"],
-        expected_turn_count=2,
-        expected_message_stream=solver.trace_extras["message_stream"],
-    ) == solver.trace_extras["message_stream"]
+    assert (
+        rederive_normalized_message_stream(
+            renderer,
+            receipts,
+            initial_messages=solver.trace_extras["provider_initial_messages"],
+            expected_turn_count=2,
+            expected_message_stream=solver.trace_extras["message_stream"],
+        )
+        == solver.trace_extras["message_stream"]
+    )
 
     mutated_first = _provider_turn(
         turn_index=0,
@@ -807,8 +909,8 @@ def test_offline_renderer_loads_authenticated_windows_snapshot_without_network(
     repo = tmp_path / "repo"
     snapshot = repo / "tokenizer"
     snapshot.mkdir(parents=True)
-    (snapshot / "tokenizer.json").write_bytes(b'{}')
-    (snapshot / "tokenizer_config.json").write_bytes(b'{}')
+    (snapshot / "tokenizer.json").write_bytes(b"{}")
+    (snapshot / "tokenizer_config.json").write_bytes(b"{}")
     files = tuple(
         ArtifactRef(
             uri=path.relative_to(repo).as_posix(),
@@ -844,8 +946,7 @@ def test_offline_renderer_loads_authenticated_windows_snapshot_without_network(
         renderers,
         "get_renderer",
         lambda name, tokenizer, **kwargs: (
-            observed.update(renderer=name, tokenizer=tokenizer, renderer_kwargs=kwargs)
-            or object()
+            observed.update(renderer=name, tokenizer=tokenizer, renderer_kwargs=kwargs) or object()
         ),
     )
 
@@ -900,9 +1001,7 @@ class _FakeTinkerSampling:
         self.hidden_second = hidden_second
         self.bypass = bypass
         self.network_sends = 0
-        self.retry_handler = SimpleNamespace(
-            config=SimpleNamespace(enable_retry_logic=False)
-        )
+        self.retry_handler = SimpleNamespace(config=SimpleNamespace(enable_retry_logic=False))
 
     async def _send_asample_request(self, *_args, **_kwargs):
         self.network_sends += 1
@@ -1017,9 +1116,7 @@ def test_tinker_429_none_requires_fresh_run_without_redispatch(monkeypatch):
 
 
 def test_tinker_hidden_second_send_is_rejected_before_network(monkeypatch):
-    sampler, sampling, _holder, _service = _fake_tinker_sampler(
-        monkeypatch, hidden_second=True
-    )
+    sampler, sampling, _holder, _service = _fake_tinker_sampler(monkeypatch, hidden_second=True)
 
     with pytest.raises(RuntimeError, match="second provider send"):
         asyncio.run(sampler([4], 8))
@@ -1038,9 +1135,7 @@ def test_tinker_response_must_follow_one_observed_send(monkeypatch):
 
 @pytest.mark.parametrize("sequences", [[], [object(), object()]])
 def test_tinker_requires_exactly_one_sequence(monkeypatch, sequences):
-    sampler, _sampling, _holder, _service = _fake_tinker_sampler(
-        monkeypatch, sequences=sequences
-    )
+    sampler, _sampling, _holder, _service = _fake_tinker_sampler(monkeypatch, sequences=sequences)
 
     with pytest.raises(RuntimeError, match="exactly one sequence"):
         asyncio.run(sampler([4], 8))
@@ -1062,12 +1157,8 @@ def test_tinker_rejects_unknown_stop_reason(monkeypatch):
         ((1, 99), "length", "must not contain"),
     ],
 )
-def test_tinker_enforces_pinned_qwen_stop_token_contract(
-    monkeypatch, tokens, stop_reason, message
-):
-    sampler, *_ = _fake_tinker_sampler(
-        monkeypatch, tokens=tokens, stop_reason=stop_reason
-    )
+def test_tinker_enforces_pinned_qwen_stop_token_contract(monkeypatch, tokens, stop_reason, message):
+    sampler, *_ = _fake_tinker_sampler(monkeypatch, tokens=tokens, stop_reason=stop_reason)
 
     with pytest.raises(RuntimeError, match=message):
         asyncio.run(sampler([4], 8))
@@ -1122,9 +1213,7 @@ def test_tinker_emits_exact_verified_frozen_decoding_digest(monkeypatch):
         {"provider_seed": 2**32},
     ],
 )
-def test_tinker_frozen_decoding_mismatch_fails_before_service_construction(
-    monkeypatch, updates
-):
+def test_tinker_frozen_decoding_mismatch_fails_before_service_construction(monkeypatch, updates):
     service_calls = []
     kwargs = {
         "max_new_tokens": 2048,

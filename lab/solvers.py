@@ -820,7 +820,7 @@ _DISALLOWED_BUILTINS = [
 ]
 
 
-def _make_sdk_product_tool(tool_def: dict, observations: list):
+def _make_sdk_product_tool(tool_def: dict, observations: list, dispatcher=None):
     """Wrap a product RESEARCH_TOOL as an in-process Agent SDK @tool: it opens its OWN
     async_session_factory session, routes through the SAME lab_execute_tool seam as Option X (data
     parity), and records a BARE-name observation. The closure binds its own `tool_def` +
@@ -831,6 +831,11 @@ def _make_sdk_product_tool(tool_def: dict, observations: list):
 
     @tool(name, tool_def["description"], tool_def["input_schema"])
     async def _product_tool(args):
+        if dispatcher is not None:
+            result = await dispatcher(name, dict(args))
+            observations.append({"tool": name, "arguments": dict(args), "result": result})
+            return {"content": [{"type": "text", "text": result}]}
+
         from src.database import async_session_factory
 
         async with async_session_factory() as db:  # @tool opens its OWN session on this loop
@@ -1263,6 +1268,9 @@ def _make_run_python_tool(observations: list, sandbox_files: dict[str, str] | No
     return _run_python
 
 
+_U8B_GATE2_AGENT_FACTORY_TOKEN = object()
+
+
 class AgentSolver:
     """The live LLM solver over {get_vote_event, submit_answer}, constrained to the per-template
     shape-aware submit_answer. `backend` selects messages-api (Option X, run_agentic_chat) or
@@ -1288,7 +1296,20 @@ class AgentSolver:
         harness_config: HarnessConfig | None = None,
         admission_controller=None,
         admission_decision=None,
+        _gate2_guard=None,
+        _gate2_factory_token=None,
+        _gate2_dispatch_fn=None,
+        _gate2_tool_dispatcher=None,
     ):
+        if _gate2_guard is not None:
+            if _gate2_factory_token is not _U8B_GATE2_AGENT_FACTORY_TOKEN:
+                raise ValueError("Gate 2 provider authority requires the private factory")
+            if admission_controller is not None or admission_decision is not None:
+                raise ValueError("Gate 2 authority cannot be combined with another admission path")
+            if not callable(_gate2_dispatch_fn) or not callable(_gate2_tool_dispatcher):
+                raise ValueError("Gate 2 requires its spend and frozen-tool dispatchers")
+        elif _gate2_dispatch_fn is not None or _gate2_tool_dispatcher is not None:
+            raise ValueError("Gate 2 callbacks require their authenticated guard")
         # `surface` is the tool-surface ablation axis (agent-sdk only): "ours" = the lab tools;
         # "web" = WebSearch + submit_answer ONLY. Default "ours" → behavior unchanged.
         if backend not in AGENT_BACKENDS:
@@ -1341,6 +1362,21 @@ class AgentSolver:
         self._runner: asyncio.Runner | None = None
         self._admission_controller = admission_controller
         self._admission_decision = admission_decision
+        self._gate2_guard = _gate2_guard
+        self._gate2_dispatch_fn = _gate2_dispatch_fn
+        self._gate2_tool_dispatcher = _gate2_tool_dispatcher
+
+    def _enforce_run_admission(self) -> None:
+        if self._gate2_guard is not None:
+            self._gate2_guard.revalidate_before_provider()
+            return
+        from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+        enforce_admission(
+            self._admission_controller,
+            self._admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
 
     @property
     def policy(self) -> dict:
@@ -1519,7 +1555,12 @@ class AgentSolver:
             return [fetch_url, run_python, submit_tool], allowed, disallowed
         tool_names = TEMPLATE_TOOLS[inst.template_id]
         product_tools = [
-            _make_sdk_product_tool(research_tool_for(n), observations) for n in tool_names
+            _make_sdk_product_tool(
+                research_tool_for(n),
+                observations,
+                self._gate2_tool_dispatcher,
+            )
+            for n in tool_names
         ]
         # compute held constant vs web (REV 4.3); observations.json injected (ours: no fetch_url).
         run_python = _make_run_python_tool(observations, sandbox_files)
@@ -1536,15 +1577,9 @@ class AgentSolver:
         Surface-configured (ours = lab tools; web = WebSearch + fetch_url + run_python + submit)."""
         from lab.qualification.admission import (
             AdmissionDeniedError,
-            AdmissionPurpose,
-            enforce_admission,
         )
 
-        enforce_admission(
-            self._admission_controller,
-            self._admission_decision,
-            purpose=AdmissionPurpose.PAID_EVALUATION,
-        )
+        self._enforce_run_admission()
         import os
 
         from claude_agent_sdk import ClaudeAgentOptions, create_sdk_mcp_server, query, tool
@@ -1658,11 +1693,9 @@ class AgentSolver:
 
         async def _drive():
             nonlocal cost, usage, result_subtype
-            enforce_admission(
-                self._admission_controller,
-                self._admission_decision,
-                purpose=AdmissionPurpose.PAID_EVALUATION,
-            )
+            self._enforce_run_admission()
+            if self._gate2_dispatch_fn is not None:
+                self._gate2_dispatch_fn()
             async for msg in query(prompt=inst.prompt, options=options):  # PROMPT ONLY
                 if isinstance(msg, AssistantMessage):
                     served = getattr(msg, "model", None)
@@ -1737,6 +1770,7 @@ class AgentSolver:
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "result_subtype": subtype,
                 "message_stream": message_stream,
+                "served_models": sorted(served_models),
             }
         except Exception as exc:  # noqa: BLE001 — a live failure FAILS the instance, never crashes
             # _classify_agent_error splits a fair-shot non-completion (turns/budget -> KEEP) from an
@@ -1759,6 +1793,7 @@ class AgentSolver:
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "result_subtype": subtype,
                 "message_stream": message_stream,
+                "served_models": sorted(served_models),
             }
         finally:
             if saved_key is not None:
@@ -1797,6 +1832,7 @@ class AgentSolver:
             "output_tokens": out_tok,  # lift_analysis when total_cost_usd is null (subscription)
             "result_subtype": result_subtype,
             "message_stream": message_stream,  # round 4 teacher recorder (sidecar-only reader)
+            "served_models": sorted(served_models),
         }
         return answer, extras
 
@@ -1806,10 +1842,50 @@ class AgentSolver:
         loop ('Event loop is closed' GC noise)."""
         if self._runner is not None:
             try:
-                from src.database import engine
+                if self._gate2_tool_dispatcher is None:
+                    from src.database import engine
 
-                self._runner.run(engine.dispose())
+                    self._runner.run(engine.dispose())
             except Exception:  # noqa: BLE001 — best-effort cleanup; never mask the real result
                 pass
             self._runner.close()
             self._runner = None
+
+
+def _create_u8b_gate2_teacher_solver(
+    *,
+    gate2_guard,
+    max_budget_usd: float,
+    dispatch_fn,
+    tool_dispatcher,
+) -> AgentSolver:
+    """Construct only the already-frozen U8B teacher policy under its committed guard."""
+
+    from decimal import Decimal
+
+    from lab.experiments.round5_corpus_run import _TEACHER_STEER, TEACHER_MODEL
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_execution import (
+        TEACHER_EPISODE_CAP_USD,
+        Gate2ProviderGuard,
+    )
+
+    if not isinstance(gate2_guard, Gate2ProviderGuard):
+        raise TypeError("Gate 2 teacher factory requires the authenticated provider guard")
+    if Decimal(str(max_budget_usd)) != TEACHER_EPISODE_CAP_USD:
+        raise ValueError("Gate 2 teacher budget differs from the frozen episode cap")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    return AgentSolver(
+        model=TEACHER_MODEL,
+        backend="agent-sdk",
+        surface="ours",
+        max_turns=20,
+        max_budget_usd=max_budget_usd,
+        timeout_s=600.0,
+        harness_config=SCAFFOLD_PSGC_V1,
+        system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_AGENT_FACTORY_TOKEN,
+        _gate2_dispatch_fn=dispatch_fn,
+        _gate2_tool_dispatcher=tool_dispatcher,
+    )
