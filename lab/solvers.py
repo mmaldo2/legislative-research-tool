@@ -17,8 +17,10 @@ import math
 import re
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from lab.execution_surfaces import AGENT_BACKENDS, AGENT_TOOL_SURFACES
 from lab.experiments.lift_instances import (
@@ -1883,6 +1885,43 @@ class AgentSolver:
                 pass
             self._runner.close()
             self._runner = None
+
+
+def _create_u8b_gate2_successor_teacher_solver(
+    *,
+    gate2_guard: object,
+    max_budget_usd: float,
+    dispatch_fn: Callable[[], None],
+    tool_dispatcher: Callable[[str, dict[str, Any]], Awaitable[str]],
+) -> AgentSolver:
+    """Construct the frozen U8B teacher policy under the successor authority only."""
+
+    from decimal import Decimal
+
+    from lab.experiments.round5_corpus_run import _TEACHER_STEER, TEACHER_MODEL
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_execution import TEACHER_EPISODE_CAP_USD
+    from lab.qualification.u8b_gate2_successor_execution import Gate2ProviderGuard
+
+    if not isinstance(gate2_guard, Gate2ProviderGuard):
+        raise TypeError("Gate 2 successor teacher factory requires the successor provider guard")
+    if Decimal(str(max_budget_usd)) != TEACHER_EPISODE_CAP_USD:
+        raise ValueError("Gate 2 successor teacher budget differs from the frozen episode cap")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    return AgentSolver(
+        model=TEACHER_MODEL,
+        backend="agent-sdk",
+        surface="ours",
+        max_turns=20,
+        max_budget_usd=max_budget_usd,
+        timeout_s=600.0,
+        harness_config=SCAFFOLD_PSGC_V1,
+        system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_AGENT_FACTORY_TOKEN,
+        _gate2_dispatch_fn=dispatch_fn,
+        _gate2_tool_dispatcher=tool_dispatcher,
+    )
 
 
 def _create_u8b_gate2_teacher_solver(

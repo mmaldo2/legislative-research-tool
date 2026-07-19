@@ -40,6 +40,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -1364,6 +1365,71 @@ def _create_admitted_round6_solver(**kwargs) -> OpenModelSolver:
     return OpenModelSolver(
         **kwargs,
         _production_factory_token=_ROUND6_PRODUCTION_FACTORY_TOKEN,
+    )
+
+
+def _create_u8b_gate2_successor_openmodel_solver(
+    *,
+    gate2_guard: object,
+    renderer: RendererPort,
+    sample_fn: SampleFn,
+    spend_meter: SpendMeter,
+    spend_reserve_fn: Callable[..., Any],
+    spend_commit_fn: Callable[..., Any],
+    tool_dispatcher: Callable[..., Any],
+) -> OpenModelSolver:
+    """Construct the frozen self-distill policy under the successor authority only."""
+
+    from lab.experiments.arm_registry import adapter
+    from lab.experiments.round5_corpus_run import ADAPTER_ID
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_execution import (
+        TINKER_PREFILL_PER_MTOK,
+        TINKER_SAMPLE_PER_MTOK,
+    )
+    from lab.qualification.u8b_gate2_successor_execution import (
+        HARD_CAP_USD,
+        Gate2ProviderGuard,
+    )
+
+    if not isinstance(gate2_guard, Gate2ProviderGuard):
+        raise TypeError("Gate 2 successor open-model factory requires the successor provider guard")
+    actual_tariffs = (
+        Decimal(str(spend_meter.prefill_per_mtok)),
+        Decimal(str(spend_meter.sample_per_mtok)),
+        Decimal(str(spend_meter.max_spend_usd)),
+    )
+    expected_tariffs = (
+        TINKER_PREFILL_PER_MTOK,
+        TINKER_SAMPLE_PER_MTOK,
+        HARD_CAP_USD,
+    )
+    if actual_tariffs != expected_tariffs:
+        raise ValueError("Gate 2 successor Tinker tariffs or hard cap differ from authority")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    registered = adapter(ADAPTER_ID)
+    return OpenModelSolver(
+        model=registered["base_model"],
+        renderer=renderer,
+        sample_fn=sample_fn,
+        adapter_path=registered["tinker_path"],
+        adapter_id=ADAPTER_ID,
+        context_limit=65_536,
+        max_new_tokens=2_048,
+        temperature=0.7,
+        top_p=0.95,
+        max_turns=20,
+        timeout_s=600.0,
+        max_spend_usd=spend_meter.max_spend_usd,
+        spend_meter=spend_meter,
+        prefill_per_mtok=spend_meter.prefill_per_mtok,
+        sample_per_mtok=spend_meter.sample_per_mtok,
+        harness_config=SCAFFOLD_PSGC_V1,
+        spend_reserve_fn=spend_reserve_fn,
+        spend_commit_fn=spend_commit_fn,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_OPENMODEL_FACTORY_TOKEN,
+        _gate2_tool_dispatcher=tool_dispatcher,
     )
 
 
