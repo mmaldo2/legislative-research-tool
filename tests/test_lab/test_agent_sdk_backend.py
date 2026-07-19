@@ -408,3 +408,112 @@ def test_gate2_dispatch_is_durable_boundary_immediately_before_sdk_query(monkeyp
     assert events.count("tool:get_vote_event") == 1
     assert events.index("dispatch") + 1 == events.index("query")
     assert events[events.index("dispatch") - 1] == "guard-full"
+
+
+def test_gate2_captures_per_turn_subscription_usage_without_result_aggregate(monkeypatch):
+    from claude_agent_sdk.types import AssistantMessage, ResultMessage
+
+    from lab.qualification.u8b_gate2_execution import Gate2ProviderGuard
+
+    sdk_tools: dict = {}
+
+    guard = object.__new__(Gate2ProviderGuard)
+    guard.revalidate_before_provider = lambda *, local_only=False: None
+
+    def fake_create_server(name, version="1.0.0", tools=None):
+        for tool in tools or []:
+            sdk_tools[tool.name] = tool
+        return {"server": name}
+
+    async def fake_query(*, prompt, options):
+        await sdk_tools["submit_answer"].handler({"count": 5})
+        yield AssistantMessage(
+            content=[],
+            model="claude-sonnet-4-6",
+            message_id="msg-1",
+            usage={
+                "input_tokens": 3,
+                "output_tokens": 226,
+                "cache_creation_input_tokens": 23_110,
+                "cache_read_input_tokens": 0,
+            },
+        )
+        yield AssistantMessage(
+            content=[],
+            model="claude-sonnet-4-6",
+            message_id="msg-1",
+            usage={
+                "input_tokens": 3,
+                "output_tokens": 226,
+                "cache_creation_input_tokens": 23_110,
+                "cache_read_input_tokens": 0,
+            },
+        )
+        yield AssistantMessage(
+            content=[],
+            model="claude-sonnet-4-6",
+            message_id="msg-2",
+            usage={
+                "input_tokens": 3,
+                "output_tokens": 215,
+                "cache_creation_input_tokens": 101_433,
+                "cache_read_input_tokens": 0,
+            },
+        )
+        yield ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=2,
+            session_id="session-1",
+            total_cost_usd=None,
+            usage=None,
+            model_usage=None,
+        )
+
+    monkeypatch.setattr("claude_agent_sdk.create_sdk_mcp_server", fake_create_server)
+    monkeypatch.setattr("claude_agent_sdk.query", fake_query)
+    monkeypatch.setattr("lab.solvers.lab_execute_tool", AsyncMock(side_effect=_fake_exec))
+    monkeypatch.setattr(
+        "src.database.async_session_factory",
+        Mock(side_effect=AssertionError("Gate 2 must not open the live database")),
+    )
+
+    solver = solvers._create_u8b_gate2_teacher_solver(
+        gate2_guard=guard,
+        max_budget_usd=0.4,
+        dispatch_fn=lambda: None,
+        tool_dispatcher=AsyncMock(),
+    )
+    assert solver.solve(_defection_inst()) == 5
+    solver.close()
+
+    assert solver.trace_extras["cost"] is None
+    assert solver.trace_extras["input_tokens"] is None
+    assert solver.trace_extras["output_tokens"] is None
+    assert solver.trace_extras["provider_credential_mode"] == "claude_subscription_api_key_removed"
+    assert solver.trace_extras["anthropic_api_key_present_during_query"] is False
+    assert solver.trace_extras["assistant_usage_receipts"] == [
+        {
+            "message_id": "msg-1",
+            "model": "claude-sonnet-4-6",
+            "usage": {
+                "input_tokens": 3,
+                "output_tokens": 226,
+                "cache_creation_input_tokens": 23_110,
+                "cache_read_input_tokens": 0,
+            },
+        },
+        {
+            "message_id": "msg-2",
+            "model": "claude-sonnet-4-6",
+            "usage": {
+                "input_tokens": 3,
+                "output_tokens": 215,
+                "cache_creation_input_tokens": 101_433,
+                "cache_read_input_tokens": 0,
+            },
+        },
+    ]
+    assert solver.trace_extras["result_model_usage"] is None

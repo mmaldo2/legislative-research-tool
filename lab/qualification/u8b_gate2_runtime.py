@@ -39,6 +39,7 @@ from .store import atomic_write
 from .u8b_gate2_execution import (
     HARD_CAP_USD,
     PAIRWISE_COVERAGE_PATH,
+    TEACHER_EPISODE_CAP_USD,
     TEACHER_FALLBACK_INPUT_PER_MTOK,
     TEACHER_FALLBACK_OUTPUT_PER_MTOK,
     TINKER_PREFILL_PER_MTOK,
@@ -1036,7 +1037,48 @@ class Gate2TinkerBackend:
             self._send_state["active"] = False
 
 
-def _teacher_cost(extras: dict[str, Any]) -> tuple[Decimal, str]:
+def _has_usable_assistant_usage_receipts(extras: dict[str, Any]) -> bool:
+    """Authenticate deduplicated per-turn SDK usage when ResultMessage aggregates are null."""
+
+    if (
+        extras.get("provider_credential_mode") != "claude_subscription_api_key_removed"
+        or extras.get("anthropic_api_key_present_during_query") is not False
+    ):
+        return False
+    receipts = extras.get("assistant_usage_receipts")
+    if not isinstance(receipts, list) or not receipts:
+        return False
+    seen: set[str] = set()
+    for receipt in receipts:
+        if not isinstance(receipt, dict):
+            return False
+        message_id = receipt.get("message_id")
+        usage = receipt.get("usage")
+        if (
+            not isinstance(message_id, str)
+            or not message_id
+            or message_id in seen
+            or not isinstance(receipt.get("model"), str)
+            or not isinstance(usage, dict)
+        ):
+            return False
+        seen.add(message_id)
+        for key in ("input_tokens", "output_tokens"):
+            value = usage.get(key)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return False
+        for key in ("cache_creation_input_tokens", "cache_read_input_tokens"):
+            value = usage.get(key, 0)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return False
+    return True
+
+
+def _teacher_cost(
+    extras: dict[str, Any],
+    *,
+    maximum_cost_usd: Decimal = TEACHER_EPISODE_CAP_USD,
+) -> tuple[Decimal, str]:
     reported = extras.get("cost")
     if reported is not None:
         cost = Decimal(str(reported))
@@ -1046,19 +1088,24 @@ def _teacher_cost(extras: dict[str, Any]) -> tuple[Decimal, str]:
     input_tokens = extras.get("input_tokens")
     output_tokens = extras.get("output_tokens")
     if (
-        isinstance(input_tokens, bool)
-        or isinstance(output_tokens, bool)
-        or not isinstance(input_tokens, int)
-        or not isinstance(output_tokens, int)
-        or input_tokens < 0
-        or output_tokens < 0
+        not isinstance(input_tokens, bool)
+        and not isinstance(output_tokens, bool)
+        and isinstance(input_tokens, int)
+        and isinstance(output_tokens, int)
+        and input_tokens >= 0
+        and output_tokens >= 0
     ):
-        raise RuntimeError("Claude SDK omitted both cost and usable token receipt")
-    cost = (
-        Decimal(input_tokens) * TEACHER_FALLBACK_INPUT_PER_MTOK
-        + Decimal(output_tokens) * TEACHER_FALLBACK_OUTPUT_PER_MTOK
-    ) / Decimal(1_000_000)
-    return cost, "pinned_token_fallback"
+        cost = (
+            Decimal(input_tokens) * TEACHER_FALLBACK_INPUT_PER_MTOK
+            + Decimal(output_tokens) * TEACHER_FALLBACK_OUTPUT_PER_MTOK
+        ) / Decimal(1_000_000)
+        return cost, "pinned_token_fallback"
+    if _has_usable_assistant_usage_receipts(extras):
+        maximum = Decimal(maximum_cost_usd)
+        if maximum <= 0:
+            raise RuntimeError("Claude subscription conservative episode cap is not positive")
+        return maximum, "subscription_conservative_episode_cap"
+    raise RuntimeError("Claude SDK omitted both cost and usable token receipt")
 
 
 def _episode_record(
@@ -1075,6 +1122,58 @@ def _episode_record(
         answer=json_safe(answer),
         extras=json_safe(extras),
     )
+
+
+def _persist_teacher_episode_before_receipt(
+    *,
+    journal: Gate2Journal,
+    spend: Gate2SpendController,
+    position: int,
+    schedule_item,
+    answer: Any,
+    extras: dict[str, Any],
+) -> Gate2EpisodeResult:
+    """Fsync the raw Claude result before any receipt or accounting validation can fail."""
+
+    episode = _episode_record(
+        position=position,
+        schedule_item=schedule_item,
+        answer=answer,
+        extras=extras,
+    )
+    journal.append("episode_result", {"episode": episode})
+    if spend.active is None or not spend.active_dispatched:
+        raise RuntimeError("Claude episode lost its dispatched provider reservation")
+    served = extras.get("served_models")
+    if not isinstance(served, list) or not served:
+        raise RuntimeError("Claude SDK omitted the served-model receipt")
+    maximum = spend.active.maximum_cost_usd
+    accounted_cost, source = _teacher_cost(extras, maximum_cost_usd=maximum)
+    spend.response(
+        actual_cost_usd=accounted_cost,
+        receipt={
+            "backend": "claude-agent-sdk",
+            "opaque_multi_turn_boundary": True,
+            "served_models": served,
+            "input_tokens": extras.get("input_tokens"),
+            "output_tokens": extras.get("output_tokens"),
+            "reported_total_cost_usd": extras.get("cost"),
+            "cost_source": source,
+            "cost_semantics": (
+                "conservative_budget_debit_not_provider_billed_cost"
+                if source == "subscription_conservative_episode_cap"
+                else "provider_report_or_frozen_token_proxy"
+            ),
+            "provider_credential_mode": extras.get("provider_credential_mode"),
+            "anthropic_api_key_present_during_query": extras.get(
+                "anthropic_api_key_present_during_query"
+            ),
+            "assistant_usage_receipts": extras.get("assistant_usage_receipts"),
+            "result_model_usage": extras.get("result_model_usage"),
+            "message_stream_sha256": sha256_digest(extras.get("message_stream") or []),
+        },
+    )
+    return episode
 
 
 def _assert_tinker_receipt_replay(
@@ -1336,6 +1435,7 @@ def execute_gate2(repo: Path) -> dict[str, Any]:
         if item.candidate_id != candidate.candidate_id or item.schedule_position != position:
             raise RuntimeError("Gate 2 candidate and schedule order differ")
         instance = candidate_to_instance(candidate)
+        episode = None
         try:
             if item.generating_policy_kind == "teacher":
                 call_id = f"episode:{position}:claude-agent-sdk"
@@ -1371,22 +1471,13 @@ def execute_gate2(repo: Path) -> dict[str, Any]:
                     solver.close()
                 if spend.active is None or spend.active.reservation_id != reservation_id:
                     raise RuntimeError("Claude episode lost its provider reservation")
-                served = extras.get("served_models")
-                if not isinstance(served, list) or not served:
-                    raise RuntimeError("Claude SDK omitted the served-model receipt")
-                actual_cost, source = _teacher_cost(extras)
-                spend.response(
-                    actual_cost_usd=actual_cost,
-                    receipt={
-                        "backend": "claude-agent-sdk",
-                        "opaque_multi_turn_boundary": True,
-                        "served_models": served,
-                        "input_tokens": extras.get("input_tokens"),
-                        "output_tokens": extras.get("output_tokens"),
-                        "reported_total_cost_usd": extras.get("cost"),
-                        "cost_source": source,
-                        "message_stream_sha256": sha256_digest(extras.get("message_stream") or []),
-                    },
+                episode = _persist_teacher_episode_before_receipt(
+                    journal=journal,
+                    spend=spend,
+                    position=position,
+                    schedule_item=item,
+                    answer=answer,
+                    extras=extras,
                 )
             else:
                 if tinker_backend is None:
@@ -1415,13 +1506,14 @@ def execute_gate2(repo: Path) -> dict[str, Any]:
                     solver.close()
 
             _assert_no_unknown_provider_spend(spend)
-            episode = _episode_record(
-                position=position,
-                schedule_item=item,
-                answer=answer,
-                extras=extras,
-            )
-            journal.append("episode_result", {"episode": episode})
+            if episode is None:
+                episode = _episode_record(
+                    position=position,
+                    schedule_item=item,
+                    answer=answer,
+                    extras=extras,
+                )
+                journal.append("episode_result", {"episode": episode})
             episodes[position] = episode
             regrade = regrade_episode(
                 candidate,

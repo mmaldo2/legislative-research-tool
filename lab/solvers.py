@@ -1678,6 +1678,8 @@ class AgentSolver:
         usage = (
             None  # ResultMessage.usage -> token fallback when total_cost_usd is null (subscription)
         )
+        result_model_usage = None
+        assistant_usage_by_id: dict[str, dict] = {}
         result_subtype = None  # P7: SDK stop reason — tells truncation apart from a wrong answer
         served_models: set[str] = set()  # the model the SDK ACTUALLY served (drift guard)
 
@@ -1691,14 +1693,41 @@ class AgentSolver:
         message_stream: list[dict] = []
         stream_result_by_id: dict[str, dict] = {}
 
+        def _sdk_receipt_extras() -> dict:
+            return {
+                "provider_credential_mode": "claude_subscription_api_key_removed",
+                "anthropic_api_key_present_during_query": False,
+                "assistant_usage_receipts": list(assistant_usage_by_id.values()),
+                "result_model_usage": result_model_usage,
+            }
+
         async def _drive():
-            nonlocal cost, usage, result_subtype
+            nonlocal cost, usage, result_subtype, result_model_usage
             self._enforce_run_admission()
             if self._gate2_dispatch_fn is not None:
                 self._gate2_dispatch_fn()
             async for msg in query(prompt=inst.prompt, options=options):  # PROMPT ONLY
                 if isinstance(msg, AssistantMessage):
                     served = getattr(msg, "model", None)
+                    assistant_usage = getattr(msg, "usage", None)
+                    message_id = getattr(msg, "message_id", None)
+                    if isinstance(assistant_usage, dict) and assistant_usage:
+                        if not message_id:
+                            raise RuntimeError(
+                                "Claude SDK supplied per-turn usage without a message_id"
+                            )
+                        receipt = {
+                            "message_id": message_id,
+                            "model": served,
+                            "usage": dict(assistant_usage),
+                        }
+                        prior = assistant_usage_by_id.get(message_id)
+                        if prior is not None and prior != receipt:
+                            raise RuntimeError(
+                                "Claude SDK supplied conflicting usage receipts for "
+                                f"message_id={message_id!r}"
+                            )
+                        assistant_usage_by_id[message_id] = receipt
                     # skip SDK sentinels like `<synthetic>` (locally-generated continuation
                     # messages, not model routing) -- only real `claude-*` ids gate drift.
                     if served and not served.startswith("<"):
@@ -1742,6 +1771,7 @@ class AgentSolver:
                 elif isinstance(msg, ResultMessage):
                     cost = getattr(msg, "total_cost_usd", None)
                     usage = getattr(msg, "usage", None)
+                    result_model_usage = getattr(msg, "model_usage", None)
                     result_subtype = getattr(msg, "subtype", None)
 
         try:
@@ -1771,6 +1801,7 @@ class AgentSolver:
                 "result_subtype": subtype,
                 "message_stream": message_stream,
                 "served_models": sorted(served_models),
+                **_sdk_receipt_extras(),
             }
         except Exception as exc:  # noqa: BLE001 — a live failure FAILS the instance, never crashes
             # _classify_agent_error splits a fair-shot non-completion (turns/budget -> KEEP) from an
@@ -1794,6 +1825,7 @@ class AgentSolver:
                 "result_subtype": subtype,
                 "message_stream": message_stream,
                 "served_models": sorted(served_models),
+                **_sdk_receipt_extras(),
             }
         finally:
             if saved_key is not None:
@@ -1833,6 +1865,7 @@ class AgentSolver:
             "result_subtype": result_subtype,
             "message_stream": message_stream,  # round 4 teacher recorder (sidecar-only reader)
             "served_models": sorted(served_models),
+            **_sdk_receipt_extras(),
         }
         return answer, extras
 

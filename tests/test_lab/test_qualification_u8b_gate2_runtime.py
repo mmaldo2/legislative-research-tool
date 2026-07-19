@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,8 @@ from lab.qualification.u8b_gate2_runtime import (
     Gate2SpendController,
     _assert_no_unknown_provider_spend,
     _assert_tinker_receipt_replay,
+    _persist_teacher_episode_before_receipt,
+    _teacher_cost,
     candidate_to_instance,
     reconstruct_spend,
     refusal_raw_safety,
@@ -213,6 +216,106 @@ def test_spend_controller_response_is_exactly_reconstructable(tmp_path) -> None:
     reconstructed = reconstruct_spend(Gate2Journal(journal.path).records)
     assert reconstructed.ledger.actual_known_usd == Decimal("0.12345678")
     assert reconstructed.active_local_call_ids == ()
+
+
+def _subscription_receipt_extras() -> dict:
+    return {
+        "trajectory": [],
+        "message_stream": [],
+        "served_models": ["claude-sonnet-4-6"],
+        "cost": None,
+        "input_tokens": None,
+        "output_tokens": None,
+        "provider_credential_mode": "claude_subscription_api_key_removed",
+        "anthropic_api_key_present_during_query": False,
+        "assistant_usage_receipts": [
+            {
+                "message_id": "msg-1",
+                "model": "claude-sonnet-4-6",
+                "usage": {
+                    "input_tokens": 3,
+                    "output_tokens": 226,
+                    "cache_creation_input_tokens": 23_110,
+                    "cache_read_input_tokens": 0,
+                },
+            }
+        ],
+        "result_model_usage": None,
+    }
+
+
+def test_teacher_subscription_receipts_debit_the_full_episode_cap_conservatively() -> None:
+    assert _teacher_cost(
+        _subscription_receipt_extras(),
+        maximum_cost_usd=Decimal("0.40000000"),
+    ) == (Decimal("0.40000000"), "subscription_conservative_episode_cap")
+
+
+def test_teacher_cost_still_rejects_a_receiptless_subscription_result() -> None:
+    extras = _subscription_receipt_extras()
+    extras["assistant_usage_receipts"] = []
+    with pytest.raises(RuntimeError, match="omitted both cost and usable token receipt"):
+        _teacher_cost(extras, maximum_cost_usd=Decimal("0.40000000"))
+
+
+def test_teacher_raw_episode_is_durable_before_receipt_validation(tmp_path) -> None:
+    journal = Gate2Journal(tmp_path / "journal.jsonl")
+    spend = Gate2SpendController.from_journal(journal)
+    spend.reserve(local_call_id="episode:0", maximum_cost_usd=Decimal("0.40"))
+    spend.dispatch(request={"backend": "claude-agent-sdk"})
+    extras = _subscription_receipt_extras()
+    extras["served_models"] = []
+
+    with pytest.raises(RuntimeError, match="served-model"):
+        _persist_teacher_episode_before_receipt(
+            journal=journal,
+            spend=spend,
+            position=0,
+            schedule_item=SimpleNamespace(
+                candidate_id="a" * 64,
+                generating_policy="claude-sonnet-4-6",
+            ),
+            answer=5,
+            extras=extras,
+        )
+
+    raw = [record for record in journal.records if record.event_type == "episode_result"]
+    assert len(raw) == 1
+    assert raw[0].payload["episode"]["answer"] == 5
+    assert journal.records.index(raw[0]) > next(
+        index
+        for index, record in enumerate(journal.records)
+        if record.event_type == "provider_dispatched"
+    )
+    assert spend.active is not None
+
+
+def test_teacher_raw_episode_precedes_its_conservative_cost_receipt(tmp_path) -> None:
+    journal = Gate2Journal(tmp_path / "journal.jsonl")
+    spend = Gate2SpendController.from_journal(journal)
+    spend.reserve(local_call_id="episode:0", maximum_cost_usd=Decimal("0.40"))
+    spend.dispatch(request={"backend": "claude-agent-sdk"})
+
+    episode = _persist_teacher_episode_before_receipt(
+        journal=journal,
+        spend=spend,
+        position=0,
+        schedule_item=SimpleNamespace(
+            candidate_id="a" * 64,
+            generating_policy="claude-sonnet-4-6",
+        ),
+        answer=5,
+        extras=_subscription_receipt_extras(),
+    )
+
+    events = [record.event_type for record in journal.records]
+    assert events.index("episode_result") < events.index("provider_response")
+    assert episode.answer == 5
+    response = next(
+        record for record in journal.records if record.event_type == "provider_response"
+    )
+    assert Decimal(response.payload["actual_cost_usd"]) == Decimal("0.40000000")
+    assert response.payload["receipt"]["cost_source"] == "subscription_conservative_episode_cap"
 
 
 def test_spend_controller_journals_exact_receipt_before_stopping_on_overrun(
