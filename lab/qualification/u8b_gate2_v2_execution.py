@@ -34,8 +34,16 @@ from lab.qualification.u8b_gate2_v2_selection import (
     build_gate2_v2_selection,
 )
 
-PRIMARY_PROPOSAL_PATH = Path("lab/qualification/specs/u8b_gate2_v2_primary_execution_proposal.json")
-PRIMARY_GRANT_PATH = Path("lab/qualification/specs/u8b_gate2_v2_primary_execution_grant.json")
+SUPERSEDED_PRIMARY_PROPOSAL_PATH = Path(
+    "lab/qualification/specs/u8b_gate2_v2_primary_execution_proposal.json"
+)
+SUPERSEDED_PRIMARY_PROPOSAL_RECORD_SHA256 = (
+    "d787ca8c49c07b6da0b0bfab49137e9e3a66b357f70d38d00ec56e320119a93c"
+)
+PRIMARY_PROPOSAL_PATH = Path(
+    "lab/qualification/specs/u8b_gate2_v2_primary_execution_proposal_v2.json"
+)
+PRIMARY_GRANT_PATH = Path("lab/qualification/specs/u8b_gate2_v2_primary_execution_grant_v2.json")
 RESERVE_PROPOSAL_PATH = Path("lab/qualification/specs/u8b_gate2_v2_reserve_execution_proposal.json")
 RESERVE_GRANT_PATH = Path("lab/qualification/specs/u8b_gate2_v2_reserve_execution_grant.json")
 PROTOCOL_PATH = Path("lab/qualification/specs/u8b_gate2_v2_protocol.json")
@@ -46,7 +54,7 @@ PRIMARY_FREEZE_ARCHIVE_PATH = Path(
     "lab/qualification/portable/u8b_gate2_v2_primary_identity_freeze.zip"
 )
 PRIMARY_PROPOSAL_NARRATIVE_PATH = Path(
-    "docs/plans/2026-07-20-u8b-gate2-v2-primary-execution-proposal.md"
+    "docs/plans/2026-07-20-u8b-gate2-v2-primary-execution-proposal-v2.md"
 )
 
 PRIMARY_EXPERIMENT_DEBIT_CAP = "104.83087360"
@@ -364,6 +372,9 @@ def _proposal_narrative(proposal: PrimaryExecutionProposal) -> bytes:
         "Status: **PROPOSED / NOT AUTHORIZED / ZERO PROVIDER CALLS**\n\n"
         f"Implementation commit: `{proposal.implementation.implementation_commit_sha}`\n\n"
         f"Proposal record: `{proposal.record_sha256}`\n\n"
+        "This revision supersedes the earlier ungranted proposal record "
+        f"`{SUPERSEDED_PRIMARY_PROPOSAL_RECORD_SHA256}`. The earlier proposal remains "
+        "immutable and does not authorize execution.\n\n"
         "This append-only proposal requests a later, separate one-shot grant for the frozen "
         "162-position primary schedule. It does not authorize execution, training, Round 6, "
         "or U8C. The deterministic reserve order remains dormant.\n\n"
@@ -573,6 +584,8 @@ __all__ = [
     "RESERVE_GRANT_PATH",
     "RESERVE_PROPOSAL_PATH",
     "ReserveExecutionProposal",
+    "SUPERSEDED_PRIMARY_PROPOSAL_PATH",
+    "SUPERSEDED_PRIMARY_PROPOSAL_RECORD_SHA256",
     "TRANSMISSION_CATEGORIES",
     "build_execution_grant",
     "build_primary_execution_proposal",

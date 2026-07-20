@@ -6,6 +6,10 @@ from lab.qualification.experiment_spec import RuntimeDependencyContract, Runtime
 from lab.qualification.u8b_candidate_readiness_v2 import RuntimeDistribution
 from lab.qualification.u8b_gate2_v2_execution import (
     PRIMARY_EXPERIMENT_DEBIT_CAP,
+    PRIMARY_GRANT_PATH,
+    PRIMARY_PROPOSAL_PATH,
+    SUPERSEDED_PRIMARY_PROPOSAL_PATH,
+    SUPERSEDED_PRIMARY_PROPOSAL_RECORD_SHA256,
     TRANSMISSION_CATEGORIES,
     Gate2V2ProviderGuard,
     build_execution_grant,
@@ -49,6 +53,15 @@ def _proposal():
         reserve_order_sha256="c" * 64,
         implementation=_runtime(),
         runtime_distributions=_distributions(),
+    )
+
+
+def test_reviewed_proposal_revision_has_new_append_only_paths() -> None:
+    assert PRIMARY_PROPOSAL_PATH != SUPERSEDED_PRIMARY_PROPOSAL_PATH
+    assert PRIMARY_PROPOSAL_PATH.name.endswith("_v2.json")
+    assert PRIMARY_GRANT_PATH.name.endswith("_v2.json")
+    assert SUPERSEDED_PRIMARY_PROPOSAL_RECORD_SHA256 == (
+        "d787ca8c49c07b6da0b0bfab49137e9e3a66b357f70d38d00ec56e320119a93c"
     )
 
 

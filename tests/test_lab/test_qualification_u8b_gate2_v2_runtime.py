@@ -186,3 +186,36 @@ def test_journal_rejects_secret_fields_and_torn_or_tampered_bytes(tmp_path) -> N
     path.write_bytes(canonical.replace(b"primary", b"reserve"))
     with pytest.raises(ValueError):
         Gate2V2Journal(path)
+
+
+def test_secret_bearing_receipt_fails_closed_and_retains_reservation(tmp_path) -> None:
+    journal = Gate2V2Journal(tmp_path / "journal.jsonl")
+    execution = _execution(OutcomeKind.SUCCESS).model_copy(
+        update={"receipt": {"authorization_header": "Bearer sentinel-receipt-secret"}}
+    )
+
+    summary = Gate2V2Runner(journal=journal, hard_cap_usd=Decimal("0.69")).run_primary(
+        (_plan(0),), lambda _plan: execution
+    )
+
+    assert summary.status == "TERMINAL/APPARATUS_FAILURE"
+    assert journal.records[-1].event_type == "incident"
+    assert b"sentinel-receipt-secret" not in journal.path.read_bytes()
+    replay = replay_runtime(journal.path, hard_cap_usd=Decimal("0.69"))
+    assert replay.conservative_experiment_debit_usd == Decimal("0.69")
+    assert replay.unknown_usage_episodes == 1
+
+
+def test_invalid_driver_result_fails_closed_instead_of_escaping(tmp_path) -> None:
+    journal = Gate2V2Journal(tmp_path / "journal.jsonl")
+
+    summary = Gate2V2Runner(journal=journal, hard_cap_usd=Decimal("0.69")).run_primary(
+        (_plan(0),),
+        lambda _plan: {"not": "an execution"},  # type: ignore[return-value]
+    )
+
+    assert summary.status == "TERMINAL/APPARATUS_FAILURE"
+    assert journal.records[-1].event_type == "incident"
+    assert replay_runtime(
+        journal.path, hard_cap_usd=Decimal("0.69")
+    ).conservative_experiment_debit_usd == Decimal("0.69")

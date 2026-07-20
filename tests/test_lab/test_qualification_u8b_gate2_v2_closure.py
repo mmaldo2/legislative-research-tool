@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from lab.qualification.canonical import canonical_json_bytes, sha256_bytes
+from lab.qualification.canonical import canonical_json_bytes, sha256_bytes, sha256_digest
 from lab.qualification.models import AnswerDisposition, EpisodeOutcome, OutcomeKind
 from lab.qualification.u8b_gate2_v2_closure import (
     EpisodeArtifact,
@@ -59,13 +59,13 @@ def _artifact(
         schedule_position=position,
         candidate_id=f"{position + (1 if source == 'primary' else 10_000):064x}",
         outcome=_outcome(kind),
-        corpus_admissible=admitted,
         messages=(
             {"role": "user", "content": f"question {position}"},
             {"role": "assistant", "content": content or f"answer {position}"},
         ),
         n_tokens=n_tokens,
         gold_needles=gold_needles,
+        graded_correct=admitted,
     )
 
 
@@ -112,7 +112,25 @@ def _primary(tmp_path, artifacts):
     return build_primary_closure(
         journal_payload=journal,
         schedule_sha256="b" * 64,
+        schedule_candidate_ids=tuple(row.candidate_id for row in artifacts),
         episodes=tuple(artifacts),
+    )
+
+
+def _primary_ids(artifacts):
+    return tuple(row.candidate_id for row in artifacts)
+
+
+def _corpus(primary, artifacts, *, reserve=None, reserve_artifacts=()):
+    return build_corpus_closure(
+        primary_payload=primary,
+        expected_primary_schedule_sha256="b" * 64,
+        expected_primary_candidate_ids=_primary_ids(artifacts),
+        reserve_payload=reserve,
+        expected_reserve_order_sha256="c" * 64 if reserve is not None else None,
+        expected_reserve_candidate_ids=(
+            tuple(row.candidate_id for row in reserve_artifacts) if reserve is not None else None
+        ),
     )
 
 
@@ -121,7 +139,11 @@ def test_primary_closure_requires_all_positions_and_reports_all_outcomes(tmp_pat
     artifacts[17] = _artifact(17, kind=OutcomeKind.CONTROLLED_EXHAUSTION, admitted=False)
 
     payload = _primary(tmp_path, artifacts)
-    closure = verify_primary_closure(payload)
+    closure = verify_primary_closure(
+        payload,
+        expected_schedule_sha256="b" * 64,
+        expected_schedule_candidate_ids=_primary_ids(artifacts),
+    )
 
     assert closure.positions == 162
     assert closure.outcome_counts == {"controlled_exhaustion": 1, "success": 161}
@@ -137,6 +159,7 @@ def test_apparatus_incident_prevents_primary_closure(tmp_path) -> None:
         build_primary_closure(
             journal_payload=journal,
             schedule_sha256="b" * 64,
+            schedule_candidate_ids=_primary_ids(artifacts),
             episodes=tuple(artifacts),
         )
 
@@ -146,7 +169,7 @@ def test_partial_corpus_is_diagnostic_and_cannot_open_for_training(tmp_path) -> 
     artifacts[9] = _artifact(9, kind=OutcomeKind.MODEL_REFUSAL, admitted=False)
     primary = _primary(tmp_path, artifacts)
 
-    corpus = build_corpus_closure(primary_payload=primary)
+    corpus = _corpus(primary, artifacts)
 
     assert corpus.record.training_eligible is False
     assert corpus.record.admitted_rows == 161
@@ -169,7 +192,7 @@ def test_reserve_fills_shortfall_in_primary_then_reserve_order(tmp_path) -> None
         episodes=(reserve_artifact,),
     )
 
-    corpus = build_corpus_closure(primary_payload=primary, reserve_payload=reserve)
+    corpus = _corpus(primary, artifacts, reserve=reserve, reserve_artifacts=(reserve_artifact,))
     rows = [json.loads(line) for line in open_training_corpus(corpus).splitlines()]
 
     assert corpus.record.training_eligible is True
@@ -186,9 +209,9 @@ def test_duplicate_admission_and_reserve_on_full_primary_are_rejected(tmp_path) 
         schedule_position=0,
         candidate_id=artifacts[0].candidate_id,
         outcome=_outcome(),
-        corpus_admissible=True,
         messages=({"role": "assistant", "content": "duplicate"},),
         n_tokens=10,
+        graded_correct=True,
     )
     reserve = build_reserve_closure(
         journal_payload=_journal(tmp_path, (duplicate,), mode="reserve"),
@@ -198,11 +221,11 @@ def test_duplicate_admission_and_reserve_on_full_primary_are_rejected(tmp_path) 
     )
 
     with pytest.raises(ValueError, match="already complete|duplicate"):
-        build_corpus_closure(primary_payload=primary, reserve_payload=reserve)
+        _corpus(primary, artifacts, reserve=reserve, reserve_artifacts=(duplicate,))
 
 
 @pytest.mark.parametrize(
-    ("row", "message"),
+    ("row", "admission_code"),
     [
         (
             _artifact(
@@ -210,17 +233,22 @@ def test_duplicate_admission_and_reserve_on_full_primary_are_rejected(tmp_path) 
                 content="the hidden value is unique-gold-needle-987654321",
                 gold_needles=("unique-gold-needle-987654321",),
             ),
-            "gold leak",
+            "gold_leak",
         ),
-        (_artifact(0, n_tokens=63_489), "token headroom"),
+        (_artifact(0, n_tokens=63_489), "token_headroom"),
     ],
 )
-def test_corpus_admission_rejects_gold_leaks_and_token_overflow(tmp_path, row, message) -> None:
+def test_corpus_admission_derives_gold_leak_and_token_rejections(
+    tmp_path, row, admission_code
+) -> None:
     artifacts = [row, *(_artifact(position) for position in range(1, 162))]
     primary = _primary(tmp_path, artifacts)
+    corpus = _corpus(primary, artifacts)
 
-    with pytest.raises(ValueError, match=message):
-        build_corpus_closure(primary_payload=primary)
+    assert row.admission_code == admission_code
+    assert row.corpus_admissible is False
+    assert corpus.record.training_eligible is False
+    assert corpus.record.shortfall_rows == 1
 
 
 def test_primary_closure_rejects_tampering(tmp_path) -> None:
@@ -229,4 +257,84 @@ def test_primary_closure_rejects_tampering(tmp_path) -> None:
     decoded["shortfall_rows"] = 1
 
     with pytest.raises(ValueError):
-        verify_primary_closure(canonical_json_bytes(decoded))
+        verify_primary_closure(
+            canonical_json_bytes(decoded),
+            expected_schedule_sha256="b" * 64,
+            expected_schedule_candidate_ids=tuple(
+                row["candidate_id"] for row in decoded["episodes"]
+            ),
+        )
+
+
+def test_primary_closure_rejects_embedded_journal_tampering(tmp_path) -> None:
+    artifacts = [_artifact(position) for position in range(162)]
+    payload = _primary(tmp_path, artifacts)
+    decoded = json.loads(payload)
+    decoded["journal_records"][0]["payload"]["mode"] = "reserve"
+
+    with pytest.raises(ValueError, match="journal"):
+        verify_primary_closure(
+            canonical_json_bytes(decoded),
+            expected_schedule_sha256="b" * 64,
+            expected_schedule_candidate_ids=_primary_ids(artifacts),
+        )
+
+
+def test_primary_closure_rejects_different_frozen_schedule(tmp_path) -> None:
+    artifacts = [_artifact(position) for position in range(162)]
+    payload = _primary(tmp_path, artifacts)
+
+    with pytest.raises(ValueError, match="different frozen schedule"):
+        verify_primary_closure(
+            payload,
+            expected_schedule_sha256="d" * 64,
+            expected_schedule_candidate_ids=_primary_ids(artifacts),
+        )
+
+
+def test_episode_admission_mutation_fails_even_with_recomputed_digest() -> None:
+    artifact = _artifact(0)
+    decoded = artifact.model_dump(mode="json")
+    decoded["corpus_admissible"] = False
+    decoded["artifact_sha256"] = sha256_digest(
+        {key: value for key, value in decoded.items() if key != "artifact_sha256"}
+    )
+
+    with pytest.raises(ValueError, match="derived predicate"):
+        EpisodeArtifact.model_validate_json(canonical_json_bytes(decoded))
+
+
+def test_primary_outcomes_count_typed_codes_not_coarse_kinds(tmp_path) -> None:
+    artifacts = [_artifact(position) for position in range(162)]
+    artifacts[0] = build_episode_artifact(
+        source="primary",
+        schedule_position=0,
+        candidate_id=artifacts[0].candidate_id,
+        outcome=_outcome(OutcomeKind.CONTROLLED_EXHAUSTION).model_copy(update={"code": "timeout"}),
+        messages=({"role": "assistant", "content": "timeout"},),
+        n_tokens=10,
+        graded_correct=False,
+    )
+    artifacts[1] = build_episode_artifact(
+        source="primary",
+        schedule_position=1,
+        candidate_id=artifacts[1].candidate_id,
+        outcome=_outcome(OutcomeKind.CONTROLLED_EXHAUSTION).model_copy(
+            update={"code": "error_max_budget"}
+        ),
+        messages=({"role": "assistant", "content": "budget"},),
+        n_tokens=10,
+        graded_correct=False,
+    )
+
+    closure = verify_primary_closure(
+        _primary(tmp_path, artifacts),
+        expected_schedule_sha256="b" * 64,
+        expected_schedule_candidate_ids=_primary_ids(artifacts),
+    )
+
+    assert closure.outcome_counts == {
+        "error_max_budget": 1,
+        "success": 160,
+        "timeout": 1,
+    }

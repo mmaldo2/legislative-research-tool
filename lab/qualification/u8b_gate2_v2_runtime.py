@@ -346,48 +346,58 @@ class Gate2V2Runner:
                 },
             )
 
+            receipt_persisted = False
             try:
                 execution = driver(plan)
-            except Exception as exc:  # provider boundary is intentionally fail-closed
-                self._record_unknown(plan, call_id, _safe_exception(exc))
-                return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
+                if not isinstance(execution, EpisodeExecution):
+                    raise TypeError("episode driver returned an invalid execution record")
+                maximum = Decimal(plan.maximum_debit_usd)
+                debit = Decimal(execution.conservative_debit_usd)
+                if debit > maximum:
+                    raise ValueError("reported debit exceeded reservation")
+                if execution.diagnostic_usage_usd is None:
+                    raise ValueError("unknown usage after provider dispatch")
+                if execution.provider_billed_cash_usd is None and debit != maximum:
+                    raise ValueError("cash-unavailable receipt did not retain maximum")
 
-            maximum = Decimal(plan.maximum_debit_usd)
-            debit = Decimal(execution.conservative_debit_usd)
-            if debit > maximum:
-                self._record_unknown(plan, call_id, "reported debit exceeded reservation")
-                return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
-            if execution.diagnostic_usage_usd is None:
-                self._record_unknown(plan, call_id, "unknown usage after provider dispatch")
-                return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
-            if execution.provider_billed_cash_usd is None and debit != maximum:
-                self._record_unknown(
-                    plan, call_id, "cash-unavailable receipt did not retain maximum"
+                self.journal.append(
+                    "provider_receipt",
+                    {
+                        "call_id": call_id,
+                        "schedule_position": plan.schedule_position,
+                        "provider_billed_cash_usd": execution.provider_billed_cash_usd,
+                        "diagnostic_usage_usd": execution.diagnostic_usage_usd,
+                        "conservative_debit_usd": execution.conservative_debit_usd,
+                        "receipt": execution.receipt,
+                    },
                 )
+                receipt_persisted = True
+                self.journal.append(
+                    "episode_result",
+                    {
+                        "call_id": call_id,
+                        "schedule_position": plan.schedule_position,
+                        "outcome": execution.outcome.model_dump(mode="json"),
+                        "raw_episode_sha256": execution.raw_episode_sha256,
+                        "corpus_admissible": execution.corpus_admissible,
+                    },
+                )
+            except Exception as exc:  # every post-dispatch failure is terminal and accounted
+                reason = _safe_exception(exc)
+                if receipt_persisted:
+                    self.journal.append(
+                        "incident",
+                        {
+                            "call_id": call_id,
+                            "schedule_position": plan.schedule_position,
+                            "reason": reason,
+                        },
+                    )
+                else:
+                    self._record_unknown(plan, call_id, reason)
                 return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
 
-            self.journal.append(
-                "provider_receipt",
-                {
-                    "call_id": call_id,
-                    "schedule_position": plan.schedule_position,
-                    "provider_billed_cash_usd": execution.provider_billed_cash_usd,
-                    "diagnostic_usage_usd": execution.diagnostic_usage_usd,
-                    "conservative_debit_usd": execution.conservative_debit_usd,
-                    "receipt": execution.receipt,
-                },
-            )
-            self.journal.append(
-                "episode_result",
-                {
-                    "call_id": call_id,
-                    "schedule_position": plan.schedule_position,
-                    "outcome": execution.outcome.model_dump(mode="json"),
-                    "raw_episode_sha256": execution.raw_episode_sha256,
-                    "corpus_admissible": execution.corpus_admissible,
-                },
-            )
-            outcomes[execution.outcome.kind.value] += 1
+            outcomes[execution.outcome.code] += 1
             admitted += int(execution.corpus_admissible)
 
             if execution.outcome.kind in _APPARATUS_OUTCOMES:

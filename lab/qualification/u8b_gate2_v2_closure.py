@@ -23,6 +23,15 @@ from lab.qualification.u8b_gate2_v2_runtime import Gate2V2JournalRecord
 PRIMARY_POSITIONS = 162
 TARGET_ADMITTED_ROWS = 162
 MAX_TRAINING_ROW_TOKENS = 63_488
+AdmissionCode = Literal[
+    "admitted",
+    "wrong_answer",
+    "not_grounded",
+    "model_failure",
+    "message_invalid",
+    "token_headroom",
+    "gold_leak",
+]
 _ZERO_SHA256 = "0" * 64
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _PERSISTED_SECRET_RE = re.compile(
@@ -50,6 +59,9 @@ class EpisodeArtifact(AuthorityModel):
     schedule_position: int = Field(ge=0)
     candidate_id: str
     outcome: EpisodeOutcome
+    graded_correct: bool
+    grounded: bool
+    admission_code: AdmissionCode
     corpus_admissible: bool
     messages: tuple[dict[str, str], ...]
     n_tokens: int = Field(ge=0)
@@ -66,14 +78,47 @@ class EpisodeArtifact(AuthorityModel):
         expected = _artifact_digest(self.model_dump(mode="json", exclude={"artifact_sha256"}))
         if self.artifact_sha256 != expected:
             raise ValueError("episode artifact digest differs")
-        if self.corpus_admissible and self.outcome.kind != OutcomeKind.SUCCESS:
-            raise ValueError("only successful episodes can be corpus-admissible")
-        if self.outcome.claim_excluded and self.corpus_admissible:
-            raise ValueError("claim-excluded episodes cannot be corpus-admissible")
         for message in self.messages:
             if set(message) != {"role", "content"} or not message["role"]:
                 raise ValueError("episode messages must contain only role and content")
+        expected_code = _derive_admission_code(
+            outcome=self.outcome,
+            graded_correct=self.graded_correct,
+            grounded=self.grounded,
+            messages=self.messages,
+            n_tokens=self.n_tokens,
+            gold_needles=self.gold_needles,
+        )
+        if self.admission_code != expected_code:
+            raise ValueError("episode admission code differs from the derived predicate")
+        if self.corpus_admissible != (expected_code == "admitted"):
+            raise ValueError("corpus admission differs from the derived predicate")
         return self
+
+
+def _derive_admission_code(
+    *,
+    outcome: EpisodeOutcome,
+    graded_correct: bool,
+    grounded: bool,
+    messages: Sequence[dict[str, str]],
+    n_tokens: int,
+    gold_needles: Sequence[str],
+) -> AdmissionCode:
+    if outcome.kind != OutcomeKind.SUCCESS or outcome.claim_excluded:
+        return "model_failure"
+    if not graded_correct:
+        return "wrong_answer"
+    if not grounded:
+        return "not_grounded"
+    if not messages:
+        return "message_invalid"
+    if n_tokens <= 0 or n_tokens > MAX_TRAINING_ROW_TOKENS:
+        return "token_headroom"
+    rendered = canonical_json_bytes(list(messages))
+    if any(len(needle) >= 16 and needle.encode() in rendered for needle in gold_needles):
+        return "gold_leak"
+    return "admitted"
 
 
 def build_episode_artifact(
@@ -82,17 +127,29 @@ def build_episode_artifact(
     schedule_position: int,
     candidate_id: str,
     outcome: EpisodeOutcome,
-    corpus_admissible: bool,
     messages: Sequence[dict[str, str]],
     n_tokens: int,
     gold_needles: Sequence[str] = (),
+    graded_correct: bool,
+    grounded: bool = True,
 ) -> EpisodeArtifact:
+    admission_code = _derive_admission_code(
+        outcome=outcome,
+        graded_correct=graded_correct,
+        grounded=grounded,
+        messages=messages,
+        n_tokens=n_tokens,
+        gold_needles=gold_needles,
+    )
     values = {
         "source": source,
         "schedule_position": schedule_position,
         "candidate_id": candidate_id,
         "outcome": outcome,
-        "corpus_admissible": corpus_admissible,
+        "graded_correct": graded_correct,
+        "grounded": grounded,
+        "admission_code": admission_code,
+        "corpus_admissible": admission_code == "admitted",
         "messages": tuple(messages),
         "n_tokens": n_tokens,
         "gold_needles": tuple(gold_needles),
@@ -112,10 +169,13 @@ class PrimaryClosure(AuthorityModel):
         "complete_fixed_schedule_typed_outcomes"
     )
     schedule_sha256: str
+    schedule_candidate_ids: tuple[str, ...]
     journal_sha256: str
+    journal_records: tuple[Gate2V2JournalRecord, ...]
     positions: Literal[162] = PRIMARY_POSITIONS
     episodes: tuple[EpisodeArtifact, ...]
     outcome_counts: dict[str, int]
+    admission_counts: dict[str, int]
     admitted_rows: int = Field(ge=0, le=PRIMARY_POSITIONS)
     rejected_rows: int = Field(ge=0, le=PRIMARY_POSITIONS)
     shortfall_rows: int = Field(ge=0, le=TARGET_ADMITTED_ROWS)
@@ -134,17 +194,26 @@ class PrimaryClosure(AuthorityModel):
             raise ValueError("primary closure positions differ from the fixed schedule")
         if any(row.source != "primary" for row in self.episodes):
             raise ValueError("reserve row entered the primary claim")
+        if self.schedule_candidate_ids != tuple(row.candidate_id for row in self.episodes):
+            raise ValueError("primary closure differs from its schedule identities")
         if len({row.candidate_id for row in self.episodes}) != PRIMARY_POSITIONS:
             raise ValueError("primary closure repeats a candidate")
-        counts = dict(sorted(Counter(row.outcome.kind.value for row in self.episodes).items()))
+        counts = dict(sorted(Counter(row.outcome.code for row in self.episodes).items()))
+        admission_counts = dict(
+            sorted(Counter(row.admission_code for row in self.episodes).items())
+        )
         admitted = sum(row.corpus_admissible for row in self.episodes)
         if (
             self.outcome_counts != counts
+            or self.admission_counts != admission_counts
             or self.admitted_rows != admitted
             or self.rejected_rows != PRIMARY_POSITIONS - admitted
             or self.shortfall_rows != TARGET_ADMITTED_ROWS - admitted
         ):
             raise ValueError("primary closure outcome or admission accounting differs")
+        _assert_complete_records(self.journal_records, self.episodes, mode="primary")
+        if self.journal_sha256 != sha256_bytes(_journal_payload(self.journal_records)):
+            raise ValueError("primary closure journal identity differs")
         if self.record_sha256 != _record_digest(self):
             raise ValueError("primary closure digest differs")
         return self
@@ -156,6 +225,8 @@ class ReserveClosure(AuthorityModel):
     reserve_order_sha256: str
     primary_closure_sha256: str
     journal_sha256: str
+    journal_records: tuple[Gate2V2JournalRecord, ...]
+    reserve_candidate_ids: tuple[str, ...]
     episodes: tuple[EpisodeArtifact, ...]
     admitted_rows: int = Field(ge=0)
     record_sha256: str
@@ -174,6 +245,8 @@ class ReserveClosure(AuthorityModel):
     def _consistent(self) -> ReserveClosure:
         if any(row.source != "reserve" for row in self.episodes):
             raise ValueError("primary row entered the reserve claim")
+        if self.reserve_candidate_ids != tuple(row.candidate_id for row in self.episodes):
+            raise ValueError("reserve closure differs from its frozen-order identities")
         positions = tuple(row.schedule_position for row in self.episodes)
         if positions != tuple(range(len(self.episodes))):
             raise ValueError("reserve closure must be an exact order prefix")
@@ -181,6 +254,9 @@ class ReserveClosure(AuthorityModel):
             raise ValueError("reserve closure repeats a candidate")
         if self.admitted_rows != sum(row.corpus_admissible for row in self.episodes):
             raise ValueError("reserve admission accounting differs")
+        _assert_complete_records(self.journal_records, self.episodes, mode="reserve")
+        if self.journal_sha256 != sha256_bytes(_journal_payload(self.journal_records)):
+            raise ValueError("reserve closure journal identity differs")
         if self.record_sha256 != _record_digest(self):
             raise ValueError("reserve closure digest differs")
         return self
@@ -259,13 +335,32 @@ def _journal_records(payload: bytes) -> tuple[Gate2V2JournalRecord, ...]:
     return tuple(records)
 
 
-def _assert_complete_journal(
-    payload: bytes,
+def _journal_payload(records: Sequence[Gate2V2JournalRecord]) -> bytes:
+    return b"".join(
+        json.dumps(
+            record.model_dump(mode="json"),
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+        + b"\n"
+        for record in records
+    )
+
+
+def _assert_complete_records(
+    records: Sequence[Gate2V2JournalRecord],
     episodes: Sequence[EpisodeArtifact],
     *,
     mode: Literal["primary", "reserve"],
 ) -> None:
-    records = _journal_records(payload)
+    previous = _ZERO_SHA256
+    for sequence, record in enumerate(records):
+        if record.sequence != sequence or record.previous_record_sha256 != previous:
+            raise ValueError(f"closure {mode} journal chain differs")
+        previous = record.record_sha256
+
     starts = [record for record in records if record.event_type == "run_started"]
     completions = [record for record in records if record.event_type == "run_completed"]
     if (
@@ -305,6 +400,7 @@ def build_primary_closure(
     *,
     journal_payload: bytes,
     schedule_sha256: str,
+    schedule_candidate_ids: Sequence[str],
     episodes: Sequence[EpisodeArtifact],
 ) -> bytes:
     _validate_sha256(schedule_sha256)
@@ -312,14 +408,22 @@ def build_primary_closure(
         row.schedule_position for row in episodes
     ) != tuple(range(PRIMARY_POSITIONS)):
         raise ValueError("complete primary closure requires all 162 fixed positions")
-    _assert_complete_journal(journal_payload, episodes, mode="primary")
-    counts = dict(sorted(Counter(row.outcome.kind.value for row in episodes).items()))
+    candidate_ids = tuple(schedule_candidate_ids)
+    if candidate_ids != tuple(row.candidate_id for row in episodes):
+        raise ValueError("complete primary closure differs from its schedule identities")
+    journal_records = _journal_records(journal_payload)
+    _assert_complete_records(journal_records, episodes, mode="primary")
+    counts = dict(sorted(Counter(row.outcome.code for row in episodes).items()))
+    admission_counts = dict(sorted(Counter(row.admission_code for row in episodes).items()))
     admitted = sum(row.corpus_admissible for row in episodes)
     values = {
         "schedule_sha256": schedule_sha256,
+        "schedule_candidate_ids": candidate_ids,
         "journal_sha256": sha256_bytes(journal_payload),
+        "journal_records": journal_records,
         "episodes": tuple(episodes),
         "outcome_counts": counts,
+        "admission_counts": admission_counts,
         "admitted_rows": admitted,
         "rejected_rows": PRIMARY_POSITIONS - admitted,
         "shortfall_rows": TARGET_ADMITTED_ROWS - admitted,
@@ -331,9 +435,19 @@ def build_primary_closure(
     return payload
 
 
-def verify_primary_closure(payload: bytes) -> PrimaryClosure:
+def verify_primary_closure(
+    payload: bytes,
+    *,
+    expected_schedule_sha256: str,
+    expected_schedule_candidate_ids: Sequence[str],
+) -> PrimaryClosure:
     _assert_no_persisted_secret(payload)
-    return validate_canonical_bytes(payload, PrimaryClosure)  # type: ignore[return-value]
+    closure = validate_canonical_bytes(payload, PrimaryClosure)
+    if closure.schedule_sha256 != expected_schedule_sha256:
+        raise ValueError("primary closure binds a different frozen schedule")
+    if closure.schedule_candidate_ids != tuple(expected_schedule_candidate_ids):
+        raise ValueError("primary closure binds different schedule identities")
+    return closure  # type: ignore[return-value]
 
 
 def build_reserve_closure(
@@ -345,11 +459,14 @@ def build_reserve_closure(
 ) -> bytes:
     _validate_sha256(reserve_order_sha256)
     _validate_sha256(primary_closure_sha256)
-    _assert_complete_journal(journal_payload, episodes, mode="reserve")
+    journal_records = _journal_records(journal_payload)
+    _assert_complete_records(journal_records, episodes, mode="reserve")
     values = {
         "reserve_order_sha256": reserve_order_sha256,
         "primary_closure_sha256": primary_closure_sha256,
         "journal_sha256": sha256_bytes(journal_payload),
+        "journal_records": journal_records,
+        "reserve_candidate_ids": tuple(row.candidate_id for row in episodes),
         "episodes": tuple(episodes),
         "admitted_rows": sum(row.corpus_admissible for row in episodes),
     }
@@ -360,9 +477,20 @@ def build_reserve_closure(
     return payload
 
 
-def _verify_reserve_closure(payload: bytes) -> ReserveClosure:
+def _verify_reserve_closure(
+    payload: bytes,
+    *,
+    expected_reserve_order_sha256: str,
+    expected_reserve_candidate_ids: Sequence[str],
+) -> ReserveClosure:
     _assert_no_persisted_secret(payload)
-    return validate_canonical_bytes(payload, ReserveClosure)  # type: ignore[return-value]
+    closure = validate_canonical_bytes(payload, ReserveClosure)
+    if closure.reserve_order_sha256 != expected_reserve_order_sha256:
+        raise ValueError("reserve closure binds a different frozen reserve order")
+    expected_prefix = tuple(expected_reserve_candidate_ids[: len(closure.episodes)])
+    if closure.reserve_candidate_ids != expected_prefix:
+        raise ValueError("reserve closure binds different frozen-order identities")
+    return closure  # type: ignore[return-value]
 
 
 def _training_row(row: EpisodeArtifact) -> dict[str, Any]:
@@ -381,17 +509,39 @@ def _validate_training_row(row: EpisodeArtifact) -> None:
         raise ValueError("corpus row has a malformed message stream")
     if row.n_tokens <= 0 or row.n_tokens > MAX_TRAINING_ROW_TOKENS:
         raise ValueError("corpus row exceeds token headroom")
-    rendered = canonical_json_bytes(list(row.messages))
-    for needle in row.gold_needles:
-        if len(needle) >= 16 and needle.encode("utf-8") in rendered:
-            raise ValueError("corpus row has an input-side gold leak")
+    if row.admission_code != "admitted":
+        raise ValueError("corpus row does not satisfy the derived admission predicate")
 
 
 def build_corpus_closure(
-    *, primary_payload: bytes, reserve_payload: bytes | None = None
+    *,
+    primary_payload: bytes,
+    expected_primary_schedule_sha256: str,
+    expected_primary_candidate_ids: Sequence[str],
+    reserve_payload: bytes | None = None,
+    expected_reserve_order_sha256: str | None = None,
+    expected_reserve_candidate_ids: Sequence[str] | None = None,
 ) -> CorpusClosure:
-    primary = verify_primary_closure(primary_payload)
-    reserve = _verify_reserve_closure(reserve_payload) if reserve_payload is not None else None
+    primary = verify_primary_closure(
+        primary_payload,
+        expected_schedule_sha256=expected_primary_schedule_sha256,
+        expected_schedule_candidate_ids=expected_primary_candidate_ids,
+    )
+    if reserve_payload is not None and (
+        expected_reserve_order_sha256 is None or expected_reserve_candidate_ids is None
+    ):
+        raise ValueError("reserve verification requires the frozen order and identities")
+    reserve = (
+        _verify_reserve_closure(
+            reserve_payload,
+            expected_reserve_order_sha256=expected_reserve_order_sha256,
+            expected_reserve_candidate_ids=expected_reserve_candidate_ids,
+        )
+        if reserve_payload is not None
+        and expected_reserve_order_sha256 is not None
+        and expected_reserve_candidate_ids is not None
+        else None
+    )
     if reserve is not None and reserve.primary_closure_sha256 != sha256_bytes(primary_payload):
         raise ValueError("reserve closure binds a different primary closure")
     if reserve is not None and primary.admitted_rows == TARGET_ADMITTED_ROWS:
