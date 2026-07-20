@@ -150,6 +150,22 @@ def test_tokenizer_binding_is_exact_local_snapshot() -> None:
     assert first.stop_sequences == (248046,)
 
 
+def test_execution_authority_write_stops_before_build_when_budget_is_infeasible(
+    monkeypatch,
+) -> None:
+    import lab.qualification.u8b_gate2_execution as execution
+
+    built: list[bool] = []
+    monkeypatch.setattr(
+        execution,
+        "build_execution_authority",
+        lambda *_args: built.append(True),
+    )
+    with pytest.raises(RuntimeError, match="historical successful rows"):
+        execution.write_execution_authority(REPO)
+    assert built == []
+
+
 def test_committed_tool_snapshot_builds_complete_offline_dispatcher() -> None:
     evidence = authenticate_gate1(REPO)
     source = _source_snapshot_rows(REPO, evidence)

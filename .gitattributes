@@ -6,5 +6,6 @@ lab/qualification/** text eol=lf
 tests/test_lab/** text eol=lf
 docs/plans/** text eol=lf
 lab/runs/corpus_u8b_corrected_v2.jsonl text eol=lf
+lab/runs/u8b_gate2_successor_v1/journal.jsonl text eol=lf
 lab/qualification/portable/*.zip -text
 *.zip -text

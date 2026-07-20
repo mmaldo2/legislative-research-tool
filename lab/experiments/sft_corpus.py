@@ -13,6 +13,7 @@ from pathlib import Path
 from lab.experiments.lift_analysis import graded_correct
 from lab.qualification.canonical import canonical_json_bytes
 from lab.scoring import training_reward
+from lab.trace import normalize_tool_result_content
 
 
 def _canonical_jsonl(rows) -> bytes:
@@ -384,12 +385,9 @@ def _policy_consistent(row_policy: dict, generating_policy: dict) -> bool:
 
 
 def _result_text(content) -> str:
-    """Normalize an SDK tool-result payload (str | [{'type':'text','text':...}] | None)."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
-    return "" if content is None else str(content)
+    """Normalize the SDK tool-result union through the canonical fail-closed seam."""
+
+    return normalize_tool_result_content(content)
 
 
 def stream_to_messages(stream: list[dict]) -> tuple[list[dict], dict]:

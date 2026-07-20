@@ -229,6 +229,36 @@ def message_stream_sha256(stream: list[dict]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+class MessageStreamNormalizationError(ValueError):
+    """Provider-native message content cannot be losslessly mapped to the canonical stream."""
+
+
+def normalize_tool_result_content(content: Any) -> str:
+    """Normalize the documented Claude SDK tool-result union without dropping unknown blocks."""
+
+    if isinstance(content, str):
+        return content
+    if content is None:
+        return ""
+    if not isinstance(content, list):
+        raise MessageStreamNormalizationError(
+            f"tool result content has unsupported type {type(content).__name__}"
+        )
+    texts: list[str] = []
+    for index, block in enumerate(content):
+        if (
+            not isinstance(block, dict)
+            or set(block) != {"type", "text"}
+            or block.get("type") != "text"
+            or not isinstance(block.get("text"), str)
+        ):
+            raise MessageStreamNormalizationError(
+                f"tool result content block {index} is not an exact text block"
+            )
+        texts.append(block["text"])
+    return "\n".join(texts)
+
+
 def _jsonable(value: Any) -> Any:
     """Coerce set-valued gold/answer to a SORTED list so the JSONL is byte-stable across seeded
     re-runs (a Python set serializes with nondeterministic element order). Dicts/scalars pass

@@ -272,7 +272,13 @@ def test_sdk_web_surface_websearch_only_locks_out_lab_and_folds_vocab(monkeypatc
         web_call = ToolUseBlock(id="tu1", name="WebSearch", input={"query": "Rep X roll call 9"})
         yield AssistantMessage(content=[web_call], model="claude-haiku-4-5")
         yield UserMessage(
-            content=[ToolResultBlock(tool_use_id="tu1", content="Rep X voted Aye.", is_error=False)]
+            content=[
+                ToolResultBlock(
+                    tool_use_id="tu1",
+                    content=[{"type": "text", "text": "Rep X voted Aye."}],
+                    is_error=False,
+                )
+            ]
         )
         # the model answers in Congress.gov's faithful vocabulary; the fold must canonicalize it
         await sdk_tools["submit_answer"].handler({"answer": "Aye"})
@@ -287,6 +293,18 @@ def test_sdk_web_surface_websearch_only_locks_out_lab_and_folds_vocab(monkeypatc
 
     # vocab fold: web's "Aye" -> canonical "yea"
     assert ans == "yea"
+    tool_message = solver.trace_extras["message_stream"][1]
+    assert tool_message == {
+        "role": "tool",
+        "tool_use_id": "tu1",
+        "content": "Rep X voted Aye.",
+    }
+    assert solver.trace_extras["provider_tool_result_payloads"] == [
+        {
+            "tool_use_id": "tu1",
+            "content": [{"type": "text", "text": "Rep X voted Aye."}],
+        }
+    ]
     # web @tools = the guarded fetch_url + run_python + submit (NO get_vote_event / lab DATA tool)
     assert set(sdk_tools) == {"fetch_url", "run_python", "submit_answer"}
     opts = captured["options"]

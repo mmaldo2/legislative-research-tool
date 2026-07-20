@@ -281,7 +281,11 @@ def build_execution_authority(repo: Path) -> Gate2ExecutionAuthority:
 
 
 def write_execution_authority(repo: Path) -> Gate2ExecutionAuthority:
+    from .u8b_gate2_execution import TEACHER_EPISODE_CAP_USD
+    from .u8b_gate2_feasibility import require_teacher_budget_feasibility
+
     repo = repo.resolve()
+    require_teacher_budget_feasibility(repo, TEACHER_EPISODE_CAP_USD)
     authority = build_execution_authority(repo)
     payload = canonical_json_bytes(authority)
     destination = repo / AUTHORITY_PATH

@@ -9,7 +9,50 @@ from pydantic import ValidationError
 from lab.graders import grade
 from lab.harness import Instance
 from lab.solvers import SqlOracleSolver
-from lab.trace import RunContext, TraceRecord, build_record, write_trace
+from lab.trace import (
+    MessageStreamNormalizationError,
+    RunContext,
+    TraceRecord,
+    build_record,
+    normalize_tool_result_content,
+    write_trace,
+)
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("plain", "plain"),
+        (None, ""),
+        ([], ""),
+        ([{"type": "text", "text": "first"}], "first"),
+        (
+            [
+                {"type": "text", "text": "first"},
+                {"type": "text", "text": "second"},
+            ],
+            "first\nsecond",
+        ),
+    ],
+)
+def test_tool_result_content_normalizes_the_documented_sdk_union(content, expected):
+    assert normalize_tool_result_content(content) == expected
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        7,
+        {},
+        [{"type": "image", "source": "x"}],
+        [{"type": "text"}],
+        [{"type": "text", "text": 7}],
+        [{"type": "text", "text": "ok", "extra": True}],
+    ],
+)
+def test_tool_result_content_rejects_unknown_or_lossy_shapes(content):
+    with pytest.raises(MessageStreamNormalizationError):
+        normalize_tool_result_content(content)
 
 
 def _record(*, admission=False) -> TraceRecord:

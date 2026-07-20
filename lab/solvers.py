@@ -12,6 +12,7 @@ from live agent rollouts, and agent rollouts stay filterable by backend).
 """
 
 import asyncio
+import copy
 import json
 import math
 import re
@@ -45,6 +46,7 @@ from lab.harness_frame import (
     resolve_scaffolds,
     resolve_validators,
 )
+from lab.trace import normalize_tool_result_content
 from src.ingestion.vote_parsers import OPTION_BUCKETS, VOTE_OPTION_MAP
 
 
@@ -1694,6 +1696,7 @@ class AgentSolver:
         # the one reader (writes the corpus sidecar).
         message_stream: list[dict] = []
         stream_result_by_id: dict[str, dict] = {}
+        provider_tool_result_payloads: list[dict[str, Any]] = []
 
         def _sdk_receipt_extras() -> dict:
             return {
@@ -1701,6 +1704,7 @@ class AgentSolver:
                 "anthropic_api_key_present_during_query": False,
                 "assistant_usage_receipts": list(assistant_usage_by_id.values()),
                 "result_model_usage": result_model_usage,
+                "provider_tool_result_payloads": copy.deepcopy(provider_tool_result_payloads),
             }
 
         async def _drive():
@@ -1761,12 +1765,19 @@ class AgentSolver:
                     # tool RESULTS arrive here (not on the AssistantMessage) — attach by id.
                     for b in msg.content if isinstance(msg.content, list) else []:
                         if isinstance(b, ToolResultBlock):
+                            provider_tool_result_payloads.append(
+                                {
+                                    "tool_use_id": b.tool_use_id,
+                                    "content": copy.deepcopy(b.content),
+                                }
+                            )
+                            normalized_content = normalize_tool_result_content(b.content)
                             if b.tool_use_id in builtin_by_id:
-                                builtin_by_id[b.tool_use_id]["result"] = b.content
+                                builtin_by_id[b.tool_use_id]["result"] = normalized_content
                             res = {
                                 "role": "tool",
                                 "tool_use_id": b.tool_use_id,
-                                "content": b.content,
+                                "content": normalized_content,
                             }
                             message_stream.append(res)
                             stream_result_by_id[b.tool_use_id] = res

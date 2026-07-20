@@ -29,6 +29,24 @@ def test_successor_execution_loads_only_the_replacement_schedule() -> None:
     }
 
 
+def test_successor_authority_write_stops_before_build_when_budget_is_infeasible(
+    monkeypatch,
+) -> None:
+    import pytest
+
+    import lab.qualification.u8b_gate2_successor_execution as execution
+
+    built: list[bool] = []
+    monkeypatch.setattr(
+        execution,
+        "build_execution_authority",
+        lambda *_args: built.append(True),
+    )
+    with pytest.raises(RuntimeError, match="historical successful rows"):
+        execution.write_execution_authority(REPO)
+    assert built == []
+
+
 def _prepared_guard(monkeypatch):
     from types import SimpleNamespace
 

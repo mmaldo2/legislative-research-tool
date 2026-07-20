@@ -22,6 +22,10 @@ lab/runs/*_summary.*
 # Admission-authorized runs write into isolated per-run leaves; keep those artifacts from
 # making the signed authority's whole-worktree cleanliness check fail after the first row.
 lab/runs/*/
+# The terminal U8B Gate 2 incident journal is immutable primary evidence for its closure.
+!lab/runs/u8b_gate2_successor_v1/
+lab/runs/u8b_gate2_successor_v1/*
+!lab/runs/u8b_gate2_successor_v1/journal.jsonl
 lab/qualification/artifacts/*/
 !lab/runs/.gitkeep
 lab/adapters/

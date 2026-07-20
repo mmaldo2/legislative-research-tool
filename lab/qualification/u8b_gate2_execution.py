@@ -919,8 +919,10 @@ def build_execution_authority(
 def write_execution_authority(repo: Path) -> Gate2ExecutionAuthority:
     from .canonical import canonical_json_bytes
     from .store import atomic_write
+    from .u8b_gate2_feasibility import require_teacher_budget_feasibility
 
     repo = repo.resolve()
+    require_teacher_budget_feasibility(repo, TEACHER_EPISODE_CAP_USD)
     authority, coverage_payload = build_execution_authority(repo)
     for relative, payload in (
         (PAIRWISE_COVERAGE_PATH, coverage_payload),
