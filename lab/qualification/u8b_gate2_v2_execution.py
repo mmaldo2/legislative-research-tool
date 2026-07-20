@@ -12,6 +12,7 @@ from typing import Any, Literal
 from pydantic import field_validator, model_validator
 
 from lab.qualification.canonical import (
+    canonical_json_bytes,
     sha256_bytes,
     sha256_digest,
     validate_canonical_bytes,
@@ -22,17 +23,31 @@ from lab.qualification.experiment_spec import (
     build_runtime_dependency_contract,
 )
 from lab.qualification.models import AuthorityModel
+from lab.qualification.store import atomic_write
 from lab.qualification.u8b_candidate_readiness_v2 import (
     RuntimeDistribution,
     _runtime_distribution,
 )
 from lab.qualification.u8b_gate2_v2_protocol import build_gate2_v2_protocol
-from lab.qualification.u8b_gate2_v2_selection import build_gate2_v2_selection
+from lab.qualification.u8b_gate2_v2_selection import (
+    build_gate2_v2_identity_freeze,
+    build_gate2_v2_selection,
+)
 
 PRIMARY_PROPOSAL_PATH = Path("lab/qualification/specs/u8b_gate2_v2_primary_execution_proposal.json")
 PRIMARY_GRANT_PATH = Path("lab/qualification/specs/u8b_gate2_v2_primary_execution_grant.json")
 RESERVE_PROPOSAL_PATH = Path("lab/qualification/specs/u8b_gate2_v2_reserve_execution_proposal.json")
 RESERVE_GRANT_PATH = Path("lab/qualification/specs/u8b_gate2_v2_reserve_execution_grant.json")
+PROTOCOL_PATH = Path("lab/qualification/specs/u8b_gate2_v2_protocol.json")
+PRIMARY_FREEZE_RECORD_PATH = Path(
+    "lab/qualification/specs/u8b_gate2_v2_primary_identity_freeze.json"
+)
+PRIMARY_FREEZE_ARCHIVE_PATH = Path(
+    "lab/qualification/portable/u8b_gate2_v2_primary_identity_freeze.zip"
+)
+PRIMARY_PROPOSAL_NARRATIVE_PATH = Path(
+    "docs/plans/2026-07-20-u8b-gate2-v2-primary-execution-proposal.md"
+)
 
 PRIMARY_EXPERIMENT_DEBIT_CAP = "104.83087360"
 TRANSMISSION_CATEGORIES = (
@@ -334,6 +349,68 @@ def build_primary_execution_proposal(
     )
 
 
+def _write_append_only(path: Path, payload: bytes) -> None:
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise ValueError(f"refusing to replace divergent append-only artifact: {path}")
+        return
+    atomic_write(path, payload)
+
+
+def _proposal_narrative(proposal: PrimaryExecutionProposal) -> bytes:
+    categories = "\n".join(f"- `{item}`" for item in proposal.transmission_categories)
+    return (
+        "# U8B Gate 2 V2 primary execution proposal\n\n"
+        "Status: **PROPOSED / NOT AUTHORIZED / ZERO PROVIDER CALLS**\n\n"
+        f"Implementation commit: `{proposal.implementation.implementation_commit_sha}`\n\n"
+        f"Proposal record: `{proposal.record_sha256}`\n\n"
+        "This append-only proposal requests a later, separate one-shot grant for the frozen "
+        "162-position primary schedule. It does not authorize execution, training, Round 6, "
+        "or U8C. The deterministic reserve order remains dormant.\n\n"
+        "## Bound limits\n\n"
+        "- Covoting teacher episode budget: `$0.69`\n"
+        "- Pairwise teacher episode budget: `$0.80`\n"
+        "- Teacher reservation total: `$93.60000000`\n"
+        "- Tinker maximum prefill: `63,488` tokens\n"
+        "- Tinker primary maximum: `$10.43087360`\n"
+        "- Retained historical liability: `$0.80000000`\n"
+        f"- Conservative experiment-debit cap: `${proposal.experiment_debit_cap_usd}`\n"
+        "- External episode retries: `0`\n\n"
+        "## Proposed transmission categories\n\n"
+        f"{categories}\n\n"
+        "An execution grant is intentionally absent. Provider credentials are not part of "
+        "this proposal or its portable archive.\n"
+    ).encode()
+
+
+def materialize_primary_execution_proposal(
+    repo: Path, *, implementation_commit_sha: str
+) -> PrimaryExecutionProposal:
+    """Publish deterministic proposal artifacts without creating a grant or provider."""
+
+    repo = repo.resolve()
+    if _commit(repo, "HEAD") != implementation_commit_sha:
+        raise ValueError("proposal materialization requires the exact implementation HEAD")
+    status = _git(repo, "status", "--porcelain", "--untracked-files=no").strip()
+    if status:
+        raise ValueError("proposal materialization requires a clean tracked worktree")
+    protocol = build_gate2_v2_protocol(repo)
+    freeze = build_gate2_v2_identity_freeze(repo)
+    proposal = build_primary_execution_proposal(
+        repo, implementation_commit_sha=implementation_commit_sha
+    )
+    outputs = {
+        PROTOCOL_PATH: canonical_json_bytes(protocol),
+        PRIMARY_FREEZE_RECORD_PATH: canonical_json_bytes(freeze.record),
+        PRIMARY_PROPOSAL_PATH: canonical_json_bytes(proposal),
+        PRIMARY_FREEZE_ARCHIVE_PATH: freeze.archive_payload,
+        PRIMARY_PROPOSAL_NARRATIVE_PATH: _proposal_narrative(proposal),
+    }
+    for relative, payload in outputs.items():
+        _write_append_only(repo / relative, payload)
+    return proposal
+
+
 def _git(repo: Path, *args: str) -> bytes:
     result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
     if result.returncode:
@@ -486,8 +563,12 @@ __all__ = [
     "ExecutionGrant",
     "Gate2V2ProviderGuard",
     "PRIMARY_EXPERIMENT_DEBIT_CAP",
+    "PRIMARY_FREEZE_ARCHIVE_PATH",
+    "PRIMARY_FREEZE_RECORD_PATH",
     "PRIMARY_GRANT_PATH",
     "PRIMARY_PROPOSAL_PATH",
+    "PRIMARY_PROPOSAL_NARRATIVE_PATH",
+    "PROTOCOL_PATH",
     "PrimaryExecutionProposal",
     "RESERVE_GRANT_PATH",
     "RESERVE_PROPOSAL_PATH",
@@ -497,5 +578,25 @@ __all__ = [
     "build_primary_execution_proposal",
     "create_primary_execution_proposal",
     "create_reserve_execution_proposal",
+    "materialize_primary_execution_proposal",
     "verify_grant_matches_proposal",
 ]
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--implementation-commit", required=True)
+    parser.add_argument("--write-primary-proposal", action="store_true", required=True)
+    args = parser.parse_args(argv)
+    proposal = materialize_primary_execution_proposal(
+        args.repo, implementation_commit_sha=args.implementation_commit
+    )
+    print(canonical_json_bytes(proposal).decode())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
