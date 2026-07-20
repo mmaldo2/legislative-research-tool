@@ -1935,6 +1935,46 @@ def _create_u8b_gate2_successor_teacher_solver(
     )
 
 
+def _create_u8b_gate2_v2_teacher_solver(
+    *,
+    gate2_guard: object,
+    family: str,
+    max_budget_usd: float,
+    dispatch_fn: Callable[[], None],
+    tool_dispatcher: Callable[[str, dict[str, Any]], Awaitable[str]],
+) -> AgentSolver:
+    """Construct the V2 teacher only after its exact proposal/grant guard succeeds."""
+
+    from decimal import Decimal
+
+    from lab.experiments.round5_corpus_run import _TEACHER_STEER, TEACHER_MODEL
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
+
+    if not isinstance(gate2_guard, Gate2V2ProviderGuard):
+        raise TypeError("Gate 2 V2 teacher factory requires the V2 provider guard")
+    budgets = {"covoting": Decimal("0.69"), "pairwise": Decimal("0.80")}
+    if family not in budgets:
+        raise ValueError("Gate 2 V2 teacher family is not frozen")
+    if Decimal(str(max_budget_usd)) != budgets[family]:
+        raise ValueError("Gate 2 V2 teacher budget differs from the frozen family budget")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    return AgentSolver(
+        model=TEACHER_MODEL,
+        backend="agent-sdk",
+        surface="ours",
+        max_turns=20,
+        max_budget_usd=max_budget_usd,
+        timeout_s=600.0,
+        harness_config=SCAFFOLD_PSGC_V1,
+        system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_AGENT_FACTORY_TOKEN,
+        _gate2_dispatch_fn=dispatch_fn,
+        _gate2_tool_dispatcher=tool_dispatcher,
+    )
+
+
 def _create_u8b_gate2_teacher_solver(
     *,
     gate2_guard,

@@ -118,6 +118,33 @@ def test_sdk_backend_policy_records_backend():
     assert solver.kind == "agent"
 
 
+def test_gate2_v2_factory_denies_before_solver_or_credential_resolution(monkeypatch):
+    from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
+
+    calls = []
+
+    def denied(*, local_only=False):
+        assert local_only is True
+        calls.append("guard")
+        raise RuntimeError("denied locally")
+
+    guard = object.__new__(Gate2V2ProviderGuard)
+    monkeypatch.setattr(guard, "revalidate_before_provider", denied)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sentinel-v2-factory-secret")
+
+    with pytest.raises(RuntimeError, match="denied locally"):
+        solvers._create_u8b_gate2_v2_teacher_solver(
+            gate2_guard=guard,
+            family="covoting",
+            max_budget_usd=0.69,
+            dispatch_fn=lambda: calls.append("dispatch"),
+            tool_dispatcher=AsyncMock(),
+        )
+
+    assert calls == ["guard"]
+    assert os.environ["ANTHROPIC_API_KEY"] == "sentinel-v2-factory-secret"
+
+
 def test_sdk_revocation_immediately_before_query_prevents_provider_entry(monkeypatch):
     from lab.qualification import admission
 
