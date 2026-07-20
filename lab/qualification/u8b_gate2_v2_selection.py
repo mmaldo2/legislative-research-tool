@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+import io
 import json
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
-from .canonical import canonical_json_bytes, sha256_bytes
+from pydantic import Field, model_validator
+
+from .canonical import (
+    canonical_json_bytes,
+    sha256_bytes,
+    sha256_digest,
+    validate_canonical_bytes,
+)
+from .models import AuthorityModel
 from .u8b_gate2_execution import FREEZE_ARCHIVE_PATH
 from .u8b_selection_algorithm import ExposureIndex, SelectionCandidate, evaluate_candidate
 from .u8b_topup_selection import TopupDecision, _selection_key
@@ -27,6 +37,38 @@ class Gate2V2Selection:
     reserve_payload: bytes
     primary_sha256: str
     reserve_sha256: str
+
+
+class Gate2V2IdentityFreezeRecord(AuthorityModel):
+    schema_version: Literal["u8b-gate2-v2-primary-identity-freeze/v1"] = (
+        "u8b-gate2-v2-primary-identity-freeze/v1"
+    )
+    primary_identities_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    reserve_order_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    primary_positions: Literal[162] = 162
+    reserve_positions: int = Field(ge=1)
+    replacement_candidate_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    retired_candidate_ids: tuple[str, str]
+    primary_size_bytes: int = Field(gt=0)
+    reserve_size_bytes: int = Field(gt=0)
+    provider_calls: Literal[0] = 0
+    execution_authorized: Literal[False] = False
+    record_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _exact(self) -> Gate2V2IdentityFreezeRecord:
+        if self.retired_candidate_ids != tuple(sorted(RETIRED_CANDIDATE_IDS)):
+            raise ValueError("V2 freeze retired identity population differs")
+        expected = sha256_digest(self.model_dump(mode="json", exclude={"record_sha256"}))
+        if self.record_sha256 != expected:
+            raise ValueError("V2 identity freeze digest differs")
+        return self
+
+
+@dataclass(frozen=True)
+class Gate2V2IdentityFreeze:
+    record: Gate2V2IdentityFreezeRecord
+    archive_payload: bytes
 
 
 def candidate_sort_key(candidate: SelectionCandidate) -> tuple[str, str]:
@@ -167,13 +209,76 @@ def build_gate2_v2_selection(repo: Path) -> Gate2V2Selection:
     )
 
 
+def _deterministic_zip(members: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for name in sorted(members):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, members[name])
+    return buffer.getvalue()
+
+
+def build_gate2_v2_identity_freeze(repo: Path) -> Gate2V2IdentityFreeze:
+    selection = build_gate2_v2_selection(repo)
+    values = {
+        "primary_identities_sha256": selection.primary_sha256,
+        "reserve_order_sha256": selection.reserve_sha256,
+        "reserve_positions": len(selection.reserve_candidates),
+        "replacement_candidate_id": selection.replacement_candidate_id,
+        "retired_candidate_ids": tuple(sorted(RETIRED_CANDIDATE_IDS)),
+        "primary_size_bytes": len(selection.primary_payload),
+        "reserve_size_bytes": len(selection.reserve_payload),
+    }
+    draft = Gate2V2IdentityFreezeRecord.model_construct(**values, record_sha256="0" * 64)
+    unsigned = draft.model_dump(mode="json", exclude={"record_sha256"})
+    record = Gate2V2IdentityFreezeRecord(**values, record_sha256=sha256_digest(unsigned))
+    archive_payload = _deterministic_zip(
+        {
+            "freeze_record.json": canonical_json_bytes(record),
+            "primary_identities.jsonl": selection.primary_payload,
+            "reserve_order.jsonl": selection.reserve_payload,
+        }
+    )
+    return Gate2V2IdentityFreeze(record=record, archive_payload=archive_payload)
+
+
+def verify_gate2_v2_identity_freeze(payload: bytes) -> Gate2V2IdentityFreezeRecord:
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        names = archive.namelist()
+        expected_names = [
+            "freeze_record.json",
+            "primary_identities.jsonl",
+            "reserve_order.jsonl",
+        ]
+        if names != expected_names or len(names) != len(set(names)):
+            raise ValueError("V2 identity freeze member order or population differs")
+        members = {name: archive.read(name) for name in names}
+    record = validate_canonical_bytes(members["freeze_record.json"], Gate2V2IdentityFreezeRecord)
+    if (
+        sha256_bytes(members["primary_identities.jsonl"]) != record.primary_identities_sha256
+        or sha256_bytes(members["reserve_order.jsonl"]) != record.reserve_order_sha256
+        or len(members["primary_identities.jsonl"].splitlines()) != record.primary_positions
+        or len(members["reserve_order.jsonl"].splitlines()) != record.reserve_positions
+        or len(members["primary_identities.jsonl"]) != record.primary_size_bytes
+        or len(members["reserve_order.jsonl"]) != record.reserve_size_bytes
+    ):
+        raise ValueError("V2 identity freeze contents differ from its record")
+    return record  # type: ignore[return-value]
+
+
 __all__ = [
     "Gate2V2Selection",
+    "Gate2V2IdentityFreeze",
+    "Gate2V2IdentityFreezeRecord",
     "ORIGINAL_EXPOSED_CANDIDATE_ID",
     "RETIRED_CANDIDATE_IDS",
     "SUCCESSOR_EXPOSED_CANDIDATE_ID",
     "build_exposure_index",
+    "build_gate2_v2_identity_freeze",
     "build_gate2_v2_selection",
     "candidate_sort_key",
     "select_reserve_order",
+    "verify_gate2_v2_identity_freeze",
 ]
