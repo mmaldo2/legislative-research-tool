@@ -3,7 +3,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from lab.qualification.canonical import validate_canonical_bytes
+from lab.qualification.canonical import sha256_bytes, validate_canonical_bytes
 from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
 from lab.qualification.u8b_gate2_v2_production import (
     LiveProviderPorts,
@@ -12,6 +12,7 @@ from lab.qualification.u8b_gate2_v2_production import (
     _build_frozen_tool_dispatcher,
     _V4LiveAccounting,
     build_live_dispatcher_factory,
+    build_operational_smoke_guard,
     execute_operational_smoke,
     main,
 )
@@ -36,6 +37,28 @@ def _guard() -> Gate2V2ProviderGuard:
         ExecutionGrantV4,
     )
     return Gate2V2ProviderGuard.for_testing(proposal, grant, preflight=lambda: None)
+
+
+def test_operational_smoke_guard_does_not_reuse_the_closed_v4_grant() -> None:
+    preflight_checks: list[str] = []
+
+    guard = build_operational_smoke_guard(
+        REPO,
+        preflight=lambda: preflight_checks.append("checked"),
+    )
+    production_pin = next(
+        pin
+        for pin in guard.proposal.implementation.dependencies
+        if pin.path == "lab/qualification/u8b_gate2_v2_production.py"
+    )
+    current_production_sha = sha256_bytes(
+        (REPO / "lab/qualification/u8b_gate2_v2_production.py").read_bytes()
+    )
+    guard.revalidate_before_provider()
+
+    assert production_pin.sha256 != current_production_sha
+    assert guard.grant is None
+    assert preflight_checks == ["checked"]
 
 
 def test_two_provider_smoke_reuses_live_boundaries_without_scientific_outputs(

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import subprocess
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -19,7 +20,12 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
-from lab.qualification.canonical import canonical_json_bytes, sha256_bytes, sha256_digest
+from lab.qualification.canonical import (
+    canonical_json_bytes,
+    sha256_bytes,
+    sha256_digest,
+    validate_canonical_bytes,
+)
 from lab.qualification.models import (
     AnswerDisposition,
     AuthorityModel,
@@ -130,6 +136,21 @@ class _SmokePosition:
     maximum_debit_usd: str
     tool_name: str
     tool_arguments: dict[str, str]
+
+
+class _OperationalSmokeProviderGuard(Gate2V2ProviderGuard):
+    """Check operational safety without inheriting a closed scientific grant."""
+
+    def revalidate_before_provider(self, *, local_only: bool = False) -> None:
+        del local_only
+        from lab.qualification.u8b_gate2_v3_execution import build_exact_provider_policy
+        from lab.qualification.u8b_gate2_v4_execution import PrimaryExecutionProposalV4
+
+        if not isinstance(self.proposal, PrimaryExecutionProposalV4):
+            raise TypeError("operational smoke requires the frozen V4 provider policy")
+        if self.proposal.provider_policy != build_exact_provider_policy():
+            raise ValueError("operational smoke provider policy moved")
+        self._preflight()
 
 
 @dataclass(frozen=True)
@@ -663,9 +684,48 @@ def execute_operational_smoke(
     return SmokeResult(summary=summary, external_provider_calls=provider_calls)
 
 
+def _default_operational_smoke_preflight(repo: Path) -> None:
+    status = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no"],
+        capture_output=True,
+    )
+    if status.returncode:
+        raise RuntimeError(status.stderr.decode(errors="replace").strip())
+    if status.stdout.strip():
+        raise RuntimeError("operational smoke requires committed tracked code")
+
+    from lab.qualification.u8b_gate2_execution import _assert_no_untracked_runtime_code
+
+    _assert_no_untracked_runtime_code(repo)
+
+
+def build_operational_smoke_guard(
+    repo: Path,
+    *,
+    preflight: Callable[[], None] | None = None,
+) -> Gate2V2ProviderGuard:
+    """Reuse the frozen provider policy without reusing V4 scientific authority."""
+
+    from lab.qualification.u8b_gate2_v4_execution import (
+        PRIMARY_PROPOSAL_V4_PATH,
+        PrimaryExecutionProposalV4,
+    )
+
+    repo = repo.resolve()
+    proposal = validate_canonical_bytes(
+        (repo / PRIMARY_PROPOSAL_V4_PATH).read_bytes(),
+        PrimaryExecutionProposalV4,
+    )
+    return _OperationalSmokeProviderGuard(
+        proposal,
+        None,
+        preflight=preflight or (lambda: _default_operational_smoke_preflight(repo)),
+    )
+
+
 def execute_operational_smoke_v1(repo: Path) -> SmokeResult:
     repo = repo.resolve()
-    guard = Gate2V2ProviderGuard.from_repo(repo)
+    guard = build_operational_smoke_guard(repo)
     return execute_operational_smoke(
         repo,
         guard=guard,
@@ -1048,6 +1108,7 @@ __all__ = [
     "RawEpisodeCapture",
     "SmokeResult",
     "build_v4_live_ports",
+    "build_operational_smoke_guard",
     "build_primary_episode_plans",
     "build_live_dispatcher_factory",
     "execute_primary_v4",
