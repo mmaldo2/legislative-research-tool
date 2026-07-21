@@ -206,6 +206,7 @@ class RunSummary(AuthorityModel):
     schema_version: str = "u8b-gate2-v2-run-summary/v1"
     status: Literal[
         "COMPLETE/PRIMARY",
+        "COMPLETE/SMOKE",
         "COMPLETE/CORPUS",
         "COMPLETE/CORPUS_SHORTFALL",
         "TERMINAL/APPARATUS_FAILURE",
@@ -331,6 +332,9 @@ class Gate2V2Runner:
     def run_primary(self, plans: Sequence[EpisodePlan], driver: EpisodeDriver) -> RunSummary:
         return self._run(plans, driver, mode="primary", initial_admitted=0, target_admitted=0)
 
+    def run_smoke(self, plans: Sequence[EpisodePlan], driver: EpisodeDriver) -> RunSummary:
+        return self._run(plans, driver, mode="smoke", initial_admitted=0, target_admitted=0)
+
     def run_reserve(
         self,
         plans: Sequence[EpisodePlan],
@@ -354,7 +358,7 @@ class Gate2V2Runner:
         plans: Sequence[EpisodePlan],
         driver: EpisodeDriver,
         *,
-        mode: Literal["primary", "reserve"],
+        mode: Literal["primary", "reserve", "smoke"],
         initial_admitted: int,
         target_admitted: int,
     ) -> RunSummary:
@@ -478,6 +482,8 @@ class Gate2V2Runner:
         status = (
             "COMPLETE/PRIMARY"
             if mode == "primary"
+            else "COMPLETE/SMOKE"
+            if mode == "smoke"
             else ("COMPLETE/CORPUS" if admitted >= target_admitted else "COMPLETE/CORPUS_SHORTFALL")
         )
         return self._finish(
@@ -555,7 +561,12 @@ class Gate2V2Runner:
     def _finish(
         self,
         *,
-        status: Literal["COMPLETE/PRIMARY", "COMPLETE/CORPUS", "COMPLETE/CORPUS_SHORTFALL"],
+        status: Literal[
+            "COMPLETE/PRIMARY",
+            "COMPLETE/SMOKE",
+            "COMPLETE/CORPUS",
+            "COMPLETE/CORPUS_SHORTFALL",
+        ],
         outcomes: Counter[str],
         attempted: list[int],
         unused: Sequence[EpisodePlan],
@@ -576,6 +587,7 @@ class Gate2V2Runner:
     def _summary(
         status: Literal[
             "COMPLETE/PRIMARY",
+            "COMPLETE/SMOKE",
             "COMPLETE/CORPUS",
             "COMPLETE/CORPUS_SHORTFALL",
             "TERMINAL/APPARATUS_FAILURE",

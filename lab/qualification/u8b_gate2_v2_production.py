@@ -20,7 +20,12 @@ from typing import Any, Literal
 from pydantic import Field, model_validator
 
 from lab.qualification.canonical import canonical_json_bytes, sha256_bytes, sha256_digest
-from lab.qualification.models import AuthorityModel, EpisodeOutcome
+from lab.qualification.models import (
+    AnswerDisposition,
+    AuthorityModel,
+    EpisodeOutcome,
+    OutcomeKind,
+)
 from lab.qualification.store import atomic_write
 from lab.qualification.u8b_gate2_execution import build_execution_schedule
 from lab.qualification.u8b_gate2_successor_runtime import (
@@ -54,6 +59,8 @@ Route = Literal["claude", "tinker"]
 RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_v2_primary/raw")
 JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/journal.jsonl")
 PRIMARY_CLOSURE_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/closure.json")
+SMOKE_RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v1/raw")
+SMOKE_JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v1/journal.jsonl")
 
 
 class RawEpisodeCapture(AuthorityModel):
@@ -106,6 +113,23 @@ class ProductionResult:
     episodes: tuple[EpisodeArtifact, ...]
     closure_payload: bytes | None
     external_provider_calls: int
+
+
+@dataclass(frozen=True)
+class SmokeResult:
+    summary: RunSummary
+    external_provider_calls: int
+
+
+@dataclass(frozen=True)
+class _SmokePosition:
+    identity: str
+    route: Route
+    template_id: str
+    prompt: str
+    maximum_debit_usd: str
+    tool_name: str
+    tool_arguments: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -372,8 +396,15 @@ def build_primary_episode_plans(repo: Path) -> tuple[EpisodePlan, ...]:
     return _primary_episode_plans(build_gate2_v2_selection(repo).primary_candidates)
 
 
-def build_live_dispatcher_factory(ports_factory: LivePortsFactory) -> DispatcherFactory:
+def build_live_dispatcher_factory(
+    ports_factory: LivePortsFactory,
+    *,
+    maximum_turns: int = 20,
+) -> DispatcherFactory:
     """Wire the production runner to both guarded provider-specific solver factories."""
+
+    if maximum_turns not in {2, 20}:
+        raise ValueError("provider turn limit must be either production or smoke")
 
     def build(guard: Gate2V2ProviderGuard) -> Mapping[Route, EpisodeDispatcher]:
         # execute_primary_production has already run the guard before entering this factory.
@@ -392,6 +423,7 @@ def build_live_dispatcher_factory(ports_factory: LivePortsFactory) -> Dispatcher
                 dispatch_fn=lambda: ports.before_claude_dispatch(candidate, plan),
                 tool_dispatcher=ports.tool_dispatcher,
             )
+            solver.max_turns = maximum_turns
             try:
                 answer = solver.solve(candidate_to_instance(candidate))
                 extras = copy.deepcopy(solver.trace_extras or {})
@@ -428,6 +460,7 @@ def build_live_dispatcher_factory(ports_factory: LivePortsFactory) -> Dispatcher
                 spend_commit_fn=ports.tinker_spend_commit_fn,
                 tool_dispatcher=ports.tool_dispatcher,
             )
+            solver.max_turns = maximum_turns
             try:
                 answer = solver.solve(candidate_to_instance(candidate))
                 extras = copy.deepcopy(solver.trace_extras or {})
@@ -447,6 +480,200 @@ def build_live_dispatcher_factory(ports_factory: LivePortsFactory) -> Dispatcher
         return {"claude": claude, "tinker": tinker}
 
     return build
+
+
+def _operational_smoke_positions() -> tuple[_SmokePosition, ...]:
+    return (
+        _SmokePosition(
+            identity="u8b-gate2-smoke-v1-claude",
+            route="claude",
+            template_id="lift.covoting_118house",
+            maximum_debit_usd="0.69000000",
+            tool_name="find_people",
+            tool_arguments={
+                "name": "Operational Smoke Nonmember",
+                "congress": "118",
+                "chamber": "house",
+            },
+            prompt=(
+                "Operational transport diagnostic; not a research or evaluation task. "
+                "Call find_people exactly once with the supplied arguments, observe the "
+                "result, then finish with the literal marker U8B_SMOKE_CLAUDE_COMPLETE. "
+                "Do not infer or report any legislative fact."
+            ),
+        ),
+        _SmokePosition(
+            identity="u8b-gate2-smoke-v1-tinker",
+            route="tinker",
+            template_id="lift.party_at_vote",
+            maximum_debit_usd="0.04601856",
+            tool_name="get_vote_event",
+            tool_arguments={
+                "vote_event_id": "u8b-operational-smoke-no-such-event",
+            },
+            prompt=(
+                "Operational transport diagnostic; not a research or evaluation task. "
+                "Call get_vote_event exactly once with the supplied argument, observe the "
+                "result, then finish with the literal marker U8B_SMOKE_TINKER_COMPLETE. "
+                "Do not infer or report any legislative fact."
+            ),
+        ),
+    )
+
+
+def _operational_smoke_candidates(
+    positions: Sequence[_SmokePosition],
+) -> tuple[SelectionCandidate, ...]:
+    candidates = []
+    for position in positions:
+        candidates.append(
+            SelectionCandidate(
+                candidate_id=sha256_digest({"operational_smoke": position.identity}),
+                stratum="operational_smoke",
+                template_id=position.template_id,
+                params={},
+                prompt=position.prompt,
+                gold=[],
+                grader="set_match",
+                is_refusal=False,
+                refusal_reason=None,
+                semantic_entity_tuple=(position.identity,),
+                determining_evidence_sha256=sha256_digest(
+                    {
+                        "identity": position.identity,
+                        "tool": position.tool_name,
+                        "arguments": position.tool_arguments,
+                    }
+                ),
+            )
+        )
+    return tuple(candidates)
+
+
+def _validate_smoke_observation(
+    position: _SmokePosition,
+    capture: RawEpisodeCapture,
+) -> None:
+    trajectory = capture.extras.get("trajectory")
+    if not isinstance(trajectory, list):
+        raise RuntimeError("smoke episode lacks its tool trajectory")
+    calls = [
+        item
+        for item in trajectory
+        if isinstance(item, dict) and item.get("tool") is not None
+    ]
+    if len(calls) != 1:
+        raise RuntimeError("smoke episode did not make exactly one tool call")
+    call = calls[0]
+    if (
+        call.get("tool") != position.tool_name
+        or call.get("arguments") != position.tool_arguments
+        or "result" not in call
+    ):
+        raise RuntimeError("smoke episode tool observation differs from the frozen diagnostic")
+
+
+def execute_operational_smoke(
+    repo: Path,
+    *,
+    guard: Gate2V2ProviderGuard,
+    dispatcher_factory: DispatcherFactory,
+    journal_path: Path | None = None,
+    raw_capture_dir: Path | None = None,
+) -> SmokeResult:
+    """Run two non-scientific transport diagnostics once, then stop."""
+
+    repo = repo.resolve()
+    journal_file = journal_path or (repo / SMOKE_JOURNAL_PATH)
+    raw_dir = raw_capture_dir or (repo / SMOKE_RAW_CAPTURE_DIR)
+    if journal_file.exists() or raw_dir.exists():
+        raise RuntimeError("operational smoke artifacts already exist; retry is forbidden")
+    guard.revalidate_before_provider()
+
+    positions = _operational_smoke_positions()
+    candidates = _operational_smoke_candidates(positions)
+    plans = tuple(
+        EpisodePlan(
+            schedule_position=index,
+            candidate_id=candidate.candidate_id,
+            family=position.route,
+            maximum_debit_usd=position.maximum_debit_usd,
+        )
+        for index, (position, candidate) in enumerate(zip(positions, candidates, strict=True))
+    )
+    dispatchers: Mapping[Route, EpisodeDispatcher] | None = None
+    provider_calls = 0
+
+    def driver(plan: EpisodePlan) -> EpisodeExecution:
+        nonlocal dispatchers, provider_calls
+        if dispatchers is None:
+            dispatchers = dispatcher_factory(guard)
+            if set(dispatchers) != {"claude", "tinker"}:
+                raise RuntimeError(
+                    "smoke dispatcher factory must expose only Claude and Tinker"
+                )
+        position = positions[plan.schedule_position]
+        candidate = candidates[plan.schedule_position]
+        capture = dispatchers[position.route](candidate, plan)
+        provider_calls += capture.external_provider_calls
+        if (
+            capture.schedule_position != plan.schedule_position
+            or capture.candidate_id != candidate.candidate_id
+            or capture.route != position.route
+        ):
+            raise RuntimeError("smoke capture is bound to a different route or identity")
+        raw_payload = _persist_raw(raw_dir / f"{plan.schedule_position:04d}.json", capture)
+        journal_receipt = {
+            **_journal_receipt(capture),
+            "raw_capture_sha256": sha256_bytes(raw_payload),
+            "raw_record_sha256": capture.record_sha256,
+            "operational_smoke": True,
+        }
+        persisted = PersistedProviderEvidence(
+            provider_billed_cash_usd=capture.provider_billed_cash_usd,
+            diagnostic_usage_usd=capture.diagnostic_usage_usd,
+            conservative_debit_usd=capture.conservative_debit_usd,
+            receipt=journal_receipt,
+        )
+        try:
+            _validate_smoke_observation(position, capture)
+        except Exception as exc:
+            raise PostProviderApparatusError(persisted, exc) from exc
+        return EpisodeExecution(
+            outcome=EpisodeOutcome(
+                kind=OutcomeKind.SUCCESS,
+                code="operational_smoke_complete",
+                answer_disposition=AnswerDisposition.ANSWERED,
+                claim_excluded=False,
+                result_subtype="operational_smoke",
+                detail="Non-scientific transport diagnostic.",
+            ),
+            raw_episode_sha256=sha256_bytes(raw_payload),
+            provider_billed_cash_usd=capture.provider_billed_cash_usd,
+            diagnostic_usage_usd=capture.diagnostic_usage_usd,
+            conservative_debit_usd=capture.conservative_debit_usd,
+            corpus_admissible=False,
+            receipt=journal_receipt,
+        )
+
+    summary = Gate2V2Runner(
+        journal=Gate2V2Journal(journal_file),
+        hard_cap_usd=Decimal("0.73601856"),
+    ).run_smoke(plans, driver)
+    return SmokeResult(summary=summary, external_provider_calls=provider_calls)
+
+
+def execute_operational_smoke_v1(repo: Path) -> SmokeResult:
+    repo = repo.resolve()
+    guard = Gate2V2ProviderGuard.from_repo(repo)
+    return execute_operational_smoke(
+        repo,
+        guard=guard,
+        dispatcher_factory=build_live_dispatcher_factory(
+            lambda authenticated_guard: build_v4_live_ports(repo, authenticated_guard),
+            maximum_turns=2,
+        ),
+    )
 
 
 @lru_cache(maxsize=1)
@@ -777,10 +1004,26 @@ def execute_primary_v4(repo: Path) -> ProductionResult:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Execute the frozen U8B Gate 2 V4 primary")
-    parser.add_argument("command", choices=("execute-v4",))
+    parser = argparse.ArgumentParser(description="Execute guarded U8B Gate 2 operations")
+    parser.add_argument("command", choices=("execute-v4", "smoke-v1"))
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
+    if args.command == "smoke-v1":
+        smoke = execute_operational_smoke_v1(args.repo)
+        print(
+            json.dumps(
+                {
+                    "status": smoke.summary.status,
+                    "attempted_positions": list(smoke.summary.attempted_positions),
+                    "admitted_rows": smoke.summary.admitted_rows,
+                    "external_provider_calls": smoke.external_provider_calls,
+                    "scientific_outputs_published": False,
+                },
+                sort_keys=True,
+            )
+        )
+        return 0 if smoke.summary.status == "COMPLETE/SMOKE" else 1
+
     result = execute_primary_v4(args.repo)
     print(
         json.dumps(
@@ -803,11 +1046,14 @@ __all__ = [
     "LiveProviderPorts",
     "ProductionResult",
     "RawEpisodeCapture",
+    "SmokeResult",
     "build_v4_live_ports",
     "build_primary_episode_plans",
     "build_live_dispatcher_factory",
     "execute_primary_v4",
     "execute_primary_production",
+    "execute_operational_smoke",
+    "execute_operational_smoke_v1",
     "main",
 ]
 
