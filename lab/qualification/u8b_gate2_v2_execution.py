@@ -472,42 +472,80 @@ class Gate2V2ProviderGuard:
 
     def __init__(
         self,
-        proposal: ExecutionProposal,
-        grant: ExecutionGrant | None,
+        proposal: Any,
+        grant: Any | None,
         *,
         preflight: Callable[[], None],
+        price_recertifier: Callable[[], Any] | None = None,
     ) -> None:
         self.proposal = proposal
         self.grant = grant
         self._preflight = preflight
+        self._price_recertifier = price_recertifier
+        self._price_recertified = False
 
     @classmethod
     def for_testing(
         cls,
-        proposal: ExecutionProposal,
-        grant: ExecutionGrant | None,
+        proposal: Any,
+        grant: Any | None,
         *,
         preflight: Callable[[], None],
+        price_recertifier: Callable[[], Any] | None = None,
     ) -> Gate2V2ProviderGuard:
-        return cls(proposal, grant, preflight=preflight)
+        if price_recertifier is None and hasattr(proposal, "price_certification"):
+
+            def frozen_test_price() -> Any:
+                return proposal.price_certification
+
+            price_recertifier = frozen_test_price
+        return cls(
+            proposal,
+            grant,
+            preflight=preflight,
+            price_recertifier=price_recertifier,
+        )
 
     @classmethod
     def from_repo(
         cls,
         repo: Path,
         *,
-        proposal_path: Path = PRIMARY_PROPOSAL_PATH,
-        grant_path: Path = PRIMARY_GRANT_PATH,
+        proposal_path: Path | None = None,
+        grant_path: Path | None = None,
     ) -> Gate2V2ProviderGuard:
         repo = repo.resolve()
-        proposal_type: type[PrimaryExecutionProposal] | type[ReserveExecutionProposal]
-        proposal_type = (
-            PrimaryExecutionProposal
-            if proposal_path == PRIMARY_PROPOSAL_PATH
-            else ReserveExecutionProposal
+        if proposal_path is None or grant_path is None:
+            from lab.qualification.u8b_gate2_v3_execution import (
+                PRIMARY_GRANT_V3_PATH,
+                PRIMARY_PROPOSAL_V3_PATH,
+            )
+
+            proposal_path = proposal_path or PRIMARY_PROPOSAL_V3_PATH
+            grant_path = grant_path or PRIMARY_GRANT_V3_PATH
+        from lab.qualification.u8b_gate2_v3_execution import (
+            PRIMARY_PROPOSAL_V3_PATH,
+            ExecutionGrantV3,
+            PrimaryExecutionProposalV3,
         )
-        proposal = validate_canonical_bytes((repo / proposal_path).read_bytes(), proposal_type)
-        grant = validate_canonical_bytes((repo / grant_path).read_bytes(), ExecutionGrant)
+
+        if proposal_path == PRIMARY_PROPOSAL_V3_PATH:
+            proposal = validate_canonical_bytes(
+                (repo / proposal_path).read_bytes(), PrimaryExecutionProposalV3
+            )
+            grant = validate_canonical_bytes((repo / grant_path).read_bytes(), ExecutionGrantV3)
+            proposal_type = PrimaryExecutionProposalV3
+            grant_type = ExecutionGrantV3
+        else:
+            proposal_type: type[PrimaryExecutionProposal] | type[ReserveExecutionProposal]
+            proposal_type = (
+                PrimaryExecutionProposal
+                if proposal_path == PRIMARY_PROPOSAL_PATH
+                else ReserveExecutionProposal
+            )
+            proposal = validate_canonical_bytes((repo / proposal_path).read_bytes(), proposal_type)
+            grant = validate_canonical_bytes((repo / grant_path).read_bytes(), ExecutionGrant)
+            grant_type = ExecutionGrant
 
         def preflight() -> None:
             proposal_commit = _path_commit(repo, proposal_path)
@@ -516,7 +554,7 @@ class Gate2V2ProviderGuard:
                 _at_commit(repo, proposal_commit, proposal_path), proposal_type
             )
             committed_grant = validate_canonical_bytes(
-                _at_commit(repo, grant_commit, grant_path), ExecutionGrant
+                _at_commit(repo, grant_commit, grant_path), grant_type
             )
             if committed_proposal != proposal or committed_grant != grant:
                 raise RuntimeError("committed proposal or grant moved")
@@ -535,7 +573,12 @@ class Gate2V2ProviderGuard:
             _assert_worktree_runtime(repo, proposal.implementation)
             if _current_distributions() != proposal.runtime_distributions:
                 raise RuntimeError("provider runtime distributions moved")
-            protocol = build_gate2_v2_protocol(repo)
+            if isinstance(proposal, PrimaryExecutionProposalV3):
+                from lab.qualification.u8b_gate2_v3_protocol import build_gate2_v3_protocol
+
+                protocol = build_gate2_v3_protocol(repo)
+            else:
+                protocol = build_gate2_v2_protocol(repo)
             selection = build_gate2_v2_selection(repo)
             if (
                 protocol.record_sha256 != proposal.protocol_record_sha256
@@ -556,14 +599,46 @@ class Gate2V2ProviderGuard:
 
             _assert_no_untracked_runtime_code(repo)
 
-        return cls(proposal, grant, preflight=preflight)  # type: ignore[arg-type]
+        price_recertifier = None
+        if isinstance(proposal, PrimaryExecutionProposalV3):
+            from lab.qualification.u8b_gate2_v3_protocol import (
+                fetch_current_tinker_price_certification,
+            )
+
+            price_recertifier = fetch_current_tinker_price_certification
+        return cls(  # type: ignore[arg-type]
+            proposal,
+            grant,
+            preflight=preflight,
+            price_recertifier=price_recertifier,
+        )
 
     def revalidate_before_provider(self, *, local_only: bool = False) -> None:
         del local_only  # V2 never weakens the guard for local construction.
         if self.grant is None:
             raise RuntimeError("Gate 2 V2 provider access requires an execution grant")
-        verify_grant_matches_proposal(self.proposal, self.grant)
+        from lab.qualification.u8b_gate2_v3_execution import (
+            ExecutionGrantV3,
+            PrimaryExecutionProposalV3,
+            verify_grant_v3,
+        )
+
+        if isinstance(self.proposal, PrimaryExecutionProposalV3):
+            if not isinstance(self.grant, ExecutionGrantV3):
+                raise RuntimeError("Gate 2 V3 provider access requires a V3 execution grant")
+            verify_grant_v3(self.proposal, self.grant)
+            recertified_now = not self._price_recertified
+            if recertified_now:
+                if self._price_recertifier is None:
+                    raise RuntimeError("Gate 2 V3 requires live Tinker price recertification")
+                if self._price_recertifier() != self.proposal.price_certification:
+                    raise RuntimeError("live Tinker pricing differs from Proposal V3")
+        else:
+            recertified_now = False
+            verify_grant_matches_proposal(self.proposal, self.grant)
         self._preflight()
+        if recertified_now:
+            self._price_recertified = True
 
     def construct_provider[T](self, factory: Callable[[], T]) -> T:
         self.revalidate_before_provider()

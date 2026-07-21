@@ -54,7 +54,7 @@ def _validate_sha256(value: str) -> str:
 
 
 class EpisodeArtifact(AuthorityModel):
-    schema_version: str = "u8b-gate2-v2-episode-artifact/v1"
+    schema_version: Literal["u8b-gate2-v2-episode-artifact/v2"] = "u8b-gate2-v2-episode-artifact/v2"
     source: Literal["primary", "reserve"]
     schedule_position: int = Field(ge=0)
     candidate_id: str
@@ -64,6 +64,7 @@ class EpisodeArtifact(AuthorityModel):
     admission_code: AdmissionCode
     corpus_admissible: bool
     messages: tuple[dict[str, str], ...]
+    input_segments: tuple[str, ...]
     n_tokens: int = Field(ge=0)
     gold_needles: tuple[str, ...] = ()
     artifact_sha256: str
@@ -86,6 +87,7 @@ class EpisodeArtifact(AuthorityModel):
             graded_correct=self.graded_correct,
             grounded=self.grounded,
             messages=self.messages,
+            input_segments=self.input_segments,
             n_tokens=self.n_tokens,
             gold_needles=self.gold_needles,
         )
@@ -102,6 +104,7 @@ def _derive_admission_code(
     graded_correct: bool,
     grounded: bool,
     messages: Sequence[dict[str, str]],
+    input_segments: Sequence[str],
     n_tokens: int,
     gold_needles: Sequence[str],
 ) -> AdmissionCode:
@@ -115,7 +118,7 @@ def _derive_admission_code(
         return "message_invalid"
     if n_tokens <= 0 or n_tokens > MAX_TRAINING_ROW_TOKENS:
         return "token_headroom"
-    rendered = canonical_json_bytes(list(messages))
+    rendered = canonical_json_bytes(list(input_segments))
     if any(len(needle) >= 16 and needle.encode() in rendered for needle in gold_needles):
         return "gold_leak"
     return "admitted"
@@ -128,16 +131,23 @@ def build_episode_artifact(
     candidate_id: str,
     outcome: EpisodeOutcome,
     messages: Sequence[dict[str, str]],
+    input_segments: Sequence[str] | None = None,
     n_tokens: int,
     gold_needles: Sequence[str] = (),
     graded_correct: bool,
     grounded: bool = True,
 ) -> EpisodeArtifact:
+    resolved_inputs = (
+        tuple(message["content"] for message in messages)
+        if input_segments is None
+        else tuple(input_segments)
+    )
     admission_code = _derive_admission_code(
         outcome=outcome,
         graded_correct=graded_correct,
         grounded=grounded,
         messages=messages,
+        input_segments=resolved_inputs,
         n_tokens=n_tokens,
         gold_needles=gold_needles,
     )
@@ -151,6 +161,7 @@ def build_episode_artifact(
         "admission_code": admission_code,
         "corpus_admissible": admission_code == "admitted",
         "messages": tuple(messages),
+        "input_segments": resolved_inputs,
         "n_tokens": n_tokens,
         "gold_needles": tuple(gold_needles),
     }

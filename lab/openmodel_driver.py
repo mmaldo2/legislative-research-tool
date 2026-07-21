@@ -1433,6 +1433,119 @@ def _create_u8b_gate2_successor_openmodel_solver(
     )
 
 
+def _create_u8b_gate2_v2_openmodel_solver(
+    *,
+    gate2_guard: object,
+    renderer: RendererPort,
+    sample_fn: SampleFn,
+    spend_meter: SpendMeter,
+    spend_reserve_fn: Callable[..., Any],
+    spend_commit_fn: Callable[..., Any],
+    tool_dispatcher: Callable[..., Any],
+) -> OpenModelSolver:
+    """Construct the V2 self-distill solver only under exact Proposal V3 authority."""
+
+    from lab.experiments.arm_registry import adapter
+    from lab.experiments.round5_corpus_run import ADAPTER_ID
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
+    from lab.qualification.u8b_gate2_v3_execution import (
+        PrimaryExecutionProposalV3,
+        build_exact_provider_policy,
+    )
+
+    if not isinstance(gate2_guard, Gate2V2ProviderGuard):
+        raise TypeError("Gate 2 V2 open-model factory requires the V2 provider guard")
+    actual_tariffs = (
+        Decimal(str(spend_meter.prefill_per_mtok)),
+        Decimal(str(spend_meter.sample_per_mtok)),
+        Decimal(str(spend_meter.max_spend_usd)),
+    )
+    expected_tariffs = (
+        Decimal("0.33"),
+        Decimal("1.005"),
+        Decimal("15.64631040"),
+    )
+    if actual_tariffs != expected_tariffs:
+        raise ValueError("Gate 2 V2 Tinker tariffs or reservation differ from Proposal V3")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    if not isinstance(gate2_guard.proposal, PrimaryExecutionProposalV3):
+        raise TypeError("Gate 2 V2 open-model factory requires Proposal V3 authority")
+    expected_policy = build_exact_provider_policy()
+    if gate2_guard.proposal.provider_policy != expected_policy:
+        raise ValueError("Gate 2 V2 Tinker provider policy differs from Proposal V3")
+    registered = adapter(ADAPTER_ID)
+    permission = expected_policy.tinker
+    if not isinstance(renderer, _CookbookRenderer):
+        raise TypeError("Gate 2 V2 requires the authenticated cookbook renderer adapter")
+    inner_renderer = renderer._r
+    if type(inner_renderer).__qualname__ != "Qwen3_5DisableThinkingRenderer":
+        raise ValueError("Gate 2 V2 renderer differs from qwen3_5_disable_thinking")
+    stop_sequences = tuple(inner_renderer.get_stop_sequences())
+    sampling_params_sha256 = sha256_digest(
+        {
+            "max_tokens": permission.maximum_sampled_tokens,
+            "temperature": permission.temperature,
+            "top_p": permission.top_p,
+            "stop": stop_sequences,
+            "seed": None,
+        }
+    )
+    if (
+        getattr(sample_fn, "provider_seed", object()) is not None
+        or getattr(sample_fn, "sampling_params_sha256", None) != sampling_params_sha256
+    ):
+        raise ValueError("Gate 2 V2 sample port differs from the exact decoding policy")
+    if (
+        registered["base_model"] != permission.base_model
+        or registered["tinker_path"] != permission.adapter_path
+    ):
+        raise RuntimeError("Gate 2 V2 adapter registry moved")
+
+    async def authenticated_sample(prompt_tokens: list[int], maximum_tokens: int) -> Any:
+        response = await sample_fn(prompt_tokens, maximum_tokens)
+        if not isinstance(response, ProviderSampleResponse):
+            raise TypeError("Gate 2 V2 sample port omitted authenticated provider evidence")
+        if (
+            response.provider_seed is not None
+            or response.sampling_params_sha256 != sampling_params_sha256
+            or response.actual_model_identity
+            != f"{permission.adapter_id}:{permission.adapter_registry_sha256}"
+            or response.actual_adapter_path != permission.adapter_path
+            or response.adapter_binding_sha256 != permission.adapter_registry_sha256
+        ):
+            raise RuntimeError("Gate 2 V2 provider response differs from authorized adapter")
+        return response
+
+    authenticated_sample.provider_seed = None
+    authenticated_sample.sampling_params_sha256 = sampling_params_sha256
+    return OpenModelSolver(
+        model=registered["base_model"],
+        renderer=renderer,
+        sample_fn=authenticated_sample,
+        adapter_path=registered["tinker_path"],
+        adapter_id=ADAPTER_ID,
+        context_limit=permission.context_limit,
+        max_new_tokens=permission.maximum_sampled_tokens,
+        temperature=float(permission.temperature),
+        top_p=float(permission.top_p),
+        max_turns=permission.maximum_turns,
+        timeout_s=float(permission.timeout_seconds),
+        max_spend_usd=spend_meter.max_spend_usd,
+        spend_meter=spend_meter,
+        prefill_per_mtok=spend_meter.prefill_per_mtok,
+        sample_per_mtok=spend_meter.sample_per_mtok,
+        harness_config=SCAFFOLD_PSGC_V1,
+        spend_reserve_fn=spend_reserve_fn,
+        spend_commit_fn=spend_commit_fn,
+        adapter_binding_sha256=permission.adapter_registry_sha256,
+        effective_model_identity=f"{permission.adapter_id}:{permission.adapter_registry_sha256}",
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_OPENMODEL_FACTORY_TOKEN,
+        _gate2_tool_dispatcher=tool_dispatcher,
+    )
+
+
 def _create_u8b_gate2_openmodel_solver(
     *,
     gate2_guard,

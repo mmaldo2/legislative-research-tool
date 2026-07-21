@@ -1950,6 +1950,10 @@ def _create_u8b_gate2_v2_teacher_solver(
     from lab.experiments.round5_corpus_run import _TEACHER_STEER, TEACHER_MODEL
     from lab.harness_frame import SCAFFOLD_PSGC_V1
     from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
+    from lab.qualification.u8b_gate2_v3_execution import (
+        PrimaryExecutionProposalV3,
+        build_exact_provider_policy,
+    )
 
     if not isinstance(gate2_guard, Gate2V2ProviderGuard):
         raise TypeError("Gate 2 V2 teacher factory requires the V2 provider guard")
@@ -1959,6 +1963,10 @@ def _create_u8b_gate2_v2_teacher_solver(
     if Decimal(str(max_budget_usd)) != budgets[family]:
         raise ValueError("Gate 2 V2 teacher budget differs from the frozen family budget")
     gate2_guard.revalidate_before_provider(local_only=True)
+    if not isinstance(gate2_guard.proposal, PrimaryExecutionProposalV3):
+        raise TypeError("Gate 2 V2 teacher factory requires Proposal V3 authority")
+    if gate2_guard.proposal.provider_policy != build_exact_provider_policy():
+        raise ValueError("Gate 2 V2 Claude provider policy differs from Proposal V3")
     return AgentSolver(
         model=TEACHER_MODEL,
         backend="agent-sdk",

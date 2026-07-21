@@ -51,6 +51,7 @@ def _artifact(
     kind: OutcomeKind = OutcomeKind.SUCCESS,
     admitted: bool = True,
     content: str | None = None,
+    input_segments: tuple[str, ...] | None = None,
     gold_needles: tuple[str, ...] = (),
     n_tokens: int = 100,
 ) -> EpisodeArtifact:
@@ -63,6 +64,7 @@ def _artifact(
             {"role": "user", "content": f"question {position}"},
             {"role": "assistant", "content": content or f"answer {position}"},
         ),
+        input_segments=input_segments,
         n_tokens=n_tokens,
         gold_needles=gold_needles,
         graded_correct=admitted,
@@ -249,6 +251,27 @@ def test_corpus_admission_derives_gold_leak_and_token_rejections(
     assert row.corpus_admissible is False
     assert corpus.record.training_eligible is False
     assert corpus.record.shortfall_rows == 1
+
+
+def test_gold_leak_check_only_scans_model_inputs() -> None:
+    needle = "unique-gold-needle-987654321"
+
+    correct_answer = _artifact(
+        0,
+        content=f"the answer is {needle}",
+        input_segments=("question without the answer",),
+        gold_needles=(needle,),
+    )
+    leaked_prompt = _artifact(
+        1,
+        input_segments=(f"question containing {needle}",),
+        gold_needles=(needle,),
+    )
+
+    assert correct_answer.admission_code == "admitted"
+    assert correct_answer.corpus_admissible is True
+    assert leaked_prompt.admission_code == "gold_leak"
+    assert leaked_prompt.corpus_admissible is False
 
 
 def test_primary_closure_rejects_tampering(tmp_path) -> None:

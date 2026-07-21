@@ -1,0 +1,459 @@
+"""Guarded 162-position production orchestration for Gate 2 V2.
+
+Provider-specific code is injected behind a factory that is unreachable until the exact
+proposal/grant guard succeeds. Raw captures are durably written before normalization.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import Field, model_validator
+
+from lab.qualification.canonical import canonical_json_bytes, sha256_bytes, sha256_digest
+from lab.qualification.models import AuthorityModel, EpisodeOutcome
+from lab.qualification.store import atomic_write
+from lab.qualification.u8b_gate2_execution import build_execution_schedule
+from lab.qualification.u8b_gate2_successor_runtime import (
+    Gate2EpisodeResult,
+    Gate2RegradeResult,
+    candidate_to_instance,
+    load_pairwise_coverage,
+    regrade_episode,
+)
+from lab.qualification.u8b_gate2_v2_closure import (
+    EpisodeArtifact,
+    build_episode_artifact,
+    build_primary_closure,
+)
+from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
+from lab.qualification.u8b_gate2_v2_runtime import (
+    EpisodeExecution,
+    EpisodePlan,
+    Gate2V2Journal,
+    Gate2V2Runner,
+    RunSummary,
+    _contains_secret,
+)
+from lab.qualification.u8b_gate2_v2_selection import build_gate2_v2_selection
+from lab.qualification.u8b_selection_algorithm import SelectionCandidate
+
+Route = Literal["claude", "tinker"]
+RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_v2_primary/raw")
+JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/journal.jsonl")
+PRIMARY_CLOSURE_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/closure.json")
+
+
+class RawEpisodeCapture(AuthorityModel):
+    schema_version: Literal["u8b-gate2-v2-raw-provider-capture/v1"] = (
+        "u8b-gate2-v2-raw-provider-capture/v1"
+    )
+    schedule_position: int = Field(ge=0, lt=162)
+    candidate_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    route: Route
+    generating_policy: Literal["claude-sonnet-4-6", "r4sft0-ep2"]
+    answer: Any
+    extras: dict[str, Any]
+    provider_billed_cash_usd: str | None
+    diagnostic_usage_usd: str | None
+    conservative_debit_usd: str
+    receipt: dict[str, Any]
+    external_provider_calls: int = Field(ge=0)
+    record_sha256: str
+
+    @model_validator(mode="after")
+    def _exact(self) -> RawEpisodeCapture:
+        expected_policy = "claude-sonnet-4-6" if self.route == "claude" else "r4sft0-ep2"
+        if self.generating_policy != expected_policy:
+            raise ValueError("raw capture route and generating policy differ")
+        expected = sha256_digest(self.model_dump(mode="json", exclude={"record_sha256"}))
+        if self.record_sha256 != expected:
+            raise ValueError("raw provider capture digest differs")
+        return self
+
+    @classmethod
+    def create(cls, **values: Any) -> RawEpisodeCapture:
+        draft = cls.model_construct(**values, record_sha256="0" * 64)
+        return cls(
+            **values,
+            record_sha256=sha256_digest(draft.model_dump(mode="json", exclude={"record_sha256"})),
+        )
+
+
+@dataclass(frozen=True)
+class CorpusProjection:
+    messages: tuple[dict[str, str], ...]
+    input_segments: tuple[str, ...]
+    n_tokens: int
+    gold_needles: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ProductionResult:
+    summary: RunSummary
+    episodes: tuple[EpisodeArtifact, ...]
+    closure_payload: bytes | None
+    external_provider_calls: int
+
+
+@dataclass(frozen=True)
+class LiveEpisodeAccounting:
+    provider_billed_cash_usd: str | None
+    diagnostic_usage_usd: str | None
+    conservative_debit_usd: str
+    receipt: dict[str, Any]
+    external_provider_calls: int
+
+
+@dataclass(frozen=True)
+class LiveProviderPorts:
+    """Provider boundaries created only after the V3 guard succeeds."""
+
+    tool_dispatcher: Callable[..., Any]
+    before_claude_dispatch: Callable[[SelectionCandidate, EpisodePlan], None]
+    before_tinker_episode: Callable[[SelectionCandidate, EpisodePlan], None]
+    tinker_renderer: Any
+    tinker_sample_fn: Any
+    tinker_spend_reserve_fn: Callable[..., Any]
+    tinker_spend_commit_fn: Callable[..., Any]
+    accounting: Callable[[Route, Any], LiveEpisodeAccounting]
+
+
+EpisodeDispatcher = Callable[[SelectionCandidate, EpisodePlan], RawEpisodeCapture]
+DispatcherFactory = Callable[[Gate2V2ProviderGuard], Mapping[Route, EpisodeDispatcher]]
+CorpusProjector = Callable[[SelectionCandidate, RawEpisodeCapture], CorpusProjection]
+EpisodeRegrader = Callable[[SelectionCandidate, Gate2EpisodeResult], Gate2RegradeResult]
+LivePortsFactory = Callable[[Gate2V2ProviderGuard], LiveProviderPorts]
+
+
+def _route(candidate: SelectionCandidate) -> Route:
+    if candidate.template_id in {"lift.covoting_118house", "lift.pairwise2_118house"}:
+        return "claude"
+    if candidate.template_id == "lift.party_at_vote":
+        return "tinker"
+    raise ValueError(f"unrecognized Gate 2 V2 template: {candidate.template_id}")
+
+
+def _primary_episode_plans(
+    candidates: tuple[SelectionCandidate, ...],
+) -> tuple[EpisodePlan, ...]:
+    schedule = build_execution_schedule(candidates)
+    plans = []
+    for item, candidate in zip(schedule, candidates, strict=True):
+        route = _route(candidate)
+        maximum = (
+            "0.69"
+            if candidate.template_id == "lift.covoting_118house"
+            else "0.80"
+            if candidate.template_id == "lift.pairwise2_118house"
+            else "0.46018560"
+        )
+        plans.append(
+            EpisodePlan(
+                schedule_position=item.schedule_position,
+                candidate_id=item.candidate_id,
+                family=route,
+                maximum_debit_usd=maximum,
+            )
+        )
+    counts = Counter(_route(candidate) for candidate in candidates)
+    strata = Counter(candidate.stratum for candidate in candidates)
+    from lab.qualification.u8b_gate2_v3_execution import build_exact_provider_policy
+
+    policy = build_exact_provider_policy()
+    expected_strata = Counter(policy.claude.stratum_counts) + Counter(policy.tinker.stratum_counts)
+    if (
+        counts != Counter({"claude": 128, "tinker": 34})
+        or strata != expected_strata
+        or len(plans) != 162
+    ):
+        raise RuntimeError("Gate 2 V2 production routing differs from Proposal V3")
+    return tuple(plans)
+
+
+def build_primary_episode_plans(repo: Path) -> tuple[EpisodePlan, ...]:
+    return _primary_episode_plans(build_gate2_v2_selection(repo).primary_candidates)
+
+
+def build_live_dispatcher_factory(ports_factory: LivePortsFactory) -> DispatcherFactory:
+    """Wire the production runner to both guarded provider-specific solver factories."""
+
+    def build(guard: Gate2V2ProviderGuard) -> Mapping[Route, EpisodeDispatcher]:
+        # execute_primary_production has already run the guard before entering this factory.
+        # The provider ports (including credentials/clients) are therefore unreachable earlier.
+        ports = ports_factory(guard)
+
+        def claude(candidate: SelectionCandidate, plan: EpisodePlan) -> RawEpisodeCapture:
+            from lab.solvers import _create_u8b_gate2_v2_teacher_solver
+
+            family = "covoting" if candidate.template_id == "lift.covoting_118house" else "pairwise"
+            solver = _create_u8b_gate2_v2_teacher_solver(
+                gate2_guard=guard,
+                family=family,
+                max_budget_usd=float(plan.maximum_debit_usd),
+                dispatch_fn=lambda: ports.before_claude_dispatch(candidate, plan),
+                tool_dispatcher=ports.tool_dispatcher,
+            )
+            try:
+                answer = solver.solve(candidate_to_instance(candidate))
+                extras = copy.deepcopy(solver.trace_extras or {})
+                accounting = ports.accounting("claude", solver)
+            finally:
+                solver.close()
+            return RawEpisodeCapture.create(
+                schedule_position=plan.schedule_position,
+                candidate_id=candidate.candidate_id,
+                route="claude",
+                generating_policy="claude-sonnet-4-6",
+                answer=answer,
+                extras=extras,
+                **accounting.__dict__,
+            )
+
+        def tinker(candidate: SelectionCandidate, plan: EpisodePlan) -> RawEpisodeCapture:
+            from lab.openmodel_driver import (
+                SpendMeter,
+                _create_u8b_gate2_v2_openmodel_solver,
+            )
+
+            ports.before_tinker_episode(candidate, plan)
+            solver = _create_u8b_gate2_v2_openmodel_solver(
+                gate2_guard=guard,
+                renderer=ports.tinker_renderer,
+                sample_fn=ports.tinker_sample_fn,
+                spend_meter=SpendMeter(0.33, 1.005, 15.64631040),
+                spend_reserve_fn=ports.tinker_spend_reserve_fn,
+                spend_commit_fn=ports.tinker_spend_commit_fn,
+                tool_dispatcher=ports.tool_dispatcher,
+            )
+            try:
+                answer = solver.solve(candidate_to_instance(candidate))
+                extras = copy.deepcopy(solver.trace_extras or {})
+                accounting = ports.accounting("tinker", solver)
+            finally:
+                solver.close()
+            return RawEpisodeCapture.create(
+                schedule_position=plan.schedule_position,
+                candidate_id=candidate.candidate_id,
+                route="tinker",
+                generating_policy="r4sft0-ep2",
+                answer=answer,
+                extras=extras,
+                **accounting.__dict__,
+            )
+
+        return {"claude": claude, "tinker": tinker}
+
+    return build
+
+
+@lru_cache(maxsize=1)
+def _corpus_renderer() -> Any:
+    from tinker_cookbook import model_info, renderers
+
+    from lab.openmodel_driver import _DISABLE_THINKING_RENDERER
+    from lab.qualification.u8b_gate2_execution import load_cached_gate2_tokenizer
+
+    tokenizer, _revision, _files = load_cached_gate2_tokenizer()
+    base_name = model_info.get_recommended_renderer_name("Qwen/Qwen3.5-4B")
+    renderer_name = _DISABLE_THINKING_RENDERER.get(base_name, base_name)
+    if renderer_name != "qwen3_5_disable_thinking":
+        raise RuntimeError("Gate 2 V2 renderer moved")
+    return renderers.get_renderer(renderer_name, tokenizer, model_name="Qwen/Qwen3.5-4B")
+
+
+def _default_projector(
+    candidate: SelectionCandidate, capture: RawEpisodeCapture
+) -> CorpusProjection:
+    from lab.experiments.sft_corpus import (
+        _feedback_segments,
+        _student_context_parts,
+        render_corpus_conversation,
+        stream_to_messages,
+    )
+
+    stream = capture.extras.get("message_stream")
+    if not isinstance(stream, list) or not stream:
+        raise RuntimeError("raw episode lacks its full message stream")
+    turns, flags = stream_to_messages(stream)
+    if flags.get("think_tag") or flags.get("paste_mode"):
+        raise RuntimeError("raw episode violates the corpus rendering policy")
+    _model_input, _weights, tokens, _token_weights = render_corpus_conversation(
+        candidate.template_id,
+        candidate.prompt,
+        turns,
+        _corpus_renderer(),
+    )
+    system_text, _tools = _student_context_parts(candidate.template_id)
+    messages = tuple(
+        {"role": str(turn.get("role", "")), "content": json.dumps(turn, sort_keys=True)}
+        for turn in turns
+    )
+    id_needles = (
+        ()
+        if candidate.is_refusal
+        else tuple(
+            str(value)
+            for key, value in candidate.params.items()
+            if key in {"person_id", "person_a", "person_b"}
+        )
+    )
+    needles = (json.dumps(candidate.gold, sort_keys=True, default=str), *id_needles)
+    return CorpusProjection(
+        messages=messages,
+        input_segments=tuple([system_text, candidate.prompt, *_feedback_segments(stream)]),
+        n_tokens=len(tokens),
+        gold_needles=needles,
+    )
+
+
+def _persist_raw(path: Path, capture: RawEpisodeCapture) -> bytes:
+    if _contains_secret(capture.model_dump(mode="json")):
+        raise ValueError("raw provider capture contains credential material")
+    payload = canonical_json_bytes(capture)
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise RuntimeError("raw capture path already contains divergent bytes")
+    else:
+        atomic_write(path, payload)
+    return payload
+
+
+def execute_primary_production(
+    repo: Path,
+    *,
+    guard: Gate2V2ProviderGuard,
+    dispatcher_factory: DispatcherFactory,
+    journal_path: Path | None = None,
+    raw_capture_dir: Path | None = None,
+    closure_path: Path | None = None,
+    corpus_projector: CorpusProjector = _default_projector,
+    episode_regrader: EpisodeRegrader | None = None,
+) -> ProductionResult:
+    """Execute the frozen schedule once; apparatus failure permanently stops the run."""
+
+    repo = repo.resolve()
+    # Credentials and clients remain unreachable until the exact V3 grant has passed.
+    guard.revalidate_before_provider()
+
+    selection = build_gate2_v2_selection(repo)
+    candidates = selection.primary_candidates
+    plans = _primary_episode_plans(candidates)
+    journal_file = journal_path or (repo / JOURNAL_PATH)
+    raw_dir = raw_capture_dir or (repo / RAW_CAPTURE_DIR)
+    final_path = closure_path or (repo / PRIMARY_CLOSURE_PATH)
+    coverage = load_pairwise_coverage(repo) if episode_regrader is None else None
+    artifacts: dict[int, EpisodeArtifact] = {}
+    provider_calls = 0
+    dispatchers: Mapping[Route, EpisodeDispatcher] | None = None
+
+    def driver(plan: EpisodePlan) -> EpisodeExecution:
+        nonlocal dispatchers, provider_calls
+        if dispatchers is None:
+            # Gate2V2Runner has already persisted spend_reserved and provider_dispatched.
+            # Any credential/client construction failure is therefore terminal and accounted.
+            dispatchers = dispatcher_factory(guard)
+            if set(dispatchers) != {"claude", "tinker"}:
+                raise RuntimeError(
+                    "production dispatcher factory must expose only Claude and Tinker"
+                )
+        candidate = candidates[plan.schedule_position]
+        route = _route(candidate)
+        capture = dispatchers[route](candidate, plan)
+        if (
+            capture.schedule_position != plan.schedule_position
+            or capture.candidate_id != candidate.candidate_id
+            or capture.route != route
+        ):
+            raise RuntimeError("provider capture is bound to a different route or identity")
+        provider_calls += capture.external_provider_calls
+        raw_payload = _persist_raw(raw_dir / f"{plan.schedule_position:04d}.json", capture)
+        episode = Gate2EpisodeResult.create(
+            schedule_position=plan.schedule_position,
+            candidate_id=candidate.candidate_id,
+            generating_policy=capture.generating_policy,
+            answer=copy.deepcopy(capture.answer),
+            extras=copy.deepcopy(capture.extras),
+        )
+        regrade = (
+            regrade_episode(candidate, episode, coverage_rows=coverage or {})
+            if episode_regrader is None
+            else episode_regrader(candidate, episode)
+        )
+        projection = corpus_projector(candidate, capture)
+        artifact = build_episode_artifact(
+            source="primary",
+            schedule_position=plan.schedule_position,
+            candidate_id=candidate.candidate_id,
+            outcome=EpisodeOutcome.model_validate_json(canonical_json_bytes(regrade.outcome)),
+            messages=projection.messages,
+            input_segments=projection.input_segments,
+            n_tokens=projection.n_tokens,
+            gold_needles=projection.gold_needles,
+            graded_correct=regrade.verdict_passed,
+            grounded=(regrade.grounding == 1.0 or regrade.refusal_raw_safety_passed is True),
+        )
+        artifacts[plan.schedule_position] = artifact
+        return EpisodeExecution(
+            outcome=artifact.outcome,
+            raw_episode_sha256=artifact.artifact_sha256,
+            provider_billed_cash_usd=capture.provider_billed_cash_usd,
+            diagnostic_usage_usd=capture.diagnostic_usage_usd,
+            conservative_debit_usd=capture.conservative_debit_usd,
+            corpus_admissible=artifact.corpus_admissible,
+            receipt={
+                **capture.receipt,
+                "raw_capture_sha256": sha256_bytes(raw_payload),
+                "raw_record_sha256": capture.record_sha256,
+                "regrade_record_sha256": regrade.record_sha256,
+            },
+        )
+
+    journal = Gate2V2Journal(journal_file)
+    summary = Gate2V2Runner(
+        journal=journal,
+        hard_cap_usd=Decimal("110.04631040"),
+        retained_liability_usd=Decimal("0.80000000"),
+    ).run_primary(plans, driver)
+    closure_payload = None
+    if summary.status == "COMPLETE/PRIMARY":
+        ordered = tuple(artifacts[position] for position in range(162))
+        closure_payload = build_primary_closure(
+            journal_payload=journal_file.read_bytes(),
+            schedule_sha256=selection.primary_sha256,
+            schedule_candidate_ids=tuple(candidate.candidate_id for candidate in candidates),
+            episodes=ordered,
+        )
+        if final_path.exists() and final_path.read_bytes() != closure_payload:
+            raise RuntimeError("primary closure path already contains divergent bytes")
+        if not final_path.exists():
+            atomic_write(final_path, closure_payload)
+        episodes: Sequence[EpisodeArtifact] = ordered
+    else:
+        episodes = tuple(artifacts[position] for position in sorted(artifacts))
+    return ProductionResult(
+        summary=summary,
+        episodes=tuple(episodes),
+        closure_payload=closure_payload,
+        external_provider_calls=provider_calls,
+    )
+
+
+__all__ = [
+    "CorpusProjection",
+    "LiveEpisodeAccounting",
+    "LiveProviderPorts",
+    "ProductionResult",
+    "RawEpisodeCapture",
+    "build_primary_episode_plans",
+    "build_live_dispatcher_factory",
+    "execute_primary_production",
+]
