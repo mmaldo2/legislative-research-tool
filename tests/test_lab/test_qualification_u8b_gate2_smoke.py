@@ -71,7 +71,7 @@ def test_operational_smoke_prompts_include_the_exact_tool_arguments() -> None:
             sort_keys=True,
             separators=(",", ":"),
         )
-        assert position.identity.startswith("u8b-gate2-smoke-v2-")
+        assert position.identity.startswith("u8b-gate2-smoke-v3-")
         assert literal_arguments in position.prompt
 
 
@@ -278,11 +278,11 @@ def test_smoke_cli_reports_only_operational_completion(monkeypatch, capsys) -> N
         external_provider_calls=0,
     )
     monkeypatch.setattr(
-        "lab.qualification.u8b_gate2_v2_production.execute_operational_smoke_v2",
+        "lab.qualification.u8b_gate2_v2_production.execute_operational_smoke_v3",
         lambda _repo: complete,
     )
 
-    assert main(["smoke-v2", "--repo", str(REPO)]) == 0
+    assert main(["smoke-v3", "--repo", str(REPO)]) == 0
     output = json.loads(capsys.readouterr().out)
     assert output == {
         "admitted_rows": 0,

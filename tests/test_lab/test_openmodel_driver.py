@@ -968,6 +968,18 @@ class _FakeRetryConfig:
         self.enable_retry_logic = enable_retry_logic
 
 
+def test_pinned_tinker_sdk_surface_matches_one_shot_sampler_contract(monkeypatch):
+    """Exercise every SDK symbol the paid sampler needs without opening a session."""
+    tinker = pytest.importorskip("tinker", reason="requirements-tinker.txt not installed")
+    monkeypatch.setattr(
+        tinker.ServiceClient,
+        "__init__",
+        lambda *_args, **_kwargs: pytest.fail("SDK preflight constructed a provider client"),
+    )
+
+    omd.validate_tinker_runtime_contract()
+
+
 class _FakeModelInput:
     @classmethod
     def from_ints(cls, *, tokens):
@@ -1067,12 +1079,16 @@ def _fake_tinker_sampler(
         return service
 
     fake_tinker.ServiceClient = service_client
-    fake_tinker.RetryConfig = _FakeRetryConfig
     fake_tinker.types = SimpleNamespace(
         ModelInput=_FakeModelInput,
         SamplingParams=_FakeSamplingParams,
     )
+    fake_tinker_lib = ModuleType("tinker.lib")
+    fake_retry_handler = ModuleType("tinker.lib.retry_handler")
+    fake_retry_handler.RetryConfig = _FakeRetryConfig
     monkeypatch.setitem(sys.modules, "tinker", fake_tinker)
+    monkeypatch.setitem(sys.modules, "tinker.lib", fake_tinker_lib)
+    monkeypatch.setitem(sys.modules, "tinker.lib.retry_handler", fake_retry_handler)
 
     class _Inner:
         @staticmethod

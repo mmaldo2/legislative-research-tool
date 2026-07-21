@@ -1616,6 +1616,59 @@ def _create_u8b_gate2_openmodel_solver(
 # --- production backend (ALL tinker/cookbook imports live below, function-local) -----------------
 
 
+def validate_tinker_runtime_contract() -> None:
+    """Validate the pinned SDK surface without constructing a provider client."""
+    import inspect  # noqa: PLC0415
+    from importlib.metadata import version  # noqa: PLC0415
+
+    try:
+        import tinker  # noqa: PLC0415
+        from tinker import types as ttypes  # noqa: PLC0415
+        from tinker.lib.internal_client_holder import InternalClientHolder  # noqa: PLC0415
+        from tinker.lib.public_interfaces.sampling_client import SamplingClient  # noqa: PLC0415
+        from tinker.lib.retry_handler import RetryConfig  # noqa: PLC0415
+        from tinker_cookbook import model_info, renderers  # noqa: PLC0415
+
+        if version("tinker") != "0.22.7" or version("tinker-cookbook") != "0.4.3":
+            raise RuntimeError("installed Tinker runtime differs from the pinned versions")
+        required_callables = (
+            tinker.ServiceClient,
+            tinker.ServiceClient.create_sampling_client,
+            InternalClientHolder.execute_with_retries,
+            SamplingClient._send_asample_request,
+            SamplingClient.sample_async,
+            model_info.get_recommended_renderer_name,
+            renderers.get_renderer,
+        )
+        if not all(callable(value) for value in required_callables):
+            raise RuntimeError("pinned Tinker runtime is missing a required callable")
+        if "retry_config" not in inspect.signature(
+            tinker.ServiceClient.create_sampling_client
+        ).parameters:
+            raise RuntimeError("sampling-client construction no longer accepts retry_config")
+        if not {"prompt", "num_samples", "sampling_params"}.issubset(
+            inspect.signature(SamplingClient.sample_async).parameters
+        ):
+            raise RuntimeError("Tinker sample_async signature changed")
+        if RetryConfig(enable_retry_logic=False).enable_retry_logic is not False:
+            raise RuntimeError("Tinker retry logic cannot be disabled")
+        if ttypes.ModelInput.from_ints(tokens=[1]).to_ints() != [1]:
+            raise RuntimeError("Tinker ModelInput token round-trip changed")
+        params = ttypes.SamplingParams(
+            max_tokens=1,
+            temperature=0.0,
+            top_p=1.0,
+            stop=[2],
+            seed=None,
+        )
+        if params.max_tokens != 1:
+            raise RuntimeError("Tinker SamplingParams construction changed")
+    except RuntimeError:
+        raise
+    except Exception as exc:
+        raise RuntimeError("installed Tinker runtime is incompatible with the sampler") from exc
+
+
 def build_offline_tinker_renderer(
     model: str,
     *,
@@ -1743,6 +1796,7 @@ def _build_admitted_tinker_sampler(
     authorize_provider_side_effect()
     import tinker  # noqa: PLC0415
     from tinker import types as ttypes  # noqa: PLC0415
+    from tinker.lib.retry_handler import RetryConfig  # noqa: PLC0415
 
     authorize_provider_side_effect()
     service = tinker.ServiceClient()
@@ -1768,7 +1822,7 @@ def _build_admitted_tinker_sampler(
     if holder.execute_with_retries is not execute_once:
         raise RuntimeError("Tinker holder retained hidden retry logic")
 
-    retry_config = tinker.RetryConfig(enable_retry_logic=False)
+    retry_config = RetryConfig(enable_retry_logic=False)
     sampling = (
         service.create_sampling_client(model_path=adapter_path, retry_config=retry_config)
         if adapter_path

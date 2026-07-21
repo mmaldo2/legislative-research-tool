@@ -65,8 +65,8 @@ Route = Literal["claude", "tinker"]
 RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_v2_primary/raw")
 JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/journal.jsonl")
 PRIMARY_CLOSURE_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/closure.json")
-SMOKE_RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v2/raw")
-SMOKE_JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v2/journal.jsonl")
+SMOKE_RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v3/raw")
+SMOKE_JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v3/journal.jsonl")
 
 
 class RawEpisodeCapture(AuthorityModel):
@@ -506,7 +506,7 @@ def build_live_dispatcher_factory(
 def _operational_smoke_positions() -> tuple[_SmokePosition, ...]:
     return (
         _SmokePosition(
-            identity="u8b-gate2-smoke-v2-claude",
+            identity="u8b-gate2-smoke-v3-claude",
             route="claude",
             template_id="lift.covoting_118house",
             maximum_debit_usd="0.69000000",
@@ -526,7 +526,7 @@ def _operational_smoke_positions() -> tuple[_SmokePosition, ...]:
             ),
         ),
         _SmokePosition(
-            identity="u8b-gate2-smoke-v2-tinker",
+            identity="u8b-gate2-smoke-v3-tinker",
             route="tinker",
             template_id="lift.party_at_vote",
             maximum_debit_usd="0.04601856",
@@ -688,6 +688,9 @@ def execute_operational_smoke(
 
 
 def _default_operational_smoke_preflight(repo: Path) -> None:
+    from lab.openmodel_driver import validate_tinker_runtime_contract
+
+    validate_tinker_runtime_contract()
     status = subprocess.run(
         ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no"],
         capture_output=True,
@@ -726,7 +729,7 @@ def build_operational_smoke_guard(
     )
 
 
-def execute_operational_smoke_v2(repo: Path) -> SmokeResult:
+def execute_operational_smoke_v3(repo: Path) -> SmokeResult:
     repo = repo.resolve()
     guard = build_operational_smoke_guard(repo)
     return execute_operational_smoke(
@@ -1068,11 +1071,11 @@ def execute_primary_v4(repo: Path) -> ProductionResult:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Execute guarded U8B Gate 2 operations")
-    parser.add_argument("command", choices=("execute-v4", "smoke-v2"))
+    parser.add_argument("command", choices=("execute-v4", "smoke-v3"))
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
-    if args.command == "smoke-v2":
-        smoke = execute_operational_smoke_v2(args.repo)
+    if args.command == "smoke-v3":
+        smoke = execute_operational_smoke_v3(args.repo)
         print(
             json.dumps(
                 {
@@ -1117,7 +1120,7 @@ __all__ = [
     "execute_primary_v4",
     "execute_primary_production",
     "execute_operational_smoke",
-    "execute_operational_smoke_v2",
+    "execute_operational_smoke_v3",
     "main",
 ]
 
