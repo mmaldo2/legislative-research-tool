@@ -57,6 +57,9 @@ def test_v4_failure_closure_binds_exact_terminal_incident_without_salvage() -> N
     assert closure.resume_authorized is False
     assert closure.certification_possible is False
     assert closure.status == "FAILED/TERMINAL/NO_RESUME/NO_CERTIFICATION"
+    assert closure.proposal_path == PRIMARY_PROPOSAL_V4_PATH.as_posix()
+    assert closure.grant_path == PRIMARY_GRANT_V4_PATH.as_posix()
+    assert closure.journal_path == "lab/qualification/runs/u8b_gate2_v2_primary/journal.jsonl"
     assert all(path.read_bytes() == payload for path, payload in before.items())
     assert closure.journal_sha256 == sha256_bytes(before[JOURNAL])
     assert V4PrimaryFailureClosure.model_validate_json(canonical_json_bytes(closure)) == closure

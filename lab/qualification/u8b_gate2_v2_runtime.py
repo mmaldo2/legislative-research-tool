@@ -407,11 +407,13 @@ class Gate2V2Runner:
                 },
             )
 
+            receipt_persisted = False
             try:
                 execution = driver(plan)
                 if not isinstance(execution, EpisodeExecution):
                     raise TypeError("episode driver returned an invalid execution record")
                 self._record_receipt(plan, call_id, execution)
+                receipt_persisted = True
                 self.journal.append(
                     "episode_result",
                     {
@@ -439,7 +441,18 @@ class Gate2V2Runner:
                     )
                 return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
             except Exception as exc:  # every post-dispatch failure is terminal and accounted
-                self._record_unknown(plan, call_id, _safe_exception(exc))
+                reason = _safe_exception(exc)
+                if receipt_persisted:
+                    self.journal.append(
+                        "incident",
+                        {
+                            "call_id": call_id,
+                            "schedule_position": plan.schedule_position,
+                            "reason": reason,
+                        },
+                    )
+                else:
+                    self._record_unknown(plan, call_id, reason)
                 return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
 
             outcomes[execution.outcome.code] += 1

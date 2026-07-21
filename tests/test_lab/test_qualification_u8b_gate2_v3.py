@@ -362,7 +362,6 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
         journal_path=tmp_path / "journal.jsonl",
         raw_capture_dir=tmp_path / "raw",
         closure_path=tmp_path / "closure.json",
-        corpus_projector=_project,
     )
 
     assert order == ["preflight", "dispatcher_factory"]

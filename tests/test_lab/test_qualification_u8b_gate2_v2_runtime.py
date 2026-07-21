@@ -257,3 +257,30 @@ def test_incident_append_failure_does_not_double_count_persisted_receipt(tmp_pat
     replay = replay_runtime(journal.path, hard_cap_usd=Decimal("0.69"))
     assert replay.conservative_experiment_debit_usd == Decimal("0.69")
     assert replay.unknown_usage_episodes == 0
+
+
+def test_episode_result_append_failure_does_not_double_count_persisted_receipt(
+    tmp_path,
+) -> None:
+    journal = Gate2V2Journal(tmp_path / "journal.jsonl")
+    append = journal.append
+
+    def fail_episode_result(event_type, payload):
+        if event_type == "episode_result":
+            raise OSError("fault injected after receipt append")
+        return append(event_type, payload)
+
+    journal.append = fail_episode_result
+
+    summary = Gate2V2Runner(journal=journal, hard_cap_usd=Decimal("0.69")).run_primary(
+        (_plan(0),), lambda _plan: _execution(OutcomeKind.SUCCESS)
+    )
+
+    assert summary.status == "TERMINAL/APPARATUS_FAILURE"
+
+    events = [record.event_type for record in Gate2V2Journal(journal.path).records]
+    assert events.count("provider_receipt") == 1
+    assert "provider_unknown" not in events
+    replay = replay_runtime(journal.path, hard_cap_usd=Decimal("0.69"))
+    assert replay.conservative_experiment_debit_usd == Decimal("0.10")
+    assert replay.unknown_usage_episodes == 0

@@ -29,6 +29,9 @@ FAILURE_CLOSURE_PATH = Path(
     "lab/qualification/runs/u8b_gate2_v2_primary/failure_closure.json"
 )
 JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/journal.jsonl")
+PROPOSAL_PATH_TEXT = PRIMARY_PROPOSAL_V4_PATH.as_posix()
+GRANT_PATH_TEXT = PRIMARY_GRANT_V4_PATH.as_posix()
+JOURNAL_PATH_TEXT = JOURNAL_PATH.as_posix()
 AUTHORITY_COMMIT_SHA = "58ce710c98847765cd22fd9a9b1c172fbf3147fc"
 PROPOSAL_RECORD_SHA256 = "e1450fac9cc3ed9d811e632eb6dd7213c7991dcefd4c2281b5d97053e2541700"
 GRANT_RECORD_SHA256 = "d165bb14ac96943dddde39fe8fab4522836aa258fdcc7d814ddc6987aab114d6"
@@ -53,13 +56,13 @@ class V4PrimaryFailureClosure(AuthorityModel):
         "u8b-gate2-v2-primary-failure/v4"
     )
     authority_commit_sha: Literal[AUTHORITY_COMMIT_SHA] = AUTHORITY_COMMIT_SHA
-    proposal_path: Literal[str(PRIMARY_PROPOSAL_V4_PATH)] = str(PRIMARY_PROPOSAL_V4_PATH)
+    proposal_path: Literal[PROPOSAL_PATH_TEXT] = PROPOSAL_PATH_TEXT
     proposal_record_sha256: Literal[PROPOSAL_RECORD_SHA256] = PROPOSAL_RECORD_SHA256
     proposal_file_sha256: Literal[PROPOSAL_FILE_SHA256] = PROPOSAL_FILE_SHA256
-    grant_path: Literal[str(PRIMARY_GRANT_V4_PATH)] = str(PRIMARY_GRANT_V4_PATH)
+    grant_path: Literal[GRANT_PATH_TEXT] = GRANT_PATH_TEXT
     grant_record_sha256: Literal[GRANT_RECORD_SHA256] = GRANT_RECORD_SHA256
     grant_file_sha256: Literal[GRANT_FILE_SHA256] = GRANT_FILE_SHA256
-    journal_path: Literal[str(JOURNAL_PATH)] = str(JOURNAL_PATH)
+    journal_path: Literal[JOURNAL_PATH_TEXT] = JOURNAL_PATH_TEXT
     journal_sha256: Literal[JOURNAL_SHA256] = JOURNAL_SHA256
     journal_records: Literal[5] = 5
     journal_events: tuple[str, ...]
