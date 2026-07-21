@@ -113,11 +113,20 @@ def test_two_provider_smoke_reuses_live_boundaries_without_scientific_outputs(
             observation = asyncio.run(
                 self.callbacks["tool_dispatcher"](tool_name, arguments)
             )
+            trajectory = [
+                {"tool": tool_name, "arguments": arguments, "result": observation}
+            ]
+            if self.route == "tinker":
+                trajectory.append(
+                    {
+                        "tool": "submit_answer",
+                        "arguments": {"refused": "True"},
+                        "result": '{"status":"recorded"}',
+                    }
+                )
             self.trace_extras = {
                 "result_subtype": "success",
-                "trajectory": [
-                    {"tool": tool_name, "arguments": arguments, "result": observation}
-                ],
+                "trajectory": trajectory,
                 "raw": marker,
                 "cost": 0.01,
                 "input_tokens": 10,

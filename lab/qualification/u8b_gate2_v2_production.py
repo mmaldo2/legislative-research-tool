@@ -584,7 +584,8 @@ def _validate_smoke_observation(
     calls = [
         item
         for item in trajectory
-        if isinstance(item, dict) and item.get("tool") is not None
+        if isinstance(item, dict)
+        and item.get("tool") not in (None, "submit_answer")
     ]
     if len(calls) != 1:
         raise RuntimeError("smoke episode did not make exactly one tool call")
