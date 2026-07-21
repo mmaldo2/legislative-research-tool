@@ -533,8 +533,20 @@ class Gate2V2ProviderGuard:
             ExecutionGrantV4,
             PrimaryExecutionProposalV4,
         )
+        from lab.qualification.u8b_gate2_v5_execution import (
+            PRIMARY_PROPOSAL_V5_PATH,
+            ExecutionGrantV5,
+            PrimaryExecutionProposalV5,
+        )
 
-        if proposal_path == PRIMARY_PROPOSAL_V4_PATH:
+        if proposal_path == PRIMARY_PROPOSAL_V5_PATH:
+            proposal = validate_canonical_bytes(
+                (repo / proposal_path).read_bytes(), PrimaryExecutionProposalV5
+            )
+            grant = validate_canonical_bytes((repo / grant_path).read_bytes(), ExecutionGrantV5)
+            proposal_type = PrimaryExecutionProposalV5
+            grant_type = ExecutionGrantV5
+        elif proposal_path == PRIMARY_PROPOSAL_V4_PATH:
             proposal = validate_canonical_bytes(
                 (repo / proposal_path).read_bytes(), PrimaryExecutionProposalV4
             )
@@ -639,8 +651,23 @@ class Gate2V2ProviderGuard:
             PrimaryExecutionProposalV4,
             verify_grant_v4,
         )
+        from lab.qualification.u8b_gate2_v5_execution import (
+            ExecutionGrantV5,
+            PrimaryExecutionProposalV5,
+            verify_grant_v5,
+        )
 
-        if isinstance(self.proposal, PrimaryExecutionProposalV4):
+        if isinstance(self.proposal, PrimaryExecutionProposalV5):
+            if not isinstance(self.grant, ExecutionGrantV5):
+                raise RuntimeError("Gate 2 V5 provider access requires a V5 execution grant")
+            verify_grant_v5(self.proposal, self.grant)
+            recertified_now = not self._price_recertified
+            if recertified_now:
+                if self._price_recertifier is None:
+                    raise RuntimeError("Gate 2 V5 requires live Tinker price recertification")
+                if self._price_recertifier() != self.proposal.price_certification:
+                    raise RuntimeError("live Tinker pricing differs from Proposal V5")
+        elif isinstance(self.proposal, PrimaryExecutionProposalV4):
             if not isinstance(self.grant, ExecutionGrantV4):
                 raise RuntimeError("Gate 2 V4 provider access requires a V4 execution grant")
             verify_grant_v4(self.proposal, self.grant)

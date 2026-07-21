@@ -928,6 +928,8 @@ def execute_primary_production(
     closure_path: Path | None = None,
     corpus_projector: CorpusProjector = _default_projector,
     episode_regrader: EpisodeRegrader | None = None,
+    hard_cap_usd: Decimal = Decimal("110.04631040"),
+    retained_liability_usd: Decimal = Decimal("0.80000000"),
 ) -> ProductionResult:
     """Execute the frozen schedule once; apparatus failure permanently stops the run."""
 
@@ -1029,8 +1031,8 @@ def execute_primary_production(
     journal = Gate2V2Journal(journal_file)
     summary = Gate2V2Runner(
         journal=journal,
-        hard_cap_usd=Decimal("110.04631040"),
-        retained_liability_usd=Decimal("0.80000000"),
+        hard_cap_usd=hard_cap_usd,
+        retained_liability_usd=retained_liability_usd,
     ).run_primary(plans, driver)
     closure_payload = None
     if summary.status == "COMPLETE/PRIMARY":
@@ -1070,9 +1072,42 @@ def execute_primary_v4(repo: Path) -> ProductionResult:
     )
 
 
+def execute_primary_v5(repo: Path) -> ProductionResult:
+    """Run the unchanged primary schedule under the fresh V5 successor authority."""
+
+    from lab.qualification.u8b_gate2_v5_execution import (
+        PRIMARY_CLOSURE_V5_PATH,
+        PRIMARY_GRANT_V5_PATH,
+        PRIMARY_JOURNAL_V5_PATH,
+        PRIMARY_PROPOSAL_V5_PATH,
+        PRIMARY_RAW_V5_DIR,
+        RETAINED_SCIENTIFIC_LIABILITY_USD,
+        SUCCESSOR_EXPERIMENT_DEBIT_CAP_USD,
+    )
+
+    repo = repo.resolve()
+    guard = Gate2V2ProviderGuard.from_repo(
+        repo,
+        proposal_path=PRIMARY_PROPOSAL_V5_PATH,
+        grant_path=PRIMARY_GRANT_V5_PATH,
+    )
+    return execute_primary_production(
+        repo,
+        guard=guard,
+        dispatcher_factory=build_live_dispatcher_factory(
+            lambda authenticated_guard: build_v4_live_ports(repo, authenticated_guard)
+        ),
+        journal_path=repo / PRIMARY_JOURNAL_V5_PATH,
+        raw_capture_dir=repo / PRIMARY_RAW_V5_DIR,
+        closure_path=repo / PRIMARY_CLOSURE_V5_PATH,
+        hard_cap_usd=Decimal(SUCCESSOR_EXPERIMENT_DEBIT_CAP_USD),
+        retained_liability_usd=Decimal(RETAINED_SCIENTIFIC_LIABILITY_USD),
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Execute guarded U8B Gate 2 operations")
-    parser.add_argument("command", choices=("execute-v4", "smoke-v3"))
+    parser.add_argument("command", choices=("execute-v4", "execute-v5", "smoke-v3"))
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
     if args.command == "smoke-v3":
@@ -1091,7 +1126,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0 if smoke.summary.status == "COMPLETE/SMOKE" else 1
 
-    result = execute_primary_v4(args.repo)
+    result = (
+        execute_primary_v5(args.repo)
+        if args.command == "execute-v5"
+        else execute_primary_v4(args.repo)
+    )
     print(
         json.dumps(
             {
@@ -1119,6 +1158,7 @@ __all__ = [
     "build_primary_episode_plans",
     "build_live_dispatcher_factory",
     "execute_primary_v4",
+    "execute_primary_v5",
     "execute_primary_production",
     "execute_operational_smoke",
     "execute_operational_smoke_v3",
