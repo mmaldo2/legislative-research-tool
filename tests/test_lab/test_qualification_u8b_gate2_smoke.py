@@ -10,6 +10,7 @@ from lab.qualification.u8b_gate2_v2_production import (
     RawEpisodeCapture,
     SmokeResult,
     _build_frozen_tool_dispatcher,
+    _operational_smoke_positions,
     _V4LiveAccounting,
     build_live_dispatcher_factory,
     build_operational_smoke_guard,
@@ -59,6 +60,19 @@ def test_operational_smoke_guard_does_not_reuse_the_closed_v4_grant() -> None:
     assert production_pin.sha256 != current_production_sha
     assert guard.grant is None
     assert preflight_checks == ["checked"]
+
+
+def test_operational_smoke_prompts_include_the_exact_tool_arguments() -> None:
+    positions = _operational_smoke_positions()
+
+    for position in positions:
+        literal_arguments = json.dumps(
+            position.tool_arguments,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        assert position.identity.startswith("u8b-gate2-smoke-v2-")
+        assert literal_arguments in position.prompt
 
 
 def test_two_provider_smoke_reuses_live_boundaries_without_scientific_outputs(
@@ -264,11 +278,11 @@ def test_smoke_cli_reports_only_operational_completion(monkeypatch, capsys) -> N
         external_provider_calls=0,
     )
     monkeypatch.setattr(
-        "lab.qualification.u8b_gate2_v2_production.execute_operational_smoke_v1",
+        "lab.qualification.u8b_gate2_v2_production.execute_operational_smoke_v2",
         lambda _repo: complete,
     )
 
-    assert main(["smoke-v1", "--repo", str(REPO)]) == 0
+    assert main(["smoke-v2", "--repo", str(REPO)]) == 0
     output = json.loads(capsys.readouterr().out)
     assert output == {
         "admitted_rows": 0,

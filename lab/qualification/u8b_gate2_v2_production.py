@@ -65,8 +65,8 @@ Route = Literal["claude", "tinker"]
 RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_v2_primary/raw")
 JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/journal.jsonl")
 PRIMARY_CLOSURE_PATH = Path("lab/qualification/runs/u8b_gate2_v2_primary/closure.json")
-SMOKE_RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v1/raw")
-SMOKE_JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v1/journal.jsonl")
+SMOKE_RAW_CAPTURE_DIR = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v2/raw")
+SMOKE_JOURNAL_PATH = Path("lab/qualification/runs/u8b_gate2_operational_smoke_v2/journal.jsonl")
 
 
 class RawEpisodeCapture(AuthorityModel):
@@ -506,7 +506,7 @@ def build_live_dispatcher_factory(
 def _operational_smoke_positions() -> tuple[_SmokePosition, ...]:
     return (
         _SmokePosition(
-            identity="u8b-gate2-smoke-v1-claude",
+            identity="u8b-gate2-smoke-v2-claude",
             route="claude",
             template_id="lift.covoting_118house",
             maximum_debit_usd="0.69000000",
@@ -518,13 +518,15 @@ def _operational_smoke_positions() -> tuple[_SmokePosition, ...]:
             },
             prompt=(
                 "Operational transport diagnostic; not a research or evaluation task. "
-                "Call find_people exactly once with the supplied arguments, observe the "
-                "result, then finish with the literal marker U8B_SMOKE_CLAUDE_COMPLETE. "
+                "Call find_people exactly once with arguments "
+                '{"chamber":"house","congress":"118","name":"Operational Smoke Nonmember"}, '
+                "observe the result, then finish with the literal marker "
+                "U8B_SMOKE_CLAUDE_COMPLETE. "
                 "Do not infer or report any legislative fact."
             ),
         ),
         _SmokePosition(
-            identity="u8b-gate2-smoke-v1-tinker",
+            identity="u8b-gate2-smoke-v2-tinker",
             route="tinker",
             template_id="lift.party_at_vote",
             maximum_debit_usd="0.04601856",
@@ -534,7 +536,8 @@ def _operational_smoke_positions() -> tuple[_SmokePosition, ...]:
             },
             prompt=(
                 "Operational transport diagnostic; not a research or evaluation task. "
-                "Call get_vote_event exactly once with the supplied argument, observe the "
+                "Call get_vote_event exactly once with arguments "
+                '{"vote_event_id":"u8b-operational-smoke-no-such-event"}, observe the '
                 "result, then finish with the literal marker U8B_SMOKE_TINKER_COMPLETE. "
                 "Do not infer or report any legislative fact."
             ),
@@ -723,7 +726,7 @@ def build_operational_smoke_guard(
     )
 
 
-def execute_operational_smoke_v1(repo: Path) -> SmokeResult:
+def execute_operational_smoke_v2(repo: Path) -> SmokeResult:
     repo = repo.resolve()
     guard = build_operational_smoke_guard(repo)
     return execute_operational_smoke(
@@ -1065,11 +1068,11 @@ def execute_primary_v4(repo: Path) -> ProductionResult:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Execute guarded U8B Gate 2 operations")
-    parser.add_argument("command", choices=("execute-v4", "smoke-v1"))
+    parser.add_argument("command", choices=("execute-v4", "smoke-v2"))
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
-    if args.command == "smoke-v1":
-        smoke = execute_operational_smoke_v1(args.repo)
+    if args.command == "smoke-v2":
+        smoke = execute_operational_smoke_v2(args.repo)
         print(
             json.dumps(
                 {
@@ -1114,7 +1117,7 @@ __all__ = [
     "execute_primary_v4",
     "execute_primary_production",
     "execute_operational_smoke",
-    "execute_operational_smoke_v1",
+    "execute_operational_smoke_v2",
     "main",
 ]
 
