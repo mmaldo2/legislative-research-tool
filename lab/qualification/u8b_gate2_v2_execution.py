@@ -516,20 +516,32 @@ class Gate2V2ProviderGuard:
     ) -> Gate2V2ProviderGuard:
         repo = repo.resolve()
         if proposal_path is None or grant_path is None:
-            from lab.qualification.u8b_gate2_v3_execution import (
-                PRIMARY_GRANT_V3_PATH,
-                PRIMARY_PROPOSAL_V3_PATH,
+            from lab.qualification.u8b_gate2_v4_execution import (
+                PRIMARY_GRANT_V4_PATH,
+                PRIMARY_PROPOSAL_V4_PATH,
             )
 
-            proposal_path = proposal_path or PRIMARY_PROPOSAL_V3_PATH
-            grant_path = grant_path or PRIMARY_GRANT_V3_PATH
+            proposal_path = proposal_path or PRIMARY_PROPOSAL_V4_PATH
+            grant_path = grant_path or PRIMARY_GRANT_V4_PATH
         from lab.qualification.u8b_gate2_v3_execution import (
             PRIMARY_PROPOSAL_V3_PATH,
             ExecutionGrantV3,
             PrimaryExecutionProposalV3,
         )
+        from lab.qualification.u8b_gate2_v4_execution import (
+            PRIMARY_PROPOSAL_V4_PATH,
+            ExecutionGrantV4,
+            PrimaryExecutionProposalV4,
+        )
 
-        if proposal_path == PRIMARY_PROPOSAL_V3_PATH:
+        if proposal_path == PRIMARY_PROPOSAL_V4_PATH:
+            proposal = validate_canonical_bytes(
+                (repo / proposal_path).read_bytes(), PrimaryExecutionProposalV4
+            )
+            grant = validate_canonical_bytes((repo / grant_path).read_bytes(), ExecutionGrantV4)
+            proposal_type = PrimaryExecutionProposalV4
+            grant_type = ExecutionGrantV4
+        elif proposal_path == PRIMARY_PROPOSAL_V3_PATH:
             proposal = validate_canonical_bytes(
                 (repo / proposal_path).read_bytes(), PrimaryExecutionProposalV3
             )
@@ -573,7 +585,7 @@ class Gate2V2ProviderGuard:
             _assert_worktree_runtime(repo, proposal.implementation)
             if _current_distributions() != proposal.runtime_distributions:
                 raise RuntimeError("provider runtime distributions moved")
-            if isinstance(proposal, PrimaryExecutionProposalV3):
+            if isinstance(proposal, (PrimaryExecutionProposalV3, PrimaryExecutionProposalV4)):
                 from lab.qualification.u8b_gate2_v3_protocol import build_gate2_v3_protocol
 
                 protocol = build_gate2_v3_protocol(repo)
@@ -600,7 +612,7 @@ class Gate2V2ProviderGuard:
             _assert_no_untracked_runtime_code(repo)
 
         price_recertifier = None
-        if isinstance(proposal, PrimaryExecutionProposalV3):
+        if isinstance(proposal, (PrimaryExecutionProposalV3, PrimaryExecutionProposalV4)):
             from lab.qualification.u8b_gate2_v3_protocol import (
                 fetch_current_tinker_price_certification,
             )
@@ -622,9 +634,26 @@ class Gate2V2ProviderGuard:
             PrimaryExecutionProposalV3,
             verify_grant_v3,
         )
+        from lab.qualification.u8b_gate2_v4_execution import (
+            ExecutionGrantV4,
+            PrimaryExecutionProposalV4,
+            verify_grant_v4,
+        )
 
-        if isinstance(self.proposal, PrimaryExecutionProposalV3):
-            if not isinstance(self.grant, ExecutionGrantV3):
+        if isinstance(self.proposal, PrimaryExecutionProposalV4):
+            if not isinstance(self.grant, ExecutionGrantV4):
+                raise RuntimeError("Gate 2 V4 provider access requires a V4 execution grant")
+            verify_grant_v4(self.proposal, self.grant)
+            recertified_now = not self._price_recertified
+            if recertified_now:
+                if self._price_recertifier is None:
+                    raise RuntimeError("Gate 2 V4 requires live Tinker price recertification")
+                if self._price_recertifier() != self.proposal.price_certification:
+                    raise RuntimeError("live Tinker pricing differs from Proposal V4")
+        elif isinstance(self.proposal, PrimaryExecutionProposalV3):
+            if not isinstance(self.grant, ExecutionGrantV3) or isinstance(
+                self.grant, ExecutionGrantV4
+            ):
                 raise RuntimeError("Gate 2 V3 provider access requires a V3 execution grant")
             verify_grant_v3(self.proposal, self.grant)
             recertified_now = not self._price_recertified

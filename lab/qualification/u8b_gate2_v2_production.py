@@ -6,6 +6,7 @@ proposal/grant guard succeeds. Raw captures are durably written before normaliza
 
 from __future__ import annotations
 
+import argparse
 import copy
 import json
 from collections import Counter
@@ -120,8 +121,7 @@ class LiveProviderPorts:
     tool_dispatcher: Callable[..., Any]
     before_claude_dispatch: Callable[[SelectionCandidate, EpisodePlan], None]
     before_tinker_episode: Callable[[SelectionCandidate, EpisodePlan], None]
-    tinker_renderer: Any
-    tinker_sample_fn: Any
+    build_tinker_ports: Callable[[], tuple[Any, Any]]
     tinker_spend_reserve_fn: Callable[..., Any]
     tinker_spend_commit_fn: Callable[..., Any]
     accounting: Callable[[Route, Any], LiveEpisodeAccounting]
@@ -132,6 +132,178 @@ DispatcherFactory = Callable[[Gate2V2ProviderGuard], Mapping[Route, EpisodeDispa
 CorpusProjector = Callable[[SelectionCandidate, RawEpisodeCapture], CorpusProjection]
 EpisodeRegrader = Callable[[SelectionCandidate, Gate2EpisodeResult], Gate2RegradeResult]
 LivePortsFactory = Callable[[Gate2V2ProviderGuard], LiveProviderPorts]
+
+
+class _V4LiveAccounting:
+    """Bind per-episode provider evidence to the V2 runner's conservative ledger."""
+
+    def __init__(self) -> None:
+        self._claude_plan: EpisodePlan | None = None
+        self._tinker_plan: EpisodePlan | None = None
+        self._tinker_reservations: dict[str, tuple[int, int]] = {}
+        self._tinker_commits: dict[str, int] = {}
+
+    def before_claude_dispatch(
+        self, _candidate: SelectionCandidate, plan: EpisodePlan
+    ) -> None:
+        if plan.family != "claude" or self._claude_plan is not None:
+            raise RuntimeError("Claude dispatch state differs from the frozen route")
+        self._claude_plan = plan
+
+    def before_tinker_episode(
+        self, _candidate: SelectionCandidate, plan: EpisodePlan
+    ) -> None:
+        if (
+            plan.family != "tinker"
+            or self._tinker_plan is not None
+            or self._tinker_reservations
+            or self._tinker_commits
+        ):
+            raise RuntimeError("Tinker episode state differs from the frozen route")
+        self._tinker_plan = plan
+
+    def reserve_tinker(self, prompt_tokens: int, maximum_sampled_tokens: int) -> str:
+        plan = self._tinker_plan
+        if (
+            plan is None
+            or isinstance(prompt_tokens, bool)
+            or not isinstance(prompt_tokens, int)
+            or prompt_tokens < 0
+            or maximum_sampled_tokens != 2_048
+        ):
+            raise RuntimeError("Tinker turn reservation differs from Proposal V3")
+        turn = len(self._tinker_reservations)
+        if turn >= 20:
+            raise RuntimeError("Tinker attempted more than 20 frozen turns")
+        reservation_id = f"{plan.candidate_id}:tinker-turn:{turn}"
+        self._tinker_reservations[reservation_id] = (prompt_tokens, maximum_sampled_tokens)
+        maximum = sum(
+            (
+                Decimal(prompt) * Decimal("0.33")
+                + Decimal(sampled) * Decimal("1.005")
+            )
+            / Decimal(1_000_000)
+            for prompt, sampled in self._tinker_reservations.values()
+        )
+        if maximum > Decimal(plan.maximum_debit_usd):
+            raise RuntimeError("Tinker turn reservations exceed the frozen episode maximum")
+        return reservation_id
+
+    def commit_tinker(self, reservation_id: str, sampled_tokens: int) -> None:
+        reservation = self._tinker_reservations.get(reservation_id)
+        if (
+            reservation is None
+            or reservation_id in self._tinker_commits
+            or isinstance(sampled_tokens, bool)
+            or not isinstance(sampled_tokens, int)
+            or not 0 <= sampled_tokens <= reservation[1]
+        ):
+            raise RuntimeError("Tinker response does not match its turn reservation")
+        self._tinker_commits[reservation_id] = sampled_tokens
+
+    def accounting(self, route: Route, solver: Any) -> LiveEpisodeAccounting:
+        if route == "claude":
+            return self._claude_accounting(solver)
+        return self._tinker_accounting(solver)
+
+    def _claude_accounting(self, solver: Any) -> LiveEpisodeAccounting:
+        from lab.qualification.u8b_gate2_successor_runtime import _teacher_cost
+
+        plan = self._claude_plan
+        extras = solver.trace_extras
+        if plan is None or not isinstance(extras, dict):
+            raise RuntimeError("Claude accounting lacks a completed frozen episode")
+        served = extras.get("served_models")
+        if not isinstance(served, list) or not served:
+            raise RuntimeError("Claude SDK omitted its served-model receipt")
+        diagnostic, source = _teacher_cost(
+            extras,
+            maximum_cost_usd=Decimal(plan.maximum_debit_usd),
+        )
+        if diagnostic > Decimal(plan.maximum_debit_usd):
+            raise RuntimeError("Claude diagnostic usage exceeded the frozen reservation")
+        self._claude_plan = None
+        return LiveEpisodeAccounting(
+            provider_billed_cash_usd=None,
+            diagnostic_usage_usd=format(diagnostic, "f"),
+            conservative_debit_usd=plan.maximum_debit_usd,
+            receipt={
+                "backend": "claude-agent-sdk",
+                "credential_mode": extras.get("provider_credential_mode"),
+                "anthropic_api_key_present_during_query": extras.get(
+                    "anthropic_api_key_present_during_query"
+                ),
+                "served_models": served,
+                "input_tokens": extras.get("input_tokens"),
+                "output_tokens": extras.get("output_tokens"),
+                "reported_total_cost_usd": extras.get("cost"),
+                "diagnostic_cost_source": source,
+                "message_stream_sha256": sha256_digest(extras.get("message_stream") or []),
+            },
+            external_provider_calls=1,
+        )
+
+    def _tinker_accounting(self, solver: Any) -> LiveEpisodeAccounting:
+        plan = self._tinker_plan
+        extras = solver.trace_extras
+        episode_tokens = getattr(solver, "_episode_tokens", None)
+        if (
+            plan is None
+            or not isinstance(extras, dict)
+            or not isinstance(episode_tokens, list)
+            or not episode_tokens
+            or len(episode_tokens) != len(self._tinker_reservations)
+            or set(self._tinker_commits) != set(self._tinker_reservations)
+        ):
+            raise RuntimeError("Tinker accounting lacks complete provider-turn evidence")
+        turns = []
+        diagnostic = Decimal("0")
+        for index, ((prompt_tokens, sampled_tokens), reservation) in enumerate(
+            zip(episode_tokens, self._tinker_reservations.items(), strict=True)
+        ):
+            reservation_id, (reserved_prompt_count, maximum_sampled_tokens) = reservation
+            if (
+                not isinstance(prompt_tokens, list)
+                or not isinstance(sampled_tokens, list)
+                or len(prompt_tokens) != reserved_prompt_count
+                or len(sampled_tokens) != self._tinker_commits[reservation_id]
+                or len(sampled_tokens) > maximum_sampled_tokens
+            ):
+                raise RuntimeError("Tinker token evidence differs from its reservation")
+            cost = (
+                Decimal(len(prompt_tokens)) * Decimal("0.33")
+                + Decimal(len(sampled_tokens)) * Decimal("1.005")
+            ) / Decimal(1_000_000)
+            diagnostic += cost
+            turns.append(
+                {
+                    "turn": index,
+                    "prompt_tokens": len(prompt_tokens),
+                    "sampled_tokens": len(sampled_tokens),
+                    "diagnostic_usage_usd": format(cost, "f"),
+                    "prompt_sha256": sha256_digest(prompt_tokens),
+                    "sample_sha256": sha256_digest(sampled_tokens),
+                }
+            )
+        if diagnostic > Decimal(plan.maximum_debit_usd):
+            raise RuntimeError("Tinker diagnostic usage exceeded the frozen reservation")
+        self._tinker_plan = None
+        self._tinker_reservations = {}
+        self._tinker_commits = {}
+        return LiveEpisodeAccounting(
+            provider_billed_cash_usd=None,
+            diagnostic_usage_usd=format(diagnostic, "f"),
+            conservative_debit_usd=plan.maximum_debit_usd,
+            receipt={
+                "backend": "tinker",
+                "local_receipt_only": True,
+                "provider_request_id_available": False,
+                "adapter_id": "r4sft0-ep2",
+                "message_stream_sha256": sha256_digest(extras.get("message_stream") or []),
+                "turns": turns,
+            },
+            external_provider_calls=len(turns),
+        )
 
 
 def _route(candidate: SelectionCandidate) -> Route:
@@ -190,6 +362,7 @@ def build_live_dispatcher_factory(ports_factory: LivePortsFactory) -> Dispatcher
         # execute_primary_production has already run the guard before entering this factory.
         # The provider ports (including credentials/clients) are therefore unreachable earlier.
         ports = ports_factory(guard)
+        tinker_ports: tuple[Any, Any] | None = None
 
         def claude(candidate: SelectionCandidate, plan: EpisodePlan) -> RawEpisodeCapture:
             from lab.solvers import _create_u8b_gate2_v2_teacher_solver
@@ -219,16 +392,20 @@ def build_live_dispatcher_factory(ports_factory: LivePortsFactory) -> Dispatcher
             )
 
         def tinker(candidate: SelectionCandidate, plan: EpisodePlan) -> RawEpisodeCapture:
+            nonlocal tinker_ports
             from lab.openmodel_driver import (
                 SpendMeter,
                 _create_u8b_gate2_v2_openmodel_solver,
             )
 
             ports.before_tinker_episode(candidate, plan)
+            if tinker_ports is None:
+                tinker_ports = ports.build_tinker_ports()
+            renderer, sample_fn = tinker_ports
             solver = _create_u8b_gate2_v2_openmodel_solver(
                 gate2_guard=guard,
-                renderer=ports.tinker_renderer,
-                sample_fn=ports.tinker_sample_fn,
+                renderer=renderer,
+                sample_fn=sample_fn,
                 spend_meter=SpendMeter(0.33, 1.005, 15.64631040),
                 spend_reserve_fn=ports.tinker_spend_reserve_fn,
                 spend_commit_fn=ports.tinker_spend_commit_fn,
@@ -268,6 +445,52 @@ def _corpus_renderer() -> Any:
     if renderer_name != "qwen3_5_disable_thinking":
         raise RuntimeError("Gate 2 V2 renderer moved")
     return renderers.get_renderer(renderer_name, tokenizer, model_name="Qwen/Qwen3.5-4B")
+
+
+def _build_frozen_tool_dispatcher(repo: Path) -> Any:
+    from lab.qualification.u8b_gate2_execution import (
+        _source_snapshot_rows,
+        authenticate_gate1,
+        load_tool_snapshot,
+    )
+    from lab.qualification.u8b_gate2_successor_runtime import Gate2FrozenToolDispatcher
+
+    gate1 = authenticate_gate1(repo)
+    source_rows = _source_snapshot_rows(repo, gate1)
+    tool_rows, _payload = load_tool_snapshot(repo, gate1)
+    return Gate2FrozenToolDispatcher(source_rows, tool_rows)
+
+
+def _build_v4_tinker_ports(guard: Gate2V2ProviderGuard) -> tuple[Any, Any]:
+    from lab.openmodel_driver import (
+        _build_u8b_gate2_v2_tinker_sampler,
+        _CookbookRenderer,
+    )
+
+    renderer = _CookbookRenderer(_corpus_renderer())
+    sampler = _build_u8b_gate2_v2_tinker_sampler(
+        gate2_guard=guard,
+        renderer=renderer,
+    )
+    return renderer, sampler
+
+
+def build_v4_live_ports(repo: Path, guard: Gate2V2ProviderGuard) -> LiveProviderPorts:
+    """Construct every live provider boundary from committed V3/V4 authority."""
+
+    repo = repo.resolve()
+    guard.revalidate_before_provider()
+    tool_dispatcher = _build_frozen_tool_dispatcher(repo)
+    accounting = _V4LiveAccounting()
+    return LiveProviderPorts(
+        tool_dispatcher=tool_dispatcher,
+        before_claude_dispatch=accounting.before_claude_dispatch,
+        before_tinker_episode=accounting.before_tinker_episode,
+        build_tinker_ports=lambda: _build_v4_tinker_ports(guard),
+        tinker_spend_reserve_fn=accounting.reserve_tinker,
+        tinker_spend_commit_fn=accounting.commit_tinker,
+        accounting=accounting.accounting,
+    )
 
 
 def _default_projector(
@@ -327,6 +550,21 @@ def _persist_raw(path: Path, capture: RawEpisodeCapture) -> bytes:
     return payload
 
 
+def _normalize_provider_extras(extras: dict[str, Any]) -> dict[str, Any]:
+    """Losslessly canonicalize documented provider-native tool-result content."""
+
+    from lab.trace import normalize_tool_result_content
+
+    normalized = copy.deepcopy(extras)
+    stream = normalized.get("message_stream")
+    if not isinstance(stream, list):
+        raise RuntimeError("raw provider episode lacks its message stream")
+    for message in stream:
+        if isinstance(message, dict) and message.get("role") == "tool":
+            message["content"] = normalize_tool_result_content(message.get("content"))
+    return normalized
+
+
 def execute_primary_production(
     repo: Path,
     *,
@@ -376,12 +614,13 @@ def execute_primary_production(
             raise RuntimeError("provider capture is bound to a different route or identity")
         provider_calls += capture.external_provider_calls
         raw_payload = _persist_raw(raw_dir / f"{plan.schedule_position:04d}.json", capture)
+        normalized_extras = _normalize_provider_extras(capture.extras)
         episode = Gate2EpisodeResult.create(
             schedule_position=plan.schedule_position,
             candidate_id=candidate.candidate_id,
             generating_policy=capture.generating_policy,
             answer=copy.deepcopy(capture.answer),
-            extras=copy.deepcopy(capture.extras),
+            extras=normalized_extras,
         )
         regrade = (
             regrade_episode(candidate, episode, coverage_rows=coverage or {})
@@ -447,13 +686,55 @@ def execute_primary_production(
     )
 
 
+def execute_primary_v4(repo: Path) -> ProductionResult:
+    """Run the exact committed V4 production composition; the grant remains mandatory."""
+
+    repo = repo.resolve()
+    guard = Gate2V2ProviderGuard.from_repo(repo)
+    return execute_primary_production(
+        repo,
+        guard=guard,
+        dispatcher_factory=build_live_dispatcher_factory(
+            lambda authenticated_guard: build_v4_live_ports(repo, authenticated_guard)
+        ),
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Execute the frozen U8B Gate 2 V4 primary")
+    parser.add_argument("command", choices=("execute-v4",))
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    result = execute_primary_v4(args.repo)
+    print(
+        json.dumps(
+            {
+                "status": result.summary.status,
+                "attempted_positions": list(result.summary.attempted_positions),
+                "admitted_rows": result.summary.admitted_rows,
+                "external_provider_calls": result.external_provider_calls,
+                "closure_published": result.closure_payload is not None,
+            },
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
 __all__ = [
     "CorpusProjection",
     "LiveEpisodeAccounting",
     "LiveProviderPorts",
     "ProductionResult",
     "RawEpisodeCapture",
+    "build_v4_live_ports",
     "build_primary_episode_plans",
     "build_live_dispatcher_factory",
+    "execute_primary_v4",
     "execute_primary_production",
+    "main",
 ]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

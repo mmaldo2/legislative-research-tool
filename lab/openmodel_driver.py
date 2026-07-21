@@ -1453,6 +1453,7 @@ def _create_u8b_gate2_v2_openmodel_solver(
         PrimaryExecutionProposalV3,
         build_exact_provider_policy,
     )
+    from lab.qualification.u8b_gate2_v4_execution import PrimaryExecutionProposalV4
 
     if not isinstance(gate2_guard, Gate2V2ProviderGuard):
         raise TypeError("Gate 2 V2 open-model factory requires the V2 provider guard")
@@ -1469,8 +1470,11 @@ def _create_u8b_gate2_v2_openmodel_solver(
     if actual_tariffs != expected_tariffs:
         raise ValueError("Gate 2 V2 Tinker tariffs or reservation differ from Proposal V3")
     gate2_guard.revalidate_before_provider(local_only=True)
-    if not isinstance(gate2_guard.proposal, PrimaryExecutionProposalV3):
-        raise TypeError("Gate 2 V2 open-model factory requires Proposal V3 authority")
+    if not isinstance(
+        gate2_guard.proposal,
+        (PrimaryExecutionProposalV3, PrimaryExecutionProposalV4),
+    ):
+        raise TypeError("Gate 2 V2 open-model factory requires Proposal V3/V4 authority")
     expected_policy = build_exact_provider_policy()
     if gate2_guard.proposal.provider_policy != expected_policy:
         raise ValueError("Gate 2 V2 Tinker provider policy differs from Proposal V3")
@@ -1677,6 +1681,8 @@ def _build_admitted_tinker_sampler(
     admission_decision=None,
     provider_seed: int | None = None,
     admission_purpose=None,
+    _side_effect_guard: Callable[[], None] | None = None,
+    _allow_seedless_stochastic: bool = False,
 ) -> SampleFn:
     """Create the admitted sampling port after an offline renderer already exists."""
     from lab.qualification.admission import AdmissionPurpose, enforce_admission
@@ -1684,8 +1690,10 @@ def _build_admitted_tinker_sampler(
     purpose = admission_purpose or AdmissionPurpose.PAID_EVALUATION
     if (adapter_path is None) != (adapter_binding_sha256 is None):
         raise ValueError("adapter path and binding digest must be jointly present or absent")
-    if temperature > 0 and provider_seed is None:
+    if temperature > 0 and provider_seed is None and not _allow_seedless_stochastic:
         raise ValueError("stochastic provider sampling requires the request-authority seed")
+    if _allow_seedless_stochastic and _side_effect_guard is None:
+        raise ValueError("seedless stochastic sampling requires an exact provider guard")
     if not isinstance(renderer, _CookbookRenderer):
         raise TypeError("production Tinker sampling requires the authenticated cookbook renderer")
     # Resolve and authenticate every sampling value before constructing a service client.
@@ -1722,19 +1730,21 @@ def _build_admitted_tinker_sampler(
         sampling_params_sha256 = sha256_digest(decoding.model_dump(mode="json"))
     else:
         sampling_params_sha256 = sha256_digest(sampling_params_payload)
-    enforce_admission(
-        admission_controller,
-        admission_decision,
-        purpose=purpose,
-    )
+    def authorize_provider_side_effect() -> None:
+        if _side_effect_guard is not None:
+            _side_effect_guard()
+            return
+        enforce_admission(
+            admission_controller,
+            admission_decision,
+            purpose=purpose,
+        )
+
+    authorize_provider_side_effect()
     import tinker  # noqa: PLC0415
     from tinker import types as ttypes  # noqa: PLC0415
 
-    enforce_admission(
-        admission_controller,
-        admission_decision,
-        purpose=purpose,
-    )
+    authorize_provider_side_effect()
     service = tinker.ServiceClient()
     try:
         holder = service.holder
@@ -1815,11 +1825,7 @@ def _build_admitted_tinker_sampler(
         # Defense in depth for callers that retain and invoke the production port directly.
         if _max_new != max_new_tokens:
             raise RuntimeError("runtime max_new_tokens differs from frozen sampling authority")
-        enforce_admission(
-            admission_controller,
-            admission_decision,
-            purpose=purpose,
-        )
+        authorize_provider_side_effect()
         model_input = ttypes.ModelInput.from_ints(tokens=prompt_tokens)
         if send_state["active"]:
             raise RuntimeError("concurrent use of the one-shot Tinker sampler is prohibited")
@@ -1872,6 +1878,59 @@ def _build_admitted_tinker_sampler(
     sample_fn.sampling_params_sha256 = sampling_params_sha256
 
     return sample_fn
+
+
+def _build_u8b_gate2_v2_tinker_sampler(
+    *,
+    gate2_guard: object,
+    renderer: RendererPort,
+) -> SampleFn:
+    """Build Proposal V3's exact seedless sampler behind the V2 provider guard."""
+
+    from lab.experiments.arm_registry import adapter
+    from lab.experiments.round5_corpus_run import ADAPTER_ID
+    from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
+    from lab.qualification.u8b_gate2_v3_execution import (
+        PrimaryExecutionProposalV3,
+        build_exact_provider_policy,
+    )
+    from lab.qualification.u8b_gate2_v4_execution import PrimaryExecutionProposalV4
+
+    if not isinstance(gate2_guard, Gate2V2ProviderGuard):
+        raise TypeError("Gate 2 V2 sampler requires the V2 provider guard")
+    gate2_guard.revalidate_before_provider()
+    if not isinstance(
+        gate2_guard.proposal,
+        (PrimaryExecutionProposalV3, PrimaryExecutionProposalV4),
+    ):
+        raise TypeError("Gate 2 V2 sampler requires Proposal V3/V4 authority")
+    policy = build_exact_provider_policy()
+    if gate2_guard.proposal.provider_policy != policy:
+        raise ValueError("Gate 2 V2 sampler policy differs from Proposal V3")
+    permission = policy.tinker
+    registered = adapter(ADAPTER_ID)
+    if (
+        registered["base_model"] != permission.base_model
+        or registered["tinker_path"] != permission.adapter_path
+        or sha256_digest(registered) != permission.adapter_registry_sha256
+    ):
+        raise RuntimeError("Gate 2 V2 sampler adapter registry moved")
+    return _build_admitted_tinker_sampler(
+        permission.base_model,
+        renderer=renderer,
+        adapter_path=permission.adapter_path,
+        adapter_binding_sha256=permission.adapter_registry_sha256,
+        effective_model_identity=(
+            f"{permission.adapter_id}:{permission.adapter_registry_sha256}"
+        ),
+        max_new_tokens=permission.maximum_sampled_tokens,
+        temperature=float(permission.temperature),
+        top_p=float(permission.top_p),
+        context_limit=permission.context_limit,
+        provider_seed=None,
+        _side_effect_guard=gate2_guard.revalidate_before_provider,
+        _allow_seedless_stochastic=True,
+    )
 
 
 def _build_legacy_tinker_backend(

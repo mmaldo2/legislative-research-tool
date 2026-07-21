@@ -1,3 +1,4 @@
+import json
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
@@ -9,6 +10,7 @@ from lab.qualification.experiment_spec import RuntimeDependencyContract, Runtime
 from lab.qualification.models import AnswerDisposition, EpisodeOutcome, OutcomeKind
 from lab.qualification.u8b_candidate_readiness_v2 import RuntimeDistribution
 from lab.qualification.u8b_gate2_successor_runtime import (
+    Gate2EpisodeResult,
     Gate2RegradeResult,
     load_pairwise_coverage,
     regrade_episode,
@@ -20,10 +22,15 @@ from lab.qualification.u8b_gate2_v2_production import (
     LiveProviderPorts,
     RawEpisodeCapture,
     _default_projector,
+    _normalize_provider_extras,
+    _V4LiveAccounting,
     build_live_dispatcher_factory,
     build_primary_episode_plans,
+    build_v4_live_ports,
     execute_primary_production,
+    execute_primary_v4,
 )
+from lab.qualification.u8b_gate2_v2_selection import build_gate2_v2_selection
 from lab.qualification.u8b_gate2_v3_execution import (
     PRIMARY_GRANT_V3_PATH,
     PRIMARY_PROPOSAL_V3_PATH,
@@ -35,6 +42,12 @@ from lab.qualification.u8b_gate2_v3_execution import (
 from lab.qualification.u8b_gate2_v3_protocol import (
     build_gate2_v3_protocol,
     recertify_tinker_pricing,
+)
+from lab.qualification.u8b_gate2_v4_execution import (
+    SUPERSEDED_PROPOSAL_V3_SHA256,
+    create_execution_grant_v4,
+    create_primary_execution_proposal_v4,
+    verify_grant_v4,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -66,6 +79,16 @@ def _distributions() -> tuple[RuntimeDistribution, ...]:
 
 def _proposal():
     return create_primary_execution_proposal_v3(
+        protocol_record_sha256="a" * 64,
+        primary_schedule_sha256="b" * 64,
+        reserve_order_sha256="c" * 64,
+        implementation=_runtime(),
+        runtime_distributions=_distributions(),
+    )
+
+
+def _proposal_v4():
+    return create_primary_execution_proposal_v4(
         protocol_record_sha256="a" * 64,
         primary_schedule_sha256="b" * 64,
         reserve_order_sha256="c" * 64,
@@ -136,6 +159,24 @@ def test_v3_proposal_and_grant_quote_every_exact_permission() -> None:
         verify_grant_v3(proposal, changed)
 
 
+def test_v4_preserves_v3_science_and_binds_a_distinct_exact_grant() -> None:
+    v3 = _proposal()
+    proposal = _proposal_v4()
+    grant = create_execution_grant_v4(proposal)
+
+    verify_grant_v4(proposal, grant)
+    assert proposal.supersedes_ungranted_proposal_sha256 == SUPERSEDED_PROPOSAL_V3_SHA256
+    assert proposal.provider_policy == v3.provider_policy
+    assert proposal.price_certification == v3.price_certification
+    assert proposal.primary_schedule_sha256 == v3.primary_schedule_sha256
+    assert grant.proposal_record_sha256 == proposal.record_sha256
+    with pytest.raises(ValueError, match="permission-bearing"):
+        verify_grant_v4(
+            proposal,
+            grant.model_copy(update={"experiment_debit_cap_usd": "0.00"}),
+        )
+
+
 def _success_outcome() -> EpisodeOutcome:
     return EpisodeOutcome(
         kind=OutcomeKind.SUCCESS,
@@ -187,6 +228,7 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
         proposal, grant, preflight=lambda: order.append("preflight")
     )
     seen = []
+    tinker_port_builds = []
 
     class SavedSolver:
         def __init__(self, route):
@@ -228,8 +270,10 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
             tool_dispatcher=lambda *_args: "{}",
             before_claude_dispatch=lambda *_args: None,
             before_tinker_episode=lambda *_args: None,
-            tinker_renderer=object(),
-            tinker_sample_fn=lambda *_args: None,
+            build_tinker_ports=lambda: (
+                tinker_port_builds.append(len(seen)) or object(),
+                lambda *_args: None,
+            ),
             tinker_spend_reserve_fn=lambda *_args: None,
             tinker_spend_commit_fn=lambda *_args: None,
             accounting=lambda route, _solver: LiveEpisodeAccounting(
@@ -269,6 +313,8 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
 
     assert order == ["preflight", "dispatcher_factory"]
     assert Counter(seen) == Counter({"claude": 128, "tinker": 34})
+    assert len(tinker_port_builds) == 1
+    assert tinker_port_builds[0] > 0
     assert result.summary.status == "COMPLETE/PRIMARY"
     assert len(result.episodes) == 162
     assert result.closure_payload == (tmp_path / "closure.json").read_bytes()
@@ -384,6 +430,52 @@ def test_v2_provider_factories_accept_only_v3_guard_and_exact_policy() -> None:
             spend_commit_fn=lambda *_args: None,
             tool_dispatcher=tool_dispatcher,
         )
+
+
+def test_v3_sampler_builder_binds_exact_seedless_policy(monkeypatch) -> None:
+    from lab.openmodel_driver import (
+        _build_u8b_gate2_v2_tinker_sampler,
+        _CookbookRenderer,
+    )
+
+    proposal = _proposal()
+    guard = Gate2V2ProviderGuard.for_testing(
+        proposal,
+        create_execution_grant_v3(proposal),
+        preflight=lambda: None,
+    )
+
+    class ExactRenderer:
+        @staticmethod
+        def get_stop_sequences():
+            return [248046]
+
+    ExactRenderer.__qualname__ = "Qwen3_5DisableThinkingRenderer"
+    renderer = _CookbookRenderer(ExactRenderer())
+    sentinel = object()
+    captured = {}
+
+    def fake_builder(model, **kwargs):
+        captured.update(model=model, **kwargs)
+        return sentinel
+
+    monkeypatch.setattr(
+        "lab.openmodel_driver._build_admitted_tinker_sampler",
+        fake_builder,
+    )
+
+    result = _build_u8b_gate2_v2_tinker_sampler(
+        gate2_guard=guard,
+        renderer=renderer,
+    )
+
+    assert result is sentinel
+    assert captured["model"] == "Qwen/Qwen3.5-4B"
+    assert captured["temperature"] == 0.7
+    assert captured["top_p"] == 0.95
+    assert captured["provider_seed"] is None
+    assert captured["_allow_seedless_stochastic"] is True
+    assert callable(captured["_side_effect_guard"])
 
 
 def _capture(candidate, plan, *, receipt=None):
@@ -515,3 +607,167 @@ def test_credential_exception_is_terminal_and_accounted_after_dispatch(tmp_path)
     journal = (tmp_path / "journal.jsonl").read_text()
     assert "provider_unknown" in journal
     assert '"conservative_debit_usd":"0.69"' in journal
+
+
+def test_authentic_failed_claude_stream_replays_through_v2_projection() -> None:
+    """The exact provider stream that stopped Gate 2 must remain locally replayable."""
+
+    journal_path = REPO / "lab/runs/u8b_gate2_successor_v1/journal.jsonl"
+    episode_record = json.loads(journal_path.read_text().splitlines()[3])
+    saved = episode_record["payload"]["episode"]
+    candidate = build_gate2_v2_selection(REPO).primary_candidates[0]
+    capture = RawEpisodeCapture.create(
+        schedule_position=0,
+        candidate_id=candidate.candidate_id,
+        route="claude",
+        generating_policy="claude-sonnet-4-6",
+        answer=saved["answer"],
+        extras=saved["extras"],
+        provider_billed_cash_usd=None,
+        diagnostic_usage_usd="0.69",
+        conservative_debit_usd="0.69",
+        receipt={"provider": "saved-authentic-claude"},
+        external_provider_calls=0,
+    )
+
+    projection = _default_projector(candidate, capture)
+    normalized_extras = _normalize_provider_extras(saved["extras"])
+    replay = regrade_episode(
+        candidate,
+        Gate2EpisodeResult.create(
+            schedule_position=0,
+            candidate_id=candidate.candidate_id,
+            generating_policy="claude-sonnet-4-6",
+            answer=saved["answer"],
+            extras=normalized_extras,
+        ),
+        coverage_rows=load_pairwise_coverage(REPO),
+    )
+
+    assert projection.n_tokens > 0
+    assert any(message["role"] == "tool" for message in projection.messages)
+    assert isinstance(saved["extras"]["message_stream"][2]["content"], list)
+    assert isinstance(normalized_extras["message_stream"][2]["content"], str)
+    assert replay.outcome["code"] == "error_max_budget"
+
+
+def test_v4_live_ports_compose_every_provider_boundary_after_guard(monkeypatch) -> None:
+    proposal = _proposal_v4()
+    guard = Gate2V2ProviderGuard.for_testing(
+        proposal, create_execution_grant_v4(proposal),
+        preflight=lambda: None,
+    )
+    sentinel_dispatcher = object()
+    sentinel_renderer = object()
+    sentinel_sampler = object()
+    calls: list[str] = []
+
+    monkeypatch.setattr(
+        "lab.qualification.u8b_gate2_v2_production._build_frozen_tool_dispatcher",
+        lambda _repo: calls.append("tools") or sentinel_dispatcher,
+    )
+    monkeypatch.setattr(
+        "lab.qualification.u8b_gate2_v2_production._build_v4_tinker_ports",
+        lambda _guard: calls.append("tinker") or (sentinel_renderer, sentinel_sampler),
+    )
+
+    ports = build_v4_live_ports(REPO, guard)
+
+    assert calls == ["tools"]
+    assert ports.tool_dispatcher is sentinel_dispatcher
+    assert ports.build_tinker_ports() == (sentinel_renderer, sentinel_sampler)
+    assert calls == ["tools", "tinker"]
+    assert callable(ports.accounting)
+
+
+def test_v4_entrypoint_owns_guard_and_live_dispatcher_construction(monkeypatch) -> None:
+    sentinel_guard = object()
+    sentinel_result = object()
+    seen = {}
+
+    def fake_from_repo(cls, repo, **_kwargs):
+        seen["guard_repo"] = repo
+        return sentinel_guard
+
+    monkeypatch.setattr(
+        Gate2V2ProviderGuard,
+        "from_repo",
+        classmethod(fake_from_repo),
+    )
+
+    def fake_execute(repo, *, guard, dispatcher_factory, **kwargs):
+        seen.update(
+            repo=repo,
+            guard=guard,
+            dispatcher_factory=dispatcher_factory,
+            kwargs=kwargs,
+        )
+        return sentinel_result
+
+    monkeypatch.setattr(
+        "lab.qualification.u8b_gate2_v2_production.execute_primary_production",
+        fake_execute,
+    )
+
+    result = execute_primary_v4(REPO)
+
+    assert result is sentinel_result
+    assert seen["guard_repo"] == REPO.resolve()
+    assert seen["repo"] == REPO.resolve()
+    assert seen["guard"] is sentinel_guard
+    assert callable(seen["dispatcher_factory"])
+
+
+def test_v4_live_accounting_keeps_full_liability_and_exact_diagnostics() -> None:
+    candidates = build_gate2_v2_selection(REPO).primary_candidates
+    claude_candidate = candidates[0]
+    tinker_candidate = next(
+        candidate for candidate in candidates if candidate.template_id == "lift.party_at_vote"
+    )
+    accounting = _V4LiveAccounting()
+    claude_plan = next(
+        plan for plan in build_primary_episode_plans(REPO) if plan.family == "claude"
+    )
+    tinker_plan = next(
+        plan for plan in build_primary_episode_plans(REPO) if plan.family == "tinker"
+    )
+
+    accounting.before_claude_dispatch(claude_candidate, claude_plan)
+    claude_solver = type(
+        "SavedClaudeSolver",
+        (),
+        {
+            "trace_extras": {
+                "served_models": ["claude-sonnet-4-6"],
+                "cost": 0.125,
+                "provider_credential_mode": "claude_subscription_api_key_removed",
+                "anthropic_api_key_present_during_query": False,
+                "input_tokens": 10,
+                "output_tokens": 5,
+                "message_stream": [],
+            }
+        },
+    )()
+    claude = accounting.accounting("claude", claude_solver)
+
+    accounting.before_tinker_episode(tinker_candidate, tinker_plan)
+    reservation = accounting.reserve_tinker(100, 2_048)
+    accounting.commit_tinker(reservation, 10)
+    tinker_solver = type(
+        "SavedTinkerSolver",
+        (),
+        {
+            "trace_extras": {"message_stream": []},
+            "_episode_tokens": [([1] * 100, [2] * 10)],
+        },
+    )()
+    tinker = accounting.accounting("tinker", tinker_solver)
+
+    assert claude.provider_billed_cash_usd is None
+    assert claude.diagnostic_usage_usd == "0.125"
+    assert claude.conservative_debit_usd == claude_plan.maximum_debit_usd
+    assert claude.external_provider_calls == 1
+    assert tinker.provider_billed_cash_usd is None
+    assert tinker.diagnostic_usage_usd == "0.00004305"
+    assert tinker.conservative_debit_usd == tinker_plan.maximum_debit_usd
+    assert tinker.external_provider_calls == 1

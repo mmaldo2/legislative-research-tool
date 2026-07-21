@@ -1044,6 +1044,8 @@ def _fake_tinker_sampler(
     provider_seed=7,
     frozen_decoding_authority=None,
     service_call_sink=None,
+    side_effect_guard=None,
+    allow_seedless_stochastic=False,
 ):
     if sequences is None:
         sequences = [SimpleNamespace(tokens=list(tokens), stop_reason=stop_reason)]
@@ -1089,6 +1091,8 @@ def _fake_tinker_sampler(
         context_limit=context_limit,
         provider_seed=provider_seed,
         frozen_decoding_authority=frozen_decoding_authority,
+        _side_effect_guard=side_effect_guard,
+        _allow_seedless_stochastic=allow_seedless_stochastic,
     )
     return sampler, sampling, holder, service
 
@@ -1103,6 +1107,26 @@ def test_tinker_production_sampler_is_one_shot_and_preserves_exact_stop_tokens(m
     assert sampling.network_sends == 1
     assert holder.original_retry_calls == 0
     assert service.retry_disabled_before_create is True
+
+
+def test_exact_guard_allows_v3_seedless_stochastic_sampling_without_hidden_retry(monkeypatch):
+    guard_calls = []
+    sampler, sampling, holder, service = _fake_tinker_sampler(
+        monkeypatch,
+        temperature=0.7,
+        top_p=0.95,
+        provider_seed=None,
+        side_effect_guard=lambda: guard_calls.append("guard"),
+        allow_seedless_stochastic=True,
+    )
+
+    result = asyncio.run(sampler([4, 5], 8))
+
+    assert result.provider_seed is None
+    assert sampling.network_sends == 1
+    assert holder.original_retry_calls == 0
+    assert service.retry_disabled_before_create is True
+    assert guard_calls == ["guard", "guard", "guard"]
 
 
 def test_tinker_429_none_requires_fresh_run_without_redispatch(monkeypatch):
