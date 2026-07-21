@@ -1,5 +1,6 @@
 import json
 from collections import Counter
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,10 +16,10 @@ from lab.qualification.u8b_gate2_successor_runtime import (
     load_pairwise_coverage,
     regrade_episode,
 )
+from lab.qualification.u8b_gate2_v2_closure import verify_primary_closure
 from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
 from lab.qualification.u8b_gate2_v2_production import (
     CorpusProjection,
-    LiveEpisodeAccounting,
     LiveProviderPorts,
     RawEpisodeCapture,
     _default_projector,
@@ -30,6 +31,7 @@ from lab.qualification.u8b_gate2_v2_production import (
     execute_primary_production,
     execute_primary_v4,
 )
+from lab.qualification.u8b_gate2_v2_runtime import Gate2V2Journal
 from lab.qualification.u8b_gate2_v2_selection import build_gate2_v2_selection
 from lab.qualification.u8b_gate2_v3_execution import (
     PRIMARY_GRANT_V3_PATH,
@@ -221,8 +223,8 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
     tmp_path,
     monkeypatch,
 ) -> None:
-    proposal = _proposal()
-    grant = create_execution_grant_v3(proposal)
+    proposal = _proposal_v4()
+    grant = create_execution_grant_v4(proposal)
     order: list[str] = []
     guard = Gate2V2ProviderGuard.for_testing(
         proposal, grant, preflight=lambda: order.append("preflight")
@@ -230,15 +232,29 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
     seen = []
     tinker_port_builds = []
 
+    accounting = _V4LiveAccounting()
+
     class SavedSolver:
-        def __init__(self, route):
+        def __init__(self, route, **callbacks):
             self.route = route
+            self.callbacks = callbacks
             self.trace_extras = None
+            self._episode_tokens = []
 
         def solve(self, instance):
+            if self.route == "claude":
+                self.callbacks["dispatch_fn"]()
+            else:
+                reservation = self.callbacks["spend_reserve_fn"](10, 2_048)
+                self.callbacks["spend_commit_fn"](reservation, 5)
+                self._episode_tokens = [([1] * 10, [2] * 5)]
             self.trace_extras = {
                 "result_subtype": "success",
                 "trajectory": [],
+                "served_models": ["claude-sonnet-4-6"],
+                "cost": 0.01,
+                "input_tokens": 10,
+                "output_tokens": 5,
                 "message_stream": [
                     {
                         "role": "assistant",
@@ -246,18 +262,29 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
                     }
                 ],
             }
+            if self.route == "claude":
+                self.trace_extras.update(
+                    {
+                        "provider_credential_mode": "claude_subscription_api_key_removed",
+                        "anthropic_api_key_present_during_query": False,
+                    }
+                )
             return instance.gold
 
         def close(self):
             return None
 
-    def saved_claude_factory(**_kwargs):
+    def saved_claude_factory(**kwargs):
         seen.append("claude")
-        return SavedSolver("claude")
+        return SavedSolver("claude", dispatch_fn=kwargs["dispatch_fn"])
 
-    def saved_tinker_factory(**_kwargs):
+    def saved_tinker_factory(**kwargs):
         seen.append("tinker")
-        return SavedSolver("tinker")
+        return SavedSolver(
+            "tinker",
+            spend_reserve_fn=kwargs["spend_reserve_fn"],
+            spend_commit_fn=kwargs["spend_commit_fn"],
+        )
 
     monkeypatch.setattr("lab.solvers._create_u8b_gate2_v2_teacher_solver", saved_claude_factory)
     monkeypatch.setattr(
@@ -266,39 +293,24 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
 
     def ports_factory(_guard):
         order.append("dispatcher_factory")
+
+        def local_accounting(route, solver):
+            # The real accounting path runs; only the mocked transport's external-call
+            # count is corrected to the observed zero network calls.
+            return replace(accounting.accounting(route, solver), external_provider_calls=0)
+
         return LiveProviderPorts(
             tool_dispatcher=lambda *_args: "{}",
-            before_claude_dispatch=lambda *_args: None,
-            before_tinker_episode=lambda *_args: None,
+            before_claude_dispatch=accounting.before_claude_dispatch,
+            before_tinker_episode=accounting.before_tinker_episode,
             build_tinker_ports=lambda: (
                 tinker_port_builds.append(len(seen)) or object(),
                 lambda *_args: None,
             ),
-            tinker_spend_reserve_fn=lambda *_args: None,
-            tinker_spend_commit_fn=lambda *_args: None,
-            accounting=lambda route, _solver: LiveEpisodeAccounting(
-                provider_billed_cash_usd="0",
-                diagnostic_usage_usd="0",
-                conservative_debit_usd="0",
-                receipt={"provider": f"saved-{route}-fixture"},
-                external_provider_calls=0,
-            ),
+            tinker_spend_reserve_fn=accounting.reserve_tinker,
+            tinker_spend_commit_fn=accounting.commit_tinker,
+            accounting=local_accounting,
         )
-
-    coverage = load_pairwise_coverage(REPO)
-    production_positions: dict[str, int] = {}
-
-    def replay_regrader(candidate, episode):
-        route = "claude" if episode.generating_policy == "claude-sonnet-4-6" else "tinker"
-        production_positions.setdefault(route, episode.schedule_position)
-        if production_positions[route] == episode.schedule_position:
-            return regrade_episode(candidate, episode, coverage_rows=coverage)
-        return _regrade(candidate, episode)
-
-    def replay_projector(candidate, capture):
-        if production_positions.get(capture.route) == capture.schedule_position:
-            return _default_projector(candidate, capture)
-        return _project(candidate, capture)
 
     result = execute_primary_production(
         REPO,
@@ -307,8 +319,7 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
         journal_path=tmp_path / "journal.jsonl",
         raw_capture_dir=tmp_path / "raw",
         closure_path=tmp_path / "closure.json",
-        corpus_projector=replay_projector,
-        episode_regrader=replay_regrader,
+        corpus_projector=_project,
     )
 
     assert order == ["preflight", "dispatcher_factory"]
@@ -320,7 +331,16 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
     assert result.closure_payload == (tmp_path / "closure.json").read_bytes()
     assert len(list((tmp_path / "raw").glob("*.json"))) == 162
     assert result.external_provider_calls == 0
-    assert set(production_positions) == {"claude", "tinker"}
+    assert len(Gate2V2Journal(tmp_path / "journal.jsonl").records) == 650
+    closure = verify_primary_closure(
+        result.closure_payload,
+        expected_schedule_sha256=build_gate2_v2_selection(REPO).primary_sha256,
+        expected_schedule_candidate_ids=tuple(
+            candidate.candidate_id
+            for candidate in build_gate2_v2_selection(REPO).primary_candidates
+        ),
+    )
+    assert len(closure.episodes) == 162
 
 
 def test_missing_or_mismatched_grant_fails_before_dispatcher_factory(tmp_path) -> None:
@@ -480,17 +500,32 @@ def test_v3_sampler_builder_binds_exact_seedless_policy(monkeypatch) -> None:
 
 def _capture(candidate, plan, *, receipt=None):
     route = "claude" if plan.family == "claude" else "tinker"
+    extras = {"result_subtype": "success", "message_stream": []}
+    default_receipt = {"provider": f"saved-{route}"}
+    if route == "claude":
+        extras.update(
+            {
+                "provider_credential_mode": "claude_subscription_api_key_removed",
+                "anthropic_api_key_present_during_query": False,
+            }
+        )
+        default_receipt.update(
+            {
+                "credential_mode": "claude_subscription_api_key_removed",
+                "anthropic_api_key_present_during_query": False,
+            }
+        )
     return RawEpisodeCapture.create(
         schedule_position=plan.schedule_position,
         candidate_id=candidate.candidate_id,
         route=route,
         generating_policy="claude-sonnet-4-6" if route == "claude" else "r4sft0-ep2",
         answer=candidate.gold,
-        extras={"result_subtype": "success", "message_stream": []},
+        extras=extras,
         provider_billed_cash_usd="0",
         diagnostic_usage_usd="0",
         conservative_debit_usd="0",
-        receipt=receipt or {"provider": f"saved-{route}"},
+        receipt=receipt or default_receipt,
         external_provider_calls=0,
     )
 

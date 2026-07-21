@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -18,9 +19,9 @@ from lab.qualification.models import AuthorityModel
 from lab.qualification.store import atomic_write
 from lab.qualification.u8b_gate2_v2_runtime import Gate2V2Journal, replay_runtime
 from lab.qualification.u8b_gate2_v4_execution import (
-    ExecutionGrantV4,
     PRIMARY_GRANT_V4_PATH,
     PRIMARY_PROPOSAL_V4_PATH,
+    ExecutionGrantV4,
     PrimaryExecutionProposalV4,
 )
 
@@ -158,9 +159,7 @@ def build_v4_failure_closure(repo: Path) -> V4PrimaryFailureClosure:
         raise ValueError("V4 terminal incident details differ")
     replay = replay_runtime(journal_path, hard_cap_usd="110.04631040")
     if (
-        replay.conservative_experiment_debit_usd != replay.conservative_experiment_debit_usd.__class__(
-            "1.49"
-        )
+        replay.conservative_experiment_debit_usd != Decimal("1.49")
         or replay.unknown_usage_episodes != 1
         or replay.billed_cash_unavailable_episodes != 0
     ):

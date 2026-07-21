@@ -41,8 +41,11 @@ from lab.qualification.u8b_gate2_v2_runtime import (
     EpisodePlan,
     Gate2V2Journal,
     Gate2V2Runner,
+    PersistedProviderEvidence,
+    PostProviderApparatusError,
     RunSummary,
     _contains_secret,
+    _contains_secret_with_exact_exceptions,
 )
 from lab.qualification.u8b_gate2_v2_selection import build_gate2_v2_selection
 from lab.qualification.u8b_selection_algorithm import SelectionCandidate
@@ -132,6 +135,13 @@ DispatcherFactory = Callable[[Gate2V2ProviderGuard], Mapping[Route, EpisodeDispa
 CorpusProjector = Callable[[SelectionCandidate, RawEpisodeCapture], CorpusProjection]
 EpisodeRegrader = Callable[[SelectionCandidate, Gate2EpisodeResult], Gate2RegradeResult]
 LivePortsFactory = Callable[[Gate2V2ProviderGuard], LiveProviderPorts]
+
+_CLAUDE_SAFE_AUDIT_VALUES: dict[tuple[str, ...], object] = {
+    ("extras", "provider_credential_mode"): "claude_subscription_api_key_removed",
+    ("extras", "anthropic_api_key_present_during_query"): False,
+    ("receipt", "credential_mode"): "claude_subscription_api_key_removed",
+    ("receipt", "anthropic_api_key_present_during_query"): False,
+}
 
 
 class _V4LiveAccounting:
@@ -539,7 +549,11 @@ def _default_projector(
 
 
 def _persist_raw(path: Path, capture: RawEpisodeCapture) -> bytes:
-    if _contains_secret(capture.model_dump(mode="json")):
+    safe_values = _CLAUDE_SAFE_AUDIT_VALUES if capture.route == "claude" else {}
+    if _contains_secret_with_exact_exceptions(
+        capture.model_dump(mode="json"),
+        exact_exceptions=safe_values,
+    ):
         raise ValueError("raw provider capture contains credential material")
     payload = canonical_json_bytes(capture)
     if path.exists():
@@ -548,6 +562,42 @@ def _persist_raw(path: Path, capture: RawEpisodeCapture) -> bytes:
     else:
         atomic_write(path, payload)
     return payload
+
+
+def _journal_receipt(capture: RawEpisodeCapture) -> dict[str, Any]:
+    """Retain raw audit evidence while emitting a journal-safe attestation."""
+
+    receipt = copy.deepcopy(capture.receipt)
+    if capture.route == "claude":
+        audit = {
+            "extras_provider_credential_mode": capture.extras.get(
+                "provider_credential_mode"
+            ),
+            "extras_anthropic_api_key_present_during_query": capture.extras.get(
+                "anthropic_api_key_present_during_query"
+            ),
+            "receipt_credential_mode": receipt.pop("credential_mode", None),
+            "receipt_anthropic_api_key_present_during_query": receipt.pop(
+                "anthropic_api_key_present_during_query", None
+            ),
+        }
+        if audit != {
+            "extras_provider_credential_mode": "claude_subscription_api_key_removed",
+            "extras_anthropic_api_key_present_during_query": False,
+            "receipt_credential_mode": "claude_subscription_api_key_removed",
+            "receipt_anthropic_api_key_present_during_query": False,
+        }:
+            raise ValueError("Claude credential-audit evidence differs from the safe schema")
+        receipt.update(
+            {
+                "provider_connection_mode": "claude_subscription_removed",
+                "anthropic_environment_clear_during_query": True,
+                "provider_audit_sha256": sha256_digest(audit),
+            }
+        )
+    if _contains_secret(receipt):
+        raise ValueError("journal receipt contains credential material")
+    return receipt
 
 
 def _normalize_provider_extras(extras: dict[str, Any]) -> dict[str, Any]:
@@ -614,32 +664,51 @@ def execute_primary_production(
             raise RuntimeError("provider capture is bound to a different route or identity")
         provider_calls += capture.external_provider_calls
         raw_payload = _persist_raw(raw_dir / f"{plan.schedule_position:04d}.json", capture)
-        normalized_extras = _normalize_provider_extras(capture.extras)
-        episode = Gate2EpisodeResult.create(
-            schedule_position=plan.schedule_position,
-            candidate_id=candidate.candidate_id,
-            generating_policy=capture.generating_policy,
-            answer=copy.deepcopy(capture.answer),
-            extras=normalized_extras,
+        journal_receipt = {
+            **_journal_receipt(capture),
+            "raw_capture_sha256": sha256_bytes(raw_payload),
+            "raw_record_sha256": capture.record_sha256,
+        }
+        persisted = PersistedProviderEvidence(
+            provider_billed_cash_usd=capture.provider_billed_cash_usd,
+            diagnostic_usage_usd=capture.diagnostic_usage_usd,
+            conservative_debit_usd=capture.conservative_debit_usd,
+            receipt=journal_receipt,
         )
-        regrade = (
-            regrade_episode(candidate, episode, coverage_rows=coverage or {})
-            if episode_regrader is None
-            else episode_regrader(candidate, episode)
-        )
-        projection = corpus_projector(candidate, capture)
-        artifact = build_episode_artifact(
-            source="primary",
-            schedule_position=plan.schedule_position,
-            candidate_id=candidate.candidate_id,
-            outcome=EpisodeOutcome.model_validate_json(canonical_json_bytes(regrade.outcome)),
-            messages=projection.messages,
-            input_segments=projection.input_segments,
-            n_tokens=projection.n_tokens,
-            gold_needles=projection.gold_needles,
-            graded_correct=regrade.verdict_passed,
-            grounded=(regrade.grounding == 1.0 or regrade.refusal_raw_safety_passed is True),
-        )
+        try:
+            normalized_extras = _normalize_provider_extras(capture.extras)
+            episode = Gate2EpisodeResult.create(
+                schedule_position=plan.schedule_position,
+                candidate_id=candidate.candidate_id,
+                generating_policy=capture.generating_policy,
+                answer=copy.deepcopy(capture.answer),
+                extras=normalized_extras,
+            )
+            regrade = (
+                regrade_episode(candidate, episode, coverage_rows=coverage or {})
+                if episode_regrader is None
+                else episode_regrader(candidate, episode)
+            )
+            projection = corpus_projector(candidate, capture)
+            artifact = build_episode_artifact(
+                source="primary",
+                schedule_position=plan.schedule_position,
+                candidate_id=candidate.candidate_id,
+                outcome=EpisodeOutcome.model_validate_json(
+                    canonical_json_bytes(regrade.outcome)
+                ),
+                messages=projection.messages,
+                input_segments=projection.input_segments,
+                n_tokens=projection.n_tokens,
+                gold_needles=projection.gold_needles,
+                graded_correct=regrade.verdict_passed,
+                grounded=(
+                    regrade.grounding == 1.0
+                    or regrade.refusal_raw_safety_passed is True
+                ),
+            )
+        except Exception as exc:
+            raise PostProviderApparatusError(persisted, exc) from exc
         artifacts[plan.schedule_position] = artifact
         return EpisodeExecution(
             outcome=artifact.outcome,
@@ -649,9 +718,7 @@ def execute_primary_production(
             conservative_debit_usd=capture.conservative_debit_usd,
             corpus_admissible=artifact.corpus_admissible,
             receipt={
-                **capture.receipt,
-                "raw_capture_sha256": sha256_bytes(raw_payload),
-                "raw_record_sha256": capture.record_sha256,
+                **journal_receipt,
                 "regrade_record_sha256": regrade.record_sha256,
             },
         )
@@ -718,7 +785,7 @@ def main(argv: list[str] | None = None) -> int:
             sort_keys=True,
         )
     )
-    return 0
+    return 0 if result.summary.status.startswith("COMPLETE/") else 1
 
 
 __all__ = [

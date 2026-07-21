@@ -1,15 +1,15 @@
 from pathlib import Path
 
 from lab.qualification.canonical import canonical_json_bytes, sha256_bytes
+from lab.qualification.u8b_gate2_v4_execution import (
+    PRIMARY_GRANT_V4_PATH,
+    PRIMARY_PROPOSAL_V4_PATH,
+)
 from lab.qualification.u8b_gate2_v4_incident_closure import (
     FAILURE_CLOSURE_PATH,
     V4PrimaryFailureClosure,
     build_v4_failure_closure,
     write_v4_failure_closure,
-)
-from lab.qualification.u8b_gate2_v4_execution import (
-    PRIMARY_GRANT_V4_PATH,
-    PRIMARY_PROPOSAL_V4_PATH,
 )
 
 REPO = Path(__file__).resolve().parents[2]

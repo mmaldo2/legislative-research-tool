@@ -64,14 +64,55 @@ def _decimal(value: str | Decimal, *, label: str) -> Decimal:
     return parsed
 
 
-def _contains_secret(value: object, *, key: str | None = None) -> bool:
-    if key is not None and _SECRET_KEY_RE.search(key):
-        return True
+def _same_exact_value(value: object, expected: object) -> bool:
+    return type(value) is type(expected) and value == expected
+
+
+def _contains_secret_with_exact_exceptions(
+    value: object,
+    *,
+    exact_exceptions: Mapping[tuple[str, ...], object],
+    path: tuple[str, ...] = (),
+) -> bool:
+    """Scan recursively while permitting only explicitly located, exact audit values."""
+
     if isinstance(value, Mapping):
-        return any(_contains_secret(item, key=str(item_key)) for item_key, item in value.items())
+        for item_key, item in value.items():
+            item_path = (*path, str(item_key))
+            if _SECRET_KEY_RE.search(str(item_key)):
+                expected = exact_exceptions.get(item_path, object())
+                if not _same_exact_value(item, expected):
+                    return True
+                continue
+            if _contains_secret_with_exact_exceptions(
+                item,
+                exact_exceptions=exact_exceptions,
+                path=item_path,
+            ):
+                return True
+        return False
     if isinstance(value, (list, tuple)):
-        return any(_contains_secret(item) for item in value)
+        return any(
+            _contains_secret_with_exact_exceptions(
+                item,
+                exact_exceptions=exact_exceptions,
+                path=(*path, str(index)),
+            )
+            for index, item in enumerate(value)
+        )
     return isinstance(value, str) and bool(_SECRET_VALUE_RE.search(value))
+
+
+def _contains_secret(value: object, *, key: str | None = None) -> bool:
+    """Strict generic scanner used by the journal and every untyped payload."""
+
+    if key is not None:
+        return bool(_SECRET_KEY_RE.search(key)) or _contains_secret_with_exact_exceptions(
+            value,
+            exact_exceptions={},
+            path=(key,),
+        )
+    return _contains_secret_with_exact_exceptions(value, exact_exceptions={})
 
 
 def _safe_exception(exc: Exception, limit: int = 300) -> str:
@@ -181,6 +222,25 @@ class RuntimeReplay:
     conservative_experiment_debit_usd: Decimal
     diagnostic_token_priced_usage_usd: Decimal
     unknown_usage_episodes: int
+
+
+@dataclass(frozen=True)
+class PersistedProviderEvidence:
+    """Known accounting whose sanitized raw capture is already durable."""
+
+    provider_billed_cash_usd: str | None
+    diagnostic_usage_usd: str | None
+    conservative_debit_usd: str
+    receipt: dict[str, Any]
+
+
+class PostProviderApparatusError(RuntimeError):
+    """A downstream failure after provider output and accounting were persisted."""
+
+    def __init__(self, evidence: PersistedProviderEvidence, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.evidence = evidence
+        self.cause = cause
 
 
 class Gate2V2Journal:
@@ -346,32 +406,11 @@ class Gate2V2Runner:
                 },
             )
 
-            receipt_persisted = False
             try:
                 execution = driver(plan)
                 if not isinstance(execution, EpisodeExecution):
                     raise TypeError("episode driver returned an invalid execution record")
-                maximum = Decimal(plan.maximum_debit_usd)
-                debit = Decimal(execution.conservative_debit_usd)
-                if debit > maximum:
-                    raise ValueError("reported debit exceeded reservation")
-                if execution.diagnostic_usage_usd is None:
-                    raise ValueError("unknown usage after provider dispatch")
-                if execution.provider_billed_cash_usd is None and debit != maximum:
-                    raise ValueError("cash-unavailable receipt did not retain maximum")
-
-                self.journal.append(
-                    "provider_receipt",
-                    {
-                        "call_id": call_id,
-                        "schedule_position": plan.schedule_position,
-                        "provider_billed_cash_usd": execution.provider_billed_cash_usd,
-                        "diagnostic_usage_usd": execution.diagnostic_usage_usd,
-                        "conservative_debit_usd": execution.conservative_debit_usd,
-                        "receipt": execution.receipt,
-                    },
-                )
-                receipt_persisted = True
+                self._record_receipt(plan, call_id, execution)
                 self.journal.append(
                     "episode_result",
                     {
@@ -382,9 +421,10 @@ class Gate2V2Runner:
                         "corpus_admissible": execution.corpus_admissible,
                     },
                 )
-            except Exception as exc:  # every post-dispatch failure is terminal and accounted
-                reason = _safe_exception(exc)
-                if receipt_persisted:
+            except PostProviderApparatusError as exc:
+                reason = _safe_exception(exc.cause)
+                try:
+                    self._record_receipt(plan, call_id, exc.evidence)
                     self.journal.append(
                         "incident",
                         {
@@ -393,8 +433,12 @@ class Gate2V2Runner:
                             "reason": reason,
                         },
                     )
-                else:
+                except Exception as receipt_exc:
+                    reason = _safe_exception(receipt_exc)
                     self._record_unknown(plan, call_id, reason)
+                return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
+            except Exception as exc:  # every post-dispatch failure is terminal and accounted
+                self._record_unknown(plan, call_id, _safe_exception(exc))
                 return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
 
             outcomes[execution.outcome.code] += 1
@@ -439,6 +483,32 @@ class Gate2V2Runner:
         )
         if prospective > self.hard_cap_usd:
             raise ValueError("planned maximum debit exceeds the hard cap")
+
+    def _record_receipt(
+        self,
+        plan: EpisodePlan,
+        call_id: str,
+        evidence: EpisodeExecution | PersistedProviderEvidence,
+    ) -> None:
+        maximum = Decimal(plan.maximum_debit_usd)
+        debit = Decimal(evidence.conservative_debit_usd)
+        if debit > maximum:
+            raise ValueError("reported debit exceeded reservation")
+        if evidence.diagnostic_usage_usd is None:
+            raise ValueError("unknown usage after provider dispatch")
+        if evidence.provider_billed_cash_usd is None and debit != maximum:
+            raise ValueError("cash-unavailable receipt did not retain maximum")
+        self.journal.append(
+            "provider_receipt",
+            {
+                "call_id": call_id,
+                "schedule_position": plan.schedule_position,
+                "provider_billed_cash_usd": evidence.provider_billed_cash_usd,
+                "diagnostic_usage_usd": evidence.diagnostic_usage_usd,
+                "conservative_debit_usd": evidence.conservative_debit_usd,
+                "receipt": evidence.receipt,
+            },
+        )
 
     def _record_unknown(self, plan: EpisodePlan, call_id: str, reason: str) -> None:
         self.journal.append(
