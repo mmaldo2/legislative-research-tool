@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections import Counter
 from dataclasses import replace
@@ -22,6 +23,7 @@ from lab.qualification.u8b_gate2_v2_production import (
     CorpusProjection,
     LiveProviderPorts,
     RawEpisodeCapture,
+    _build_frozen_tool_dispatcher,
     _default_projector,
     _normalize_provider_extras,
     _V4LiveAccounting,
@@ -244,27 +246,63 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
         def solve(self, instance):
             if self.route == "claude":
                 self.callbacks["dispatch_fn"]()
+                tool_name = "find_people"
+                arguments = {
+                    "name": "Operational Smoke Nonmember",
+                    "congress": "118",
+                    "chamber": "house",
+                }
             else:
                 reservation = self.callbacks["spend_reserve_fn"](10, 2_048)
                 self.callbacks["spend_commit_fn"](reservation, 5)
                 self._episode_tokens = [([1] * 10, [2] * 5)]
+                tool_name = "get_vote_event"
+                arguments = {"vote_event_id": "u8b-operational-smoke-no-such-event"}
+            observation = asyncio.run(
+                self.callbacks["tool_dispatcher"](tool_name, arguments)
+            )
+            tool_call_id = f"saved-{self.route}-tool-call"
             self.trace_extras = {
                 "result_subtype": "success",
-                "trajectory": [],
-                "served_models": ["claude-sonnet-4-6"],
+                "trajectory": [
+                    {
+                        "tool": tool_name,
+                        "arguments": arguments,
+                        "result": observation,
+                    }
+                ],
                 "cost": 0.01,
                 "input_tokens": 10,
                 "output_tokens": 5,
                 "message_stream": [
                     {
                         "role": "assistant",
-                        "content": [{"type": "text", "text": f"saved {self.route} episode"}],
-                    }
+                        "content": [
+                            {
+                                "type": "tool_call",
+                                "id": tool_call_id,
+                                "name": tool_name,
+                                "arguments": arguments,
+                            }
+                        ],
+                    },
+                    {
+                        "role": "tool",
+                        "tool_use_id": tool_call_id,
+                        "content": observation,
+                    },
+                    {
+                        "role": "assistant",
+                        "content": [
+                            {"type": "text", "text": f"saved {self.route} episode"}
+                        ],
+                    },
                 ],
             }
             if self.route == "claude":
                 self.trace_extras.update(
                     {
+                        "served_models": ["claude-sonnet-4-6"],
                         "provider_credential_mode": "claude_subscription_api_key_removed",
                         "anthropic_api_key_present_during_query": False,
                     }
@@ -276,7 +314,11 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
 
     def saved_claude_factory(**kwargs):
         seen.append("claude")
-        return SavedSolver("claude", dispatch_fn=kwargs["dispatch_fn"])
+        return SavedSolver(
+            "claude",
+            dispatch_fn=kwargs["dispatch_fn"],
+            tool_dispatcher=kwargs["tool_dispatcher"],
+        )
 
     def saved_tinker_factory(**kwargs):
         seen.append("tinker")
@@ -284,6 +326,7 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
             "tinker",
             spend_reserve_fn=kwargs["spend_reserve_fn"],
             spend_commit_fn=kwargs["spend_commit_fn"],
+            tool_dispatcher=kwargs["tool_dispatcher"],
         )
 
     monkeypatch.setattr("lab.solvers._create_u8b_gate2_v2_teacher_solver", saved_claude_factory)
@@ -300,7 +343,7 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
             return replace(accounting.accounting(route, solver), external_provider_calls=0)
 
         return LiveProviderPorts(
-            tool_dispatcher=lambda *_args: "{}",
+            tool_dispatcher=_build_frozen_tool_dispatcher(REPO),
             before_claude_dispatch=accounting.before_claude_dispatch,
             before_tinker_episode=accounting.before_tinker_episode,
             build_tinker_ports=lambda: (

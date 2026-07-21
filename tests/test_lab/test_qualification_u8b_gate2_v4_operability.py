@@ -44,7 +44,9 @@ def _guard() -> Gate2V2ProviderGuard:
     return Gate2V2ProviderGuard.for_testing(proposal, grant, preflight=lambda: None)
 
 
-def _safe_claude_capture(*, extras_update=None, receipt_update=None) -> RawEpisodeCapture:
+def _safe_claude_capture(
+    *, extras_update=None, receipt_update=None, include_audit=True
+) -> RawEpisodeCapture:
     candidate = build_gate2_v2_selection(REPO).primary_candidates[0]
     extras = {
         "result_subtype": "success",
@@ -54,15 +56,24 @@ def _safe_claude_capture(*, extras_update=None, receipt_update=None) -> RawEpiso
                 "content": [{"type": "text", "text": "saved diagnostic response"}],
             }
         ],
-        "provider_credential_mode": "claude_subscription_api_key_removed",
-        "anthropic_api_key_present_during_query": False,
     }
     receipt = {
         "backend": "claude-agent-sdk",
-        "credential_mode": "claude_subscription_api_key_removed",
-        "anthropic_api_key_present_during_query": False,
         "served_models": ["claude-sonnet-4-6"],
     }
+    if include_audit:
+        extras.update(
+            {
+                "provider_credential_mode": "claude_subscription_api_key_removed",
+                "anthropic_api_key_present_during_query": False,
+            }
+        )
+        receipt.update(
+            {
+                "credential_mode": "claude_subscription_api_key_removed",
+                "anthropic_api_key_present_during_query": False,
+            }
+        )
     extras.update(extras_update or {})
     receipt.update(receipt_update or {})
     return RawEpisodeCapture.create(
@@ -161,6 +172,15 @@ def test_generic_journal_scanner_remains_strict_for_safe_named_audit_fields(tmp_
             "diagnostic",
             {"provider_credential_mode": "claude_subscription_api_key_removed"},
         )
+
+
+def test_missing_claude_audit_evidence_fails_before_raw_persistence(tmp_path) -> None:
+    path = tmp_path / "capture.json"
+
+    with pytest.raises(ValueError, match="credential material"):
+        _persist_raw(path, _safe_claude_capture(include_audit=False))
+
+    assert not path.exists()
 
 
 def test_downstream_failure_retains_raw_output_and_known_accounting(tmp_path) -> None:

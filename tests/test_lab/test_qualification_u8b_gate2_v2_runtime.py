@@ -8,6 +8,8 @@ from lab.qualification.u8b_gate2_v2_runtime import (
     EpisodePlan,
     Gate2V2Journal,
     Gate2V2Runner,
+    PersistedProviderEvidence,
+    PostProviderApparatusError,
     replay_runtime,
 )
 
@@ -219,3 +221,39 @@ def test_invalid_driver_result_fails_closed_instead_of_escaping(tmp_path) -> Non
     assert replay_runtime(
         journal.path, hard_cap_usd=Decimal("0.69")
     ).conservative_experiment_debit_usd == Decimal("0.69")
+
+
+def test_incident_append_failure_does_not_double_count_persisted_receipt(tmp_path) -> None:
+    journal = Gate2V2Journal(tmp_path / "journal.jsonl")
+    append = journal.append
+    incident_attempted = False
+
+    def fail_first_incident(event_type, payload):
+        nonlocal incident_attempted
+        if event_type == "incident" and not incident_attempted:
+            incident_attempted = True
+            raise OSError("fault injected after receipt append")
+        return append(event_type, payload)
+
+    journal.append = fail_first_incident
+    evidence = PersistedProviderEvidence(
+        provider_billed_cash_usd=None,
+        diagnostic_usage_usd="0.01",
+        conservative_debit_usd="0.69",
+        receipt={"provider": "saved-fixture"},
+    )
+
+    def driver(_plan):
+        raise PostProviderApparatusError(evidence, RuntimeError("downstream failure"))
+
+    with pytest.raises(OSError, match="after receipt append"):
+        Gate2V2Runner(journal=journal, hard_cap_usd=Decimal("0.69")).run_primary(
+            (_plan(0),), driver
+        )
+
+    events = [record.event_type for record in Gate2V2Journal(journal.path).records]
+    assert events.count("provider_receipt") == 1
+    assert "provider_unknown" not in events
+    replay = replay_runtime(journal.path, hard_cap_usd=Decimal("0.69"))
+    assert replay.conservative_experiment_debit_usd == Decimal("0.69")
+    assert replay.unknown_usage_episodes == 0

@@ -136,11 +136,18 @@ CorpusProjector = Callable[[SelectionCandidate, RawEpisodeCapture], CorpusProjec
 EpisodeRegrader = Callable[[SelectionCandidate, Gate2EpisodeResult], Gate2RegradeResult]
 LivePortsFactory = Callable[[Gate2V2ProviderGuard], LiveProviderPorts]
 
+_CLAUDE_CREDENTIAL_MODE = "claude_subscription_api_key_removed"
 _CLAUDE_SAFE_AUDIT_VALUES: dict[tuple[str, ...], object] = {
-    ("extras", "provider_credential_mode"): "claude_subscription_api_key_removed",
+    ("extras", "provider_credential_mode"): _CLAUDE_CREDENTIAL_MODE,
     ("extras", "anthropic_api_key_present_during_query"): False,
-    ("receipt", "credential_mode"): "claude_subscription_api_key_removed",
+    ("receipt", "credential_mode"): _CLAUDE_CREDENTIAL_MODE,
     ("receipt", "anthropic_api_key_present_during_query"): False,
+}
+_EXPECTED_CLAUDE_AUDIT = {
+    "extras_provider_credential_mode": _CLAUDE_CREDENTIAL_MODE,
+    "extras_anthropic_api_key_present_during_query": False,
+    "receipt_credential_mode": _CLAUDE_CREDENTIAL_MODE,
+    "receipt_anthropic_api_key_present_during_query": False,
 }
 
 
@@ -548,12 +555,28 @@ def _default_projector(
     )
 
 
+def _exact_claude_audit(capture: RawEpisodeCapture) -> dict[str, object] | None:
+    audit = {
+        "extras_provider_credential_mode": capture.extras.get("provider_credential_mode"),
+        "extras_anthropic_api_key_present_during_query": capture.extras.get(
+            "anthropic_api_key_present_during_query"
+        ),
+        "receipt_credential_mode": capture.receipt.get("credential_mode"),
+        "receipt_anthropic_api_key_present_during_query": capture.receipt.get(
+            "anthropic_api_key_present_during_query"
+        ),
+    }
+    return audit if audit == _EXPECTED_CLAUDE_AUDIT else None
+
+
 def _persist_raw(path: Path, capture: RawEpisodeCapture) -> bytes:
     safe_values = _CLAUDE_SAFE_AUDIT_VALUES if capture.route == "claude" else {}
-    if _contains_secret_with_exact_exceptions(
+    audit_invalid = capture.route == "claude" and _exact_claude_audit(capture) is None
+    secret_found = _contains_secret_with_exact_exceptions(
         capture.model_dump(mode="json"),
         exact_exceptions=safe_values,
-    ):
+    )
+    if audit_invalid or secret_found:
         raise ValueError("raw provider capture contains credential material")
     payload = canonical_json_bytes(capture)
     if path.exists():
@@ -569,25 +592,11 @@ def _journal_receipt(capture: RawEpisodeCapture) -> dict[str, Any]:
 
     receipt = copy.deepcopy(capture.receipt)
     if capture.route == "claude":
-        audit = {
-            "extras_provider_credential_mode": capture.extras.get(
-                "provider_credential_mode"
-            ),
-            "extras_anthropic_api_key_present_during_query": capture.extras.get(
-                "anthropic_api_key_present_during_query"
-            ),
-            "receipt_credential_mode": receipt.pop("credential_mode", None),
-            "receipt_anthropic_api_key_present_during_query": receipt.pop(
-                "anthropic_api_key_present_during_query", None
-            ),
-        }
-        if audit != {
-            "extras_provider_credential_mode": "claude_subscription_api_key_removed",
-            "extras_anthropic_api_key_present_during_query": False,
-            "receipt_credential_mode": "claude_subscription_api_key_removed",
-            "receipt_anthropic_api_key_present_during_query": False,
-        }:
+        audit = _exact_claude_audit(capture)
+        if audit is None:
             raise ValueError("Claude credential-audit evidence differs from the safe schema")
+        receipt.pop("credential_mode")
+        receipt.pop("anthropic_api_key_present_during_query")
         receipt.update(
             {
                 "provider_connection_mode": "claude_subscription_removed",

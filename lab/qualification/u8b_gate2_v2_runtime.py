@@ -80,8 +80,9 @@ def _contains_secret_with_exact_exceptions(
         for item_key, item in value.items():
             item_path = (*path, str(item_key))
             if _SECRET_KEY_RE.search(str(item_key)):
-                expected = exact_exceptions.get(item_path, object())
-                if not _same_exact_value(item, expected):
+                if item_path not in exact_exceptions or not _same_exact_value(
+                    item, exact_exceptions[item_path]
+                ):
                     return True
                 continue
             if _contains_secret_with_exact_exceptions(
@@ -425,6 +426,9 @@ class Gate2V2Runner:
                 reason = _safe_exception(exc.cause)
                 try:
                     self._record_receipt(plan, call_id, exc.evidence)
+                except Exception as receipt_exc:
+                    self._record_unknown(plan, call_id, _safe_exception(receipt_exc))
+                else:
                     self.journal.append(
                         "incident",
                         {
@@ -433,9 +437,6 @@ class Gate2V2Runner:
                             "reason": reason,
                         },
                     )
-                except Exception as receipt_exc:
-                    reason = _safe_exception(receipt_exc)
-                    self._record_unknown(plan, call_id, reason)
                 return self._terminal(outcomes, attempted, plans[index + 1 :], admitted)
             except Exception as exc:  # every post-dispatch failure is terminal and accounted
                 self._record_unknown(plan, call_id, _safe_exception(exc))
