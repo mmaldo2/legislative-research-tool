@@ -1117,9 +1117,42 @@ def execute_primary_v5(repo: Path) -> ProductionResult:
     )
 
 
+def execute_primary_v6(repo: Path) -> ProductionResult:
+    """Run the unchanged primary schedule under the fresh V6 successor authority."""
+
+    from lab.qualification.u8b_gate2_v6_execution import (
+        PRIMARY_CLOSURE_V6_PATH,
+        PRIMARY_GRANT_V6_PATH,
+        PRIMARY_JOURNAL_V6_PATH,
+        PRIMARY_PROPOSAL_V6_PATH,
+        PRIMARY_RAW_V6_DIR,
+        RETAINED_SCIENTIFIC_LIABILITY_USD,
+        SUCCESSOR_EXPERIMENT_DEBIT_CAP_USD,
+    )
+
+    repo = repo.resolve()
+    guard = Gate2V2ProviderGuard.from_repo(
+        repo,
+        proposal_path=PRIMARY_PROPOSAL_V6_PATH,
+        grant_path=PRIMARY_GRANT_V6_PATH,
+    )
+    return execute_primary_production(
+        repo,
+        guard=guard,
+        dispatcher_factory=build_live_dispatcher_factory(
+            lambda authenticated_guard: build_v4_live_ports(repo, authenticated_guard)
+        ),
+        journal_path=repo / PRIMARY_JOURNAL_V6_PATH,
+        raw_capture_dir=repo / PRIMARY_RAW_V6_DIR,
+        closure_path=repo / PRIMARY_CLOSURE_V6_PATH,
+        hard_cap_usd=Decimal(SUCCESSOR_EXPERIMENT_DEBIT_CAP_USD),
+        retained_liability_usd=Decimal(RETAINED_SCIENTIFIC_LIABILITY_USD),
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Execute guarded U8B Gate 2 operations")
-    parser.add_argument("command", choices=("execute-v4", "execute-v5", "smoke-v3"))
+    parser.add_argument("command", choices=("execute-v4", "execute-v5", "execute-v6", "smoke-v3"))
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
     if args.command == "smoke-v3":
@@ -1138,11 +1171,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0 if smoke.summary.status == "COMPLETE/SMOKE" else 1
 
-    result = (
-        execute_primary_v5(args.repo)
-        if args.command == "execute-v5"
-        else execute_primary_v4(args.repo)
-    )
+    if args.command == "execute-v6":
+        result = execute_primary_v6(args.repo)
+    elif args.command == "execute-v5":
+        result = execute_primary_v5(args.repo)
+    else:
+        result = execute_primary_v4(args.repo)
     print(
         json.dumps(
             {
@@ -1171,6 +1205,7 @@ __all__ = [
     "build_live_dispatcher_factory",
     "execute_primary_v4",
     "execute_primary_v5",
+    "execute_primary_v6",
     "execute_primary_production",
     "execute_operational_smoke",
     "execute_operational_smoke_v3",
