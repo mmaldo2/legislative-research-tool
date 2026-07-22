@@ -55,6 +55,7 @@ LIVE_RUNTIME_PATHS = (
 )
 DEFAULT_PROTOCOL_PATH = Path("lab/qualification/specs/u8b_gate2_scientific_protocol.json")
 DEFAULT_RUN_ROOT = Path("lab/qualification/runs/u8b_gate2_active_primary")
+DEFAULT_SMOKE_RUN_ROOT = Path("lab/qualification/runs/u8b_gate2_active_operational_smoke")
 
 
 @dataclass(frozen=True)
@@ -99,6 +100,36 @@ def load_frozen_protocol(repo: Path, path: Path | None = None) -> ScientificProt
     if protocol != current:
         raise RuntimeError("committed scientific protocol differs from current scientific inputs")
     return protocol
+
+
+def operational_smoke_protocol(primary: ScientificProtocol) -> ScientificProtocol:
+    """Select one position per provider under an explicitly non-certifying identity."""
+
+    selected = tuple(
+        next(position for position in primary.schedule if position.route == route)
+        for route in ("claude", "tinker")
+    )
+    schedule = tuple(
+        position.model_copy(update={"position": index})
+        for index, position in enumerate(selected)
+    )
+    candidate_ids = tuple(position.candidate_id for position in schedule)
+    return ScientificProtocol.create(
+        schedule=schedule,
+        candidate_set_sha256=sha256_digest(candidate_ids),
+        provider_policy_sha256=primary.provider_policy_sha256,
+        tool_surface_sha256=primary.tool_surface_sha256,
+        grader_sha256=primary.grader_sha256,
+        analysis_sha256=sha256_digest(
+            {
+                "kind": "operational_transport_smoke",
+                "certifying": False,
+                "candidate_ids": candidate_ids,
+            }
+        ),
+        exposure_sha256=primary.exposure_sha256,
+        required_transmission_categories=primary.required_transmission_categories,
+    )
 
 
 def build_external_authorization(
@@ -477,7 +508,7 @@ def preflight_live_run(
 
 
 def _live_grade(
-    candidates: tuple[Any, ...], coverage_rows: dict[str, Any]
+    candidates: Mapping[str, Any], coverage_rows: dict[str, Any]
 ) -> Callable[[SchedulePosition, ProviderEvidence], GradeResult]:
     def grade(position: SchedulePosition, evidence: ProviderEvidence) -> GradeResult:
         from lab.qualification.outcomes import classify_episode_outcome, is_apparatus_outcome
@@ -516,7 +547,7 @@ def _live_grade(
                 correct=None,
                 details=classified.model_dump(mode="json"),
             )
-        candidate = candidates[position.position]
+        candidate = candidates[position.candidate_id]
         episode = Gate2EpisodeResult.create(
             schedule_position=position.position,
             candidate_id=position.candidate_id,
@@ -596,11 +627,11 @@ def build_live_runner(
 
     repo = repo.resolve()
     _authorization_scope_matches(protocol, authorization)
-    _current, candidates = _active_schedule(repo)
-    if tuple(item.candidate_id for item in protocol.schedule) != tuple(
-        candidate.candidate_id for candidate in candidates
-    ):
-        raise RuntimeError("live candidate order differs from the frozen protocol")
+    current, candidates = _active_schedule(repo)
+    allowed = (current, operational_smoke_protocol(current))
+    if protocol not in allowed:
+        raise RuntimeError("live protocol is neither the frozen primary nor its diagnostic subset")
+    candidates_by_id = {candidate.candidate_id: candidate for candidate in candidates}
     if execution_identity is None and verify_runtime:
         execution_identity = build_execution_identity(
             repo, extra_runtime_paths=LIVE_RUNTIME_PATHS
@@ -624,7 +655,7 @@ def build_live_runner(
                 verify_runtime=verify_runtime,
             )
 
-        episode = executor.execute(position, candidates[position.position], guard)
+        episode = executor.execute(position, candidates_by_id[position.candidate_id], guard)
         return provider_payload_from_episode(episode)
 
     adapter = ActiveProviderAdapter(
@@ -641,7 +672,7 @@ def build_live_runner(
         authorization,
         store,
         adapter,
-        _live_grade(candidates, load_pairwise_coverage(repo)),
+        _live_grade(candidates_by_id, load_pairwise_coverage(repo)),
         execution_identity=execution_identity,
         repo=repo,
     )
@@ -655,6 +686,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run the simplified U8B Gate 2 provider edge")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--protocol", type=Path, default=DEFAULT_PROTOCOL_PATH)
+    parser.add_argument("--operational-smoke", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
 
     authorize = sub.add_parser("authorize")
@@ -672,7 +704,7 @@ def _parser() -> argparse.ArgumentParser:
     for name in ("preflight", "execute"):
         command = sub.add_parser(name)
         command.add_argument("--authorization", type=Path, required=True)
-        command.add_argument("--run-root", type=Path, default=DEFAULT_RUN_ROOT)
+        command.add_argument("--run-root", type=Path)
         if name == "execute":
             command.add_argument("--confirm-paid-run", action="store_true")
     return parser
@@ -682,7 +714,12 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     repo = args.repo.resolve()
     protocol_path = args.protocol if args.protocol.is_absolute() else repo / args.protocol
-    protocol = load_frozen_protocol(repo, protocol_path)
+    primary_protocol = load_frozen_protocol(repo, protocol_path)
+    protocol = (
+        operational_smoke_protocol(primary_protocol)
+        if args.operational_smoke
+        else primary_protocol
+    )
     if args.command == "authorize":
         authorization = build_external_authorization(
             protocol,
@@ -700,7 +737,9 @@ def main(argv: list[str] | None = None) -> int:
     authorization_path = (
         args.authorization if args.authorization.is_absolute() else repo / args.authorization
     )
-    run_root = args.run_root if args.run_root.is_absolute() else repo / args.run_root
+    default_root = DEFAULT_SMOKE_RUN_ROOT if args.operational_smoke else DEFAULT_RUN_ROOT
+    requested_root = args.run_root or default_root
+    run_root = requested_root if requested_root.is_absolute() else repo / requested_root
     authorization = _load_authorization(authorization_path)
     if args.command == "preflight":
         print(
@@ -713,7 +752,15 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("execute requires --confirm-paid-run")
     runner = build_live_runner(repo, protocol, authorization, ActiveRunStore(run_root))
     report = runner.run(preflight=_sandbox_preflight)
-    print(canonical_json_bytes(report).decode("utf-8"))
+    print(
+        canonical_json_bytes(
+            {
+                "certifying": not args.operational_smoke,
+                "scientific_outputs_published": not args.operational_smoke,
+                "report": report.model_dump(mode="json"),
+            }
+        ).decode("utf-8")
+    )
     return 0
 
 

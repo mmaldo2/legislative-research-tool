@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lab.qualification.canonical import canonical_json_bytes
+from lab.qualification.canonical import canonical_json_bytes, sha256_digest
 from lab.qualification.u8b_gate2_active import (
     ACTIVE_TRANSMISSION_CATEGORIES,
     ActiveRunStore,
@@ -19,6 +19,7 @@ from lab.qualification.u8b_gate2_live import (
     build_external_authorization,
     build_live_runner,
     load_frozen_protocol,
+    operational_smoke_protocol,
     preflight_live_run,
     provider_payload_from_episode,
 )
@@ -217,6 +218,26 @@ def test_authorization_rejects_a_cap_below_the_frozen_schedule() -> None:
             historical_liability_usd="0",
             expires_at=_expires(),
         )
+
+
+def test_operational_smoke_is_two_route_noncertifying_protocol() -> None:
+    primary = load_frozen_protocol(REPO, PROTOCOL_PATH)
+    smoke = operational_smoke_protocol(primary)
+
+    assert smoke.record_sha256 != primary.record_sha256
+    assert smoke.fixed_denominator == 2
+    assert tuple(position.position for position in smoke.schedule) == (0, 1)
+    assert tuple(position.route for position in smoke.schedule) == ("claude", "tinker")
+    assert sum(Decimal(position.maximum_debit_usd) for position in smoke.schedule) == Decimal(
+        "1.15018560"
+    )
+    assert smoke.analysis_sha256 == sha256_digest(
+        {
+            "kind": "operational_transport_smoke",
+            "certifying": False,
+            "candidate_ids": tuple(position.candidate_id for position in smoke.schedule),
+        }
+    )
 
 
 def test_frozen_protocol_loader_rejects_recomputed_drift(tmp_path: Path) -> None:
