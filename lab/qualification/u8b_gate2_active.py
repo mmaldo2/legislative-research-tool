@@ -232,6 +232,8 @@ def verify_execution_identity(
                 "--porcelain=v1",
                 "-z",
                 "--untracked-files=all",
+                "--",
+                *identity.active_runtime_paths,
             ]
         )
         entries = output.split(b"\0")
