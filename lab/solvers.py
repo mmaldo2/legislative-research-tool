@@ -1080,7 +1080,47 @@ def _sandbox_argv(name: str, stage_posix: str, *, timeout_s: float) -> list[str]
     ]
 
 
-def _classify_sandbox_exit(rc: int, stdout: str, stderr: str, *, timeout_s: float, cap: int):
+_DOCKER_DAEMON_ERROR_MARKERS = (
+    "failed to connect to the docker api",
+    "cannot connect to the docker daemon",
+    "error during connect",
+    "is the docker daemon running",
+    "dockerdesktoplinuxengine",
+)
+
+
+def _looks_like_docker_daemon_error(stderr: str) -> bool:
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in _DOCKER_DAEMON_ERROR_MARKERS)
+
+
+async def _docker_daemon_is_ready() -> bool:
+    """Return whether the Docker CLI can reach its engine; never raises."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "docker",
+            "info",
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            return await asyncio.wait_for(proc.wait(), timeout=10.0) == 0
+        except TimeoutError:
+            _kill_proc(proc)
+            return False
+    except (FileNotFoundError, OSError):
+        return False
+
+
+def _classify_sandbox_exit(
+    rc: int,
+    stdout: str,
+    stderr: str,
+    *,
+    timeout_s: float,
+    cap: int,
+    docker_daemon_ready: bool | None = None,
+):
     """Map a finished `docker run`'s (exit code, stdout, stderr) to a SandboxResult. PURE (no
     Docker) -> hermetically testable. APPARATUS failures (OOM / docker-start / mount) carry
     `infra_error` (excluded); a script `timeout` (124) or ordinary nonzero is agent-visible."""
@@ -1104,6 +1144,10 @@ def _classify_sandbox_exit(rc: int, stdout: str, stderr: str, *, timeout_s: floa
         )
     if rc == 125 or (rc == 2 and "can't open file" in stderr):  # docker/daemon/image/mount failure
         return SandboxResult("Failed: the sandbox could not start.", infra_error="sandbox_start")
+    if rc == 1 and _looks_like_docker_daemon_error(stderr) and docker_daemon_ready is False:
+        return SandboxResult(
+            "Failed: the sandbox runtime is unavailable.", infra_error="docker_unavailable"
+        )
     return SandboxResult(_capped(rc))  # ordinary nonzero from the user's script (a code error)
 
 
@@ -1138,6 +1182,9 @@ async def ensure_sandbox_image() -> str | None:
     """PRE-FLIGHT: ensure the pinned sandbox image is present (pull if missing). Returns None when
     ready, else an infra-error message. Call ONCE before a matrix run -- never lazily inside a
     rollout (a multi-second pull would time out + pollute the first cell)."""
+    if not await _docker_daemon_is_ready():
+        return "docker daemon is not ready"
+
     try:
         inspect = await asyncio.create_subprocess_exec(
             "docker",
@@ -1223,7 +1270,17 @@ async def _exec_sandboxed_python(
             await _reap_container(name)
         return SandboxResult("Failed to execute the script.", infra_error="sandbox_error")
 
-    return _classify_sandbox_exit(rc, stdout, stderr, timeout_s=timeout_s, cap=cap)
+    docker_daemon_ready = None
+    if _looks_like_docker_daemon_error(stderr):
+        docker_daemon_ready = await _docker_daemon_is_ready()
+    return _classify_sandbox_exit(
+        rc,
+        stdout,
+        stderr,
+        timeout_s=timeout_s,
+        cap=cap,
+        docker_daemon_ready=docker_daemon_ready,
+    )
 
 
 def _build_sandbox_inputs(observations: list, sandbox_files: dict[str, str]) -> dict[str, str]:
@@ -1806,7 +1863,11 @@ class AgentSolver:
             answer = _salvage_answer(
                 submit_box, rejected_submits, grader=inst.grader, template_id=inst.template_id
             )
-            subtype = "model_drift" if _drifted_models(served_models, self.model) else "timeout"
+            subtype = "timeout"
+            if any(o.get("error_kind") == "sandbox_infra" for o in observations):
+                subtype = "sandbox_infra"
+            if _drifted_models(served_models, self.model):
+                subtype = "model_drift"
             return answer, {
                 "trajectory": observations,
                 "raw": _safe_err(exc),
@@ -1829,8 +1890,10 @@ class AgentSolver:
                 answer = _salvage_answer(
                     submit_box, rejected_submits, grader=inst.grader, template_id=inst.template_id
                 )
-                if _drifted_models(served_models, self.model):
-                    subtype = "model_drift"
+            if any(o.get("error_kind") == "sandbox_infra" for o in observations):
+                subtype = "sandbox_infra"
+            if _drifted_models(served_models, self.model):
+                subtype = "model_drift"
             return answer, {
                 "trajectory": observations,
                 "raw": _safe_err(exc),

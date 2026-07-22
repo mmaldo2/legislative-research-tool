@@ -396,6 +396,40 @@ def test_sdk_ours_surface_keeps_web_disallowed(monkeypatch):
     assert solver.policy["surface"] == "ours"
 
 
+def test_sandbox_infra_overrides_simultaneous_budget_error(monkeypatch):
+    sdk_tools: dict = {}
+
+    def fake_create_server(name, version="1.0.0", tools=None):
+        for tool in tools or []:
+            sdk_tools[tool.name] = tool
+        return {"server": name}
+
+    async def failed_sandbox(*_args, **_kwargs):
+        return solvers.SandboxResult(
+            "Failed: the sandbox runtime is unavailable.",
+            infra_error="docker_unavailable",
+        )
+
+    async def fake_query(*, prompt, options):
+        del prompt, options
+        await sdk_tools["run_python"].handler({"code": "print(1)"})
+        raise RuntimeError("Max budget reached")
+        if False:
+            yield
+
+    monkeypatch.setattr("claude_agent_sdk.create_sdk_mcp_server", fake_create_server)
+    monkeypatch.setattr("claude_agent_sdk.query", fake_query)
+    monkeypatch.setattr("lab.solvers._exec_sandboxed_python", failed_sandbox)
+    monkeypatch.setattr("lab.solvers.lab_execute_tool", AsyncMock(side_effect=_fake_exec))
+    monkeypatch.setattr("src.database.async_session_factory", lambda: _FakeSession())
+
+    solver = solvers.AgentSolver(backend="agent-sdk", surface="ours")
+    assert solver.solve(_defection_inst()) == solvers.NO_ANSWER
+    solver.close()
+
+    assert solver.trace_extras["result_subtype"] == "sandbox_infra"
+
+
 def test_gate2_dispatch_is_durable_boundary_immediately_before_sdk_query(monkeypatch):
     from lab.qualification.u8b_gate2_execution import Gate2ProviderGuard
 

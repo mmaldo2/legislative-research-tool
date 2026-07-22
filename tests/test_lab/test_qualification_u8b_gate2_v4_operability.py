@@ -192,6 +192,7 @@ def test_downstream_failure_retains_raw_output_and_known_accounting(tmp_path) ->
     result = execute_primary_production(
         REPO,
         guard=_guard(),
+        sandbox_preflight=lambda: None,
         dispatcher_factory=lambda _guard: {
             "claude": lambda _candidate, _plan: capture,
             "tinker": lambda _candidate, _plan: capture,

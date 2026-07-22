@@ -25,8 +25,8 @@ from lab.solvers import (
 
 
 # --- hermetic: the exit-code classifier (no Docker needed) ------------------------------------
-def _c(rc, stdout="", stderr="", timeout_s=15.0, cap=10000):
-    return _classify_sandbox_exit(rc, stdout, stderr, timeout_s=timeout_s, cap=cap)
+def _c(rc, stdout="", stderr="", timeout_s=15.0, cap=10000, **kwargs):
+    return _classify_sandbox_exit(rc, stdout, stderr, timeout_s=timeout_s, cap=cap, **kwargs)
 
 
 def test_classify_success_output():
@@ -54,6 +54,18 @@ def test_classify_docker_start_failure_is_infra():
     assert _c(2, stderr="python: can't open file '/sandbox/code.py'").infra_error == "sandbox_start"
 
 
+def test_classify_windows_daemon_failure_requires_failed_daemon_probe():
+    stderr = (
+        "failed to connect to the docker API at "
+        "npipe:////./pipe/dockerDesktopLinuxEngine; is the docker daemon running?"
+    )
+
+    failed = _c(1, stderr=stderr, docker_daemon_ready=False)
+    assert failed.infra_error == "docker_unavailable"
+    # A model cannot obtain an exclusion merely by printing a Docker-looking error.
+    assert _c(1, stderr=stderr, docker_daemon_ready=True).infra_error is None
+
+
 def test_classify_script_error_is_not_infra():
     r = _c(1, stderr="Traceback ... ValueError")
     assert r.infra_error is None and "ValueError" in r.text  # the agent's bug, scored normally
@@ -61,6 +73,21 @@ def test_classify_script_error_is_not_infra():
 
 def test_classify_caps_output():
     assert len(_c(0, "x" * 100000, cap=500).text) <= 1000
+
+
+async def test_image_preflight_stops_before_inspect_when_daemon_is_unavailable(monkeypatch):
+    from lab import solvers
+
+    async def daemon_unavailable():
+        return False
+
+    async def unexpected_subprocess(*_args, **_kwargs):
+        raise AssertionError("image inspection must be unreachable")
+
+    monkeypatch.setattr(solvers, "_docker_daemon_is_ready", daemon_unavailable)
+    monkeypatch.setattr(solvers.asyncio, "create_subprocess_exec", unexpected_subprocess)
+
+    assert await solvers.ensure_sandbox_image() == "docker daemon is not ready"
 
 
 # --- hermetic: the run_python @tool tags apparatus failures for exclusion --------------------

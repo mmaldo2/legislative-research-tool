@@ -7,6 +7,7 @@ proposal/grant guard succeeds. Raw captures are durably written before normaliza
 from __future__ import annotations
 
 import argparse
+import asyncio
 import copy
 import json
 import subprocess
@@ -918,6 +919,15 @@ def _normalize_provider_extras(extras: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
+def _paid_run_sandbox_preflight() -> None:
+    """Fail before journal creation or provider access when run_python cannot start."""
+    from lab.solvers import ensure_sandbox_image
+
+    error = asyncio.run(ensure_sandbox_image())
+    if error is not None:
+        raise RuntimeError(f"paid-run sandbox preflight failed: {error}")
+
+
 def execute_primary_production(
     repo: Path,
     *,
@@ -930,6 +940,7 @@ def execute_primary_production(
     episode_regrader: EpisodeRegrader | None = None,
     hard_cap_usd: Decimal = Decimal("110.04631040"),
     retained_liability_usd: Decimal = Decimal("0.80000000"),
+    sandbox_preflight: Callable[[], None] | None = None,
 ) -> ProductionResult:
     """Execute the frozen schedule once; apparatus failure permanently stops the run."""
 
@@ -937,6 +948,7 @@ def execute_primary_production(
     # Credentials and clients remain unreachable until the exact V3 grant has passed.
     guard.revalidate_before_provider()
 
+    (sandbox_preflight or _paid_run_sandbox_preflight)()
     selection = build_gate2_v2_selection(repo)
     candidates = selection.primary_candidates
     plans = _primary_episode_plans(candidates)

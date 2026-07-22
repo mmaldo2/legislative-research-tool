@@ -358,6 +358,7 @@ def test_offline_saved_claude_and_tinker_traverse_complete_production_path(
     result = execute_primary_production(
         REPO,
         guard=guard,
+        sandbox_preflight=lambda: None,
         dispatcher_factory=build_live_dispatcher_factory(ports_factory),
         journal_path=tmp_path / "journal.jsonl",
         raw_capture_dir=tmp_path / "raw",
@@ -397,6 +398,32 @@ def test_missing_or_mismatched_grant_fails_before_dispatcher_factory(tmp_path) -
             journal_path=tmp_path / "journal.jsonl",
         )
     assert calls == []
+    assert not (tmp_path / "journal.jsonl").exists()
+
+
+def test_sandbox_preflight_fails_before_journal_or_dispatcher_factory(tmp_path) -> None:
+    order = []
+    proposal = _proposal()
+    guard = Gate2V2ProviderGuard.for_testing(
+        proposal,
+        create_execution_grant_v3(proposal),
+        preflight=lambda: order.append("guard"),
+    )
+
+    def sandbox_failure() -> None:
+        order.append("sandbox")
+        raise RuntimeError("paid-run sandbox preflight failed: docker daemon is not ready")
+
+    with pytest.raises(RuntimeError, match="docker daemon is not ready"):
+        execute_primary_production(
+            REPO,
+            guard=guard,
+            dispatcher_factory=lambda _guard: order.append("factory") or {},
+            journal_path=tmp_path / "journal.jsonl",
+            sandbox_preflight=sandbox_failure,
+        )
+
+    assert order == ["guard", "sandbox"]
     assert not (tmp_path / "journal.jsonl").exists()
 
 
@@ -615,6 +642,7 @@ def test_production_path_continues_after_saved_model_failure(tmp_path) -> None:
     result = execute_primary_production(
         REPO,
         guard=guard,
+        sandbox_preflight=lambda: None,
         dispatcher_factory=lambda _guard: {
             "claude": _capture,
             "tinker": _capture,
@@ -647,6 +675,7 @@ def test_production_path_fails_closed_on_apparatus_and_malformed_receipt(tmp_pat
     result = execute_primary_production(
         REPO,
         guard=guard,
+        sandbox_preflight=lambda: None,
         dispatcher_factory=lambda _guard: {"claude": bad_receipt, "tinker": bad_receipt},
         journal_path=tmp_path / "journal.jsonl",
         raw_capture_dir=tmp_path / "raw",
@@ -676,6 +705,7 @@ def test_credential_exception_is_terminal_and_accounted_after_dispatch(tmp_path)
     result = execute_primary_production(
         REPO,
         guard=guard,
+        sandbox_preflight=lambda: None,
         dispatcher_factory=credential_failure,
         journal_path=tmp_path / "journal.jsonl",
     )
