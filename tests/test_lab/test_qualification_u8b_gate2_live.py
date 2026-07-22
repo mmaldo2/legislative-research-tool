@@ -4,21 +4,32 @@ import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from lab.qualification.canonical import canonical_json_bytes, sha256_digest
 from lab.qualification.u8b_gate2_active import (
     ACTIVE_TRANSMISSION_CATEGORIES,
+    ActiveOutcomeKind,
     ActiveRunStore,
     ProviderBoundaryCounters,
+    RunReport,
     ScientificProtocol,
 )
 from lab.qualification.u8b_gate2_live import (
+    LIVE_RUNTIME_PATHS,
     LiveEpisode,
+    ProductionEpisodeExecutor,
+    _answer_from_trajectory,
+    _authorization_time_preflight,
+    _candidate_to_instance,
     build_external_authorization,
     build_live_runner,
+    execution_summary,
+    load_frozen_inputs,
     load_frozen_protocol,
+    materialize_authorization,
     operational_smoke_protocol,
     preflight_live_run,
     provider_payload_from_episode,
@@ -54,6 +65,124 @@ def test_external_authorization_is_exact_and_creates_no_run_state(tmp_path: Path
     assert tuple(tmp_path.iterdir()) == ()
 
 
+def test_authorization_materialization_is_idempotent_but_never_replaces_scope(
+    tmp_path: Path,
+) -> None:
+    protocol = load_frozen_protocol(REPO, PROTOCOL_PATH)
+    authorization = build_external_authorization(
+        protocol,
+        run_id="immutable-authorization",
+        spend_cap_usd="109.24631040",
+        cap_basis="incremental_new_run",
+        historical_liability_usd="0",
+        expires_at=_expires(),
+    )
+    path = tmp_path / "authorization.json"
+
+    materialize_authorization(path, authorization)
+    materialize_authorization(path, authorization)
+    different = authorization.model_copy(update={"run_id": "different-run"})
+
+    with pytest.raises(RuntimeError, match="different scope"):
+        materialize_authorization(path, different)
+
+
+def test_frozen_candidates_use_the_active_runtime_conversion() -> None:
+    _protocol, candidates = load_frozen_inputs(REPO, PROTOCOL_PATH)
+    instance = _candidate_to_instance(candidates[0])
+
+    assert instance.instance_id == candidates[0].candidate_id
+    assert instance.template_id == candidates[0].template_id
+    assert "lab/qualification/coverage.py" in LIVE_RUNTIME_PATHS
+
+
+def test_authorization_must_cover_a_complete_provider_session() -> None:
+    protocol = load_frozen_protocol(REPO, PROTOCOL_PATH)
+    authorization = build_external_authorization(
+        protocol,
+        run_id="short-expiry",
+        spend_cap_usd="109.24631040",
+        cap_basis="incremental_new_run",
+        historical_liability_usd="0",
+        expires_at=(datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+    )
+
+    with pytest.raises(RuntimeError, match="provider session"):
+        _authorization_time_preflight(authorization)
+
+
+def test_real_claude_route_wires_frozen_solver_without_provider_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    protocol, candidates = load_frozen_inputs(REPO, PROTOCOL_PATH)
+    position = next(item for item in protocol.schedule if item.route == "claude")
+    candidate = next(item for item in candidates if item.candidate_id == position.candidate_id)
+    captured: dict[str, object] = {}
+
+    class FakeSolver:
+        trace_extras = {"message_stream": []}
+
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def solve(self, instance):
+            captured["instance_id"] = instance.instance_id
+            return candidate.gold
+
+        def close(self):
+            captured["closed"] = True
+
+    monkeypatch.setattr("lab.solvers.AgentSolver", FakeSolver)
+    executor = ProductionEpisodeExecutor(REPO)
+    executor._tool_dispatcher = object()
+
+    answer, _extras = executor._execute_claude(position, candidate)
+
+    assert answer == candidate.gold
+    assert captured["model"] == "claude-sonnet-4-6"
+    assert captured["backend"] == "agent-sdk"
+    assert captured["max_budget_usd"] == float(position.maximum_debit_usd)
+    assert captured["instance_id"] == candidate.candidate_id
+    assert captured["closed"] is True
+
+
+def test_real_tinker_route_wires_frozen_adapter_without_provider_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    protocol, candidates = load_frozen_inputs(REPO, PROTOCOL_PATH)
+    position = next(item for item in protocol.schedule if item.route == "tinker")
+    candidate = next(item for item in candidates if item.candidate_id == position.candidate_id)
+    captured: dict[str, object] = {}
+
+    class FakeSolver:
+        trace_extras = {"message_stream": []}
+
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def solve(self, instance):
+            captured["instance_id"] = instance.instance_id
+            return candidate.gold
+
+        def close(self):
+            captured["closed"] = True
+
+    monkeypatch.setattr("lab.openmodel_driver.OpenModelSolver", FakeSolver)
+    executor = ProductionEpisodeExecutor(REPO)
+    executor._tool_dispatcher = object()
+    executor._tinker_renderer = object()
+    executor._tinker_sampler = object()
+
+    answer, _extras = executor._execute_tinker(position, candidate)
+
+    assert answer == candidate.gold
+    assert captured["model"] == "Qwen/Qwen3.5-4B"
+    assert captured["adapter_id"] == "r4sft0-ep2"
+    assert captured["max_spend_usd"] == float(position.maximum_debit_usd)
+    assert captured["instance_id"] == candidate.candidate_id
+    assert captured["closed"] is True
+
+
 def test_live_adapter_is_lazy_and_allowlists_solver_evidence(tmp_path: Path) -> None:
     protocol = load_frozen_protocol(REPO, PROTOCOL_PATH)
     authorization = build_external_authorization(
@@ -72,7 +201,7 @@ def test_live_adapter_is_lazy_and_allowlists_solver_evidence(tmp_path: Path) -> 
             side_effect_guard()
             episode_calls.append((position.position, candidate.candidate_id))
             return LiveEpisode(
-                answer=candidate.gold,
+                answer={"seam": "corrupt"},
                 extras={
                     "message_stream": [
                         {
@@ -127,12 +256,17 @@ def test_live_adapter_is_lazy_and_allowlists_solver_evidence(tmp_path: Path) -> 
 
     assert factory_calls == 1
     assert episode_calls == [(0, position.candidate_id)]
-    assert evidence.answer is not None
+    assert evidence.answer == {"seam": "corrupt"}
     assert evidence.tool_calls[0].name == "submit_answer"
     assert b"must never persist" not in canonical_json_bytes(evidence)
+    grade = runner.grade(position, evidence)
+    assert grade.outcome.kind == ActiveOutcomeKind.UNKNOWN_DISPATCH
+    assert grade.outcome.code == "provider_answer_stream_mismatch"
 
 
-def test_preflight_is_repeatable_and_never_constructs_provider_executor(tmp_path: Path) -> None:
+def test_preflight_is_repeatable_and_never_constructs_provider_executor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     protocol = load_frozen_protocol(REPO, PROTOCOL_PATH)
     authorization = build_external_authorization(
         protocol,
@@ -142,12 +276,14 @@ def test_preflight_is_repeatable_and_never_constructs_provider_executor(tmp_path
         historical_liability_usd="0",
         expires_at=_expires(),
     )
-    factory_calls = 0
 
-    def forbidden_factory():
-        nonlocal factory_calls
-        factory_calls += 1
+    def forbidden_factory(*_args, **_kwargs):
         pytest.fail("preflight must not construct a provider executor")
+
+    monkeypatch.setattr(
+        "lab.qualification.u8b_gate2_live.ProductionEpisodeExecutor",
+        forbidden_factory,
+    )
 
     for _ in range(2):
         result = preflight_live_run(
@@ -155,13 +291,11 @@ def test_preflight_is_repeatable_and_never_constructs_provider_executor(tmp_path
             protocol,
             authorization,
             tmp_path,
-            executor_factory=forbidden_factory,
             verify_runtime=False,
             sandbox_preflight=lambda: None,
         )
         assert result["provider_calls"] == 0
 
-    assert factory_calls == 0
     assert ActiveRunStore(tmp_path).position_states() == ()
     assert ActiveRunStore(tmp_path).reserved_usd() == 0
 
@@ -205,6 +339,94 @@ def test_episode_payload_preserves_raw_stream_and_mapped_answer() -> None:
         },
     )
     assert "sdk_object" not in payload
+
+
+def test_tool_result_ids_survive_allowlisting_and_reverse_order_replay() -> None:
+    from lab.qualification.replay import trajectory_from_message_stream
+
+    episode = LiveEpisode(
+        answer={"agreements": 3, "shared_events": 4},
+        extras={
+            "message_stream": [
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_call",
+                            "id": "first",
+                            "name": "find_people",
+                            "arguments": {},
+                        },
+                        {
+                            "type": "tool_call",
+                            "id": "second",
+                            "name": "submit_answer",
+                            "arguments": {"agreements": 3, "shared_events": 4},
+                        },
+                    ],
+                },
+                {
+                    "role": "tool",
+                    "tool_use_id": "second",
+                    "content": json.dumps({"status": "recorded"}),
+                },
+                {"role": "tool", "tool_use_id": "first", "content": "people"},
+            ]
+        },
+        started_at="2026-07-22T00:00:00+00:00",
+        completed_at="2026-07-22T00:00:01+00:00",
+    )
+
+    payload = provider_payload_from_episode(episode)
+    stream = [
+        {
+            "role": message["role"],
+            "content": json.loads(message["content"]),
+            **({"tool_use_id": message["tool_use_id"]} if "tool_use_id" in message else {}),
+        }
+        for message in payload["messages"]
+    ]
+    trajectory = trajectory_from_message_stream(stream)
+
+    assert trajectory[0]["tool"] == "submit_answer"
+    assert trajectory[0]["result"] == json.dumps({"status": "recorded"})
+    assert trajectory[1]["tool"] == "find_people"
+
+
+def test_clean_stop_salvages_last_rejected_submission() -> None:
+    candidate = SimpleNamespace(
+        grader="fields",
+        template_id="lift.pairwise2_118house",
+    )
+    trajectory = [
+        {
+            "tool": "submit_answer",
+            "arguments": {"agreements": 3, "shared_events": 4},
+            "result": "Submission not recorded: retry",
+        }
+    ]
+
+    assert _answer_from_trajectory(candidate, trajectory) == {
+        "agreements": 3,
+        "shared_events": 4,
+    }
+
+
+def test_primary_with_unknowns_is_never_labeled_certifying() -> None:
+    report = RunReport(
+        total_positions=2,
+        completed_positions=2,
+        correct_positions=1,
+        unknown_positions=(1,),
+        reserved_usd="1.15",
+        final_manifest_sha256="a" * 64,
+    )
+
+    summary = execution_summary(report, operational_smoke=False)
+
+    assert summary["status"] == "COMPLETED_NONCERTIFYING"
+    assert summary["certifying"] is False
+    assert summary["scientific_outputs_published"] is False
 
 
 def test_authorization_rejects_a_cap_below_the_frozen_schedule() -> None:

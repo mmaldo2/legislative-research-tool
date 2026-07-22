@@ -345,6 +345,7 @@ class AuthorizationRevocation(AuthorityModel):
 class EvidenceMessage(AuthorityModel):
     role: Literal["system", "user", "assistant", "tool"]
     content: str
+    tool_use_id: str | None = None
 
 
 class EvidenceToolCall(AuthorityModel):
@@ -389,6 +390,17 @@ class ActiveOutcomeKind(StrEnum):
     SUCCESS = "success"
     MODEL_FAILURE = "model_failure"
     UNKNOWN_DISPATCH = "unknown_dispatch"
+
+
+class ApparatusPauseError(RuntimeError):
+    """A newly observed apparatus outcome was persisted; operator review is required."""
+
+    def __init__(self, position: int, code: str) -> None:
+        self.position = position
+        self.code = code
+        super().__init__(
+            f"apparatus outcome at position {position} ({code}); resume requires operator review"
+        )
 
 
 class ActiveOutcome(AuthorityModel):
@@ -1053,18 +1065,19 @@ class ActiveGate2Runner:
                     if self.store.recover_raw(position):
                         state = self.store.position_state(position.position)
                     else:
+                        result = GradeResult(
+                            outcome=ActiveOutcome(
+                                kind=ActiveOutcomeKind.UNKNOWN_DISPATCH,
+                                code="dispatch_intent_without_durable_output",
+                                owner="apparatus",
+                            ),
+                            correct=None,
+                        )
                         self.store.complete(
                             position.position,
-                            result=GradeResult(
-                                outcome=ActiveOutcome(
-                                    kind=ActiveOutcomeKind.UNKNOWN_DISPATCH,
-                                    code="dispatch_intent_without_durable_output",
-                                    owner="apparatus",
-                                ),
-                                correct=None,
-                            ),
+                            result=result,
                         )
-                        continue
+                        raise ApparatusPauseError(position.position, result.outcome.code)
                 if state is None or state.status == "not_sent":
                     self._authorize_dispatch(first_dispatch_at)
                     frozen_reservation = Decimal(position.maximum_debit_usd)
@@ -1110,7 +1123,10 @@ class ActiveGate2Runner:
                 if state is None:
                     raise RuntimeError("position state disappeared after raw persistence")
                 _validate_provider_evidence(position, state, evidence)
-                self.store.complete(position.position, result=self.grade(position, evidence))
+                result = self.grade(position, evidence)
+                self.store.complete(position.position, result=result)
+                if result.outcome.kind == ActiveOutcomeKind.UNKNOWN_DISPATCH:
+                    raise ApparatusPauseError(position.position, result.outcome.code)
             if before_closure is not None:
                 before_closure()
             states = self.store.position_states()
@@ -1380,6 +1396,11 @@ def build_local_readiness_schedule(
             raise
     try:
         runner.run()
+    except ApparatusPauseError as exc:
+        if exc.position != 80 or exc.code != "dispatch_intent_without_durable_output":
+            raise
+    try:
+        runner.run()
     except InjectedPostOutputError as exc:
         if str(exc) != "injected post-output interruption":
             raise
@@ -1469,6 +1490,7 @@ __all__ = [
     "ActiveGate2Runner",
     "ActiveOutcome",
     "ActiveOutcomeKind",
+    "ApparatusPauseError",
     "ActiveRunStore",
     "AuthorizationRevocation",
     "DispatchUncertainError",

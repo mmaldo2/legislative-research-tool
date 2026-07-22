@@ -16,6 +16,7 @@ from lab.qualification.u8b_gate2_active import (
     ActiveOutcomeKind,
     ActiveProviderAdapter,
     ActiveRunStore,
+    ApparatusPauseError,
     AuthorizationRevocation,
     DispatchNotSentError,
     DispatchUncertainError,
@@ -236,10 +237,41 @@ def test_intent_is_durable_before_dispatch_and_uncertain_is_not_retried(tmp_path
     runner = ActiveGate2Runner(protocol, authorization, store, dispatch, _grade)
     with pytest.raises(DispatchUncertainError):
         runner.run()
+    with pytest.raises(ApparatusPauseError, match="operator review"):
+        runner.run()
     report = runner.run()
     assert calls == 1
     assert report.completed_positions == 1
     assert report.unknown_positions == (0,)
+
+
+def test_new_apparatus_outcome_pauses_before_next_reservation(tmp_path: Path) -> None:
+    protocol = _protocol(positions=2)
+    authorization = _authorization(protocol)
+    store = ActiveRunStore(tmp_path)
+    calls: list[int] = []
+
+    def dispatch(position, _call_id):
+        calls.append(position.position)
+        return _evidence(position.position)
+
+    def apparatus_grade(_position, _evidence):
+        return GradeResult(
+            outcome=ActiveOutcome(
+                kind=ActiveOutcomeKind.UNKNOWN_DISPATCH,
+                code="provider_unavailable",
+                owner="apparatus",
+            ),
+            correct=None,
+        )
+
+    runner = ActiveGate2Runner(protocol, authorization, store, dispatch, apparatus_grade)
+    with pytest.raises(ApparatusPauseError, match="position 0"):
+        runner.run()
+
+    assert calls == [0]
+    assert store.position_state(0).status == "completed"
+    assert store.position_state(1) is None
 
 
 def test_saved_raw_replays_after_grader_repair_without_second_dispatch(tmp_path: Path) -> None:

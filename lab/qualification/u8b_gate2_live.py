@@ -13,7 +13,7 @@ import asyncio
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
@@ -28,10 +28,12 @@ from .u8b_gate2_active import (
     ActiveOutcomeKind,
     ActiveProviderAdapter,
     ActiveRunStore,
+    CapBasis,
     ExecutionIdentity,
     GradeResult,
     ProviderBoundaryCounters,
     ProviderEvidence,
+    RunReport,
     SchedulePosition,
     ScientificProtocol,
     ScopedAuthorization,
@@ -46,16 +48,19 @@ LIVE_RUNTIME_PATHS = (
     "lab/openmodel_driver.py",
     "lab/qualification/u8b_gate2_runtime.py",
     "lab/qualification/outcomes.py",
+    "lab/qualification/coverage.py",
     "lab/qualification/u8b_gate2_execution.py",
     "lab/qualification/u8b_gate2_successor_runtime.py",
     "lab/experiments/round5_corpus_run.py",
     "lab/experiments/arm_registry.py",
     "lab/harness_frame.py",
+    "lab/harness.py",
     "lab/trace.py",
 )
 DEFAULT_PROTOCOL_PATH = Path("lab/qualification/specs/u8b_gate2_scientific_protocol.json")
 DEFAULT_RUN_ROOT = Path("lab/qualification/runs/u8b_gate2_active_primary")
 DEFAULT_SMOKE_RUN_ROOT = Path("lab/qualification/runs/u8b_gate2_active_operational_smoke")
+PROVIDER_SESSION_HEADROOM = timedelta(seconds=600)
 
 
 @dataclass(frozen=True)
@@ -76,7 +81,13 @@ class EpisodeExecutor(Protocol):
 
 
 class _CallbackGuard:
-    """Adapter from the legacy solver callback shape to the active boundary."""
+    """Guard the controllable provider-session boundary used by each solver.
+
+    Tinker exposes this callback before each sampled turn. The Claude Agent SDK exposes one
+    controllable boundary before its bounded ``query`` session, so authorization must cover the
+    whole 600-second episode before that session starts; revocation then applies at the next
+    episode boundary.
+    """
 
     def __init__(self, callback: Callable[[], None]) -> None:
         self._callback = callback
@@ -93,13 +104,21 @@ def _now() -> str:
 def load_frozen_protocol(repo: Path, path: Path | None = None) -> ScientificProtocol:
     """Load the committed protocol and prove it still matches current scientific inputs."""
 
+    return load_frozen_inputs(repo, path)[0]
+
+
+def load_frozen_inputs(
+    repo: Path, path: Path | None = None
+) -> tuple[ScientificProtocol, tuple[Any, ...]]:
+    """Load and validate the protocol while retaining its already-built candidates."""
+
     repo = repo.resolve()
     protocol_path = path or (repo / DEFAULT_PROTOCOL_PATH)
     protocol = ScientificProtocol.model_validate_json(protocol_path.read_bytes())
-    current, _candidates = _active_schedule(repo)
+    current, candidates = _active_schedule(repo)
     if protocol != current:
         raise RuntimeError("committed scientific protocol differs from current scientific inputs")
-    return protocol
+    return protocol, candidates
 
 
 def operational_smoke_protocol(primary: ScientificProtocol) -> ScientificProtocol:
@@ -110,8 +129,7 @@ def operational_smoke_protocol(primary: ScientificProtocol) -> ScientificProtoco
         for route in ("claude", "tinker")
     )
     schedule = tuple(
-        position.model_copy(update={"position": index})
-        for index, position in enumerate(selected)
+        position.model_copy(update={"position": index}) for index, position in enumerate(selected)
     )
     candidate_ids = tuple(position.candidate_id for position in schedule)
     return ScientificProtocol.create(
@@ -137,7 +155,7 @@ def build_external_authorization(
     *,
     run_id: str,
     spend_cap_usd: str,
-    cap_basis: str,
+    cap_basis: CapBasis,
     historical_liability_usd: str,
     expires_at: str,
 ) -> ScopedAuthorization:
@@ -162,19 +180,18 @@ def build_external_authorization(
     )
     if authorization.new_run_cap_usd < frozen_maximum:
         raise ValueError(
-            "authorization new-run cap is below the frozen schedule maximum "
-            f"{frozen_maximum}"
+            f"authorization new-run cap is below the frozen schedule maximum {frozen_maximum}"
         )
     return authorization
 
 
 def materialize_authorization(path: Path, authorization: ScopedAuthorization) -> None:
     payload = canonical_json_bytes(authorization)
-    if path.exists():
+    try:
+        atomic_write_new(path, payload)
+    except FileExistsError:
         if path.read_bytes() != payload:
             raise RuntimeError("authorization path already contains different scope")
-        return
-    atomic_write_new(path, payload)
 
 
 def _json_content(value: Any) -> str:
@@ -193,15 +210,16 @@ def provider_payload_from_episode(episode: LiveEpisode) -> dict[str, Any]:
     pending: list[str] = []
     for message in stream:
         if not isinstance(message, Mapping) or message.get("role") not in {
-            "system",
-            "user",
             "assistant",
             "tool",
         }:
             raise RuntimeError("provider message stream contains an unknown entry")
         role = str(message["role"])
         content = message.get("content")
-        messages.append({"role": role, "content": _json_content(content)})
+        normalized_message = {"role": role, "content": _json_content(content)}
+        if role == "tool" and isinstance(message.get("tool_use_id"), str):
+            normalized_message["tool_use_id"] = str(message["tool_use_id"])
+        messages.append(normalized_message)
         if role == "assistant":
             if not isinstance(content, list):
                 raise RuntimeError("assistant provider message content is not a list")
@@ -220,9 +238,7 @@ def provider_payload_from_episode(episode: LiveEpisode) -> dict[str, Any]:
                 ):
                     raise RuntimeError("provider tool call is malformed")
                 pending.append(call_id)
-                calls.append(
-                    {"call_id": call_id, "name": name, "arguments": dict(arguments)}
-                )
+                calls.append({"call_id": call_id, "name": name, "arguments": dict(arguments)})
         elif role == "tool":
             call_id = message.get("tool_use_id")
             if call_id is None:
@@ -361,11 +377,7 @@ class ProductionEpisodeExecutor:
 
         if position.model != TEACHER_MODEL or position.adapter_id is not None:
             raise RuntimeError("active Claude position differs from the frozen route")
-        family = (
-            "covoting"
-            if candidate.template_id == "lift.covoting_118house"
-            else "pairwise"
-        )
+        family = "covoting" if candidate.template_id == "lift.covoting_118house" else "pairwise"
         expected_budget = {"covoting": Decimal("0.69"), "pairwise": Decimal("0.80")}[family]
         if Decimal(position.maximum_debit_usd) != expected_budget:
             raise RuntimeError("active Claude episode budget differs from the frozen family")
@@ -441,7 +453,7 @@ class ProductionEpisodeExecutor:
 
 
 def _candidate_to_instance(candidate: Any) -> Any:
-    from lab.qualification.u8b_gate2_v2_protocol import candidate_to_instance
+    from lab.qualification.u8b_gate2_runtime import candidate_to_instance
 
     return candidate_to_instance(candidate)
 
@@ -461,9 +473,19 @@ def _authorization_scope_matches(
         raise RuntimeError("live execution requires external authorization")
 
 
+def _authorization_time_preflight(authorization: ScopedAuthorization) -> None:
+    remaining = _parse_time(authorization.expires_at, label="authorization expiry") - datetime.now(
+        UTC
+    )
+    if remaining < PROVIDER_SESSION_HEADROOM:
+        raise RuntimeError("authorization expires before a bounded provider session can finish")
+
+
 def _sandbox_preflight() -> None:
+    from lab.openmodel_driver import validate_tinker_runtime_contract
     from lab.solvers import ensure_sandbox_image
 
+    validate_tinker_runtime_contract()
     error = asyncio.run(ensure_sandbox_image())
     if error is not None:
         raise RuntimeError(f"sandbox preflight failed: {error}")
@@ -475,26 +497,27 @@ def preflight_live_run(
     authorization: ScopedAuthorization,
     run_root: Path,
     *,
-    executor_factory: Callable[[], EpisodeExecutor] = lambda: ProductionEpisodeExecutor(
-        Path.cwd()
-    ),
     verify_runtime: bool = True,
     sandbox_preflight: Callable[[], None] = _sandbox_preflight,
 ) -> dict[str, Any]:
     """Run every local check without constructing a provider executor or reserving spend."""
 
-    del executor_factory
     repo = repo.resolve()
     _authorization_scope_matches(protocol, authorization)
-    if datetime.now(UTC) >= _parse_time(authorization.expires_at, label="authorization expiry"):
-        raise RuntimeError("authorization has expired")
+    _authorization_time_preflight(authorization)
     store = ActiveRunStore(run_root)
     revocation = store.load_revocation()
     if revocation is not None and revocation.authorization_id == authorization.authorization_id:
         raise RuntimeError("authorization has been revoked")
     if verify_runtime:
         identity = build_execution_identity(repo, extra_runtime_paths=LIVE_RUNTIME_PATHS)
-        verify_execution_identity(repo, identity)
+        verify_execution_identity(
+            repo,
+            identity,
+            observed_commit=identity.implementation_commit,
+            python_version=identity.python_version,
+            package_versions=identity.required_packages,
+        )
     sandbox_preflight()
     return {
         "status": "READY/LOCAL_PREFLIGHT",
@@ -515,10 +538,12 @@ def _live_grade(
         from lab.qualification.replay import trajectory_from_message_stream
         from lab.qualification.u8b_gate2_runtime import Gate2EpisodeResult, regrade_episode
 
-        stream = [
-            {"role": message.role, "content": json.loads(message.content)}
-            for message in evidence.messages
-        ]
+        stream = []
+        for message in evidence.messages:
+            normalized = {"role": message.role, "content": json.loads(message.content)}
+            if message.tool_use_id is not None:
+                normalized["tool_use_id"] = message.tool_use_id
+            stream.append(normalized)
         trajectory = trajectory_from_message_stream(stream)
         raw = "\n".join(
             str(part.get("text") or "")
@@ -536,7 +561,21 @@ def _live_grade(
             "output_tokens": evidence.usage.get("output_tokens"),
             "cost": evidence.usage.get("cost_usd"),
         }
-        classified = classify_episode_outcome(answer=evidence.answer, extras=extras)
+        candidate = candidates[position.candidate_id]
+        answer = _answer_from_trajectory(candidate, trajectory)
+        if answer != evidence.answer:
+            return GradeResult(
+                outcome=ActiveOutcome(
+                    kind=ActiveOutcomeKind.UNKNOWN_DISPATCH,
+                    code="provider_answer_stream_mismatch",
+                    owner="apparatus",
+                ),
+                correct=None,
+                details={
+                    "reason": "cached provider answer differs from deterministic stream replay"
+                },
+            )
+        classified = classify_episode_outcome(answer=answer, extras=extras)
         if is_apparatus_outcome(classified):
             return GradeResult(
                 outcome=ActiveOutcome(
@@ -547,14 +586,11 @@ def _live_grade(
                 correct=None,
                 details=classified.model_dump(mode="json"),
             )
-        candidate = candidates[position.candidate_id]
         episode = Gate2EpisodeResult.create(
             schedule_position=position.position,
             candidate_id=position.candidate_id,
-            generating_policy=(
-                "claude-sonnet-4-6" if position.route == "claude" else "r4sft0-ep2"
-            ),
-            answer=evidence.answer,
+            generating_policy=("claude-sonnet-4-6" if position.route == "claude" else "r4sft0-ep2"),
+            answer=answer,
             extras=extras,
         )
         regrade = regrade_episode(candidate, episode, coverage_rows=coverage_rows)
@@ -572,16 +608,36 @@ def _live_grade(
     return grade
 
 
+def _answer_from_trajectory(
+    candidate: Any,
+    trajectory: list[dict[str, Any]],
+) -> Any:
+    """Recompute the persisted answer from model-emitted submit calls only."""
+
+    from lab.solvers import NO_ANSWER, _is_recorded_ack, _map_submit_args
+
+    submissions = [step for step in trajectory if step.get("tool") == "submit_answer"]
+    accepted = [step for step in submissions if _is_recorded_ack(step.get("result"))]
+    winner = accepted[-1] if accepted else (submissions[-1] if submissions else None)
+    if winner is None:
+        return NO_ANSWER
+    arguments = winner.get("arguments")
+    if not isinstance(arguments, dict):
+        raise RuntimeError("submit_answer arguments are not an object")
+    return _map_submit_args(
+        dict(arguments),
+        grader=candidate.grader,
+        template_id=candidate.template_id,
+    )
+
+
 def _side_effect_guard(
-    repo: Path,
-    protocol: ScientificProtocol,
     authorization: ScopedAuthorization,
     store: ActiveRunStore,
-    identity: ExecutionIdentity | None,
     position: SchedulePosition,
     call_id: str,
     *,
-    verify_runtime: bool,
+    first_dispatch_at: datetime | None,
 ) -> None:
     state = store.position_state(position.position)
     if (
@@ -595,21 +651,12 @@ def _side_effect_guard(
     if revocation is not None and revocation.authorization_id == authorization.authorization_id:
         raise RuntimeError("authorization has been revoked")
     now = datetime.now(UTC)
-    if now >= _parse_time(authorization.expires_at, label="authorization expiry"):
-        raise RuntimeError("authorization has expired")
-    dispatch_times = [
-        _parse_time(item.dispatch_intent_at, label="dispatch intent")
-        for item in store.position_states()
-        if item.status != "not_sent"
-    ]
-    if dispatch_times and now - min(dispatch_times) > MAXIMUM_ELAPSED:
+    if _parse_time(authorization.expires_at, label="authorization expiry") - now < (
+        PROVIDER_SESSION_HEADROOM if position.route == "claude" else timedelta(0)
+    ):
+        raise RuntimeError("authorization cannot cover the next provider session")
+    if first_dispatch_at is not None and now - first_dispatch_at > MAXIMUM_ELAPSED:
         raise RuntimeError("confirmatory execution window has elapsed")
-    if store.reserved_usd() > authorization.new_run_cap_usd:
-        raise RuntimeError("durable reservations exceed the authorized cap")
-    if verify_runtime:
-        if identity is None:
-            raise RuntimeError("live provider side effect lacks execution identity")
-        verify_execution_identity(repo, identity)
 
 
 def build_live_runner(
@@ -622,20 +669,19 @@ def build_live_runner(
     executor_factory: Callable[[], EpisodeExecutor] | None = None,
     execution_identity: ExecutionIdentity | None = None,
     verify_runtime: bool = True,
+    frozen_inputs: tuple[ScientificProtocol, tuple[Any, ...]] | None = None,
 ) -> ActiveGate2Runner:
     """Wire the active kernel to lazy concrete transports and exact raw replay."""
 
     repo = repo.resolve()
     _authorization_scope_matches(protocol, authorization)
-    current, candidates = _active_schedule(repo)
+    current, candidates = _active_schedule(repo) if frozen_inputs is None else frozen_inputs
     allowed = (current, operational_smoke_protocol(current))
     if protocol not in allowed:
         raise RuntimeError("live protocol is neither the frozen primary nor its diagnostic subset")
     candidates_by_id = {candidate.candidate_id: candidate for candidate in candidates}
     if execution_identity is None and verify_runtime:
-        execution_identity = build_execution_identity(
-            repo, extra_runtime_paths=LIVE_RUNTIME_PATHS
-        )
+        execution_identity = build_execution_identity(repo, extra_runtime_paths=LIVE_RUNTIME_PATHS)
     factory = executor_factory or (lambda: ProductionEpisodeExecutor(repo))
     executor: EpisodeExecutor | None = None
 
@@ -643,16 +689,20 @@ def build_live_runner(
         nonlocal executor
         if executor is None:
             executor = factory()
+        dispatch_times = tuple(
+            _parse_time(item.dispatch_intent_at, label="dispatch intent")
+            for item in store.position_states()
+            if item.status != "not_sent"
+        )
+        first_dispatch_at = min(dispatch_times) if dispatch_times else None
+
         def guard() -> None:
             _side_effect_guard(
-                repo,
-                protocol,
                 authorization,
                 store,
-                execution_identity,
                 position,
                 call_id,
-                verify_runtime=verify_runtime,
+                first_dispatch_at=first_dispatch_at,
             )
 
         episode = executor.execute(position, candidates_by_id[position.candidate_id], guard)
@@ -680,6 +730,25 @@ def build_live_runner(
 
 def _load_authorization(path: Path) -> ScopedAuthorization:
     return ScopedAuthorization.model_validate_json(path.read_bytes())
+
+
+def execution_summary(report: RunReport, *, operational_smoke: bool) -> dict[str, Any]:
+    """Label completed output truthfully; apparatus-unknown primary runs never certify."""
+
+    certifying = not operational_smoke and not report.unknown_positions
+    status = (
+        "COMPLETED_DIAGNOSTIC"
+        if operational_smoke
+        else "COMPLETED_CERTIFYING"
+        if certifying
+        else "COMPLETED_NONCERTIFYING"
+    )
+    return {
+        "status": status,
+        "certifying": certifying,
+        "scientific_outputs_published": certifying,
+        "report": report.model_dump(mode="json"),
+    }
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -714,11 +783,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     repo = args.repo.resolve()
     protocol_path = args.protocol if args.protocol.is_absolute() else repo / args.protocol
-    primary_protocol = load_frozen_protocol(repo, protocol_path)
+    primary_protocol, frozen_candidates = load_frozen_inputs(repo, protocol_path)
     protocol = (
-        operational_smoke_protocol(primary_protocol)
-        if args.operational_smoke
-        else primary_protocol
+        operational_smoke_protocol(primary_protocol) if args.operational_smoke else primary_protocol
     )
     if args.command == "authorize":
         authorization = build_external_authorization(
@@ -743,22 +810,27 @@ def main(argv: list[str] | None = None) -> int:
     authorization = _load_authorization(authorization_path)
     if args.command == "preflight":
         print(
-            json.dumps(
-                preflight_live_run(repo, protocol, authorization, run_root), sort_keys=True
-            )
+            json.dumps(preflight_live_run(repo, protocol, authorization, run_root), sort_keys=True)
         )
         return 0
     if not args.confirm_paid_run:
         raise SystemExit("execute requires --confirm-paid-run")
-    runner = build_live_runner(repo, protocol, authorization, ActiveRunStore(run_root))
-    report = runner.run(preflight=_sandbox_preflight)
+    runner = build_live_runner(
+        repo,
+        protocol,
+        authorization,
+        ActiveRunStore(run_root),
+        frozen_inputs=(primary_protocol, frozen_candidates),
+    )
+
+    def paid_preflight() -> None:
+        _authorization_time_preflight(authorization)
+        _sandbox_preflight()
+
+    report = runner.run(preflight=paid_preflight)
     print(
         canonical_json_bytes(
-            {
-                "certifying": not args.operational_smoke,
-                "scientific_outputs_published": not args.operational_smoke,
-                "report": report.model_dump(mode="json"),
-            }
+            execution_summary(report, operational_smoke=args.operational_smoke)
         ).decode("utf-8")
     )
     return 0
