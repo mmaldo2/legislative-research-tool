@@ -51,7 +51,7 @@ ACTIVE_RUNTIME_PATHS = (
     "lab/qualification/reporting.py",
     "lab/qualification/claim_reporting.py",
 )
-REQUIRED_PACKAGES = ("pydantic",)
+REQUIRED_PACKAGES = ("pydantic", "claude-agent-sdk", "tinker", "tinker-cookbook")
 ACTIVE_TRANSMISSION_CATEGORIES = (
     "prompts",
     "legislative_context",
@@ -365,6 +365,7 @@ class ProviderEvidence(AuthorityModel):
     provider: Route
     model: str = Field(min_length=1)
     adapter_id: str | None
+    answer: JsonValue
     messages: tuple[EvidenceMessage, ...]
     tool_calls: tuple[EvidenceToolCall, ...]
     tool_observations: tuple[EvidenceToolObservation, ...]
@@ -405,6 +406,7 @@ class ActiveOutcome(AuthorityModel):
 class GradeResult(AuthorityModel):
     outcome: ActiveOutcome
     correct: bool | None
+    details: JsonValue | None = None
 
     @model_validator(mode="after")
     def _correctness_matches_outcome(self) -> GradeResult:
@@ -430,6 +432,7 @@ def extract_provider_evidence(
     """Construct evidence from an explicit allowlist; unknown values are never inspected."""
 
     known = {
+        "answer",
         "messages",
         "tool_calls",
         "tool_observations",
@@ -461,6 +464,7 @@ def extract_provider_evidence(
             provider=provider,
             model=model,
             adapter_id=adapter_id,
+            answer=payload["answer"],
             messages=messages,
             tool_calls=calls,
             tool_observations=observations,
@@ -484,6 +488,7 @@ class PositionState(AuthorityModel):
     raw_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     outcome: ActiveOutcome | None = None
     correct: bool | None = None
+    grade_details: JsonValue | None = None
     not_sent_proofs: tuple[str, ...] = ()
 
     @model_validator(mode="after")
@@ -797,6 +802,7 @@ class ActiveRunStore:
                 "status": "completed",
                 "outcome": result.outcome,
                 "correct": result.correct,
+                "grade_details": result.details,
             }
         )
         atomic_write(self._state_path(position), canonical_json_bytes(updated))
@@ -820,6 +826,7 @@ class ActiveRunStore:
                         state.outcome.model_dump(mode="json") if state.outcome is not None else None
                     ),
                     "correct": state.correct,
+                    "grade_details": state.grade_details,
                 }
                 for state in states
             ],
@@ -1115,7 +1122,11 @@ class ActiveGate2Runner:
                 if state.raw_sha256 is None:
                     continue
                 replayed = self.grade(position, self.store.load_raw(position.position))
-                if state.outcome != replayed.outcome or state.correct != replayed.correct:
+                if (
+                    state.outcome != replayed.outcome
+                    or state.correct != replayed.correct
+                    or state.grade_details != replayed.details
+                ):
                     raise RuntimeError("cached result differs from raw replay")
             if self.store.reserved_usd() > self.authorization.new_run_cap_usd:
                 raise RuntimeError("durable reservations exceed the authorized cap")
@@ -1307,6 +1318,7 @@ def build_local_readiness_schedule(
             raise DispatchUncertainError("injected post-intent interruption")
         answer = candidates[position.position].gold
         return {
+            "answer": answer,
             "messages": ({"role": "assistant", "content": json.dumps(answer)},),
             "tool_calls": (),
             "tool_observations": (),

@@ -85,6 +85,7 @@ def _evidence(position: int, answer: object = "answer") -> ProviderEvidence:
         provider=route,
         model="claude-sonnet-4-6" if route == "claude" else "Qwen/Qwen3.5-4B",
         adapter_id=None if route == "claude" else "r4sft0-ep2",
+        answer=answer,
         messages=(EvidenceMessage(role="assistant", content=json.dumps(answer)),),
         tool_calls=(),
         tool_observations=(),
@@ -630,6 +631,7 @@ def test_mid_run_revocation_stops_before_the_next_dispatch(tmp_path: Path) -> No
 
 def test_provider_payload_is_allowlisted_without_recursive_secret_scan() -> None:
     payload = {
+        "answer": "answer",
         "messages": [{"role": "assistant", "content": "the word authorization is evidence"}],
         "tool_calls": [{"name": "lookup", "arguments": {"member": "A"}, "call_id": "c1"}],
         "tool_observations": [{"call_id": "c1", "content": {"votes": [1]}}],
