@@ -1235,6 +1235,22 @@ def _active_schedule(repo: Path) -> tuple[ScientificProtocol, tuple[Any, ...]]:
     return protocol, selection.primary_candidates
 
 
+def _bounded_implementation_commit(repo: Path) -> str:
+    return subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "log",
+            "-1",
+            "--format=%H",
+            "--",
+            *ACTIVE_RUNTIME_PATHS,
+        ],
+        text=True,
+    ).strip()
+
+
 def build_execution_identity(
     repo: Path,
     *,
@@ -1274,7 +1290,7 @@ def build_local_readiness_schedule(
         transmission_categories=("local_fixtures_only",),
         spend_cap_usd=format(cap, "f"),
         cap_basis="incremental_new_run",
-        expires_at=(_utc_now() + timedelta(hours=1)).isoformat(),
+        expires_at="2099-01-01T00:00:00+00:00",
         execution_scope="local_simulation",
     )
     store = ActiveRunStore(run_root)
@@ -1387,9 +1403,7 @@ def build_local_readiness_schedule(
         )
     )
     return LocalReadinessReport(
-        implementation_commit=subprocess.check_output(
-            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
-        ).strip(),
+        implementation_commit=_bounded_implementation_commit(repo),
         protocol_sha256=protocol.record_sha256,
         schedule_sha256=sha256_digest(protocol.schedule),
         route_counts=dict(route_counts),

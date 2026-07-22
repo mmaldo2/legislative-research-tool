@@ -691,6 +691,7 @@ def test_local_readiness_schedule_is_exact_and_provider_free(tmp_path: Path) -> 
     assert report.credential_resolutions == 0
     assert report.training_calls == 0
     assert report.final_manifest_sha256
+    assert build_local_readiness_schedule(tmp_path / "repeat") == report
 
 
 def test_retained_v5_evidence_is_replayable_and_noncertifying() -> None:
