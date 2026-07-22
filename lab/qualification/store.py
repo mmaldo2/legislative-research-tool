@@ -53,6 +53,33 @@ def atomic_write(path: Path, payload: bytes) -> None:
             tmp.unlink()
 
 
+def atomic_write_new(path: Path, payload: bytes) -> None:
+    """Publish *payload* atomically without ever replacing existing evidence."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, raw_tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp = Path(raw_tmp)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            raise FileExistsError(f"refusing to overwrite immutable evidence: {path}") from None
+        if os.name != "nt":
+            flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+            directory_fd = os.open(path.parent, flags)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
 class LocalAuthorityStore:
     def __init__(self, root: Path):
         self.root = Path(root)
