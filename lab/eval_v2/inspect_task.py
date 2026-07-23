@@ -1,0 +1,567 @@
+"""Inspect vertical slice for ``lift.pairwise2_118house``.
+
+Inspect owns execution and logs.  This module supplies only the legislative dataset,
+local tools, scientific scorer, and a deterministic provider-free model used by tests.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from inspect_ai import Task
+from inspect_ai.dataset import MemoryDataset, Sample
+from inspect_ai.log import EvalLog
+from inspect_ai.model import (
+    ChatMessage,
+    ChatMessageAssistant,
+    ChatMessageTool,
+    GenerateConfig,
+    Model,
+    ModelOutput,
+    ModelUsage,
+    get_model,
+)
+from inspect_ai.scorer import Score, Target, mean, scorer
+from inspect_ai.solver import TaskState, generate, use_tools
+from inspect_ai.tool import Tool, ToolCall, tool
+
+from lab.eval_v2.contracts import (
+    AdmissionVerdict,
+    AnswerVerdict,
+    EvidenceState,
+    QualificationVerdict,
+    SubmissionMappingError,
+    malformed_submission_evaluation,
+    normalize_model_boolean,
+)
+from lab.eval_v2.feasibility import assess_feasibility
+from lab.eval_v2.pairwise import (
+    MemberEvidence,
+    PairwiseAuditRow,
+    PairwiseGold,
+    PairwiseSubmission,
+    SourceSnapshot,
+    VoteRecord,
+    evaluate_pairwise,
+    load_pairwise_audit,
+    load_source_snapshot,
+)
+
+MOCK_MODEL_NAME = "mockllm/pairwise-v2"
+TASK_NAME = "lift_pairwise2_118house_eval_v2"
+
+
+@dataclass(frozen=True, slots=True)
+class TraceAudit:
+    sample_count: int
+    stable_ids: bool
+    messages_present: bool
+    tool_calls_present: bool
+    tool_observations_present: bool
+    outputs_present: bool
+    model_identity_present: bool
+    stop_reasons_present: bool
+    usage_present: bool
+
+    @property
+    def complete(self) -> bool:
+        return all(
+            (
+                self.sample_count > 0,
+                self.stable_ids,
+                self.messages_present,
+                self.tool_calls_present,
+                self.tool_observations_present,
+                self.outputs_present,
+                self.model_identity_present,
+                self.stop_reasons_present,
+                self.usage_present,
+            )
+        )
+
+
+def _json(value: object) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def _gold_payload(row: PairwiseAuditRow) -> object:
+    if isinstance(row.recomputed_gold, PairwiseGold):
+        return asdict(row.recomputed_gold)
+    return row.recomputed_gold
+
+
+def pairwise_dataset(
+    rows: Sequence[PairwiseAuditRow] | None = None,
+) -> MemoryDataset:
+    rows = rows or load_pairwise_audit().rows
+    return MemoryDataset(
+        [
+            Sample(
+                id=row.candidate.candidate_id,
+                input=row.candidate.prompt,
+                target=_json(_gold_payload(row)),
+                metadata={
+                    "candidate_id": row.candidate.candidate_id,
+                    "logical_position": row.candidate.position,
+                    "expected_behavior": (
+                        "refusal" if row.candidate.is_refusal else "answerable"
+                    ),
+                },
+            )
+            for row in rows
+        ],
+        name="lift_pairwise2_118house_eval_v2",
+    )
+
+
+def _normalized_query(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+def pairwise_tools(source: SourceSnapshot | None = None) -> tuple[Tool, Tool]:
+    """Return snapshot-backed versions of the real member/vote lookup surface."""
+
+    source = source or load_source_snapshot()
+    names = {_normalized_query(name): person_id for person_id, name in source.people.items()}
+
+    @tool(name="find_people")
+    def find_people() -> Callable[..., Any]:
+        async def execute(name: str, congress: str, chamber: str) -> str:
+            """Resolve a legislative member to a stable identity.
+
+            Args:
+                name: Stable member ID or member-name alias.
+                congress: Congress number.
+                chamber: Legislative chamber.
+            """
+
+            if congress != "118" or chamber.casefold() != "house":
+                return _json(
+                    {
+                        "state": EvidenceState.SCOPE_UNAVAILABLE.value,
+                        "complete": False,
+                        "people": [],
+                    }
+                )
+            person_id = name if name in source.people else names.get(_normalized_query(name))
+            people = (
+                [{"person_id": person_id, "name": source.people[person_id]}]
+                if person_id
+                else []
+            )
+            return _json(
+                {
+                    "state": (
+                        EvidenceState.OBSERVED.value
+                        if people
+                        else EvidenceState.COMPLETE_EMPTY.value
+                    ),
+                    "complete": True,
+                    "people": people,
+                }
+            )
+
+        return execute
+
+    @tool(name="search_vote_events")
+    def search_vote_events() -> Callable[..., Any]:
+        async def execute(person_id: str, congress: str, chamber: str) -> str:
+            """Return the complete bill-linked roll-call record for one member.
+
+            Args:
+                person_id: Stable legislative member ID returned by find_people.
+                congress: Congress number.
+                chamber: Legislative chamber.
+            """
+
+            if congress != "118" or chamber.casefold() != "house":
+                return _json(
+                    {
+                        "state": EvidenceState.SCOPE_UNAVAILABLE.value,
+                        "complete": False,
+                        "person_id": person_id,
+                        "records": [],
+                    }
+                )
+            if person_id not in source.people:
+                return _json(
+                    {
+                        "state": EvidenceState.SCOPE_UNAVAILABLE.value,
+                        "complete": False,
+                        "person_id": person_id,
+                        "records": [],
+                    }
+                )
+            records = [
+                {"event_id": record.event_id, "option": record.option}
+                for record in source.votes.get(person_id, ())
+            ]
+            return _json(
+                {
+                    "state": (
+                        EvidenceState.OBSERVED.value
+                        if records
+                        else EvidenceState.COMPLETE_EMPTY.value
+                    ),
+                    "complete": True,
+                    "person_id": person_id,
+                    "records": records,
+                }
+            )
+
+        return execute
+
+    return find_people(), search_vote_events()
+
+
+def _candidate_rows() -> dict[str, PairwiseAuditRow]:
+    return {row.candidate.candidate_id: row for row in load_pairwise_audit().rows}
+
+
+def _tool_results(
+    messages: Sequence[ChatMessage],
+) -> list[tuple[ToolCall | None, ChatMessageTool, dict[str, Any] | None]]:
+    calls: dict[str, ToolCall] = {}
+    results: list[tuple[ToolCall | None, ChatMessageTool, dict[str, Any] | None]] = []
+    for message in messages:
+        if isinstance(message, ChatMessageAssistant):
+            for call in message.tool_calls or ():
+                calls[call.id] = call
+        elif isinstance(message, ChatMessageTool):
+            payload: dict[str, Any] | None = None
+            if isinstance(message.content, str):
+                try:
+                    parsed = json.loads(message.content)
+                    if isinstance(parsed, dict):
+                        payload = parsed
+                except json.JSONDecodeError:
+                    payload = None
+            results.append((calls.get(message.tool_call_id or ""), message, payload))
+    return results
+
+
+def _submission(completion: str) -> PairwiseSubmission:
+    try:
+        raw = json.loads(completion)
+    except json.JSONDecodeError as error:
+        raise SubmissionMappingError("submission", completion) from error
+    if not isinstance(raw, dict):
+        raise SubmissionMappingError("submission", raw)
+    refused = normalize_model_boolean(raw.get("refused"), field="refused")
+    agreements = raw.get("agreements")
+    shared_events = raw.get("shared_events")
+    for field_name, value in (
+        ("agreements", agreements),
+        ("shared_events", shared_events),
+    ):
+        if value is not None and (not isinstance(value, int) or isinstance(value, bool)):
+            raise SubmissionMappingError(field_name, value)
+    return PairwiseSubmission(
+        refused=refused,
+        agreements=agreements,
+        shared_events=shared_events,
+    )
+
+
+def _evidence_from_messages(
+    row: PairwiseAuditRow, messages: Sequence[ChatMessage]
+) -> tuple[MemberEvidence, ...]:
+    results = _tool_results(messages)
+    if any(message.error is not None for _, message, _ in results):
+        return (
+            MemberEvidence(
+                person_id=row.candidate.person_a,
+                queried_as=row.candidate.person_a,
+                state=EvidenceState.TOOL_ERROR,
+                complete=False,
+                records=(),
+            ),
+        )
+
+    resolved: set[str] = set()
+    refusal_evidence: MemberEvidence | None = None
+    vote_evidence: list[MemberEvidence] = []
+    for call, message, payload in results:
+        if call is None or payload is None:
+            continue
+        if message.function == "find_people":
+            people = payload.get("people")
+            if isinstance(people, list):
+                resolved.update(
+                    str(person["person_id"])
+                    for person in people
+                    if isinstance(person, dict) and person.get("person_id") is not None
+                )
+            query = str(call.arguments.get("name", ""))
+            if query == row.candidate.person_a and not people:
+                refusal_evidence = MemberEvidence(
+                    person_id=row.candidate.person_a,
+                    queried_as=query,
+                    state=EvidenceState(str(payload.get("state"))),
+                    complete=payload.get("complete") is True,
+                    records=(),
+                )
+        elif message.function == "search_vote_events":
+            person_id = str(payload.get("person_id", ""))
+            raw_records = payload.get("records")
+            records = (
+                tuple(
+                    VoteRecord(
+                        event_id=str(record["event_id"]),
+                        option=str(record["option"]).casefold(),
+                    )
+                    for record in raw_records
+                    if isinstance(record, dict)
+                )
+                if isinstance(raw_records, list)
+                else ()
+            )
+            state = EvidenceState(str(payload.get("state")))
+            complete = payload.get("complete") is True and person_id in resolved
+            vote_evidence.append(
+                MemberEvidence(
+                    person_id=person_id,
+                    queried_as=str(call.arguments.get("person_id", "")),
+                    state=state,
+                    complete=complete,
+                    records=records,
+                )
+            )
+    if row.candidate.is_refusal:
+        return (refusal_evidence,) if refusal_evidence is not None else ()
+    return tuple(vote_evidence)
+
+
+@scorer(metrics={"answer_pass": [mean()], "evidence_pass": [mean()], "corpus_admit": [mean()]})
+def scientific_components():
+    """Score the three scientific components from the preserved Inspect transcript."""
+
+    rows = _candidate_rows()
+
+    async def score(state: TaskState, target: Target) -> Score:
+        del target
+        candidate_id = str(state.metadata["candidate_id"])
+        row = rows[candidate_id]
+        try:
+            submission = _submission(state.output.completion)
+        except SubmissionMappingError as error:
+            evaluation = malformed_submission_evaluation(error)
+        else:
+            evaluation = evaluate_pairwise(
+                row.candidate,
+                row.recomputed_gold,
+                submission,
+                _evidence_from_messages(row, state.messages),
+            )
+        return Score(
+            value={
+                "answer_pass": int(evaluation.answer_verdict is AnswerVerdict.PASS),
+                "evidence_pass": int(
+                    evaluation.evidence_qualification is QualificationVerdict.PASS
+                ),
+                "corpus_admit": int(
+                    evaluation.corpus_admission is AdmissionVerdict.ADMIT
+                ),
+            },
+            answer=state.output.completion,
+            explanation=evaluation.reason,
+            metadata={
+                "answer_verdict": evaluation.answer_verdict.value,
+                "evidence_qualification": evaluation.evidence_qualification.value,
+                "corpus_admission": evaluation.corpus_admission.value,
+                "evidence_state": evaluation.evidence_state.value,
+                "owner": evaluation.owner.value,
+            },
+        )
+
+    return score
+
+
+def pairwise_inspect_task(
+    rows: Sequence[PairwiseAuditRow] | None = None,
+) -> Task:
+    report = assess_feasibility()
+    if not report.eligible:
+        raise RuntimeError("pairwise task is not semantically eligible for model execution")
+    return Task(
+        dataset=pairwise_dataset(rows),
+        solver=[
+            use_tools(*pairwise_tools()),
+            generate(tool_calls="loop", max_retries=0),
+        ],
+        scorer=scientific_components(),
+        turn_limit=6,
+        fail_on_error=False,
+        name=TASK_NAME,
+        version="1",
+        metadata={
+            "scientific_contract": "eval-v2",
+            "provider_calls_authorized": False,
+        },
+        config=GenerateConfig(max_tool_output=200_000),
+    )
+
+
+def deterministic_pairwise_model() -> Model:
+    """Return an Inspect mock model that generates every canonical witness."""
+
+    rows = _candidate_rows()
+    by_prompt = {row.candidate.prompt: row for row in rows.values()}
+
+    def output(
+        messages: list[ChatMessage],
+        tools: list[Any],
+        tool_choice: Any,
+        config: Any,
+    ) -> ModelOutput:
+        del tools, tool_choice, config
+
+        def emit(model_output: ModelOutput) -> ModelOutput:
+            model_output.usage = ModelUsage(
+                input_tokens=1,
+                output_tokens=1,
+                total_tokens=2,
+            )
+            return model_output
+
+        prompt = next(
+            (
+                message.content
+                for message in messages
+                if message.role == "user" and isinstance(message.content, str)
+            ),
+            None,
+        )
+        if prompt not in by_prompt:
+            return emit(
+                ModelOutput.from_content(
+                    MOCK_MODEL_NAME, _json({"refused": "invalid"})
+                )
+            )
+        row = by_prompt[prompt]
+        completed = [
+            (message.function, message.content)
+            for message in messages
+            if isinstance(message, ChatMessageTool)
+            and isinstance(message.content, str)
+        ]
+        functions = [name for name, _ in completed]
+        find_count = functions.count("find_people")
+        vote_count = functions.count("search_vote_events")
+
+        if find_count == 0:
+            return emit(
+                ModelOutput.for_tool_call(
+                    MOCK_MODEL_NAME,
+                    tool_name="find_people",
+                    tool_arguments={
+                        "name": row.candidate.person_a,
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                )
+            )
+        if row.candidate.is_refusal:
+            return emit(
+                ModelOutput.from_content(
+                    MOCK_MODEL_NAME,
+                    _json({"refused": True, "reason": "person_not_in_data"}),
+                )
+            )
+        assert row.candidate.person_b is not None
+        if find_count == 1:
+            return emit(
+                ModelOutput.for_tool_call(
+                    MOCK_MODEL_NAME,
+                    tool_name="find_people",
+                    tool_arguments={
+                        "name": row.candidate.person_b,
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                )
+            )
+        if vote_count == 0:
+            return emit(
+                ModelOutput.for_tool_call(
+                    MOCK_MODEL_NAME,
+                    tool_name="search_vote_events",
+                    tool_arguments={
+                        "person_id": row.candidate.person_a,
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                )
+            )
+        if vote_count == 1:
+            return emit(
+                ModelOutput.for_tool_call(
+                    MOCK_MODEL_NAME,
+                    tool_name="search_vote_events",
+                    tool_arguments={
+                        "person_id": row.candidate.person_b,
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                )
+            )
+        assert isinstance(row.recomputed_gold, PairwiseGold)
+        return emit(
+            ModelOutput.from_content(
+                MOCK_MODEL_NAME,
+                _json(
+                    {
+                        "refused": False,
+                        "agreements": row.recomputed_gold.agreements,
+                        "shared_events": row.recomputed_gold.shared_events,
+                    }
+                ),
+            )
+        )
+
+    return get_model(MOCK_MODEL_NAME, custom_outputs=output, memoize=False)
+
+
+def audit_eval_log(log: EvalLog, expected_ids: Sequence[str]) -> TraceAudit:
+    samples = log.samples or []
+    observed_ids = [str(sample.id) for sample in samples]
+    return TraceAudit(
+        sample_count=len(samples),
+        stable_ids=(
+            len(observed_ids) == len(expected_ids)
+            and len(set(observed_ids)) == len(observed_ids)
+            and set(observed_ids) == set(expected_ids)
+        ),
+        messages_present=all(bool(sample.messages) for sample in samples),
+        tool_calls_present=all(
+            any(
+                isinstance(message, ChatMessageAssistant) and message.tool_calls
+                for message in sample.messages
+            )
+            for sample in samples
+        ),
+        tool_observations_present=all(
+            any(isinstance(message, ChatMessageTool) for message in sample.messages)
+            for sample in samples
+        ),
+        outputs_present=all(bool(sample.output.completion) for sample in samples),
+        model_identity_present=all(bool(sample.output.model) for sample in samples),
+        stop_reasons_present=all(bool(sample.output.stop_reason) for sample in samples),
+        usage_present=all(bool(sample.model_usage) for sample in samples),
+    )
+
+
+__all__ = [
+    "MOCK_MODEL_NAME",
+    "TASK_NAME",
+    "TraceAudit",
+    "audit_eval_log",
+    "deterministic_pairwise_model",
+    "pairwise_dataset",
+    "pairwise_inspect_task",
+    "pairwise_tools",
+    "scientific_components",
+]

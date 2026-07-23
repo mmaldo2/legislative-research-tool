@@ -36,6 +36,7 @@ dev = [
     "deepeval>=1.5.0",
     "ruff>=0.8.0",
     "duckdb>=1.1.0",  # lab/ engine-portability + adversarial gold fixtures (test-only)
+    "inspect-ai==0.3.249",
 ]
 
 [project.scripts]
