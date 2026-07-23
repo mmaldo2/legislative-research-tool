@@ -109,10 +109,11 @@ def assess_feasibility(
     report_rows: list[FeasibilityRow] = []
     answer_passes = evidence_passes = admissions = task_passes = 0
     for row in audit.rows:
+        witness_submission = canonical_submission(row)
         evaluation = evaluate_pairwise(
             row.candidate,
             row.recomputed_gold,
-            canonical_submission(row),
+            witness_submission,
             row.canonical_evidence,
         )
         task_pass = not row.reasons
@@ -154,9 +155,9 @@ def assess_feasibility(
                 ),
                 witness={
                     "submission": {
-                        "refused": canonical_submission(row).refused,
-                        "agreements": canonical_submission(row).agreements,
-                        "shared_events": canonical_submission(row).shared_events,
+                        "refused": witness_submission.refused,
+                        "agreements": witness_submission.agreements,
+                        "shared_events": witness_submission.shared_events,
                     },
                     "tool_observations": [
                         {

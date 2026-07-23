@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -14,19 +16,34 @@ from inspect_ai.model import GenerateConfig, get_model
 from inspect_ai.solver import TaskState, generate, solver, use_tools
 
 from lab.eval_v2.claude_model import ClaudeAgentSDKAdapter
+from lab.eval_v2.feasibility import assess_feasibility
 from lab.eval_v2.inspect_task import (
     MOCK_MODEL_NAME,
     pairwise_dataset,
     pairwise_tools,
     scientific_components,
 )
-from lab.eval_v2.pairwise import load_pairwise_audit
+from lab.eval_v2.pairwise import PairwiseAudit, load_pairwise_audit
 from lab.eval_v2.tinker_model import (
     native_tinker_runtime_factory,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SPEC = REPO_ROOT / "lab/eval_v2/specs/pairwise_operational_smoke_v1.json"
+
+
+@contextmanager
+def _inspect_trace_file(path: Path):
+    name = "INSPECT_TRACE_FILE"
+    prior = os.environ.get(name)
+    if prior is not None:
+        yield
+        return
+    os.environ[name] = str(path)
+    try:
+        yield
+    finally:
+        os.environ.pop(name, None)
 
 
 def _load_spec(path: Path) -> dict[str, Any]:
@@ -44,11 +61,11 @@ def _load_spec(path: Path) -> dict[str, Any]:
     return value
 
 
-def _row(spec: dict[str, Any]):
+def _row(spec: dict[str, Any], audit: PairwiseAudit | None = None):
     candidate_id = str(spec["sample"]["candidate_id"])
     rows = [
         row
-        for row in load_pairwise_audit().rows
+        for row in (audit or load_pairwise_audit()).rows
         if row.candidate.candidate_id == candidate_id
     ]
     if len(rows) != 1 or rows[0].candidate.position != spec["sample"]["logical_position"]:
@@ -73,7 +90,7 @@ def _claude_solver(adapter: ClaudeAgentSDKAdapter):
     return route_solver()
 
 
-def _task(row, route_solver=None) -> Task:
+def _task(row, route_solver=None, *, turn_limit: int = 6) -> Task:
     tools = pairwise_tools()
     return Task(
         dataset=pairwise_dataset([row]),
@@ -87,7 +104,7 @@ def _task(row, route_solver=None) -> Task:
             ),
         ],
         scorer=scientific_components(),
-        turn_limit=6,
+        turn_limit=turn_limit,
         fail_on_error=False,
         name="lift_pairwise2_118house_eval_v2_operational_smoke",
         version="1",
@@ -132,12 +149,19 @@ def execute_paid_smoke(
     """Run each pre-authorized route at most once; never retry or substitute."""
 
     spec = _load_spec(spec_path)
-    row = _row(spec)
+    audit = load_pairwise_audit()
+    feasibility = assess_feasibility(audit)
+    if not feasibility.eligible:
+        raise RuntimeError(
+            "scientific feasibility is INELIGIBLE; provider execution is blocked"
+        )
+    row = _row(spec, audit)
     run_root = (REPO_ROOT / str(spec["run_root"])).resolve()
     if REPO_ROOT not in run_root.parents:
         raise ValueError("smoke run root escapes repository")
     if run_root.exists():
         raise FileExistsError("smoke run root already exists; execution will not resume or retry")
+    run_root.mkdir(parents=True)
 
     route_by_name = {route["route"]: route for route in spec["routes"]}
     claude_route = route_by_name["claude"]
@@ -156,15 +180,23 @@ def execute_paid_smoke(
         claude_adapter = claude_adapter_factory(claude_route)
     summaries: list[dict[str, Any]] = []
     try:
-        claude_logs = eval(
-            _task(row, _claude_solver(claude_adapter)),
-            model=get_model(MOCK_MODEL_NAME, memoize=False),
-            log_dir=str(run_root / "claude"),
-            log_format="eval",
-            display=display,
-            max_samples=1,
-            retry_on_error=0,
-        )
+        with _inspect_trace_file(run_root / "inspect-trace.log"):
+            claude_logs = eval(
+                _task(
+                    row,
+                    _claude_solver(claude_adapter),
+                    turn_limit=int(claude_route["max_agent_turns"]),
+                ),
+                model=get_model(MOCK_MODEL_NAME, memoize=False),
+                trace=False,
+                log_dir=str(run_root / "claude"),
+                log_format="eval",
+                log_realtime=False,
+                display=display,
+                max_samples=1,
+                retry_on_error=0,
+                time_limit=int(claude_route["time_limit_seconds"]),
+            )
         summaries.append(_route_summary("claude", claude_logs))
     except Exception as exc:
         if raise_on_error:
@@ -194,15 +226,19 @@ def execute_paid_smoke(
         memoize=False,
     )
     try:
-        tinker_logs = eval(
-            _task(row),
-            model=tinker_model,
-            log_dir=str(run_root / "tinker"),
-            log_format="eval",
-            display=display,
-            max_samples=1,
-            retry_on_error=0,
-        )
+        with _inspect_trace_file(run_root / "inspect-trace.log"):
+            tinker_logs = eval(
+                _task(row, turn_limit=int(tinker_route["max_model_turns"])),
+                model=tinker_model,
+                trace=False,
+                log_dir=str(run_root / "tinker"),
+                log_format="eval",
+                log_realtime=False,
+                display=display,
+                max_samples=1,
+                retry_on_error=0,
+                time_limit=int(tinker_route["time_limit_seconds"]),
+            )
         summaries.append(_route_summary("tinker", tinker_logs))
     except Exception as exc:
         if raise_on_error:
@@ -220,7 +256,6 @@ def execute_paid_smoke(
         "scientific_certification": False,
         "routes": summaries,
     }
-    run_root.mkdir(parents=True, exist_ok=True)
     (run_root / "result.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",

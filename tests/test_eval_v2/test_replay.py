@@ -28,6 +28,7 @@ def _run_inspect_log(log_dir: str) -> Path:
         model=deterministic_pairwise_model(),
         log_dir=log_dir,
         log_format="eval",
+        log_realtime=False,
         display="none",
         max_samples=1,
         retry_on_error=0,

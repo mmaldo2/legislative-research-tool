@@ -322,7 +322,7 @@ class NativeTinkerRuntime:
                 ]
             elif role == "tool":
                 row["name"] = str(message.get("function") or "")
-                row.pop("tool_call_id", None)
+                row["tool_call_id"] = str(message.get("tool_call_id") or "")
             conversation.append(row)
         return list(self._renderer.build_generation_prompt(conversation).to_ints())
 
@@ -475,6 +475,10 @@ def _messages_payload(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]:
                 ]
             payload.append(row)
         elif isinstance(message, ChatMessageTool):
+            if not message.tool_call_id or not message.function:
+                raise TinkerAdapterError(
+                    "Tinker route requires correlated tool-result metadata"
+                )
             payload.append(
                 {
                     "role": "tool",
@@ -544,10 +548,12 @@ class TinkerModelAPI(ModelAPI):
                 "Tinker route currently supports only automatic tool choice"
             )
         try:
+            messages_payload = _messages_payload(input)
+            tools_payload = _tools_payload(tools)
             runtime = self._get_runtime()
             prompt_tokens = runtime.render(
-                _messages_payload(input),
-                _tools_payload(tools),
+                messages_payload,
+                tools_payload,
             )
             sample = await runtime.sample(prompt_tokens, config)
             turn = runtime.parse(sample.tokens)

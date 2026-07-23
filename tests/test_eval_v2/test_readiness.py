@@ -4,6 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 import pytest
 from inspect_ai.agent import AgentState
@@ -47,6 +48,7 @@ def test_smoke_spec_is_same_answerable_sample_and_has_no_authorization() -> None
     assert spec["retry_policy"] == "none"
     assert spec["incremental_hard_cap_usd"] == "1.15018560"
     assert [route["trajectory_count"] for route in spec["routes"]] == [1, 1]
+    assert [route["time_limit_seconds"] for route in spec["routes"]] == [600, 600]
 
 
 def test_smoke_cli_refuses_to_run_without_explicit_paid_flag(tmp_path: Path) -> None:
@@ -78,6 +80,26 @@ def test_smoke_cli_refuses_to_run_without_explicit_paid_flag(tmp_path: Path) -> 
 def test_readiness_rejects_missing_or_extra_gate() -> None:
     with pytest.raises(ValueError, match="gate population differs"):
         assess_readiness({"clean_boundary": True, "invented": True})
+
+
+def test_smoke_blocks_ineligible_scientific_contract_before_adapter_construction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    constructed: list[str] = []
+    monkeypatch.setattr(
+        "lab.eval_v2.smoke.assess_feasibility",
+        lambda _audit: SimpleNamespace(eligible=False),
+    )
+
+    with pytest.raises(RuntimeError, match="INELIGIBLE"):
+        execute_paid_smoke(
+            DEFAULT_SPEC,
+            claude_adapter_factory=lambda _route: constructed.append("claude"),
+            tinker_runtime_factory_override=lambda: constructed.append("tinker"),
+            display="none",
+        )
+
+    assert constructed == []
 
 
 class _NoToolClaudeAgent:
@@ -129,7 +151,13 @@ class _NoToolTinkerRuntime:
         )
 
 
-def test_full_smoke_composition_accepts_scored_zero_tool_model_outcomes() -> None:
+def test_full_smoke_composition_accepts_scored_zero_tool_model_outcomes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "INSPECT_TRACE_FILE",
+        str(Path.cwd() / ".inspect-test-trace.log"),
+    )
     claude = _NoToolClaudeAgent()
     tinker = _NoToolTinkerRuntime()
     with TemporaryDirectory(prefix=".eval-v2-smoke-", dir=Path.cwd()) as directory:

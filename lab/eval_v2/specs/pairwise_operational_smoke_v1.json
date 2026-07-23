@@ -19,6 +19,7 @@
       "model": "claude-sonnet-4-6",
       "trajectory_count": 1,
       "max_agent_turns": 6,
+      "time_limit_seconds": 600,
       "hard_cap_usd": "0.80000000"
     },
     {
@@ -30,6 +31,7 @@
       "adapter_path": "tinker://38b42e5c-9969-54a1-9606-1e341cb5565f:train:0/sampler_weights/r4sft0-ep2",
       "trajectory_count": 1,
       "max_model_turns": 6,
+      "time_limit_seconds": 600,
       "max_tokens_per_turn": 512,
       "temperature": "0.0",
       "top_p": "1.0",

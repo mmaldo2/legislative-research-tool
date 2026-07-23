@@ -21,7 +21,7 @@ trajectory on each provider route.
 | Tinker boundary | PASS | Pinned Tinker 0.22.7 and cookbook 0.4.3 pass a local SDK, cached-tokenizer, tool-schema, and tool-call round trip. The Inspect `ModelAPI` adapter sends once per turn and declares no retries. |
 | Credential and scope hygiene | PASS | Import, qualification, fake execution, replay, and probing resolve no provider credential and make no provider, Tinker control-plane, training, or billable call. |
 
-Focused verification: **53 passed** in `tests/test_eval_v2/`, with the full
+Focused verification: **64 passed** in `tests/test_eval_v2/`, with the full
 48-row Inspect population included. Linting passes for the active package and tests.
 
 ## Historical comparison
@@ -65,7 +65,10 @@ position-81 sample:
 The incremental combined hard cap is `$1.15018560`. There are no retries,
 substitutions, fallbacks, training calls, primary runs, reserve runs, U8C actions, or
 Round 6 actions. A wrong answer, refusal, zero tool calls, multiple tool calls, or turn
-exhaustion remains a completed model outcome if Inspect preserves and scores it.
+exhaustion remains a completed model outcome if Inspect preserves and scores it. Each
+route has a 600-second sample limit. The smoke disables Inspect's unnecessary
+user-wide live-log buffer, localizes Inspect's required trace file inside the run
+directory, and retains the final native evaluation logs.
 
 The command exists but refuses to execute without the explicit paid-smoke flag:
 

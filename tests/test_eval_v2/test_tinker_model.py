@@ -8,6 +8,7 @@ from inspect_ai.model import (
     ChatMessageSystem,
     ChatMessageTool,
     ChatMessageUser,
+    ContentImage,
     GenerateConfig,
 )
 from inspect_ai.tool import ToolCall, ToolInfo, ToolParams
@@ -123,6 +124,8 @@ async def test_tinker_model_api_preserves_order_tools_usage_and_stop_reason() ->
         "tool",
     ]
     assert runtime.rendered_messages[2]["tool_calls"][0]["id"] == "prior-call"
+    assert runtime.rendered_messages[3]["tool_call_id"] == "prior-call"
+    assert runtime.rendered_messages[3]["function"] == "find_people"
     assert runtime.rendered_tools[0]["name"] == "find_people"
     assert output.choices[0].stop_reason == "tool_calls"
     assert output.message.tool_calls[0].function == "find_people"
@@ -182,6 +185,56 @@ async def test_tinker_rejects_unsupported_tool_choice_before_runtime_constructio
 
     assert constructed is False
     assert model.should_retry(RuntimeError()) is False
+
+
+@pytest.mark.asyncio
+async def test_tinker_rejects_unsupported_content_before_runtime_construction() -> None:
+    constructed = False
+
+    def factory() -> FakeRuntime:
+        nonlocal constructed
+        constructed = True
+        return FakeRuntime()
+
+    model = TinkerModelAPI(
+        "Qwen/Qwen3.5-4B",
+        runtime_factory=factory,
+        adapter_id="r4sft0-ep2",
+    )
+    with pytest.raises(TinkerAdapterError, match="text-only"):
+        await model.generate(
+            [ChatMessageUser(content=[ContentImage(image="data:image/png;base64,AA==")])],
+            [_tool_info()],
+            "auto",
+            GenerateConfig(),
+        )
+
+    assert constructed is False
+
+
+@pytest.mark.asyncio
+async def test_tinker_rejects_uncorrelated_tool_result_before_runtime_construction() -> None:
+    constructed = False
+
+    def factory() -> FakeRuntime:
+        nonlocal constructed
+        constructed = True
+        return FakeRuntime()
+
+    model = TinkerModelAPI(
+        "Qwen/Qwen3.5-4B",
+        runtime_factory=factory,
+        adapter_id="r4sft0-ep2",
+    )
+    with pytest.raises(TinkerAdapterError, match="correlated tool-result"):
+        await model.generate(
+            [ChatMessageTool(content="{}", tool_call_id=None, function=None)],
+            [_tool_info()],
+            "auto",
+            GenerateConfig(),
+        )
+
+    assert constructed is False
 
 
 def test_native_tinker_sdk_and_offline_tokenizer_probe_when_installed() -> None:

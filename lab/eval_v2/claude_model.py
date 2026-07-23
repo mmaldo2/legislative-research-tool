@@ -24,7 +24,7 @@ from inspect_ai.model import (
     ModelOutput,
     ModelUsage,
 )
-from inspect_ai.tool import Tool, ToolCall
+from inspect_ai.tool import Tool, ToolCall, ToolCallError
 from inspect_ai.tool._tool_info import parse_tool_info
 
 _MCP_PREFIX = "mcp__eval_v2__"
@@ -264,6 +264,7 @@ class ClaudeAgentSDKAdapter:
         result_seen = False
         result_error = False
         last_assistant: ChatMessageAssistant | None = None
+        pending_tools: dict[str, str] = {}
         try:
             async for message in query_fn(prompt=prompt, options=options):
                 if isinstance(message, AssistantMessage):
@@ -273,10 +274,23 @@ class ClaudeAgentSDKAdapter:
                         if isinstance(block, TextBlock):
                             text_parts.append(block.text)
                         elif isinstance(block, ToolUseBlock):
+                            if (
+                                not block.name.startswith(_MCP_PREFIX)
+                                or block.name.removeprefix(_MCP_PREFIX) not in self.tools
+                            ):
+                                raise ClaudeAdapterError(
+                                    "Claude SDK invoked a tool outside the authorized surface"
+                                )
+                            if block.id in pending_tools:
+                                raise ClaudeAdapterError(
+                                    "Claude SDK reused a pending tool-call ID"
+                                )
+                            function = block.name.removeprefix(_MCP_PREFIX)
+                            pending_tools[block.id] = function
                             tool_calls.append(
                                 ToolCall(
                                     id=block.id,
-                                    function=block.name.removeprefix(_MCP_PREFIX),
+                                    function=function,
                                     arguments=dict(block.input),
                                 )
                             )
@@ -305,10 +319,24 @@ class ClaudeAgentSDKAdapter:
                     blocks = message.content if isinstance(message.content, list) else ()
                     for block in blocks:
                         if isinstance(block, ToolResultBlock):
+                            function = pending_tools.pop(block.tool_use_id, None)
+                            if function is None:
+                                raise ClaudeAdapterError(
+                                    "Claude SDK supplied an unmatched tool result"
+                                )
                             state.messages.append(
                                 ChatMessageTool(
                                     content=_tool_result_text(block.content),
                                     tool_call_id=block.tool_use_id,
+                                    function=function,
+                                    error=(
+                                        ToolCallError(
+                                            type="unknown",
+                                            message="Claude SDK tool execution failed",
+                                        )
+                                        if block.is_error
+                                        else None
+                                    ),
                                 )
                             )
                 elif isinstance(message, ResultMessage):
@@ -332,6 +360,10 @@ class ClaudeAgentSDKAdapter:
 
         if not result_seen:
             raise ClaudeAdapterError("Claude Agent SDK ended without a terminal result")
+        if pending_tools:
+            raise ClaudeAdapterError(
+                "Claude Agent SDK ended with unresolved tool calls"
+            )
         last_assistant = last_assistant or ChatMessageAssistant(
             content="", model=self.model_name, source="generate"
         )
