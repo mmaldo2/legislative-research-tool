@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -33,6 +34,13 @@ from lab.qualification.u8b_gate2_live import (
     operational_smoke_protocol,
     preflight_live_run,
     provider_payload_from_episode,
+    recovery_replacement_protocol,
+)
+from lab.qualification.u8b_gate2_recovery import (
+    PRIMARY_RUN_ROOT,
+    RECOVERY_POSITION,
+    build_recovery_closure,
+    validate_recovery_source,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -460,6 +468,186 @@ def test_operational_smoke_is_two_route_noncertifying_protocol() -> None:
             "candidate_ids": tuple(position.candidate_id for position in smoke.schedule),
         }
     )
+
+
+def test_recovery_protocol_is_exactly_the_preregistered_position_80_candidate() -> None:
+    primary = load_frozen_protocol(REPO, PROTOCOL_PATH)
+    source = validate_recovery_source(REPO, primary)
+    replacement = recovery_replacement_protocol(primary)
+
+    assert source["position"] == RECOVERY_POSITION == 80
+    assert replacement.fixed_denominator == 1
+    assert replacement.schedule[0] == primary.schedule[80].model_copy(
+        update={"position": 0}
+    )
+    assert replacement.schedule[0].candidate_id == (
+        "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5"
+    )
+    assert replacement.schedule[0].route == "claude"
+    assert replacement.schedule[0].model == "claude-sonnet-4-6"
+    assert Decimal(replacement.schedule[0].maximum_debit_usd) == Decimal("0.80")
+    assert source["primary_manifest_sha256"] == (
+        "583f5796387d35e21be435113eb93e758ca12d830e0fd7a46c630f9a809632b8"
+    )
+    assert not (REPO / PRIMARY_RUN_ROOT / "raw" / "0080.json").exists()
+
+
+def test_recovery_authorization_covers_only_one_claude_call() -> None:
+    primary = load_frozen_protocol(REPO, PROTOCOL_PATH)
+    replacement = recovery_replacement_protocol(primary)
+    authorization = build_external_authorization(
+        replacement,
+        run_id="u8b-gate2-active-replacement-v1",
+        spend_cap_usd="0.80",
+        cap_basis="incremental_new_run",
+        historical_liability_usd="0",
+        expires_at=_expires(),
+    )
+
+    assert authorization.provider_routes == ("claude",)
+    assert authorization.model_routes == ("claude-sonnet-4-6",)
+    assert authorization.new_run_cap_usd == Decimal("0.80")
+    assert authorization.protocol_sha256 == replacement.record_sha256
+
+
+def test_recovery_live_runner_can_dispatch_only_the_fixed_candidate(tmp_path: Path) -> None:
+    primary, candidates = load_frozen_inputs(REPO, PROTOCOL_PATH)
+    replacement = recovery_replacement_protocol(primary)
+    authorization = build_external_authorization(
+        replacement,
+        run_id="replacement-dispatch-test",
+        spend_cap_usd="0.80",
+        cap_basis="incremental_new_run",
+        historical_liability_usd="0",
+        expires_at=_expires(),
+    )
+    calls: list[tuple[int, str]] = []
+
+    class FakeExecutor:
+        def execute(self, position, candidate, side_effect_guard):
+            side_effect_guard()
+            calls.append((position.position, candidate.candidate_id))
+            return LiveEpisode(
+                answer={"agreements": 336, "shared_events": 1154},
+                extras={
+                    "message_stream": [
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "tool_call",
+                                    "id": "submit-replacement",
+                                    "name": "submit_answer",
+                                    "arguments": {
+                                        "agreements": 336,
+                                        "shared_events": 1154,
+                                    },
+                                }
+                            ],
+                        },
+                        {
+                            "role": "tool",
+                            "tool_use_id": "submit-replacement",
+                            "content": json.dumps({"status": "recorded"}),
+                        },
+                    ],
+                    "cost": "0.01",
+                    "result_subtype": "success",
+                },
+                started_at="2026-07-22T00:00:00+00:00",
+                completed_at="2026-07-22T00:00:01+00:00",
+            )
+
+    store = ActiveRunStore(tmp_path)
+    runner = build_live_runner(
+        REPO,
+        replacement,
+        authorization,
+        store,
+        executor_factory=FakeExecutor,
+        execution_identity=None,
+        verify_runtime=False,
+        frozen_inputs=(primary, candidates),
+    )
+    state = store.reserve_intent(
+        replacement.schedule[0],
+        authorization,
+        now=datetime.now(UTC),
+    )
+    evidence = runner.dispatch(replacement.schedule[0], state.call_id)
+
+    assert calls == [(0, replacement.schedule[0].candidate_id)]
+    assert evidence.provider == "claude"
+    assert evidence.model == "claude-sonnet-4-6"
+    assert evidence.answer == {"agreements": 336, "shared_events": 1154}
+
+
+def test_recovery_replacement_is_not_labeled_certifying_by_itself() -> None:
+    report = RunReport(
+        total_positions=1,
+        completed_positions=1,
+        correct_positions=1,
+        unknown_positions=(),
+        reserved_usd="0.80",
+        final_manifest_sha256="b" * 64,
+    )
+
+    summary = execution_summary(
+        report,
+        operational_smoke=False,
+        recovery_replacement=True,
+    )
+
+    assert summary["status"] == "COMPLETED_RECOVERY_REPLACEMENT"
+    assert summary["certifying"] is False
+    assert summary["scientific_outputs_published"] is False
+
+
+def test_recovery_closure_replaces_only_position_80(tmp_path: Path) -> None:
+    primary = load_frozen_protocol(REPO, PROTOCOL_PATH)
+    replacement = recovery_replacement_protocol(primary)
+    replacement_root = tmp_path / "replacement"
+    replacement_root.mkdir()
+    (replacement_root / "protocol.json").write_bytes(canonical_json_bytes(replacement))
+    raw_payload = b'{"replacement":"raw"}'
+    raw_dir = replacement_root / "raw"
+    raw_dir.mkdir()
+    (raw_dir / "0000.json").write_bytes(raw_payload)
+    result = {
+        "position": 0,
+        "candidate_id": replacement.schedule[0].candidate_id,
+        "status": "completed",
+        "reserved_usd": "0.80",
+        "raw_sha256": hashlib.sha256(raw_payload).hexdigest(),
+        "outcome": {
+            "kind": "success",
+            "code": "correct_and_grounded",
+            "owner": "model",
+            "intention_to_treat": True,
+        },
+        "correct": True,
+        "grade_details": {"reason": "test replacement"},
+    }
+    body = {
+        "schema_version": "qualification-run-manifest/v1",
+        "protocol_sha256": replacement.record_sha256,
+        "authorization_id": "a" * 64,
+        "positions": [result],
+    }
+    manifest = {**body, "manifest_sha256": sha256_digest(body)}
+    (replacement_root / "manifest.json").write_bytes(canonical_json_bytes(manifest))
+
+    closure = build_recovery_closure(
+        REPO,
+        replacement_root=replacement_root,
+    )
+
+    assert closure["recovered_position"] == 80
+    assert closure["effective_positions"] == 162
+    assert closure["effective_unknown_positions"] == []
+    assert closure["effective_correct_positions"] == 50
+    assert closure["certifying"] is True
+    assert closure["replacement_result"]["candidate_id"] == result["candidate_id"]
 
 
 def test_frozen_protocol_loader_rejects_recomputed_drift(tmp_path: Path) -> None:

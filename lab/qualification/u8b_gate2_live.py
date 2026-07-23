@@ -42,9 +42,15 @@ from .u8b_gate2_active import (
     build_execution_identity,
     verify_execution_identity,
 )
+from .u8b_gate2_recovery import (
+    REPLACEMENT_RUN_ROOT,
+    recovery_replacement_protocol,
+    validate_recovery_source,
+)
 
 LIVE_RUNTIME_PATHS = (
     "lab/qualification/u8b_gate2_live.py",
+    "lab/qualification/u8b_gate2_recovery.py",
     "lab/openmodel_driver.py",
     "lab/qualification/u8b_gate2_runtime.py",
     "lab/qualification/outcomes.py",
@@ -676,9 +682,15 @@ def build_live_runner(
     repo = repo.resolve()
     _authorization_scope_matches(protocol, authorization)
     current, candidates = _active_schedule(repo) if frozen_inputs is None else frozen_inputs
-    allowed = (current, operational_smoke_protocol(current))
+    allowed = (
+        current,
+        operational_smoke_protocol(current),
+        recovery_replacement_protocol(current),
+    )
     if protocol not in allowed:
-        raise RuntimeError("live protocol is neither the frozen primary nor its diagnostic subset")
+        raise RuntimeError(
+            "live protocol is not the frozen primary, diagnostic smoke, or bounded replacement"
+        )
     candidates_by_id = {candidate.candidate_id: candidate for candidate in candidates}
     if execution_identity is None and verify_runtime:
         execution_identity = build_execution_identity(repo, extra_runtime_paths=LIVE_RUNTIME_PATHS)
@@ -732,13 +744,26 @@ def _load_authorization(path: Path) -> ScopedAuthorization:
     return ScopedAuthorization.model_validate_json(path.read_bytes())
 
 
-def execution_summary(report: RunReport, *, operational_smoke: bool) -> dict[str, Any]:
+def execution_summary(
+    report: RunReport,
+    *,
+    operational_smoke: bool,
+    recovery_replacement: bool = False,
+) -> dict[str, Any]:
     """Label completed output truthfully; apparatus-unknown primary runs never certify."""
 
-    certifying = not operational_smoke and not report.unknown_positions
+    if operational_smoke and recovery_replacement:
+        raise ValueError("a run cannot be both smoke and recovery replacement")
+    certifying = (
+        not operational_smoke
+        and not recovery_replacement
+        and not report.unknown_positions
+    )
     status = (
         "COMPLETED_DIAGNOSTIC"
         if operational_smoke
+        else "COMPLETED_RECOVERY_REPLACEMENT"
+        if recovery_replacement
         else "COMPLETED_CERTIFYING"
         if certifying
         else "COMPLETED_NONCERTIFYING"
@@ -756,6 +781,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--protocol", type=Path, default=DEFAULT_PROTOCOL_PATH)
     parser.add_argument("--operational-smoke", action="store_true")
+    parser.add_argument("--recovery-replacement", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
 
     authorize = sub.add_parser("authorize")
@@ -784,9 +810,15 @@ def main(argv: list[str] | None = None) -> int:
     repo = args.repo.resolve()
     protocol_path = args.protocol if args.protocol.is_absolute() else repo / args.protocol
     primary_protocol, frozen_candidates = load_frozen_inputs(repo, protocol_path)
-    protocol = (
-        operational_smoke_protocol(primary_protocol) if args.operational_smoke else primary_protocol
-    )
+    if args.operational_smoke and args.recovery_replacement:
+        raise SystemExit("--operational-smoke and --recovery-replacement are mutually exclusive")
+    if args.recovery_replacement:
+        validate_recovery_source(repo, primary_protocol)
+        protocol = recovery_replacement_protocol(primary_protocol)
+    elif args.operational_smoke:
+        protocol = operational_smoke_protocol(primary_protocol)
+    else:
+        protocol = primary_protocol
     if args.command == "authorize":
         authorization = build_external_authorization(
             protocol,
@@ -804,7 +836,13 @@ def main(argv: list[str] | None = None) -> int:
     authorization_path = (
         args.authorization if args.authorization.is_absolute() else repo / args.authorization
     )
-    default_root = DEFAULT_SMOKE_RUN_ROOT if args.operational_smoke else DEFAULT_RUN_ROOT
+    default_root = (
+        REPLACEMENT_RUN_ROOT
+        if args.recovery_replacement
+        else DEFAULT_SMOKE_RUN_ROOT
+        if args.operational_smoke
+        else DEFAULT_RUN_ROOT
+    )
     requested_root = args.run_root or default_root
     run_root = requested_root if requested_root.is_absolute() else repo / requested_root
     authorization = _load_authorization(authorization_path)
@@ -830,7 +868,11 @@ def main(argv: list[str] | None = None) -> int:
     report = runner.run(preflight=paid_preflight)
     print(
         canonical_json_bytes(
-            execution_summary(report, operational_smoke=args.operational_smoke)
+            execution_summary(
+                report,
+                operational_smoke=args.operational_smoke,
+                recovery_replacement=args.recovery_replacement,
+            )
         ).decode("utf-8")
     )
     return 0
