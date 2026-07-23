@@ -1,0 +1,64 @@
+{
+  "schema_version": "eval-v2-operational-smoke/v1",
+  "status": "awaiting_explicit_authorization",
+  "purpose": "non_certifying_operational_smoke",
+  "run_root": "lab/eval_v2/runs/pairwise_operational_smoke_v1",
+  "trajectory_count": 2,
+  "sample": {
+    "template_id": "lift.pairwise2_118house",
+    "candidate_id": "1743b3c5a6eb3ad45d370d67985fba835051e0c501ac03b1185acdc4d60f879f",
+    "logical_position": 81,
+    "expected_behavior": "answerable",
+    "same_sample_on_both_routes": true
+  },
+  "routes": [
+    {
+      "route": "claude",
+      "integration": "inspect_agent_over_claude_agent_sdk",
+      "authentication": "claude_max_subscription",
+      "model": "claude-sonnet-4-6",
+      "trajectory_count": 1,
+      "max_agent_turns": 6,
+      "hard_cap_usd": "0.80000000"
+    },
+    {
+      "route": "tinker",
+      "integration": "inspect_model_api_over_native_tinker_sampling",
+      "authentication": "tinker_credential",
+      "model": "Qwen/Qwen3.5-4B",
+      "adapter_id": "r4sft0-ep2",
+      "adapter_path": "tinker://38b42e5c-9969-54a1-9606-1e341cb5565f:train:0/sampler_weights/r4sft0-ep2",
+      "trajectory_count": 1,
+      "max_model_turns": 6,
+      "max_tokens_per_turn": 512,
+      "temperature": "0.0",
+      "top_p": "1.0",
+      "hard_cap_usd": "0.35018560"
+    }
+  ],
+  "incremental_hard_cap_usd": "1.15018560",
+  "retry_policy": "none",
+  "substitutions": false,
+  "fallbacks": false,
+  "route_isolation": "each route may be attempted once; one route failure does not authorize a retry or substitution",
+  "transmission_categories": [
+    "frozen_prompt",
+    "legislative_context",
+    "tool_observations",
+    "model_interactions",
+    "model_outputs",
+    "provider_usage_receipts"
+  ],
+  "operational_success": "one provider episode is preserved and scored by Inspect; answer correctness and tool-call count are not operational predicates",
+  "scientific_certification": false,
+  "excluded_actions": [
+    "training",
+    "primary_execution",
+    "reserve_execution",
+    "u8c_execution",
+    "round6_execution",
+    "corpus_materialization"
+  ],
+  "authorization": null,
+  "authorization_expiry_required": true
+}

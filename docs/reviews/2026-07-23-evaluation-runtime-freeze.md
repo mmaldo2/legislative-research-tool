@@ -53,3 +53,24 @@ legacy qualification import is needed to reconstruct the 48 task identities and 
 No provider calls, credential resolution, Tinker control-plane calls, training, reserve,
 U8C, Round 6, or paid execution are authorized by this freeze or by the clean-core
 implementation plan.
+
+## Active entrypoints
+
+Provider-free qualification and replay use:
+
+```text
+.venv\Scripts\python.exe -m lab.eval_v2.feasibility
+.venv\Scripts\python.exe -m lab.eval_v2.replay historical
+.venv\Scripts\python.exe -m pytest tests\test_eval_v2 -q
+```
+
+The only prepared external entrypoint is the non-certifying two-route smoke:
+
+```text
+.venv\Scripts\python.exe -m lab.eval_v2.smoke --execute-paid-smoke
+```
+
+That command is not authorized by this document. It requires fresh, explicit user
+authorization matching `lab/eval_v2/specs/pairwise_operational_smoke_v1.json` and refuses
+to run when the paid-smoke flag is absent. It does not invoke the frozen qualification
+runtime.

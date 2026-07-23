@@ -26,6 +26,7 @@ from inspect_ai.model import (
     ModelAPI,
     ModelOutput,
     ModelUsage,
+    modelapi,
 )
 from inspect_ai.tool import ToolCall, ToolChoice, ToolInfo
 
@@ -510,9 +511,18 @@ class TinkerModelAPI(ModelAPI):
         *,
         runtime_factory: Callable[[], TinkerRuntime],
         adapter_id: str,
+        base_url: str | None = None,
+        api_key: str | None = None,
         config: GenerateConfig = GenerateConfig(),
     ) -> None:
-        super().__init__(model_name=model_name, config=config)
+        if base_url is not None or api_key is not None:
+            raise ValueError("native Tinker route does not accept API compatibility settings")
+        super().__init__(
+            model_name=model_name,
+            base_url=None,
+            api_key=None,
+            config=config,
+        )
         self.adapter_id = adapter_id
         self._runtime_factory = runtime_factory
         self._runtime: TinkerRuntime | None = None
@@ -586,6 +596,11 @@ class TinkerModelAPI(ModelAPI):
         return False
 
 
+@modelapi(name="eval_v2_tinker")
+def eval_v2_tinker_model_api() -> type[ModelAPI]:
+    return TinkerModelAPI
+
+
 __all__ = [
     "TinkerAdapterError",
     "TinkerModelAPI",
@@ -593,6 +608,7 @@ __all__ = [
     "TinkerRuntime",
     "TinkerSample",
     "TinkerTurn",
+    "eval_v2_tinker_model_api",
     "native_tinker_runtime_factory",
     "probe_tinker_sdk",
 ]
