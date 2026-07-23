@@ -15,6 +15,7 @@
     "total": 48
   },
   "protocol_path": "lab/qualification/runs/u8b_gate2_active_primary_v1/protocol.json",
+  "primary_manifest_path": "lab/qualification/runs/u8b_gate2_active_primary_v1/manifest.json",
   "primary_raw_pattern": "lab/qualification/runs/u8b_gate2_active_primary_v1/raw/{position:04d}.json",
   "replacement_raw_by_position": {
     "80": "lab/qualification/runs/u8b_gate2_active_replacement_v1/raw/0000.json"

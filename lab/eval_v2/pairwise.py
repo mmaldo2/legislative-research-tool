@@ -100,6 +100,10 @@ class PairwiseAudit:
     _source: SourceSnapshot = field(repr=False, compare=False)
 
     @property
+    def source(self) -> SourceSnapshot:
+        return self._source
+
+    @property
     def failure_reasons(self) -> tuple[str, ...]:
         return tuple(
             f"{row.candidate.candidate_id}:{reason}"
