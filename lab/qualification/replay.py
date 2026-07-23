@@ -137,8 +137,15 @@ class SubmissionReplay(AuthorityModel):
     )
 
 
-def trajectory_from_message_stream(message_stream: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Reconstruct model-emitted tool calls/results from the raw normalized message stream."""
+def trajectory_from_message_stream(
+    message_stream: list[dict[str, Any]], *, allow_unresolved: bool = False
+) -> list[dict[str, Any]]:
+    """Reconstruct executed tool calls/results from the raw normalized message stream.
+
+    A controlled episode limit can stop after the model emits a tool call but before that
+    call executes. Callers handling such a terminal subtype may retain the raw call while
+    explicitly excluding it from the executed trajectory.
+    """
 
     calls: list[dict[str, Any]] = []
     pending: list[dict[str, Any]] = []
@@ -206,7 +213,7 @@ def trajectory_from_message_stream(message_stream: list[dict[str, Any]]) -> list
             }
         )
         parse_feedback_expected = False
-    if pending:
+    if pending and not allow_unresolved:
         raise ReplayError("message stream ends with unresolved tool calls")
     return calls
 

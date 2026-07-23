@@ -401,6 +401,93 @@ def test_tool_result_ids_survive_allowlisting_and_reverse_order_replay() -> None
     assert trajectory[1]["tool"] == "find_people"
 
 
+def test_budget_exhaustion_preserves_unresolved_final_tool_call() -> None:
+    from lab.qualification.replay import ReplayError, trajectory_from_message_stream
+
+    episode = LiveEpisode(
+        answer="__no_answer__",
+        extras={
+            "message_stream": [
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_call",
+                            "id": "resolved",
+                            "name": "find_people",
+                            "arguments": {"name": "Yakym"},
+                        }
+                    ],
+                },
+                {
+                    "role": "tool",
+                    "tool_use_id": "resolved",
+                    "content": "people",
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_call",
+                            "id": "pending",
+                            "name": "run_python",
+                            "arguments": {"code": "print(1)"},
+                        }
+                    ],
+                },
+            ],
+            "result_subtype": "error_max_budget",
+        },
+        started_at="2026-07-23T00:00:00+00:00",
+        completed_at="2026-07-23T00:00:01+00:00",
+    )
+
+    payload = provider_payload_from_episode(episode)
+    stream = [
+        {
+            "role": message["role"],
+            "content": json.loads(message["content"]),
+            **({"tool_use_id": message["tool_use_id"]} if "tool_use_id" in message else {}),
+        }
+        for message in payload["messages"]
+    ]
+
+    assert [call["call_id"] for call in payload["tool_calls"]] == ["resolved", "pending"]
+    assert [item["call_id"] for item in payload["tool_observations"]] == ["resolved"]
+    with pytest.raises(ReplayError, match="unresolved"):
+        trajectory_from_message_stream(stream)
+    assert trajectory_from_message_stream(stream, allow_unresolved=True) == [
+        {"tool": "find_people", "arguments": {"name": "Yakym"}, "result": "people"}
+    ]
+
+
+def test_successful_episode_still_rejects_unresolved_tool_call() -> None:
+    episode = LiveEpisode(
+        answer="__no_answer__",
+        extras={
+            "message_stream": [
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_call",
+                            "id": "pending",
+                            "name": "run_python",
+                            "arguments": {"code": "print(1)"},
+                        }
+                    ],
+                }
+            ],
+            "result_subtype": "success",
+        },
+        started_at="2026-07-23T00:00:00+00:00",
+        completed_at="2026-07-23T00:00:01+00:00",
+    )
+
+    with pytest.raises(RuntimeError, match="unresolved"):
+        provider_payload_from_episode(episode)
+
+
 def test_clean_stop_salvages_last_rejected_submission() -> None:
     candidate = SimpleNamespace(
         grader="fields",

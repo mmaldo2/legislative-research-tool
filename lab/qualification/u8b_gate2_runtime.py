@@ -398,7 +398,17 @@ def regrade_episode(
     from .replay import trajectory_from_message_stream
 
     try:
-        stream_trajectory = trajectory_from_message_stream(message_stream)
+        stream_trajectory = trajectory_from_message_stream(
+            message_stream,
+            allow_unresolved=extras.get("result_subtype")
+            in {
+                "timeout",
+                "error_max_turns",
+                "error_max_budget",
+                "error_context_overflow",
+                "error_max_tool_calls",
+            },
+        )
     except ValueError as exc:
         raise RuntimeError("raw message stream cannot reconstruct its tool trajectory") from exc
     if stream_trajectory != trajectory:

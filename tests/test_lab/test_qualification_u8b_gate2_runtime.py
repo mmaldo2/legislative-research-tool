@@ -22,6 +22,7 @@ from lab.qualification.u8b_gate2_runtime import (
     regrade_episode,
 )
 from lab.qualification.u8b_selection_algorithm import SelectionCandidate
+from lab.solvers import NO_ANSWER
 
 
 def _candidate(*, template_id: str = "lift.party_at_vote") -> SelectionCandidate:
@@ -167,6 +168,37 @@ def test_regrade_rejects_malformed_provider_output() -> None:
     )
     with pytest.raises(RuntimeError, match="malformed provider output"):
         regrade_episode(candidate, malformed, coverage_rows={})
+
+
+def test_regrade_accepts_unexecuted_terminal_call_on_controlled_exhaustion() -> None:
+    candidate = _candidate()
+    episode = Gate2EpisodeResult.create(
+        schedule_position=0,
+        candidate_id=candidate.candidate_id,
+        generating_policy="claude-sonnet-4-6",
+        answer=NO_ANSWER,
+        extras={
+            "trajectory": [],
+            "message_stream": [
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_call",
+                            "id": "pending",
+                            "name": "run_python",
+                            "arguments": {"code": "print(1)"},
+                        }
+                    ],
+                }
+            ],
+            "result_subtype": "error_max_budget",
+        },
+    )
+
+    result = regrade_episode(candidate, episode, coverage_rows={})
+
+    assert result.corpus_admissible is False
 
 
 def test_unknown_provider_spend_is_a_hard_stop(tmp_path) -> None:

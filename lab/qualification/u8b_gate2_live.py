@@ -67,6 +67,15 @@ DEFAULT_PROTOCOL_PATH = Path("lab/qualification/specs/u8b_gate2_scientific_proto
 DEFAULT_RUN_ROOT = Path("lab/qualification/runs/u8b_gate2_active_primary")
 DEFAULT_SMOKE_RUN_ROOT = Path("lab/qualification/runs/u8b_gate2_active_operational_smoke")
 PROVIDER_SESSION_HEADROOM = timedelta(seconds=600)
+_CONTROLLED_EXHAUSTION = frozenset(
+    {
+        "timeout",
+        "error_max_turns",
+        "error_max_budget",
+        "error_context_overflow",
+        "error_max_tool_calls",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -254,7 +263,12 @@ def provider_payload_from_episode(episode: LiveEpisode) -> dict[str, Any]:
             elif call_id in pending:
                 pending.remove(call_id)
             observations.append({"call_id": call_id, "content": content})
-    if pending:
+    stop_reason = (
+        str(episode.extras["result_subtype"])
+        if episode.extras.get("result_subtype") is not None
+        else None
+    )
+    if pending and stop_reason not in _CONTROLLED_EXHAUSTION:
         raise RuntimeError("provider message stream ends with unresolved tool calls")
     if not messages:
         raw = episode.extras.get("raw")
@@ -280,11 +294,7 @@ def provider_payload_from_episode(episode: LiveEpisode) -> dict[str, Any]:
         "tool_calls": tuple(calls),
         "tool_observations": tuple(observations),
         "usage": usage,
-        "stop_reason": (
-            str(episode.extras["result_subtype"])
-            if episode.extras.get("result_subtype") is not None
-            else None
-        ),
+        "stop_reason": stop_reason,
         "started_at": episode.started_at,
         "completed_at": episode.completed_at,
     }
@@ -550,7 +560,10 @@ def _live_grade(
             if message.tool_use_id is not None:
                 normalized["tool_use_id"] = message.tool_use_id
             stream.append(normalized)
-        trajectory = trajectory_from_message_stream(stream)
+        trajectory = trajectory_from_message_stream(
+            stream,
+            allow_unresolved=evidence.stop_reason in _CONTROLLED_EXHAUSTION,
+        )
         raw = "\n".join(
             str(part.get("text") or "")
             for message in stream
