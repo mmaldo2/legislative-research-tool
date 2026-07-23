@@ -862,6 +862,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     def paid_preflight() -> None:
+        if args.recovery_replacement:
+            validate_recovery_source(repo, primary_protocol)
         _authorization_time_preflight(authorization)
         _sandbox_preflight()
 

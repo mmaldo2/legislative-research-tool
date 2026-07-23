@@ -34,12 +34,12 @@ from lab.qualification.u8b_gate2_live import (
     operational_smoke_protocol,
     preflight_live_run,
     provider_payload_from_episode,
-    recovery_replacement_protocol,
 )
 from lab.qualification.u8b_gate2_recovery import (
     PRIMARY_RUN_ROOT,
     RECOVERY_POSITION,
     build_recovery_closure,
+    recovery_replacement_protocol,
     validate_recovery_source,
 )
 

@@ -17,6 +17,9 @@ RECOVERY_POSITION = 80
 RECOVERY_CANDIDATE_ID = (
     "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5"
 )
+RECOVERY_ROUTE = "claude"
+RECOVERY_MODEL = "claude-sonnet-4-6"
+RECOVERY_MAXIMUM_DEBIT_USD = "0.80"
 
 
 def recovery_replacement_protocol(primary: ScientificProtocol) -> ScientificProtocol:
@@ -25,10 +28,10 @@ def recovery_replacement_protocol(primary: ScientificProtocol) -> ScientificProt
     source = primary.schedule[RECOVERY_POSITION]
     if (
         source.candidate_id != RECOVERY_CANDIDATE_ID
-        or source.route != "claude"
-        or source.model != "claude-sonnet-4-6"
+        or source.route != RECOVERY_ROUTE
+        or source.model != RECOVERY_MODEL
         or source.adapter_id is not None
-        or source.maximum_debit_usd != "0.80"
+        or source.maximum_debit_usd != RECOVERY_MAXIMUM_DEBIT_USD
     ):
         raise RuntimeError("primary position 80 differs from the bounded recovery decision")
     replacement = source.model_copy(update={"position": 0})
@@ -125,10 +128,11 @@ def validate_recovery_source(
         or decision.get("incident", {}).get("candidate_id") != RECOVERY_CANDIDATE_ID
         or policy.get("replacement_attempts") != 1
         or policy.get("replacement_candidate_id") != RECOVERY_CANDIDATE_ID
-        or policy.get("replacement_route") != "claude"
-        or policy.get("replacement_model") != "claude-sonnet-4-6"
+        or policy.get("replacement_route") != RECOVERY_ROUTE
+        or policy.get("replacement_model") != RECOVERY_MODEL
         or policy.get("additional_retries_or_replacements") != 0
-        or financial.get("maximum_replacement_reservation_usd") != "0.80"
+        or financial.get("maximum_replacement_reservation_usd")
+        != RECOVERY_MAXIMUM_DEBIT_USD
     ):
         raise RuntimeError("bounded recovery decision differs from the permitted replacement")
     return {
@@ -257,7 +261,10 @@ def main(argv: list[str] | None = None) -> int:
 __all__ = [
     "PRIMARY_RUN_ROOT",
     "RECOVERY_CANDIDATE_ID",
+    "RECOVERY_MAXIMUM_DEBIT_USD",
+    "RECOVERY_MODEL",
     "RECOVERY_POSITION",
+    "RECOVERY_ROUTE",
     "REPLACEMENT_RUN_ROOT",
     "build_recovery_closure",
     "recovery_replacement_protocol",
