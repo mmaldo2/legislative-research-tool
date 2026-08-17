@@ -2,25 +2,253 @@ from __future__ import annotations
 
 import json
 import os
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pytest
 from inspect_ai import eval
 from inspect_ai.log import read_eval_log
+from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
+from inspect_ai.tool import ToolCall
 
+from lab.eval_v2.contracts import AdmissionVerdict, QualificationVerdict
 from lab.eval_v2.inspect_task import (
+    _evidence_from_messages,
     audit_eval_log,
     deterministic_pairwise_model,
     pairwise_inspect_task,
     pairwise_tools,
 )
-from lab.eval_v2.pairwise import load_pairwise_audit
+from lab.eval_v2.pairwise import (
+    canonical_submission,
+    evaluate_pairwise,
+    load_pairwise_audit,
+)
+from src.llm.tool_payloads import encode_position_records
 
 
 def _score_values(sample) -> dict[str, int]:
     score = sample.scores["scientific_components"]
     return dict(score.value)
+
+
+def test_scientific_evidence_accepts_canonical_compact_product_vote_tool() -> None:
+    audit = load_pairwise_audit()
+    row = audit.rows[0]
+    person_id = row.candidate.person_a
+    messages = [
+        ChatMessageAssistant(
+            content="",
+            tool_calls=[
+                ToolCall(
+                    id="find-1",
+                    function="find_people",
+                    arguments={
+                        "name": audit.source.people[person_id],
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                )
+            ],
+        ),
+        ChatMessageTool(
+            content=json.dumps(
+                {
+                    "people": [{"person_id": person_id, "name": "Member"}],
+                    "count": 1,
+                }
+            ),
+            tool_call_id="find-1",
+            function="find_people",
+        ),
+        ChatMessageAssistant(
+            content="",
+            tool_calls=[
+                ToolCall(
+                    id="votes-1",
+                    function="get_member_vote_positions",
+                    arguments={
+                        "person_id": person_id,
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                )
+            ],
+        ),
+        ChatMessageTool(
+            content=json.dumps(
+                {
+                    "person_id": person_id,
+                    "congress": "118",
+                    "chamber": "house",
+                    "count": 2,
+                    "legend": {
+                        "id_prefix": "ev-",
+                        "options": ["yea", "nay"],
+                        "columns": ["vote_event_id_suffix", "option_idx"],
+                    },
+                    "rows": [["1", 0], ["2", 1]],
+                }
+            ),
+            tool_call_id="votes-1",
+            function="get_member_vote_positions",
+        ),
+    ]
+
+    evidence = _evidence_from_messages(row, messages)
+
+    assert evidence[0].complete is True
+    assert [(record.event_id, record.option) for record in evidence[0].records] == [
+        ("ev-1", "yea"),
+        ("ev-2", "nay"),
+    ]
+
+
+def test_scientific_evidence_accepts_canonical_empty_find_people_refusal() -> None:
+    row = load_pairwise_audit().rows[-1]
+    messages = [
+        ChatMessageAssistant(
+            content="",
+            tool_calls=[
+                ToolCall(
+                    id="find-1",
+                    function="find_people",
+                    arguments={
+                        "name": row.candidate.person_a,
+                        "congress": "118",
+                        "chamber": "house",
+                    },
+                )
+            ],
+        ),
+        ChatMessageTool(
+            content=json.dumps({"people": [], "count": 0}),
+            tool_call_id="find-1",
+            function="find_people",
+        ),
+    ]
+
+    evidence = _evidence_from_messages(row, messages)
+    evaluation = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        canonical_submission(row),
+        evidence,
+    )
+
+    assert evidence[0].complete is True
+    assert evidence[0].state.value == "complete_empty"
+    assert evaluation.corpus_admission is AdmissionVerdict.ADMIT
+
+
+def _canonical_answerable_messages(row) -> list:
+    messages = []
+    for index, member in enumerate(row.canonical_evidence):
+        find_id = f"find-{index}"
+        vote_id = f"votes-{index}"
+        messages.extend(
+            [
+                ChatMessageAssistant(
+                    content="",
+                    tool_calls=[
+                        ToolCall(
+                            id=find_id,
+                            function="find_people",
+                            arguments={
+                                "name": member.queried_as,
+                                "congress": "118",
+                                "chamber": "house",
+                            },
+                        )
+                    ],
+                ),
+                ChatMessageTool(
+                    content=json.dumps(
+                        {
+                            "people": [
+                                {"person_id": member.person_id, "name": member.queried_as}
+                            ],
+                            "count": 1,
+                        }
+                    ),
+                    tool_call_id=find_id,
+                    function="find_people",
+                ),
+            ]
+        )
+        payload = json.loads(
+            encode_position_records(
+                member.person_id,
+                "118",
+                "house",
+                [(record.event_id, record.option) for record in member.records],
+            )
+        )
+        messages.extend(
+            [
+                ChatMessageAssistant(
+                    content="",
+                    tool_calls=[
+                        ToolCall(
+                            id=vote_id,
+                            function="get_member_vote_positions",
+                            arguments={
+                                "person_id": member.person_id,
+                                "congress": "118",
+                                "chamber": "house",
+                            },
+                        )
+                    ],
+                ),
+                ChatMessageTool(
+                    content=json.dumps(payload),
+                    tool_call_id=vote_id,
+                    function="get_member_vote_positions",
+                ),
+            ]
+        )
+    return messages
+
+
+@pytest.mark.parametrize(
+    "malformation",
+    [
+        "missing_legend",
+        "boolean_index",
+        "out_of_range_index",
+        "non_string_option",
+    ],
+)
+def test_malformed_compact_vote_payload_cannot_admit(malformation: str) -> None:
+    row = load_pairwise_audit().rows[0]
+    messages = _canonical_answerable_messages(row)
+    malformed = deepcopy(json.loads(messages[3].content))
+    if malformation == "missing_legend":
+        malformed.pop("legend")
+    elif malformation == "boolean_index":
+        malformed["rows"][0][1] = True
+    elif malformation == "out_of_range_index":
+        malformed["rows"][0][1] = len(malformed["legend"]["options"])
+    else:
+        malformed["legend"]["options"][0] = 1
+    messages[3] = ChatMessageTool(
+        content=json.dumps(malformed),
+        tool_call_id="votes-0",
+        function="get_member_vote_positions",
+    )
+
+    evidence = _evidence_from_messages(row, messages)
+    evaluation = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        canonical_submission(row),
+        evidence,
+    )
+
+    assert evaluation.evidence_qualification is QualificationVerdict.FAIL
+    assert evaluation.corpus_admission is AdmissionVerdict.REJECT
 
 
 async def test_real_local_tools_preserve_identity_and_explicit_empty_state() -> None:

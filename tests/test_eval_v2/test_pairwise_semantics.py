@@ -32,6 +32,29 @@ def test_complete_population_is_independently_recomputed(audit) -> None:
     assert all(row.stored_gold_matches for row in audit.rows)
 
 
+def test_filtered_audit_retains_only_requested_candidates_and_members(audit) -> None:
+    requested_rows = (audit.rows[0], audit.rows[-1])
+    requested_ids = {row.candidate.candidate_id for row in requested_rows}
+
+    filtered = load_pairwise_audit(requested_ids)
+
+    assert [row.candidate.candidate_id for row in filtered.rows] == [
+        row.candidate.candidate_id for row in requested_rows
+    ]
+    assert set(filtered.source.selected) == requested_ids
+    expected_member_ids = {
+        person_id
+        for row in requested_rows
+        for person_id in (row.candidate.person_a, row.candidate.person_b)
+        if person_id in audit.source.people
+    }
+    assert set(filtered.source.people) == expected_member_ids
+    assert set(filtered.source.votes) == expected_member_ids
+    assert filtered.source.source_sha256 == audit.source.source_sha256
+    assert filtered.source.selected_sha256 == audit.source.selected_sha256
+    assert filtered.source.provenance_valid
+
+
 def test_mutated_stored_gold_is_caught_without_changing_recomputation(audit) -> None:
     row = next(row for row in audit.rows if not row.candidate.is_refusal)
     assert isinstance(row.recomputed_gold, PairwiseGold)

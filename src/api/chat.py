@@ -22,6 +22,7 @@ from src.database import async_session_factory
 from src.llm.codex_local_bridge import CodexLocalBridge
 from src.llm.harness import LLMHarness
 from src.llm.prompts import research_assistant_v1
+from src.llm.tool_payloads import encode_position_records, person_name_query_tokens
 from src.models.bill import Bill
 from src.models.bill_text import texts_without_markup
 from src.models.conversation import Conversation, ConversationMessage
@@ -456,7 +457,7 @@ async def _tool_find_people(
     try:
         # Alphabetic tokens only (drops 'Jr.', commas, a bioguide id, etc.). `isalpha` guarantees no
         # LIKE wildcards (%/_) in a token, so the f-string pattern is injection-safe.
-        tokens = [t for t in name.lower().replace(",", " ").split() if t.isalpha()]
+        tokens = person_name_query_tokens(name)
         if not tokens:
             return json.dumps(
                 {"people": [], "count": 0}
@@ -602,25 +603,7 @@ def _encode_position_records(
     lab/runs/round5_pairwise_payload_budget.json; the format is FROZEN against that
     measurement). Pure function (no DB). Row tuples: (vote_event_id, option).
     """
-    options = sorted({r[1] for r in rows})
-    o_idx = {v: i for i, v in enumerate(options)}
-    ids = [r[0] for r in rows]
-    prefix = os.path.commonprefix(ids) if len(ids) > 1 else ""
-    return json.dumps(
-        {
-            "person_id": person_id,
-            "congress": congress,
-            "chamber": chamber,
-            "count": len(rows),
-            "legend": {
-                "id_prefix": prefix,
-                "options": options,
-                "columns": ["vote_event_id_suffix", "option_idx"],
-            },
-            "rows": [[r[0][len(prefix) :], o_idx[r[1]]] for r in rows],
-        },
-        separators=(",", ":"),
-    )
+    return encode_position_records(person_id, congress, chamber, rows)
 
 
 async def _tool_get_member_vote_positions(

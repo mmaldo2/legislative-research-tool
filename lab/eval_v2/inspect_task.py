@@ -266,20 +266,92 @@ def _submission(completion: str) -> PairwiseSubmission:
     )
 
 
+def _compact_vote_records(payload: dict[str, Any]) -> tuple[tuple[VoteRecord, ...], bool]:
+    legend = payload.get("legend")
+    rows = payload.get("rows")
+    count = payload.get("count")
+    if (
+        not isinstance(legend, dict)
+        or not isinstance(rows, list)
+        or not isinstance(count, int)
+        or isinstance(count, bool)
+        or count != len(rows)
+    ):
+        return (), False
+    prefix = legend.get("id_prefix")
+    options = legend.get("options")
+    columns = legend.get("columns")
+    if (
+        not isinstance(prefix, str)
+        or not isinstance(options, list)
+        or not all(isinstance(option, str) for option in options)
+        or columns != ["vote_event_id_suffix", "option_idx"]
+    ):
+        return (), False
+    records = []
+    for row in rows:
+        if (
+            not isinstance(row, list)
+            or len(row) != 2
+            or not isinstance(row[0], str)
+            or not isinstance(row[1], int)
+            or isinstance(row[1], bool)
+            or not 0 <= row[1] < len(options)
+            or not f"{prefix}{row[0]}"
+        ):
+            return (), False
+        records.append(
+            VoteRecord(event_id=f"{prefix}{row[0]}", option=options[row[1]].casefold())
+        )
+    return tuple(records), True
+
+
+def _raw_vote_records(payload: dict[str, Any]) -> tuple[tuple[VoteRecord, ...], bool]:
+    raw_records = payload.get("records")
+    if not isinstance(raw_records, list):
+        return (), False
+    records: list[VoteRecord] = []
+    for record in raw_records:
+        if (
+            not isinstance(record, dict)
+            or not isinstance(record.get("event_id"), str)
+            or not record["event_id"]
+            or not isinstance(record.get("option"), str)
+        ):
+            return (), False
+        records.append(
+            VoteRecord(
+                event_id=record["event_id"],
+                option=record["option"].casefold(),
+            )
+        )
+    count = payload.get("count", len(records))
+    if not isinstance(count, int) or isinstance(count, bool) or count != len(records):
+        return (), False
+    return tuple(records), True
+
+
+def _tool_error_evidence(row: PairwiseAuditRow) -> tuple[MemberEvidence, ...]:
+    return (
+        MemberEvidence(
+            person_id=row.candidate.person_a,
+            queried_as=row.candidate.person_a,
+            state=EvidenceState.TOOL_ERROR,
+            complete=False,
+            records=(),
+        ),
+    )
+
+
 def _evidence_from_messages(
     row: PairwiseAuditRow, messages: Sequence[ChatMessage]
 ) -> tuple[MemberEvidence, ...]:
     results = _tool_results(messages)
-    if any(message.error is not None for _, message, _ in results):
-        return (
-            MemberEvidence(
-                person_id=row.candidate.person_a,
-                queried_as=row.candidate.person_a,
-                state=EvidenceState.TOOL_ERROR,
-                complete=False,
-                records=(),
-            ),
-        )
+    if any(
+        message.error is not None or (payload is not None and "error" in payload)
+        for _, message, payload in results
+    ):
+        return _tool_error_evidence(row)
 
     resolved: set[str] = set()
     refusal_evidence: MemberEvidence | None = None
@@ -289,38 +361,58 @@ def _evidence_from_messages(
             continue
         if message.function == "find_people":
             people = payload.get("people")
-            if isinstance(people, list):
-                resolved.update(
-                    str(person["person_id"])
+            # ``count`` is required by the production contract. The default keeps the
+            # older hermetic Inspect tool structurally verifiable until it is retired;
+            # neither path relies on its model-visible state/complete assertions.
+            count = payload.get("count", len(people) if isinstance(people, list) else None)
+            valid_people = bool(
+                isinstance(people, list)
+                and isinstance(count, int)
+                and not isinstance(count, bool)
+                and count == len(people)
+                and all(
+                    isinstance(person, dict)
+                    and isinstance(person.get("person_id"), str)
+                    and bool(person["person_id"])
+                    and isinstance(person.get("name"), str)
                     for person in people
-                    if isinstance(person, dict) and person.get("person_id") is not None
                 )
+            )
+            if valid_people:
+                resolved.update(person["person_id"] for person in people)
             query = str(call.arguments.get("name", ""))
-            if query == row.candidate.person_a and not people:
+            if query == row.candidate.person_a and valid_people and count == 0:
                 refusal_evidence = MemberEvidence(
                     person_id=row.candidate.person_a,
                     queried_as=query,
-                    state=EvidenceState(str(payload.get("state"))),
-                    complete=payload.get("complete") is True,
+                    state=EvidenceState.COMPLETE_EMPTY,
+                    complete=True,
                     records=(),
                 )
-        elif message.function == "search_vote_events":
-            person_id = str(payload.get("person_id", ""))
-            raw_records = payload.get("records")
-            records = (
-                tuple(
-                    VoteRecord(
-                        event_id=str(record["event_id"]),
-                        option=str(record["option"]).casefold(),
-                    )
-                    for record in raw_records
-                    if isinstance(record, dict)
+        elif message.function in {"search_vote_events", "get_member_vote_positions"}:
+            person_id_raw = payload.get("person_id")
+            person_id = person_id_raw if isinstance(person_id_raw, str) else ""
+            if message.function == "get_member_vote_positions":
+                records, records_valid = _compact_vote_records(payload)
+                scope_valid = all(
+                    isinstance(payload.get(field), str)
+                    and payload[field] == str(call.arguments.get(field, ""))
+                    for field in ("congress", "chamber")
                 )
-                if isinstance(raw_records, list)
-                else ()
+            else:
+                records, records_valid = _raw_vote_records(payload)
+                scope_valid = True
+            identity_valid = bool(
+                person_id
+                and person_id in resolved
+                and person_id == str(call.arguments.get("person_id", ""))
             )
-            state = EvidenceState(str(payload.get("state")))
-            complete = payload.get("complete") is True and person_id in resolved
+            state = EvidenceState.OBSERVED if records else EvidenceState.COMPLETE_EMPTY
+            complete = (
+                identity_valid
+                and records_valid
+                and scope_valid
+            )
             vote_evidence.append(
                 MemberEvidence(
                     person_id=person_id,
@@ -336,15 +428,19 @@ def _evidence_from_messages(
 
 
 @scorer(metrics={"answer_pass": [mean()], "evidence_pass": [mean()], "corpus_admit": [mean()]})
-def scientific_components():
+def scientific_components(rows: Sequence[PairwiseAuditRow] | None = None):
     """Score the three scientific components from the preserved Inspect transcript."""
 
-    rows = _candidate_rows()
+    rows_by_id = (
+        {row.candidate.candidate_id: row for row in rows}
+        if rows is not None
+        else _candidate_rows()
+    )
 
     async def score(state: TaskState, target: Target) -> Score:
         del target
         candidate_id = str(state.metadata["candidate_id"])
-        row = rows[candidate_id]
+        row = rows_by_id[candidate_id]
         try:
             submission = _submission(state.output.completion)
         except SubmissionMappingError as error:
@@ -405,11 +501,17 @@ def pairwise_inspect_task(
     )
 
 
-def deterministic_pairwise_model() -> Model:
+def deterministic_pairwise_model(
+    rows: Sequence[PairwiseAuditRow] | None = None,
+) -> Model:
     """Return an Inspect mock model that generates every canonical witness."""
 
-    rows = _candidate_rows()
-    by_prompt = {row.candidate.prompt: row for row in rows.values()}
+    rows_by_id = (
+        {row.candidate.candidate_id: row for row in rows}
+        if rows is not None
+        else _candidate_rows()
+    )
+    by_prompt = {row.candidate.prompt: row for row in rows_by_id.values()}
 
     def output(
         messages: list[ChatMessage],

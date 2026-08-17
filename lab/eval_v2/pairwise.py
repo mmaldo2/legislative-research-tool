@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -115,10 +115,6 @@ class PairwiseAudit:
         return _audit_candidate(candidate, self._source)
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def _repo_path(relative_path: str) -> Path:
     path = (REPO_ROOT / relative_path).resolve()
     if REPO_ROOT not in path.parents:
@@ -133,63 +129,97 @@ def _read_json(path: Path) -> Mapping[str, Any]:
     return value
 
 
-def _read_jsonl(data: bytes) -> list[Mapping[str, Any]]:
-    rows: list[Mapping[str, Any]] = []
-    for line in data.decode("utf-8").splitlines():
-        value = json.loads(line)
-        if not isinstance(value, dict):
-            raise ValueError("expected JSONL objects")
-        rows.append(value)
-    return rows
+def _decode_jsonl_line(line: bytes) -> Mapping[str, Any]:
+    value = json.loads(line)
+    if not isinstance(value, dict):
+        raise ValueError("expected JSONL objects")
+    return value
 
 
 def _freeze_mapping(values: Mapping[str, Any]) -> Mapping[str, Any]:
     return MappingProxyType(dict(values))
 
 
-def load_source_snapshot(inventory: Mapping[str, Any] | None = None) -> SourceSnapshot:
-    """Load and integrity-check the portable frozen source using only stdlib readers."""
+def load_source_snapshot(
+    inventory: Mapping[str, Any] | None = None,
+    *,
+    candidate_ids: Collection[str] | None = None,
+) -> SourceSnapshot:
+    """Load and integrity-check the frozen source, optionally retaining selected candidates.
+
+    Archive members are always streamed and hashed in full. Candidate filtering only limits the
+    identities and member vote rows retained in memory.
+    """
 
     inventory = inventory or _read_json(INVENTORY_PATH)
     source_spec = inventory["source_snapshot"]
     archive_path = _repo_path(str(source_spec["archive_path"]))
     required = tuple(str(name) for name in source_spec["required_members"])
 
+    requested_ids = None if candidate_ids is None else {str(value) for value in candidate_ids}
+    selected: dict[str, Mapping[str, Any]] = {}
+    target_person_ids: set[str] | None = None if requested_ids is None else set()
+    people: dict[str, str] = {}
+    votes: dict[str, list[VoteRecord]] = {}
+
     with ZipFile(archive_path) as archive:
         missing = sorted(set(required) - set(archive.namelist()))
         if missing:
             raise ValueError(f"portable source archive is missing: {missing}")
-        source_bytes = archive.read("source_snapshot.jsonl")
-        selected_bytes = archive.read("selected_identities.jsonl")
         manifest = json.loads(archive.read("manifest.json"))
+        selected_hash = hashlib.sha256()
+        with archive.open("selected_identities.jsonl") as selected_file:
+            for line in selected_file:
+                selected_hash.update(line)
+                row = _decode_jsonl_line(line)
+                candidate_id = str(row.get("candidate_id", ""))
+                if row.get("template_id") != "lift.pairwise2_118house" or (
+                    requested_ids is not None and candidate_id not in requested_ids
+                ):
+                    continue
+                selected[candidate_id] = _freeze_mapping(row)
+                if target_person_ids is not None:
+                    params = row["params"]
+                    target_person_ids.add(str(params["person_a"]))
+                    if params.get("person_b") is not None:
+                        target_person_ids.add(str(params["person_b"]))
+                    target_person_ids.update(
+                        str(value) for value in row.get("ambiguity_candidate_ids", ())
+                    )
 
+        if requested_ids is not None:
+            missing_candidates = sorted(requested_ids - set(selected))
+            if missing_candidates:
+                raise ValueError(f"missing frozen candidates: {missing_candidates}")
+
+        source_hash = hashlib.sha256()
+        with archive.open("source_snapshot.jsonl") as source_file:
+            for line in source_file:
+                source_hash.update(line)
+                row = _decode_jsonl_line(line)
+                person_id = str(row.get("person_id", ""))
+                if target_person_ids is not None and person_id not in target_person_ids:
+                    continue
+                source_type = row.get("source_type")
+                if source_type == "person":
+                    people[person_id] = str(row["name"])
+                elif source_type == "bill_linked_118_vote":
+                    votes.setdefault(person_id, []).append(
+                        VoteRecord(
+                            event_id=str(row["vote_event_id"]),
+                            option=str(row["option"]).casefold(),
+                        )
+                    )
+
+    source_sha256 = source_hash.hexdigest()
+    selected_sha256 = selected_hash.hexdigest()
     provenance_valid = (
-        manifest.get("source_snapshot_sha256") == _sha256(source_bytes)
-        and manifest.get("selected_identities_sha256") == _sha256(selected_bytes)
+        manifest.get("source_snapshot_sha256") == source_sha256
+        and manifest.get("selected_identities_sha256") == selected_sha256
         and manifest.get("provider_calls") == 0
         and manifest.get("training_calls") == 0
     )
 
-    people: dict[str, str] = {}
-    votes: dict[str, list[VoteRecord]] = {}
-    for row in _read_jsonl(source_bytes):
-        source_type = row.get("source_type")
-        if source_type == "person":
-            people[str(row["person_id"])] = str(row["name"])
-        elif source_type == "bill_linked_118_vote":
-            person_id = str(row["person_id"])
-            votes.setdefault(person_id, []).append(
-                VoteRecord(
-                    event_id=str(row["vote_event_id"]),
-                    option=str(row["option"]).casefold(),
-                )
-            )
-
-    selected = {
-        str(row["candidate_id"]): _freeze_mapping(row)
-        for row in _read_jsonl(selected_bytes)
-        if row.get("template_id") == "lift.pairwise2_118house"
-    }
     frozen_votes = {
         person_id: tuple(sorted(records, key=lambda record: record.event_id))
         for person_id, records in votes.items()
@@ -198,8 +228,8 @@ def load_source_snapshot(inventory: Mapping[str, Any] | None = None) -> SourceSn
         people=MappingProxyType(people),
         votes=MappingProxyType(frozen_votes),
         selected=MappingProxyType(selected),
-        source_sha256=_sha256(source_bytes),
-        selected_sha256=_sha256(selected_bytes),
+        source_sha256=source_sha256,
+        selected_sha256=selected_sha256,
         provenance_valid=provenance_valid,
     )
 
@@ -238,9 +268,10 @@ def _parse_gold(raw: object, *, refusal: bool) -> PairwiseGold | str:
 def load_candidates(
     inventory: Mapping[str, Any] | None = None,
     source: SourceSnapshot | None = None,
+    candidate_ids: Collection[str] | None = None,
 ) -> tuple[PairwiseCandidate, ...]:
     inventory = inventory or _read_json(INVENTORY_PATH)
-    source = source or load_source_snapshot(inventory)
+    source = source or load_source_snapshot(inventory, candidate_ids=candidate_ids)
     protocol = _read_json(_repo_path(str(inventory["protocol_path"])))
     bounds = inventory["logical_positions"]
     first, last = int(bounds["first"]), int(bounds["last"])
@@ -248,11 +279,16 @@ def load_candidates(
         int(row["position"]): str(row["candidate_id"]) for row in protocol["schedule"]
     }
 
+    requested_ids = None if candidate_ids is None else {str(value) for value in candidate_ids}
+    scheduled_requested: set[str] = set()
     candidates: list[PairwiseCandidate] = []
     for position in range(first, last + 1):
         candidate_id = schedule.get(position)
+        if requested_ids is not None and candidate_id not in requested_ids:
+            continue
         if candidate_id is None or candidate_id not in source.selected:
             raise ValueError(f"missing frozen candidate for position {position}")
+        scheduled_requested.add(candidate_id)
         row = source.selected[candidate_id]
         params = row["params"]
         candidates.append(
@@ -280,6 +316,10 @@ def load_candidates(
                 ),
             )
         )
+    if requested_ids is not None:
+        missing_scheduled = sorted(requested_ids - scheduled_requested)
+        if missing_scheduled:
+            raise ValueError(f"candidates are outside the frozen schedule: {missing_scheduled}")
     return tuple(candidates)
 
 
@@ -425,14 +465,16 @@ def _audit_candidate(
     )
 
 
-def load_pairwise_audit() -> PairwiseAudit:
+def load_pairwise_audit(
+    candidate_ids: Collection[str] | None = None,
+) -> PairwiseAudit:
     inventory = _read_json(INVENTORY_PATH)
-    source = load_source_snapshot(inventory)
-    candidates = load_candidates(inventory, source)
+    source = load_source_snapshot(inventory, candidate_ids=candidate_ids)
+    candidates = load_candidates(inventory, source, candidate_ids)
     rows = tuple(_audit_candidate(candidate, source) for candidate in candidates)
 
     counts = inventory["expected_counts"]
-    if len(rows) != int(counts["total"]):
+    if candidate_ids is None and len(rows) != int(counts["total"]):
         raise ValueError("pairwise population count differs from frozen inventory")
     if len({row.candidate.candidate_id for row in rows}) != len(rows):
         raise ValueError("duplicate pairwise candidate identity")

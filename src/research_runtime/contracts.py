@@ -1,0 +1,128 @@
+"""Framework-neutral contracts for serving and evaluating research-agent runs."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class RuntimeArm(StrEnum):
+    """The three preregistered successor-spike runtime configurations."""
+
+    BARE = "bare"
+    DEEP_DEFAULT = "deep_default"
+    DEEP_LEGISLATIVE = "deep_legislative"
+
+
+class RunStatus(StrEnum):
+    COMPLETED = "completed"
+    REFUSED = "refused"
+    APPARATUS_FAILURE = "apparatus_failure"
+
+
+class FailureKind(StrEnum):
+    PROVIDER = "provider"
+    TOOL = "tool"
+    RUNTIME = "runtime"
+    CONTRACT = "contract"
+
+
+class TraceEventType(StrEnum):
+    TOOL_CALL = "tool_call"
+    TOOL_RESULT = "tool_result"
+    FINAL_RESPONSE = "final_response"
+
+
+class RuntimeConfig(BaseModel):
+    """Serializable runtime identity; no framework-specific objects may enter this model."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    arm: RuntimeArm
+    model: str = Field(min_length=1)
+    tool_names: tuple[str, ...]
+    system_prompt: str
+    max_model_calls: int = Field(default=6, ge=1, le=50)
+    timeout_seconds: float = Field(default=600.0, gt=0)
+
+    @model_validator(mode="after")
+    def _unique_tools(self) -> RuntimeConfig:
+        if len(set(self.tool_names)) != len(self.tool_names):
+            raise ValueError("tool_names must be unique")
+        return self
+
+    @property
+    def fingerprint(self) -> str:
+        payload = json.dumps(
+            self.model_dump(mode="json"),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()
+
+
+class ResearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    prompt: str = Field(min_length=1)
+    thread_id: str = Field(min_length=1)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class TraceEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sequence: int = Field(ge=0)
+    type: TraceEventType
+    call_id: str | None = None
+    name: str | None = None
+    arguments: dict[str, Any] | None = None
+    content: Any = None
+    error: str | None = None
+
+
+class RunMetrics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    latency_ms: float = Field(default=0.0, ge=0)
+    model_calls: int = Field(default=0, ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    total_tokens: int = Field(default=0, ge=0)
+    cost_usd: float | None = Field(default=None, ge=0)
+
+
+class ApparatusFailure(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: FailureKind
+    message: str
+    exception_type: str | None = None
+
+
+class ResearchRunResult(BaseModel):
+    """A total outcome: model results and apparatus failures cannot be conflated."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: RunStatus
+    config: RuntimeConfig
+    request: ResearchRequest
+    final_text: str | None = None
+    structured_response: Any = None
+    trace: tuple[TraceEvent, ...] = ()
+    metrics: RunMetrics = Field(default_factory=RunMetrics)
+    failure: ApparatusFailure | None = None
+
+    @model_validator(mode="after")
+    def _failure_matches_status(self) -> ResearchRunResult:
+        if self.status is RunStatus.APPARATUS_FAILURE and self.failure is None:
+            raise ValueError("apparatus_failure status requires failure")
+        if self.status is not RunStatus.APPARATUS_FAILURE and self.failure is not None:
+            raise ValueError("failure is only valid for apparatus_failure status")
+        return self
