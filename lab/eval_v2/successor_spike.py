@@ -9,6 +9,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, build_opener
 
 from inspect_ai import Task
 from inspect_ai import eval as inspect_eval
@@ -47,15 +49,16 @@ from src.research_runtime.runtime import LangGraphResearchRuntime
 from src.research_runtime.tools import build_langchain_tools
 
 REQUIRED_ARMS = tuple(arm.value for arm in RuntimeArm)
-REQUIRED_TIERS = ("anthropic", "openai", "open_weight")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SPEC = REPO_ROOT / "lab/eval_v2/specs/successor_runtime_spike_v1.json"
+DEFAULT_PILOT_SPEC = REPO_ROOT / "lab/eval_v2/specs/successor_local_pilot_v1.json"
 TOOL_NAMES = ("find_people", "get_member_vote_positions")
 REQUIRED_CREDENTIALS = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
-    "open_weight": "OPENROUTER_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
 }
+SUPPORTED_PROVIDERS = ("hosted", "local_openai_compatible")
 
 SYSTEM_PROMPT = """You are a legislative research agent comparing two members' voting records.
 Resolve each named member with find_people, retrieve both complete records with
@@ -90,6 +93,40 @@ class MatrixCell:
     tier: str
     model: str
     max_model_calls: int
+    provider: str = "hosted"
+    base_url: str | None = None
+    model_digest: str | None = None
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        req: Any,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> None:
+        del req, fp, code, msg, headers, newurl
+        return None
+
+
+def _validated_local_base_url(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError("local_openai_compatible models require base_url")
+    parsed = urlparse(value)
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or parsed.path.rstrip("/") != "/v1"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("local model base_url must be an unauthenticated loopback HTTP URL")
+    return value.rstrip("/")
 
 
 def load_spike_spec(path: Path) -> dict[str, Any]:
@@ -111,11 +148,32 @@ def load_spike_spec(path: Path) -> dict[str, Any]:
     models = spec.get("models")
     if (
         not isinstance(models, list)
-        or tuple(model.get("tier") for model in models) != REQUIRED_TIERS
+        or not models
+        or not all(isinstance(model, dict) for model in models)
     ):
-        raise ValueError(f"successor spike model tiers must be {REQUIRED_TIERS!r}")
+        raise ValueError("successor spike models must be a non-empty list")
+    tiers = tuple(model.get("tier") for model in models)
+    if not all(isinstance(tier, str) and tier for tier in tiers) or len(set(tiers)) != len(tiers):
+        raise ValueError("successor spike model tiers must be non-empty and unique")
     if not all(isinstance(model.get("model"), str) and model["model"] for model in models):
         raise ValueError("every successor spike model must have an identity")
+    for model in models:
+        provider = model.get("provider", "hosted")
+        if provider not in SUPPORTED_PROVIDERS:
+            raise ValueError(f"unsupported successor spike provider: {provider!r}")
+        if provider == "local_openai_compatible":
+            model["base_url"] = _validated_local_base_url(model.get("base_url"))
+            model_digest = model.get("model_digest")
+            if model_digest is not None and (
+                not isinstance(model_digest, str)
+                or len(model_digest) != 64
+                or any(character not in "0123456789abcdef" for character in model_digest)
+            ):
+                raise ValueError(
+                    "local model_digest must be a 64-character lowercase hexadecimal digest"
+                )
+        elif str(model["model"]).partition(":")[0] not in REQUIRED_CREDENTIALS:
+            raise ValueError(f"unsupported hosted model provider: {model['model']!r}")
     max_calls = spec.get("max_model_calls_per_cell")
     if not isinstance(max_calls, int) or isinstance(max_calls, bool) or not 1 <= max_calls <= 50:
         raise ValueError("max_model_calls_per_cell must be an integer from 1 to 50")
@@ -129,11 +187,9 @@ def load_spike_spec(path: Path) -> dict[str, Any]:
     candidate_ids = [sample["candidate_id"] for sample in samples]
     if len(set(candidate_ids)) != len(candidate_ids):
         raise ValueError("successor spike sample candidate IDs must be unique")
-    expected_trajectories = len(REQUIRED_ARMS) * len(REQUIRED_TIERS) * len(samples)
+    expected_trajectories = len(REQUIRED_ARMS) * len(models) * len(samples)
     if spec.get("trajectory_count") != expected_trajectories:
-        raise ValueError(
-            f"successor spike trajectory_count must be {expected_trajectories}"
-        )
+        raise ValueError(f"successor spike trajectory_count must be {expected_trajectories}")
     return spec
 
 
@@ -149,6 +205,9 @@ def matrix_cells(spec: dict[str, Any]) -> tuple[MatrixCell, ...]:
                     tier=model["tier"],
                     model=model["model"],
                     max_model_calls=spec["max_model_calls_per_cell"],
+                    provider=model.get("provider", "hosted"),
+                    base_url=model.get("base_url"),
+                    model_digest=model.get("model_digest"),
                 )
             )
     return tuple(cells)
@@ -183,21 +242,13 @@ def snapshot_tool_executor(
         if name == "get_member_vote_positions":
             person_id = str(arguments.get("person_id", ""))
             rows = (
-                [
-                    (record.event_id, record.option)
-                    for record in source.votes.get(person_id, ())
-                ]
+                [(record.event_id, record.option) for record in source.votes.get(person_id, ())]
                 if congress == "118" and chamber == "house"
                 else []
             )
             if not rows:
                 return json.dumps(
-                    {
-                        "error": (
-                            f"Member '{person_id}' not found in {chamber} "
-                            f"Congress {congress}."
-                        )
-                    }
+                    {"error": (f"Member '{person_id}' not found in {chamber} Congress {congress}.")}
                 )
             return encode_position_records(person_id, congress, chamber, rows)
 
@@ -314,11 +365,24 @@ def build_cell_runtime(cell: MatrixCell, source: SourceSnapshot) -> LangGraphRes
 
     executor = snapshot_tool_executor(source)
     tools = build_langchain_tools(TOOL_NAMES, executor)
-    model = init_chat_model(cell.model, max_retries=0)
+    if cell.provider == "local_openai_compatible":
+        assert cell.base_url is not None
+        model = init_chat_model(
+            cell.model,
+            model_provider="openai",
+            base_url=cell.base_url,
+            api_key="ollama",
+            max_retries=0,
+        )
+    else:
+        model = init_chat_model(cell.model, max_retries=0)
     return LangGraphResearchRuntime(
         RuntimeConfig(
             arm=cell.arm,
             model=cell.model,
+            provider=cell.provider,
+            endpoint=cell.base_url,
+            model_digest=cell.model_digest,
             tool_names=TOOL_NAMES,
             system_prompt=SYSTEM_PROMPT,
             max_model_calls=cell.max_model_calls,
@@ -329,9 +393,7 @@ def build_cell_runtime(cell: MatrixCell, source: SourceSnapshot) -> LangGraphRes
     )
 
 
-def _selected_rows(
-    spec: dict[str, Any], audit: PairwiseAudit
-) -> tuple[PairwiseAuditRow, ...]:
+def _selected_rows(spec: dict[str, Any], audit: PairwiseAudit) -> tuple[PairwiseAuditRow, ...]:
     rows = {row.candidate.candidate_id: row for row in audit.rows}
     selected = []
     for sample in spec["samples"]:
@@ -348,10 +410,88 @@ def _selected_rows(
     return tuple(selected)
 
 
-def _require_credentials() -> None:
-    missing = [name for name in REQUIRED_CREDENTIALS.values() if not os.environ.get(name)]
+def _require_credentials(spec: dict[str, Any]) -> None:
+    required = {
+        REQUIRED_CREDENTIALS[prefix]
+        for model in spec["models"]
+        if model.get("provider", "hosted") == "hosted"
+        and (prefix := str(model["model"]).partition(":")[0]) in REQUIRED_CREDENTIALS
+    }
+    missing = [name for name in sorted(required) if not os.environ.get(name)]
     if missing:
         raise RuntimeError(f"live successor matrix missing credentials: {', '.join(missing)}")
+
+
+def _fetch_local_json(url: str) -> Any:
+    """Read JSON from loopback without allowing redirects to escape the origin."""
+
+    with build_opener(_NoRedirectHandler()).open(url, timeout=5) as response:  # noqa: S310
+        return json.loads(response.read())
+
+
+def _preflight_models(spec: dict[str, Any]) -> None:
+    """Fail before creating a run directory when a frozen local model is unavailable."""
+
+    available_by_endpoint: dict[str, set[str]] = {}
+    digests_by_endpoint: dict[str, dict[str, str]] = {}
+    for model in spec["models"]:
+        if model.get("provider", "hosted") != "local_openai_compatible":
+            continue
+        base_url = _validated_local_base_url(model.get("base_url"))
+        if base_url not in available_by_endpoint:
+            try:
+                payload = _fetch_local_json(f"{base_url}/models")
+            except Exception as exc:
+                raise RuntimeError(
+                    f"local model endpoint is unavailable at {base_url}; start Ollama first"
+                ) from exc
+            if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+                raise RuntimeError(
+                    f"local model endpoint returned an invalid model list: {base_url}"
+                )
+            available_by_endpoint[base_url] = {
+                str(row.get("id"))
+                for row in payload.get("data", ())
+                if isinstance(row, dict) and row.get("id")
+            }
+        available = available_by_endpoint[base_url]
+        if model["model"] not in available:
+            raise RuntimeError(
+                f"local model {model['model']!r} is not served by {base_url}; "
+                "install it or create it from the pilot Modelfile"
+            )
+        expected_digest = model.get("model_digest")
+        if expected_digest is not None:
+            if base_url not in digests_by_endpoint:
+                parsed = urlparse(base_url)
+                origin = f"{parsed.scheme}://{parsed.netloc}"
+                try:
+                    tags_payload = _fetch_local_json(f"{origin}/api/tags")
+                except Exception as exc:
+                    raise RuntimeError(
+                        "local model manifest endpoint is unavailable at "
+                        f"{origin}/api/tags; start Ollama first"
+                    ) from exc
+                if not isinstance(tags_payload, dict) or not isinstance(
+                    tags_payload.get("models"), list
+                ):
+                    raise RuntimeError(
+                        f"local model manifest endpoint returned invalid data: {origin}/api/tags"
+                    )
+                digests_by_endpoint[base_url] = {
+                    str(name): str(row["digest"])
+                    for row in tags_payload["models"]
+                    if isinstance(row, dict)
+                    and isinstance(row.get("digest"), str)
+                    and (name := row.get("name") or row.get("model"))
+                }
+            actual_digest = digests_by_endpoint[base_url].get(model["model"])
+            if actual_digest != expected_digest:
+                raise RuntimeError(
+                    f"local model {model['model']!r} manifest digest mismatch: "
+                    f"expected {expected_digest}, found {actual_digest or 'missing'}; "
+                    "recreate it from the pilot Modelfile"
+                )
 
 
 def _sample_summary(sample: Any) -> dict[str, Any]:
@@ -371,16 +511,26 @@ def _sample_summary(sample: Any) -> dict[str, Any]:
     }
 
 
+def _apparatus_failure_summary(cell: MatrixCell, error: str) -> dict[str, Any]:
+    return {
+        "cell_id": cell.cell_id,
+        "arm": cell.arm.value,
+        "tier": cell.tier,
+        "model": cell.model,
+        "provider": cell.provider,
+        "endpoint": cell.base_url,
+        "model_digest": cell.model_digest,
+        "operational_status": "APPARATUS_FAILURE",
+        "error": error,
+    }
+
+
 def _cell_summary(cell: MatrixCell, logs: list[Any], expected_samples: int) -> dict[str, Any]:
     if len(logs) != 1:
-        return {
-            "cell_id": cell.cell_id,
-            "arm": cell.arm.value,
-            "tier": cell.tier,
-            "model": cell.model,
-            "operational_status": "APPARATUS_FAILURE",
-            "error": f"expected one Inspect log, found {len(logs)}",
-        }
+        return _apparatus_failure_summary(
+            cell,
+            f"expected one Inspect log, found {len(logs)}",
+        )
     samples = list(logs[0].samples or ())
     sample_summaries = [_sample_summary(sample) for sample in samples]
     complete = (
@@ -406,6 +556,9 @@ def _cell_summary(cell: MatrixCell, logs: list[Any], expected_samples: int) -> d
         "arm": cell.arm.value,
         "tier": cell.tier,
         "model": cell.model,
+        "provider": cell.provider,
+        "endpoint": cell.base_url,
+        "model_digest": cell.model_digest,
         "runtime_config_hash": next(
             (
                 sample["runtime_config_hash"]
@@ -422,15 +575,32 @@ def _cell_summary(cell: MatrixCell, logs: list[Any], expected_samples: int) -> d
     }
 
 
-def _trial_decision(cells: Sequence[dict[str, Any]]) -> dict[str, Any]:
+def _trial_decision(
+    cells: Sequence[dict[str, Any]],
+    *,
+    expected_tiers: Sequence[str] | None = None,
+) -> dict[str, Any]:
     by_key = {(cell["arm"], cell["tier"]): cell for cell in cells}
     reasons = []
     advance = True
-    for tier in REQUIRED_TIERS:
+    observed_tiers = tuple(dict.fromkeys(str(cell["tier"]) for cell in cells))
+    tiers = tuple(expected_tiers) if expected_tiers is not None else observed_tiers
+    if not tiers:
+        return {
+            "verdict": "STOP_OR_REVISE",
+            "reasons": ["no expected provider tiers were evaluated"],
+        }
+    omitted_tiers = tuple(tier for tier in tiers if tier not in observed_tiers)
+    if omitted_tiers:
+        advance = False
+        reasons.extend(f"{tier}: tier omitted from results" for tier in omitted_tiers)
+    for tier in tiers:
         bare = by_key.get((RuntimeArm.BARE.value, tier))
         candidate = by_key.get((RuntimeArm.DEEP_LEGISLATIVE.value, tier))
-        if not bare or not candidate or any(
-            cell["operational_status"] != "COMPLETED" for cell in (bare, candidate)
+        if (
+            not bare
+            or not candidate
+            or any(cell["operational_status"] != "COMPLETED" for cell in (bare, candidate))
         ):
             advance = False
             reasons.append(f"{tier}: incomplete apparatus path")
@@ -480,7 +650,8 @@ def execute_live_matrix(
     """Execute every preregistered cell once; failures never authorize retries."""
 
     spec = load_spike_spec(spec_path)
-    _require_credentials()
+    _require_credentials(spec)
+    _preflight_models(spec)
     candidate_ids = tuple(str(sample["candidate_id"]) for sample in spec["samples"])
     audit = load_pairwise_audit(candidate_ids)
     rows = _selected_rows(spec, audit)
@@ -510,16 +681,7 @@ def execute_live_matrix(
             )
             summaries.append(_cell_summary(cell, logs, len(rows)))
         except Exception as exc:
-            summaries.append(
-                {
-                    "cell_id": cell.cell_id,
-                    "arm": cell.arm.value,
-                    "tier": cell.tier,
-                    "model": cell.model,
-                    "operational_status": "APPARATUS_FAILURE",
-                    "error": f"{type(exc).__name__}: {exc}",
-                }
-            )
+            summaries.append(_apparatus_failure_summary(cell, f"{type(exc).__name__}: {exc}"))
 
     report = {
         "schema_version": "successor-runtime-spike-result/v1",
@@ -527,7 +689,10 @@ def execute_live_matrix(
         "sample_count_per_cell": len(rows),
         "cell_count": len(summaries),
         "cells": summaries,
-        "decision": _trial_decision(summaries),
+        "decision": _trial_decision(
+            summaries,
+            expected_tiers=tuple(str(model["tier"]) for model in spec["models"]),
+        ),
     }
     (run_root / "result.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -538,11 +703,11 @@ def execute_live_matrix(
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--spec", type=Path, default=DEFAULT_SPEC)
+    parser.add_argument("--spec", type=Path, default=DEFAULT_PILOT_SPEC)
     parser.add_argument(
         "--execute-live-matrix",
         action="store_true",
-        help="Required acknowledgement for the preregistered provider calls.",
+        help="Required acknowledgement for the preregistered live model calls.",
     )
     return parser.parse_args()
 
@@ -550,7 +715,7 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     args = _parse_args()
     if not args.execute_live_matrix:
-        raise SystemExit("NOT_EXECUTED: pass --execute-live-matrix after configuring credentials")
+        raise SystemExit("NOT_EXECUTED: pass --execute-live-matrix after starting the backend")
     print(json.dumps(execute_live_matrix(args.spec), indent=2, sort_keys=True))
     return 0
 
@@ -561,6 +726,7 @@ if __name__ == "__main__":
 
 __all__ = [
     "MatrixCell",
+    "DEFAULT_PILOT_SPEC",
     "load_spike_spec",
     "matrix_cells",
     "build_cell_runtime",

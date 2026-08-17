@@ -2,7 +2,8 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pytest
 from inspect_ai import eval
@@ -15,8 +16,15 @@ from lab.eval_v2.pairwise import (
     load_pairwise_audit,
 )
 from lab.eval_v2.successor_spike import (
+    DEFAULT_PILOT_SPEC,
     DEFAULT_SPEC,
     MatrixCell,
+    _apparatus_failure_summary,
+    _cell_summary,
+    _fetch_local_json,
+    _NoRedirectHandler,
+    _preflight_models,
+    _require_credentials,
     _trial_decision,
     build_cell_runtime,
     execute_live_matrix,
@@ -33,7 +41,12 @@ from src.research_runtime.contracts import (
 from src.research_runtime.runtime import LangGraphResearchRuntime
 
 
-def _write_spike_spec(tmp_path: Path, *, retry_policy: str = "none") -> Path:
+def _write_spike_spec(
+    tmp_path: Path,
+    *,
+    retry_policy: str = "none",
+    models: list[dict[str, str]] | None = None,
+) -> Path:
     spec_path = tmp_path / "spike.json"
     spec_path.write_text(
         json.dumps(
@@ -43,7 +56,8 @@ def _write_spike_spec(tmp_path: Path, *, retry_policy: str = "none") -> Path:
                 "run_root": "lab/eval_v2/runs/test-spike",
                 "samples": [{"candidate_id": "candidate-1"}],
                 "arms": ["bare", "deep_default", "deep_legislative"],
-                "models": [
+                "models": models
+                or [
                     {"tier": "anthropic", "model": "anthropic:claude-sonnet-4-6"},
                     {"tier": "openai", "model": "openai:gpt-5.4"},
                     {"tier": "open_weight", "model": "openrouter:z-ai/glm-5.2"},
@@ -53,7 +67,7 @@ def _write_spike_spec(tmp_path: Path, *, retry_policy: str = "none") -> Path:
                 "tool_names": ["find_people", "get_member_vote_positions"],
                 "substitutions": False,
                 "fallbacks": False,
-                "trajectory_count": 9,
+                "trajectory_count": 3 * len(models or [1, 2, 3]),
             }
         ),
         encoding="utf-8",
@@ -127,7 +141,7 @@ def _advancing_cells() -> list[dict[str, object]]:
     return cells
 
 
-def test_successor_spike_spec_preregisters_nine_unique_no_retry_cells(tmp_path):
+def test_successor_spike_spec_preregisters_nine_unique_no_retry_cells(tmp_path: Path) -> None:
     spec_path = _write_spike_spec(tmp_path)
 
     spec = load_spike_spec(spec_path)
@@ -138,14 +152,35 @@ def test_successor_spike_spec_preregisters_nine_unique_no_retry_cells(tmp_path):
     assert all(cell.max_model_calls == 6 for cell in cells)
 
 
-def test_successor_spike_spec_rejects_retries(tmp_path):
+def test_successor_spike_spec_rejects_retries(tmp_path: Path) -> None:
     spec_path = _write_spike_spec(tmp_path, retry_policy="once")
 
     with pytest.raises(ValueError, match="retry_policy"):
         load_spike_spec(spec_path)
 
 
-def test_repository_successor_spec_is_a_three_sample_nine_cell_freeze():
+@pytest.mark.parametrize(
+    "base_url",
+    ["https://example.com/v1", "http://127.0.0.1:11434/api", "http://user@localhost/v1"],
+)
+def test_local_pilot_rejects_non_loopback_openai_endpoints(tmp_path: Path, base_url: str) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        models=[
+            {
+                "tier": "local",
+                "model": "gpt-oss:20b",
+                "provider": "local_openai_compatible",
+                "base_url": base_url,
+            }
+        ],
+    )
+
+    with pytest.raises(ValueError, match="loopback"):
+        load_spike_spec(spec_path)
+
+
+def test_repository_successor_spec_is_a_three_sample_nine_cell_freeze() -> None:
     spec = load_spike_spec(DEFAULT_SPEC)
 
     assert len(spec["samples"]) == 3
@@ -154,7 +189,239 @@ def test_repository_successor_spec_is_a_three_sample_nine_cell_freeze():
     assert spec["tool_names"] == ["find_people", "get_member_vote_positions"]
 
 
-def test_live_matrix_fails_before_writing_when_provider_credentials_are_missing():
+def test_repository_local_pilot_is_three_arms_over_one_model_without_api_keys() -> None:
+    spec = load_spike_spec(DEFAULT_PILOT_SPEC)
+    cells = matrix_cells(spec)
+
+    assert len(cells) == 3
+    assert {cell.tier for cell in cells} == {"local"}
+    assert {cell.model for cell in cells} == {"legislative-gpt-oss:20b-16k"}
+    assert {cell.provider for cell in cells} == {"local_openai_compatible"}
+    assert {cell.base_url for cell in cells} == {"http://127.0.0.1:11434/v1"}
+    assert spec["models"][0]["model_recipe"] == (
+        "lab/eval_v2/specs/ollama_gpt_oss_20b_16k.Modelfile"
+    )
+    assert spec["models"][0]["model_digest"] == (
+        "1710f5dcfa72ed29916fca54d8858327b5168bed98c8e041e5b2e3fa9f6105bb"
+    )
+    assert {cell.model_digest for cell in cells} == {
+        "1710f5dcfa72ed29916fca54d8858327b5168bed98c8e041e5b2e3fa9f6105bb"
+    }
+    assert spec["trajectory_count"] == 9
+    with patch.dict(
+        os.environ,
+        {"ANTHROPIC_API_KEY": "", "OPENAI_API_KEY": "", "OPENROUTER_API_KEY": ""},
+    ):
+        _require_credentials(spec)
+
+
+def test_local_pilot_rejects_malformed_model_digest(tmp_path: Path) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        models=[
+            {
+                "tier": "local",
+                "model": "gpt-oss:20b",
+                "provider": "local_openai_compatible",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model_digest": "A" * 64,
+            }
+        ],
+    )
+
+    with pytest.raises(ValueError, match="lowercase hexadecimal"):
+        load_spike_spec(spec_path)
+
+
+def test_local_pilot_preflight_requires_the_frozen_model_to_be_served() -> None:
+    spec = load_spike_spec(DEFAULT_PILOT_SPEC)
+
+    with patch(
+        "lab.eval_v2.successor_spike._fetch_local_json",
+        return_value={"data": [{"id": "another-model"}]},
+    ):
+        with pytest.raises(RuntimeError, match="pilot Modelfile"):
+            _preflight_models(spec)
+
+
+def test_local_pilot_preflight_attests_manifest_digest() -> None:
+    spec = load_spike_spec(DEFAULT_PILOT_SPEC)
+    expected_digest = spec["models"][0]["model_digest"]
+
+    with patch(
+        "lab.eval_v2.successor_spike._fetch_local_json",
+        side_effect=[
+            {"data": [{"id": "legislative-gpt-oss:20b-16k"}]},
+            {
+                "models": [
+                    {
+                        "name": "legislative-gpt-oss:20b-16k",
+                        "digest": expected_digest,
+                    }
+                ]
+            },
+        ],
+    ) as fetch:
+        _preflight_models(spec)
+
+    assert [call.args[0] for call in fetch.call_args_list] == [
+        "http://127.0.0.1:11434/v1/models",
+        "http://127.0.0.1:11434/api/tags",
+    ]
+
+
+def test_local_pilot_preflight_rejects_manifest_digest_mismatch() -> None:
+    spec = load_spike_spec(DEFAULT_PILOT_SPEC)
+
+    with patch(
+        "lab.eval_v2.successor_spike._fetch_local_json",
+        side_effect=[
+            {"data": [{"id": "legislative-gpt-oss:20b-16k"}]},
+            {
+                "models": [
+                    {
+                        "name": "legislative-gpt-oss:20b-16k",
+                        "digest": "0" * 64,
+                    }
+                ]
+            },
+        ],
+    ):
+        with pytest.raises(RuntimeError, match="manifest digest mismatch"):
+            _preflight_models(spec)
+
+
+def test_local_pilot_preflight_rejects_malformed_manifest_response() -> None:
+    spec = load_spike_spec(DEFAULT_PILOT_SPEC)
+
+    with patch(
+        "lab.eval_v2.successor_spike._fetch_local_json",
+        side_effect=[
+            {"data": [{"id": "legislative-gpt-oss:20b-16k"}]},
+            {"unexpected": []},
+        ],
+    ):
+        with pytest.raises(RuntimeError, match="manifest endpoint returned invalid data"):
+            _preflight_models(spec)
+
+
+def test_local_pilot_preflight_caches_model_and_digest_requests_per_endpoint() -> None:
+    spec = load_spike_spec(DEFAULT_PILOT_SPEC)
+    spec["models"].append(
+        {
+            "tier": "local-second-tier",
+            "model": "legislative-gpt-oss:20b-16k",
+            "provider": "local_openai_compatible",
+            "base_url": "http://127.0.0.1:11434/v1",
+            "model_digest": spec["models"][0]["model_digest"],
+        }
+    )
+    expected_digest = spec["models"][0]["model_digest"]
+    with patch(
+        "lab.eval_v2.successor_spike._fetch_local_json",
+        side_effect=[
+            {"data": [{"id": "legislative-gpt-oss:20b-16k"}]},
+            {
+                "models": [
+                    {
+                        "name": "legislative-gpt-oss:20b-16k",
+                        "digest": expected_digest,
+                    }
+                ]
+            },
+        ],
+    ) as fetch:
+        _preflight_models(spec)
+
+    assert fetch.call_count == 2
+
+
+def test_local_preflight_http_client_disables_redirects() -> None:
+    opener = Mock()
+    opener.open.side_effect = RuntimeError("3xx")
+
+    with patch("lab.eval_v2.successor_spike.build_opener", return_value=opener) as make_opener:
+        with pytest.raises(RuntimeError, match="3xx"):
+            _fetch_local_json("http://127.0.0.1:11434/v1/models")
+
+    assert isinstance(make_opener.call_args.args[0], _NoRedirectHandler)
+    assert (
+        make_opener.call_args.args[0].redirect_request(
+            object(), object(), 302, "Found", object(), "https://example.com"
+        )
+        is None
+    )
+
+
+def test_apparatus_failure_summary_preserves_local_provider_identity() -> None:
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="gpt-oss:20b",
+        max_model_calls=6,
+        provider="local_openai_compatible",
+        base_url="http://127.0.0.1:11434/v1",
+        model_digest="0" * 64,
+    )
+
+    summary = _apparatus_failure_summary(cell, "RuntimeError: boom")
+
+    assert summary["provider"] == "local_openai_compatible"
+    assert summary["endpoint"] == "http://127.0.0.1:11434/v1"
+    assert summary["model_digest"] == "0" * 64
+    assert summary["operational_status"] == "APPARATUS_FAILURE"
+    assert summary["error"] == "RuntimeError: boom"
+
+
+def test_completed_cell_summary_preserves_attested_local_runtime_identity() -> None:
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="gpt-oss:20b",
+        max_model_calls=6,
+        provider="local_openai_compatible",
+        base_url="http://127.0.0.1:11434/v1",
+        model_digest="0" * 64,
+    )
+    sample = SimpleNamespace(
+        id="candidate-1",
+        error=None,
+        scores={
+            "scientific_components": SimpleNamespace(
+                value={
+                    "answer_pass": 1,
+                    "evidence_pass": 1,
+                    "corpus_admit": 1,
+                }
+            )
+        },
+        output=SimpleNamespace(
+            metadata={
+                "runtime_status": "completed",
+                "runtime_metrics": {
+                    "model_calls": 1,
+                    "input_tokens": 10,
+                    "output_tokens": 5,
+                    "total_tokens": 15,
+                    "latency_ms": 25,
+                },
+                "runtime_config_hash": "runtime-hash",
+            }
+        ),
+    )
+
+    summary = _cell_summary(cell, [SimpleNamespace(samples=[sample], location="log")], 1)
+
+    assert summary["operational_status"] == "COMPLETED"
+    assert summary["provider"] == "local_openai_compatible"
+    assert summary["endpoint"] == "http://127.0.0.1:11434/v1"
+    assert summary["model_digest"] == "0" * 64
+    assert summary["runtime_config_hash"] == "runtime-hash"
+
+
+def test_live_matrix_fails_before_writing_when_provider_credentials_are_missing() -> None:
     run_root = Path(__file__).resolve().parents[2] / "lab/eval_v2/runs/successor_runtime_spike_v1"
     assert not run_root.exists()
 
@@ -168,8 +435,48 @@ def test_live_matrix_fails_before_writing_when_provider_credentials_are_missing(
     assert not run_root.exists()
 
 
+@pytest.mark.parametrize(
+    ("preflight_result", "error_match"),
+    [
+        (RuntimeError("connection refused"), "endpoint is unavailable"),
+        ({"unexpected": []}, "invalid model list"),
+    ],
+)
+def test_live_matrix_local_preflight_fails_before_run_directory_creation(
+    tmp_path: Path,
+    preflight_result: object,
+    error_match: str,
+) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        models=[
+            {
+                "tier": "local",
+                "model": "gpt-oss:20b",
+                "provider": "local_openai_compatible",
+                "base_url": "http://127.0.0.1:11434/v1",
+            }
+        ],
+    )
+    run_root = tmp_path / "lab/eval_v2/runs/test-spike"
+    fetch_kwargs = (
+        {"side_effect": preflight_result}
+        if isinstance(preflight_result, Exception)
+        else {"return_value": preflight_result}
+    )
+
+    with (
+        patch("lab.eval_v2.successor_spike.REPO_ROOT", tmp_path),
+        patch("lab.eval_v2.successor_spike._fetch_local_json", **fetch_kwargs),
+        pytest.raises(RuntimeError, match=error_match),
+    ):
+        execute_live_matrix(spec_path, display="none")
+
+    assert not run_root.exists()
+
+
 @pytest.mark.asyncio
-async def test_snapshot_executor_uses_canonical_product_tool_shapes():
+async def test_snapshot_executor_uses_canonical_product_tool_shapes() -> None:
     source = _source_fixture()
     execute = snapshot_tool_executor(source)
 
@@ -242,18 +549,94 @@ def test_cell_runtime_initializes_provider_with_retries_disabled(tier, model):
     provider_model = object()
 
     with (
-        patch(
-            "langchain.chat_models.init_chat_model", return_value=provider_model
-        ) as initialize,
-        patch(
-            "lab.eval_v2.successor_spike.build_langchain_tools", return_value=["tool"]
-        ),
+        patch("langchain.chat_models.init_chat_model", return_value=provider_model) as initialize,
+        patch("lab.eval_v2.successor_spike.build_langchain_tools", return_value=["tool"]),
         patch("lab.eval_v2.successor_spike.LangGraphResearchRuntime") as runtime,
     ):
         build_cell_runtime(cell, source)
 
     initialize.assert_called_once_with(cell.model, max_retries=0)
     assert runtime.call_args.kwargs["model"] is provider_model
+
+
+def test_local_cell_runtime_uses_openai_compatible_loopback_without_api_key() -> None:
+    source = _source_fixture()
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="gpt-oss:20b",
+        max_model_calls=6,
+        provider="local_openai_compatible",
+        base_url="http://127.0.0.1:11434/v1",
+        model_digest="0" * 64,
+    )
+    provider_model = object()
+
+    with (
+        patch("langchain.chat_models.init_chat_model", return_value=provider_model) as initialize,
+        patch("lab.eval_v2.successor_spike.build_langchain_tools", return_value=["tool"]),
+        patch("lab.eval_v2.successor_spike.LangGraphResearchRuntime") as runtime,
+    ):
+        build_cell_runtime(cell, source)
+
+    initialize.assert_called_once_with(
+        "gpt-oss:20b",
+        model_provider="openai",
+        base_url="http://127.0.0.1:11434/v1",
+        api_key="ollama",
+        max_retries=0,
+    )
+    config = runtime.call_args.args[0]
+    assert config.provider == "local_openai_compatible"
+    assert config.endpoint == "http://127.0.0.1:11434/v1"
+    assert config.model_digest == "0" * 64
+    assert runtime.call_args.kwargs["model"] is provider_model
+
+
+def test_trial_decision_supports_a_single_provider_pilot() -> None:
+    cells = [
+        _completed_cell(RuntimeArm.BARE, "local", evidence_pass=1, corpus_admit=1),
+        _completed_cell(
+            RuntimeArm.DEEP_LEGISLATIVE,
+            "local",
+            evidence_pass=2,
+            corpus_admit=2,
+            total_tokens=200,
+            latency_ms=200,
+        ),
+    ]
+
+    assert _trial_decision(cells) == {
+        "verdict": "ADVANCE_TO_LARGER_TRIAL",
+        "reasons": [],
+    }
+
+
+def test_trial_decision_fails_closed_for_empty_results() -> None:
+    assert _trial_decision([]) == {
+        "verdict": "STOP_OR_REVISE",
+        "reasons": ["no expected provider tiers were evaluated"],
+    }
+
+
+def test_trial_decision_fails_closed_when_an_expected_tier_is_omitted() -> None:
+    cells = [
+        _completed_cell(RuntimeArm.BARE, "local", evidence_pass=1, corpus_admit=1),
+        _completed_cell(
+            RuntimeArm.DEEP_LEGISLATIVE,
+            "local",
+            evidence_pass=2,
+            corpus_admit=2,
+            total_tokens=200,
+            latency_ms=200,
+        ),
+    ]
+
+    decision = _trial_decision(cells, expected_tiers=("local", "omitted"))
+
+    assert decision["verdict"] == "STOP_OR_REVISE"
+    assert "omitted: tier omitted from results" in decision["reasons"]
 
 
 def test_trial_decision_advances_only_on_strict_lift_within_resource_ceilings():

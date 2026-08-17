@@ -44,6 +44,9 @@ class RuntimeConfig(BaseModel):
 
     arm: RuntimeArm
     model: str = Field(min_length=1)
+    provider: str = Field(default="auto", min_length=1)
+    endpoint: str | None = None
+    model_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     tool_names: tuple[str, ...]
     system_prompt: str
     max_model_calls: int = Field(default=6, ge=1, le=50)
