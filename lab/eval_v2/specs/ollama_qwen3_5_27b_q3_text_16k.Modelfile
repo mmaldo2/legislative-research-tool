@@ -1,0 +1,5 @@
+# Source: hf.co/unsloth/Qwen3.5-27B-GGUF:Q3_K_M
+# Place Qwen3.5-27B-Q3_K_M.gguf beside this file; omit the vision projector.
+# Verified source GGUF SHA-256: f08ce37ebe8a7130db0c198262336773976b1e374f2444f898c41117710f0bb3
+FROM ./Qwen3.5-27B-Q3_K_M.gguf
+PARAMETER num_ctx 16384
