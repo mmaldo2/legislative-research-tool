@@ -16,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, build_opener
 import httpx
 from inspect_ai import Task
 from inspect_ai import eval_async as inspect_eval_async
+from inspect_ai._eval.eval import init_eval_display
 from inspect_ai._util._async import run_coroutine
 from inspect_ai.model import (
     ChatMessage,
@@ -879,7 +880,6 @@ async def _execute_matrix_cells(
     shared_scorer: Any,
     evaluator_model: Any,
     prepared_runtimes: tuple[_PreparedRuntime, ...] | None,
-    display: str,
 ) -> list[dict[str, Any]]:
     summaries = []
     async with httpx.AsyncClient(timeout=None, trust_env=False) as local_http_client:
@@ -902,11 +902,9 @@ async def _execute_matrix_cells(
                 logs = await inspect_eval_async(
                     successor_inspect_task(rows, runtime, scientific_scorer=shared_scorer),
                     model=evaluator_model,
-                    trace=False,
                     log_dir=str(run_root / cell.cell_id),
                     log_format="eval",
                     log_realtime=False,
-                    display=display,
                     max_samples=1,
                     retry_on_error=0,
                     time_limit=int(runtime.config.timeout_seconds * len(rows)),
@@ -965,6 +963,7 @@ def execute_live_matrix(
         if runtime_factory is not None
         else None
     )
+    init_eval_display(display, False, None, 1, evaluator_model)
     summaries = run_coroutine(
         _execute_matrix_cells(
             cells=cells,
@@ -974,7 +973,6 @@ def execute_live_matrix(
             shared_scorer=shared_scorer,
             evaluator_model=evaluator_model,
             prepared_runtimes=prepared_runtimes,
-            display=display,
         )
     )
 

@@ -961,7 +961,9 @@ async def test_live_matrix_keeps_repetitions_on_one_event_loop(tmp_path: Path) -
     loop_ids: list[int] = []
 
     async def fake_inspect_eval(*args, **kwargs):
-        del args, kwargs
+        del args
+        assert "trace" not in kwargs
+        assert "display" not in kwargs
         loop_ids.append(id(asyncio.get_running_loop()))
         if len(loop_ids) == 2:
             raise RuntimeError("synthetic connection failure")
