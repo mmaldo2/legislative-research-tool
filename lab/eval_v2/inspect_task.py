@@ -49,6 +49,7 @@ from lab.eval_v2.pairwise import (
     load_pairwise_audit,
     load_source_snapshot,
 )
+from src.llm.tool_payloads import build_position_comparison_payload
 
 MOCK_MODEL_NAME = "mockllm/pairwise-v2"
 TASK_NAME = "lift_pairwise2_118house_eval_v2"
@@ -106,9 +107,7 @@ def pairwise_dataset(
                 metadata={
                     "candidate_id": row.candidate.candidate_id,
                     "logical_position": row.candidate.position,
-                    "expected_behavior": (
-                        "refusal" if row.candidate.is_refusal else "answerable"
-                    ),
+                    "expected_behavior": ("refusal" if row.candidate.is_refusal else "answerable"),
                 },
             )
             for row in rows
@@ -148,9 +147,7 @@ def pairwise_tools(source: SourceSnapshot | None = None) -> tuple[Tool, Tool]:
                 )
             person_id = name if name in source.people else names.get(_normalized_query(name))
             people = (
-                [{"person_id": person_id, "name": source.people[person_id]}]
-                if person_id
-                else []
+                [{"person_id": person_id, "name": source.people[person_id]}] if person_id else []
             )
             return _json(
                 {
@@ -300,9 +297,7 @@ def _compact_vote_records(payload: dict[str, Any]) -> tuple[tuple[VoteRecord, ..
             or not f"{prefix}{row[0]}"
         ):
             return (), False
-        records.append(
-            VoteRecord(event_id=f"{prefix}{row[0]}", option=options[row[1]].casefold())
-        )
+        records.append(VoteRecord(event_id=f"{prefix}{row[0]}", option=options[row[1]].casefold()))
     return tuple(records), True
 
 
@@ -354,8 +349,18 @@ def _evidence_from_messages(
         return _tool_error_evidence(row)
 
     resolved: set[str] = set()
+    comparison_resolved: set[str] = set()
     refusal_evidence: MemberEvidence | None = None
     vote_evidence: list[MemberEvidence] = []
+    comparison_evidence: tuple[MemberEvidence, ...] | None = None
+    expected_comparisons: dict[tuple[str, str], dict[str, object]] = {}
+    comparison_call_count = sum(
+        call.function == "compare_member_vote_positions"
+        for message in messages
+        if isinstance(message, ChatMessageAssistant)
+        for call in (message.tool_calls or ())
+    )
+    comparison_result_count = 0
     for call, message, payload in results:
         if call is None or payload is None:
             continue
@@ -381,7 +386,28 @@ def _evidence_from_messages(
             if valid_people:
                 resolved.update(person["person_id"] for person in people)
             query = str(call.arguments.get("name", ""))
-            if query == row.candidate.person_a and valid_people and count == 0:
+            canonical_scope = bool(
+                call.function == "find_people"
+                and str(call.arguments.get("congress", "")) == "118"
+                and str(call.arguments.get("chamber", "")) == "house"
+            )
+            if canonical_scope and valid_people and count == 1:
+                person = people[0]
+                expected_member = next(
+                    (
+                        member
+                        for member in row.canonical_evidence
+                        if member.person_id == person["person_id"]
+                    ),
+                    None,
+                )
+                if (
+                    expected_member is not None
+                    and query == expected_member.queried_as
+                    and person["name"] == expected_member.queried_as
+                ):
+                    comparison_resolved.add(expected_member.person_id)
+            if query == row.candidate.person_a and canonical_scope and valid_people and count == 0:
                 refusal_evidence = MemberEvidence(
                     person_id=row.candidate.person_a,
                     queried_as=query,
@@ -408,11 +434,7 @@ def _evidence_from_messages(
                 and person_id == str(call.arguments.get("person_id", ""))
             )
             state = EvidenceState.OBSERVED if records else EvidenceState.COMPLETE_EMPTY
-            complete = (
-                identity_valid
-                and records_valid
-                and scope_valid
-            )
+            complete = identity_valid and records_valid and scope_valid
             vote_evidence.append(
                 MemberEvidence(
                     person_id=person_id,
@@ -422,8 +444,56 @@ def _evidence_from_messages(
                     records=records,
                 )
             )
+        elif message.function == "compare_member_vote_positions":
+            comparison_result_count += 1
+            if len(row.canonical_evidence) != 2:
+                continue
+            person_a, person_b = row.canonical_evidence
+            members_by_id = {
+                person_a.person_id: person_a,
+                person_b.person_id: person_b,
+            }
+            call_scope = {
+                "person_a_id": str(call.arguments.get("person_a_id", "")),
+                "person_b_id": str(call.arguments.get("person_b_id", "")),
+                "congress": str(call.arguments.get("congress", "")),
+                "chamber": str(call.arguments.get("chamber", "")),
+            }
+            called_ids = {call_scope["person_a_id"], call_scope["person_b_id"]}
+            expected_ids = set(members_by_id)
+            scope_valid = call_scope["congress"] == "118" and call_scope["chamber"] == "house"
+            if (
+                call.function == "compare_member_vote_positions"
+                and called_ids == expected_ids
+                and called_ids.issubset(comparison_resolved)
+                and scope_valid
+            ):
+                called_a = members_by_id[call_scope["person_a_id"]]
+                called_b = members_by_id[call_scope["person_b_id"]]
+                comparison_key = (called_a.person_id, called_b.person_id)
+                expected_payload = expected_comparisons.get(comparison_key)
+                if expected_payload is None:
+                    expected_payload = build_position_comparison_payload(
+                        called_a.person_id,
+                        called_b.person_id,
+                        "118",
+                        "house",
+                        [(record.event_id, record.option) for record in called_a.records],
+                        [(record.event_id, record.option) for record in called_b.records],
+                    )
+                    expected_comparisons[comparison_key] = expected_payload
+                if payload == expected_payload:
+                    comparison_evidence = row.canonical_evidence
     if row.candidate.is_refusal:
         return (refusal_evidence,) if refusal_evidence is not None else ()
+    if comparison_call_count or comparison_result_count:
+        if (
+            comparison_call_count == 1
+            and comparison_result_count == 1
+            and comparison_evidence is not None
+        ):
+            return comparison_evidence
+        return ()
     return tuple(vote_evidence)
 
 
@@ -432,9 +502,7 @@ def scientific_components(rows: Sequence[PairwiseAuditRow] | None = None):
     """Score the three scientific components from the preserved Inspect transcript."""
 
     rows_by_id = (
-        {row.candidate.candidate_id: row for row in rows}
-        if rows is not None
-        else _candidate_rows()
+        {row.candidate.candidate_id: row for row in rows} if rows is not None else _candidate_rows()
     )
 
     async def score(state: TaskState, target: Target) -> Score:
@@ -458,9 +526,7 @@ def scientific_components(rows: Sequence[PairwiseAuditRow] | None = None):
                 "evidence_pass": int(
                     evaluation.evidence_qualification is QualificationVerdict.PASS
                 ),
-                "corpus_admit": int(
-                    evaluation.corpus_admission is AdmissionVerdict.ADMIT
-                ),
+                "corpus_admit": int(evaluation.corpus_admission is AdmissionVerdict.ADMIT),
             },
             answer=state.output.completion,
             explanation=evaluation.reason,
@@ -507,9 +573,7 @@ def deterministic_pairwise_model(
     """Return an Inspect mock model that generates every canonical witness."""
 
     rows_by_id = (
-        {row.candidate.candidate_id: row for row in rows}
-        if rows is not None
-        else _candidate_rows()
+        {row.candidate.candidate_id: row for row in rows} if rows is not None else _candidate_rows()
     )
     by_prompt = {row.candidate.prompt: row for row in rows_by_id.values()}
 
@@ -538,17 +602,12 @@ def deterministic_pairwise_model(
             None,
         )
         if prompt not in by_prompt:
-            return emit(
-                ModelOutput.from_content(
-                    MOCK_MODEL_NAME, _json({"refused": "invalid"})
-                )
-            )
+            return emit(ModelOutput.from_content(MOCK_MODEL_NAME, _json({"refused": "invalid"})))
         row = by_prompt[prompt]
         completed = [
             (message.function, message.content)
             for message in messages
-            if isinstance(message, ChatMessageTool)
-            and isinstance(message.content, str)
+            if isinstance(message, ChatMessageTool) and isinstance(message.content, str)
         ]
         functions = [name for name, _ in completed]
         find_count = functions.count("find_people")

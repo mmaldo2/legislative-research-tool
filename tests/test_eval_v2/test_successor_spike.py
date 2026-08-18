@@ -16,6 +16,9 @@ from lab.eval_v2.pairwise import (
     load_pairwise_audit,
 )
 from lab.eval_v2.successor_spike import (
+    COMPARISON_SYSTEM_PROMPT,
+    COMPARISON_TOOL_NAMES,
+    DEFAULT_COMPARISON_PILOT_SPEC,
     DEFAULT_PILOT_SPEC,
     DEFAULT_SPEC,
     MatrixCell,
@@ -46,6 +49,8 @@ def _write_spike_spec(
     *,
     retry_policy: str = "none",
     models: list[dict[str, str]] | None = None,
+    tool_names: list[str] | None = None,
+    decision_rule: dict[str, object] | None = None,
 ) -> Path:
     spec_path = tmp_path / "spike.json"
     spec_path.write_text(
@@ -64,7 +69,8 @@ def _write_spike_spec(
                 ],
                 "max_model_calls_per_cell": 6,
                 "retry_policy": retry_policy,
-                "tool_names": ["find_people", "get_member_vote_positions"],
+                "tool_names": tool_names or ["find_people", "get_member_vote_positions"],
+                "decision_rule": decision_rule or {"mode": "strict_lift"},
                 "substitutions": False,
                 "fallbacks": False,
                 "trajectory_count": 3 * len(models or [1, 2, 3]),
@@ -159,6 +165,22 @@ def test_successor_spike_spec_rejects_retries(tmp_path: Path) -> None:
         load_spike_spec(spec_path)
 
 
+def test_comparison_tool_profile_is_supported_and_frozen_into_cells(tmp_path: Path) -> None:
+    spec = load_spike_spec(_write_spike_spec(tmp_path, tool_names=list(COMPARISON_TOOL_NAMES)))
+
+    assert {cell.tool_names for cell in matrix_cells(spec)} == {COMPARISON_TOOL_NAMES}
+
+
+def test_successor_spike_rejects_unregistered_tool_profiles(tmp_path: Path) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        tool_names=["find_people", "not_a_comparison_tool"],
+    )
+
+    with pytest.raises(ValueError, match="tool_names"):
+        load_spike_spec(spec_path)
+
+
 @pytest.mark.parametrize(
     "base_url",
     ["https://example.com/v1", "http://127.0.0.1:11434/api", "http://user@localhost/v1"],
@@ -213,6 +235,152 @@ def test_repository_local_pilot_is_three_arms_over_one_model_without_api_keys() 
         {"ANTHROPIC_API_KEY": "", "OPENAI_API_KEY": "", "OPENROUTER_API_KEY": ""},
     ):
         _require_credentials(spec)
+
+
+def test_repository_qwen_comparison_pilot_freezes_the_boundary_hypothesis() -> None:
+    spec = load_spike_spec(DEFAULT_COMPARISON_PILOT_SPEC)
+    cells = matrix_cells(spec)
+
+    assert len(cells) == 3
+    assert {cell.model for cell in cells} == {"legislative-qwen3.5:27b-q3-text-32k"}
+    assert {cell.tool_names for cell in cells} == {COMPARISON_TOOL_NAMES}
+    assert spec["decision_rule"]["mode"] == "absolute_contract"
+    assert spec["decision_rule"]["max_input_tokens_per_cell"] == 25000
+
+
+def test_absolute_contract_decision_requires_every_score_and_resource_ceiling() -> None:
+    cells = [
+        {
+            **_completed_cell(arm, "local", evidence_pass=3, corpus_admit=3),
+            "score_totals": {
+                "answer_pass": 3,
+                "evidence_pass": 3,
+                "corpus_admit": 3,
+            },
+            "metrics": {"input_tokens": 9000, "latency_ms": 300000},
+        }
+        for arm in RuntimeArm
+    ]
+
+    assert _trial_decision(
+        cells,
+        expected_tiers=("local",),
+        rule={
+            "mode": "absolute_contract",
+            "required_passes_per_cell": 3,
+            "max_input_tokens_per_cell": 12000,
+            "max_latency_ms_per_cell": 600000,
+        },
+    ) == {"verdict": "ADVANCE_TO_CROSS_MODEL_PORTABILITY", "reasons": []}
+
+
+def _absolute_contract_cells() -> list[dict[str, object]]:
+    return [
+        {
+            **_completed_cell(arm, "local", evidence_pass=3, corpus_admit=3),
+            "score_totals": {
+                "answer_pass": 3,
+                "evidence_pass": 3,
+                "corpus_admit": 3,
+            },
+            "metrics": {"input_tokens": 9000, "latency_ms": 300000},
+        }
+        for arm in RuntimeArm
+    ]
+
+
+def _absolute_contract_rule() -> dict[str, int | str]:
+    return {
+        "mode": "absolute_contract",
+        "required_passes_per_cell": 3,
+        "max_input_tokens_per_cell": 12000,
+        "max_latency_ms_per_cell": 600000,
+    }
+
+
+@pytest.mark.parametrize("missing_cell", [False, True])
+def test_absolute_contract_rejects_incomplete_or_missing_cells(missing_cell: bool) -> None:
+    cells = _absolute_contract_cells()
+    if missing_cell:
+        cells.pop()
+    else:
+        cells[0]["operational_status"] = "APPARATUS_FAILURE"
+
+    decision = _trial_decision(
+        cells,
+        expected_tiers=("local",),
+        rule=_absolute_contract_rule(),
+    )
+
+    assert decision["verdict"] == "STOP_OR_REVISE"
+    assert any("incomplete apparatus path" in reason for reason in decision["reasons"])
+
+
+@pytest.mark.parametrize("component", ["answer_pass", "evidence_pass", "corpus_admit"])
+def test_absolute_contract_rejects_failed_scores(component: str) -> None:
+    cells = _absolute_contract_cells()
+    cells[0]["score_totals"][component] = 2
+
+    decision = _trial_decision(
+        cells,
+        expected_tiers=("local",),
+        rule=_absolute_contract_rule(),
+    )
+
+    assert decision["verdict"] == "STOP_OR_REVISE"
+    assert any("absolute scientific contract not met" in reason for reason in decision["reasons"])
+
+
+@pytest.mark.parametrize(
+    ("metric", "value", "reason"),
+    [
+        ("input_tokens", None, "input token measurement unavailable"),
+        ("input_tokens", True, "input token measurement unavailable"),
+        ("input_tokens", 0, "input token measurement unavailable"),
+        ("input_tokens", -1, "input token measurement unavailable"),
+        ("input_tokens", float("nan"), "input token measurement unavailable"),
+        ("input_tokens", float("inf"), "input token measurement unavailable"),
+        ("input_tokens", 12001, "input token ceiling exceeded"),
+        ("latency_ms", None, "latency measurement unavailable"),
+        ("latency_ms", True, "latency measurement unavailable"),
+        ("latency_ms", 0, "latency measurement unavailable"),
+        ("latency_ms", -1, "latency measurement unavailable"),
+        ("latency_ms", float("nan"), "latency measurement unavailable"),
+        ("latency_ms", float("inf"), "latency measurement unavailable"),
+        ("latency_ms", 600001, "latency ceiling exceeded"),
+    ],
+)
+def test_absolute_contract_rejects_invalid_or_excessive_metrics(
+    metric: str,
+    value: object,
+    reason: str,
+) -> None:
+    cells = _absolute_contract_cells()
+    cells[0]["metrics"][metric] = value
+
+    decision = _trial_decision(
+        cells,
+        expected_tiers=("local",),
+        rule=_absolute_contract_rule(),
+    )
+
+    assert decision["verdict"] == "STOP_OR_REVISE"
+    assert any(reason in item for item in decision["reasons"])
+
+
+@pytest.mark.parametrize("metric", ["input_tokens", "latency_ms"])
+def test_absolute_contract_rejects_missing_metrics(metric: str) -> None:
+    cells = _absolute_contract_cells()
+    del cells[0]["metrics"][metric]
+
+    decision = _trial_decision(
+        cells,
+        expected_tiers=("local",),
+        rule=_absolute_contract_rule(),
+    )
+
+    assert decision["verdict"] == "STOP_OR_REVISE"
+    assert any("measurement unavailable" in reason for reason in decision["reasons"])
 
 
 def test_local_pilot_rejects_malformed_model_digest(tmp_path: Path) -> None:
@@ -529,6 +697,53 @@ async def test_snapshot_executor_uses_canonical_product_tool_shapes() -> None:
     assert missing == {"error": "Member 'missing' not found in house Congress 118."}
 
 
+@pytest.mark.asyncio
+async def test_snapshot_executor_compares_members_and_fails_closed() -> None:
+    execute = snapshot_tool_executor(_source_fixture())
+
+    comparison = json.loads(
+        await execute(
+            "compare_member_vote_positions",
+            {
+                "person_a_id": "P000001",
+                "person_b_id": "P000002",
+                "congress": "118",
+                "chamber": "house",
+            },
+        )
+    )
+    unavailable = json.loads(
+        await execute(
+            "compare_member_vote_positions",
+            {
+                "person_a_id": "P000001",
+                "person_b_id": "P000002",
+                "congress": "118",
+                "chamber": "senate",
+            },
+        )
+    )
+    missing = json.loads(
+        await execute(
+            "compare_member_vote_positions",
+            {
+                "person_a_id": "P000001",
+                "person_b_id": "missing",
+                "congress": "118",
+                "chamber": "house",
+            },
+        )
+    )
+
+    assert comparison["person_a_id"] == "P000001"
+    assert comparison["person_b_id"] == "P000002"
+    assert comparison["shared_events"] == 1
+    assert comparison["agreements"] == 0
+    assert len(comparison["comparison_sha256"]) == 64
+    assert unavailable == {"error": "Comparison unavailable in senate Congress 118."}
+    assert missing == {"error": "Member 'missing' not found in house Congress 118."}
+
+
 @pytest.mark.parametrize(
     ("tier", "model"),
     [
@@ -591,6 +806,42 @@ def test_local_cell_runtime_uses_openai_compatible_loopback_without_api_key() ->
     assert config.provider == "local_openai_compatible"
     assert config.endpoint == "http://127.0.0.1:11434/v1"
     assert config.model_digest == "0" * 64
+    assert runtime.call_args.kwargs["model"] is provider_model
+
+
+def test_comparison_cell_runtime_injects_only_comparison_tools_and_prompt() -> None:
+    source = _source_fixture()
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="gpt-oss:20b",
+        max_model_calls=6,
+        provider="local_openai_compatible",
+        base_url="http://127.0.0.1:11434/v1",
+        tool_names=COMPARISON_TOOL_NAMES,
+    )
+    provider_model = object()
+
+    with (
+        patch("langchain.chat_models.init_chat_model", return_value=provider_model),
+        patch(
+            "lab.eval_v2.successor_spike.build_langchain_tools_from_definitions",
+            return_value=["comparison-tool"],
+        ) as build_tools,
+        patch("lab.eval_v2.successor_spike.LangGraphResearchRuntime") as runtime,
+    ):
+        build_cell_runtime(cell, source)
+
+    definitions = build_tools.call_args.args[0]
+    assert [definition["name"] for definition in definitions] == [
+        "find_people",
+        "compare_member_vote_positions",
+    ]
+    config = runtime.call_args.args[0]
+    assert config.tool_names == COMPARISON_TOOL_NAMES
+    assert config.system_prompt == COMPARISON_SYSTEM_PROMPT
+    assert runtime.call_args.kwargs["tools"] == ["comparison-tool"]
     assert runtime.call_args.kwargs["model"] is provider_model
 
 

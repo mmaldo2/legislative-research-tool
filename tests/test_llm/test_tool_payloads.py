@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import json
 
-from src.llm.tool_payloads import encode_position_records, person_name_query_tokens
+from src.llm.tool_payloads import (
+    build_position_comparison_payload,
+    encode_position_records,
+    person_name_query_tokens,
+)
 
 
 def test_person_name_query_tokens_preserves_production_matching_rules() -> None:
@@ -33,3 +37,63 @@ def test_encode_position_records_uses_compact_production_shape() -> None:
         },
         "rows": [["1", 1], ["2", 0]],
     }
+
+
+def test_position_comparison_payload_is_exact_bounded_and_content_addressed() -> None:
+    payload = build_position_comparison_payload(
+        "P1",
+        "P2",
+        "118",
+        "house",
+        [
+            ("118-house-0001", "Yea"),
+            ("118-house-0002", "Nay"),
+            ("118-house-0003", "Present"),
+        ],
+        [
+            ("118-house-0001", "yea"),
+            ("118-house-0002", "yea"),
+            ("118-house-0004", "nay"),
+        ],
+        sample_limit=1,
+    )
+
+    assert payload["agreements"] == 1
+    assert payload["shared_events"] == 2
+    assert payload["disagreements"] == 1
+    assert payload["eligible_counts"] == {"person_a": 2, "person_b": 3}
+    assert payload["legend"] == {
+        "id_prefix": "118-house-000",
+        "columns": ["vote_event_id_suffix", "person_a_option", "person_b_option"],
+    }
+    assert payload["samples"] == {
+        "agreements": [["1", "yea", "yea"]],
+        "disagreements": [["2", "nay", "yea"]],
+    }
+    assert len(payload["comparison_sha256"]) == 64
+    repeated = build_position_comparison_payload(
+        "P1",
+        "P2",
+        "118",
+        "house",
+        list(
+            reversed(
+                [
+                    ("118-house-0001", "Yea"),
+                    ("118-house-0002", "Nay"),
+                    ("118-house-0003", "Present"),
+                ]
+            )
+        ),
+        list(
+            reversed(
+                [
+                    ("118-house-0001", "yea"),
+                    ("118-house-0002", "yea"),
+                    ("118-house-0004", "nay"),
+                ]
+            )
+        ),
+        sample_limit=1,
+    )
+    assert repeated == payload

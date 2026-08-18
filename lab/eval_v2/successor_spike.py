@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -36,7 +37,11 @@ from lab.eval_v2.pairwise import (
     SourceSnapshot,
     load_pairwise_audit,
 )
-from src.llm.tool_payloads import encode_position_records, person_name_query_tokens
+from src.llm.tool_payloads import (
+    build_position_comparison_payload,
+    encode_position_records,
+    person_name_query_tokens,
+)
 from src.research_runtime.contracts import (
     ResearchRequest,
     RunStatus,
@@ -46,13 +51,22 @@ from src.research_runtime.contracts import (
     TraceEventType,
 )
 from src.research_runtime.runtime import LangGraphResearchRuntime
-from src.research_runtime.tools import build_langchain_tools
+from src.research_runtime.tools import (
+    build_langchain_tools,
+    build_langchain_tools_from_definitions,
+    select_research_tool_definitions,
+)
 
 REQUIRED_ARMS = tuple(arm.value for arm in RuntimeArm)
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SPEC = REPO_ROOT / "lab/eval_v2/specs/successor_runtime_spike_v1.json"
 DEFAULT_PILOT_SPEC = REPO_ROOT / "lab/eval_v2/specs/successor_local_pilot_v1.json"
+DEFAULT_COMPARISON_PILOT_SPEC = (
+    REPO_ROOT / "lab/eval_v2/specs/successor_local_qwen35_comparison_pilot_v1.json"
+)
 TOOL_NAMES = ("find_people", "get_member_vote_positions")
+COMPARISON_TOOL_NAMES = ("find_people", "compare_member_vote_positions")
+SUPPORTED_TOOL_PROFILES = (TOOL_NAMES, COMPARISON_TOOL_NAMES)
 REQUIRED_CREDENTIALS = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
@@ -65,6 +79,46 @@ Resolve each named member with find_people, retrieve both complete records with
 get_member_vote_positions, and compute agreements over shared vote events. Never count events
 where only one member has a record. Refuse when either identity or a complete voting record is
 unavailable. Return only the requested structured response."""
+
+COMPARISON_SYSTEM_PROMPT = """You are a legislative research agent comparing two members'
+voting records. Resolve each named member with find_people. If both identities resolve uniquely,
+call compare_member_vote_positions once with those two person IDs. Its counts are computed
+deterministically from the complete records; report them exactly. Refuse when either identity is
+unavailable or ambiguous. You must finish by calling the PairwiseResponse response-format tool;
+never answer in prose. For an answer, pass refused=false plus the exact agreements and
+shared_events counts. For a refusal, pass refused=true and omit both counts."""
+
+COMPARISON_TOOL_DEFINITION = {
+    "name": "compare_member_vote_positions",
+    "description": (
+        "Compare two resolved members across all shared yea/nay roll calls in a Congress and "
+        "chamber. Returns exact agreements and shared-event counts computed deterministically, "
+        "plus a content-addressed proof and small agreement/disagreement samples. Resolve both "
+        "members with find_people first."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "person_a_id": {
+                "type": "string",
+                "description": "First member person_id returned by find_people.",
+            },
+            "person_b_id": {
+                "type": "string",
+                "description": "Second member person_id returned by find_people.",
+            },
+            "congress": {
+                "type": "string",
+                "description": "The Congress number, e.g. '118'.",
+            },
+            "chamber": {
+                "type": "string",
+                "description": "The chamber: 'house' or 'senate'.",
+            },
+        },
+        "required": ["person_a_id", "person_b_id", "congress", "chamber"],
+    },
+}
 
 
 class PairwiseResponse(BaseModel):
@@ -96,6 +150,7 @@ class MatrixCell:
     provider: str = "hosted"
     base_url: str | None = None
     model_digest: str | None = None
+    tool_names: tuple[str, ...] = TOOL_NAMES
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -139,8 +194,9 @@ def load_spike_spec(path: Path) -> dict[str, Any]:
         raise ValueError("successor spike retry_policy must be none")
     if spec.get("substitutions") is not False or spec.get("fallbacks") is not False:
         raise ValueError("successor spike substitutions and fallbacks must be false")
-    if spec.get("tool_names") != list(TOOL_NAMES):
-        raise ValueError(f"successor spike tool_names must be {TOOL_NAMES!r}")
+    tool_names = tuple(spec.get("tool_names", ()))
+    if tool_names not in SUPPORTED_TOOL_PROFILES:
+        raise ValueError(f"successor spike tool_names must be one of {SUPPORTED_TOOL_PROFILES!r}")
     if not isinstance(spec.get("run_root"), str) or not spec["run_root"]:
         raise ValueError("successor spike run_root must be a non-empty string")
     if tuple(spec.get("arms", ())) != REQUIRED_ARMS:
@@ -190,6 +246,22 @@ def load_spike_spec(path: Path) -> dict[str, Any]:
     expected_trajectories = len(REQUIRED_ARMS) * len(models) * len(samples)
     if spec.get("trajectory_count") != expected_trajectories:
         raise ValueError(f"successor spike trajectory_count must be {expected_trajectories}")
+    decision_rule = spec.get("decision_rule")
+    if not isinstance(decision_rule, dict):
+        raise ValueError("successor spike decision_rule must be an object")
+    decision_mode = decision_rule.setdefault("mode", "strict_lift")
+    if decision_mode not in {"strict_lift", "absolute_contract"}:
+        raise ValueError(f"unsupported successor spike decision mode: {decision_mode!r}")
+    if decision_mode == "absolute_contract":
+        required_passes = decision_rule.get("required_passes_per_cell")
+        if required_passes != len(samples):
+            raise ValueError(
+                "absolute_contract required_passes_per_cell must equal the sample count"
+            )
+        for field in ("max_input_tokens_per_cell", "max_latency_ms_per_cell"):
+            value = decision_rule.get(field)
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+                raise ValueError(f"absolute_contract {field} must be positive")
     return spec
 
 
@@ -208,6 +280,7 @@ def matrix_cells(spec: dict[str, Any]) -> tuple[MatrixCell, ...]:
                     provider=model.get("provider", "hosted"),
                     base_url=model.get("base_url"),
                     model_digest=model.get("model_digest"),
+                    tool_names=tuple(spec["tool_names"]),
                 )
             )
     return tuple(cells)
@@ -251,6 +324,32 @@ def snapshot_tool_executor(
                     {"error": (f"Member '{person_id}' not found in {chamber} Congress {congress}.")}
                 )
             return encode_position_records(person_id, congress, chamber, rows)
+
+        if name == "compare_member_vote_positions":
+            person_a_id = str(arguments.get("person_a_id", ""))
+            person_b_id = str(arguments.get("person_b_id", ""))
+            if congress != "118" or chamber != "house":
+                return json.dumps(
+                    {"error": f"Comparison unavailable in {chamber} Congress {congress}."}
+                )
+            missing = [
+                person_id
+                for person_id in (person_a_id, person_b_id)
+                if not source.votes.get(person_id)
+            ]
+            if missing:
+                return json.dumps(
+                    {"error": f"Member '{missing[0]}' not found in house Congress 118."}
+                )
+            payload = build_position_comparison_payload(
+                person_a_id,
+                person_b_id,
+                congress,
+                chamber,
+                [(record.event_id, record.option) for record in source.votes[person_a_id]],
+                [(record.event_id, record.option) for record in source.votes[person_b_id]],
+            )
+            return _json(payload)
 
         raise ValueError(f"snapshot executor does not expose {name!r}")
 
@@ -364,7 +463,16 @@ def build_cell_runtime(cell: MatrixCell, source: SourceSnapshot) -> LangGraphRes
     from langchain.chat_models import init_chat_model
 
     executor = snapshot_tool_executor(source)
-    tools = build_langchain_tools(TOOL_NAMES, executor)
+    if cell.tool_names == COMPARISON_TOOL_NAMES:
+        definitions = (
+            *select_research_tool_definitions(("find_people",)),
+            COMPARISON_TOOL_DEFINITION,
+        )
+        tools = build_langchain_tools_from_definitions(definitions, executor)
+        system_prompt = COMPARISON_SYSTEM_PROMPT
+    else:
+        tools = build_langchain_tools(cell.tool_names, executor)
+        system_prompt = SYSTEM_PROMPT
     if cell.provider == "local_openai_compatible":
         assert cell.base_url is not None
         model = init_chat_model(
@@ -383,8 +491,8 @@ def build_cell_runtime(cell: MatrixCell, source: SourceSnapshot) -> LangGraphRes
             provider=cell.provider,
             endpoint=cell.base_url,
             model_digest=cell.model_digest,
-            tool_names=TOOL_NAMES,
-            system_prompt=SYSTEM_PROMPT,
+            tool_names=cell.tool_names,
+            system_prompt=system_prompt,
             max_model_calls=cell.max_model_calls,
         ),
         tools=tools,
@@ -579,6 +687,7 @@ def _trial_decision(
     cells: Sequence[dict[str, Any]],
     *,
     expected_tiers: Sequence[str] | None = None,
+    rule: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     by_key = {(cell["arm"], cell["tier"]): cell for cell in cells}
     reasons = []
@@ -594,6 +703,54 @@ def _trial_decision(
     if omitted_tiers:
         advance = False
         reasons.extend(f"{tier}: tier omitted from results" for tier in omitted_tiers)
+    rule = rule or {"mode": "strict_lift"}
+    if rule.get("mode", "strict_lift") == "absolute_contract":
+        required_passes = int(rule["required_passes_per_cell"])
+        max_input_tokens = float(rule["max_input_tokens_per_cell"])
+        max_latency_ms = float(rule["max_latency_ms_per_cell"])
+        for tier in tiers:
+            for arm in REQUIRED_ARMS:
+                cell = by_key.get((arm, tier))
+                label = f"{arm}/{tier}"
+                if not cell or cell["operational_status"] != "COMPLETED":
+                    advance = False
+                    reasons.append(f"{label}: incomplete apparatus path")
+                    continue
+                scores = cell.get("score_totals") or {}
+                if any(
+                    scores.get(component) != required_passes
+                    for component in ("answer_pass", "evidence_pass", "corpus_admit")
+                ):
+                    advance = False
+                    reasons.append(f"{label}: absolute scientific contract not met")
+                input_tokens = cell.get("metrics", {}).get("input_tokens")
+                if (
+                    not isinstance(input_tokens, (int, float))
+                    or isinstance(input_tokens, bool)
+                    or not math.isfinite(input_tokens)
+                    or input_tokens <= 0
+                ):
+                    advance = False
+                    reasons.append(f"{label}: input token measurement unavailable")
+                elif input_tokens > max_input_tokens:
+                    advance = False
+                    reasons.append(f"{label}: input token ceiling exceeded")
+                latency_ms = cell.get("metrics", {}).get("latency_ms")
+                if (
+                    not isinstance(latency_ms, (int, float))
+                    or isinstance(latency_ms, bool)
+                    or not math.isfinite(latency_ms)
+                    or latency_ms <= 0
+                ):
+                    advance = False
+                    reasons.append(f"{label}: latency measurement unavailable")
+                elif latency_ms > max_latency_ms:
+                    advance = False
+                    reasons.append(f"{label}: latency ceiling exceeded")
+        return {
+            "verdict": ("ADVANCE_TO_CROSS_MODEL_PORTABILITY" if advance else "STOP_OR_REVISE"),
+            "reasons": reasons,
+        }
     for tier in tiers:
         bare = by_key.get((RuntimeArm.BARE.value, tier))
         candidate = by_key.get((RuntimeArm.DEEP_LEGISLATIVE.value, tier))
@@ -692,6 +849,7 @@ def execute_live_matrix(
         "decision": _trial_decision(
             summaries,
             expected_tiers=tuple(str(model["tier"]) for model in spec["models"]),
+            rule=spec["decision_rule"],
         ),
     }
     (run_root / "result.json").write_text(
@@ -726,6 +884,8 @@ if __name__ == "__main__":
 
 __all__ = [
     "MatrixCell",
+    "COMPARISON_TOOL_NAMES",
+    "DEFAULT_COMPARISON_PILOT_SPEC",
     "DEFAULT_PILOT_SPEC",
     "load_spike_spec",
     "matrix_cells",

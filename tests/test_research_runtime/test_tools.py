@@ -2,13 +2,15 @@ import json
 
 import pytest
 
-from src.research_runtime.tools import build_langchain_tools, select_research_tool_definitions
+from src.research_runtime.tools import (
+    build_langchain_tools,
+    build_langchain_tools_from_definitions,
+    select_research_tool_definitions,
+)
 
 
 def test_select_research_tool_definitions_reuses_canonical_product_schemas():
-    selected = select_research_tool_definitions(
-        ("find_people", "get_member_vote_positions")
-    )
+    selected = select_research_tool_definitions(("find_people", "get_member_vote_positions"))
 
     assert [tool["name"] for tool in selected] == [
         "find_people",
@@ -33,9 +35,7 @@ async def test_langchain_tool_adapter_routes_through_injected_executor():
         return json.dumps({"people": []})
 
     (tool,) = build_langchain_tools(("find_people",), execute)
-    result = await tool.ainvoke(
-        {"name": "Nobody", "congress": "118", "chamber": "house"}
-    )
+    result = await tool.ainvoke({"name": "Nobody", "congress": "118", "chamber": "house"})
 
     assert json.loads(result) == {"people": []}
     assert calls == [
@@ -44,3 +44,30 @@ async def test_langchain_tool_adapter_routes_through_injected_executor():
             {"name": "Nobody", "congress": "118", "chamber": "house"},
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_langchain_tool_adapter_accepts_scoped_experiment_definitions() -> None:
+    calls: list[tuple[str, dict]] = []
+
+    async def execute(name: str, arguments: dict) -> str:
+        calls.append((name, arguments))
+        return json.dumps({"value": arguments["value"]})
+
+    (tool,) = build_langchain_tools_from_definitions(
+        (
+            {
+                "name": "experiment_tool",
+                "description": "Echo one experimental value.",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {"value": {"type": "string"}},
+                    "required": ["value"],
+                },
+            },
+        ),
+        execute,
+    )
+
+    assert json.loads(await tool.ainvoke({"value": "proof"})) == {"value": "proof"}
+    assert calls == [("experiment_tool", {"value": "proof"})]

@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from inspect_ai import eval
 from inspect_ai.log import read_eval_log
-from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
+from inspect_ai.model import ChatMessage, ChatMessageAssistant, ChatMessageTool
 from inspect_ai.tool import ToolCall
 
 from lab.eval_v2.contracts import AdmissionVerdict, QualificationVerdict
@@ -22,11 +22,12 @@ from lab.eval_v2.inspect_task import (
     pairwise_tools,
 )
 from lab.eval_v2.pairwise import (
+    PairwiseAuditRow,
     canonical_submission,
     evaluate_pairwise,
     load_pairwise_audit,
 )
-from src.llm.tool_payloads import encode_position_records
+from src.llm.tool_payloads import build_position_comparison_payload, encode_position_records
 
 
 def _score_values(sample) -> dict[str, int]:
@@ -143,6 +144,246 @@ def test_scientific_evidence_accepts_canonical_empty_find_people_refusal() -> No
     assert evaluation.corpus_admission is AdmissionVerdict.ADMIT
 
 
+@pytest.mark.parametrize(
+    ("congress", "chamber"),
+    [("119", "house"), ("118", "senate"), ("119", "senate")],
+)
+def test_empty_find_people_refusal_requires_canonical_scope(
+    congress: str,
+    chamber: str,
+) -> None:
+    row = load_pairwise_audit().rows[-1]
+    messages = [
+        ChatMessageAssistant(
+            content="",
+            tool_calls=[
+                ToolCall(
+                    id="find-1",
+                    function="find_people",
+                    arguments={
+                        "name": row.candidate.person_a,
+                        "congress": congress,
+                        "chamber": chamber,
+                    },
+                )
+            ],
+        ),
+        ChatMessageTool(
+            content=json.dumps({"people": [], "count": 0}),
+            tool_call_id="find-1",
+            function="find_people",
+        ),
+    ]
+
+    evidence = _evidence_from_messages(row, messages)
+    evaluation = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        canonical_submission(row),
+        evidence,
+    )
+
+    assert evidence == ()
+    assert evaluation.evidence_qualification is QualificationVerdict.FAIL
+    assert evaluation.corpus_admission is AdmissionVerdict.REJECT
+
+
+def _canonical_comparison_messages(
+    row: PairwiseAuditRow,
+    *,
+    tamper_digest: bool = False,
+) -> list[ChatMessage]:
+    messages: list[ChatMessage] = []
+    for index, member in enumerate(row.canonical_evidence):
+        find_id = f"find-{index}"
+        messages.extend(
+            [
+                ChatMessageAssistant(
+                    content="",
+                    tool_calls=[
+                        ToolCall(
+                            id=find_id,
+                            function="find_people",
+                            arguments={
+                                "name": member.queried_as,
+                                "congress": "118",
+                                "chamber": "house",
+                            },
+                        )
+                    ],
+                ),
+                ChatMessageTool(
+                    content=json.dumps(
+                        {
+                            "people": [{"person_id": member.person_id, "name": member.queried_as}],
+                            "count": 1,
+                        }
+                    ),
+                    tool_call_id=find_id,
+                    function="find_people",
+                ),
+            ]
+        )
+    person_a, person_b = row.canonical_evidence
+    arguments = {
+        "person_a_id": person_a.person_id,
+        "person_b_id": person_b.person_id,
+        "congress": "118",
+        "chamber": "house",
+    }
+    payload = build_position_comparison_payload(
+        person_a.person_id,
+        person_b.person_id,
+        "118",
+        "house",
+        [(record.event_id, record.option) for record in person_a.records],
+        [(record.event_id, record.option) for record in person_b.records],
+    )
+    if tamper_digest:
+        payload["comparison_sha256"] = "0" * 64
+    messages.extend(
+        [
+            ChatMessageAssistant(
+                content="",
+                tool_calls=[
+                    ToolCall(
+                        id="compare-1",
+                        function="compare_member_vote_positions",
+                        arguments=arguments,
+                    )
+                ],
+            ),
+            ChatMessageTool(
+                content=json.dumps(payload),
+                tool_call_id="compare-1",
+                function="compare_member_vote_positions",
+            ),
+        ]
+    )
+    return messages
+
+
+def test_scientific_evidence_accepts_verified_compact_comparison() -> None:
+    row = next(item for item in load_pairwise_audit().rows if not item.candidate.is_refusal)
+
+    evidence = _evidence_from_messages(row, _canonical_comparison_messages(row))
+    evaluation = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        canonical_submission(row),
+        evidence,
+    )
+
+    assert evidence == row.canonical_evidence
+    assert evaluation.evidence_qualification is QualificationVerdict.PASS
+    assert evaluation.corpus_admission is AdmissionVerdict.ADMIT
+
+
+def test_tampered_compact_comparison_cannot_admit() -> None:
+    row = next(item for item in load_pairwise_audit().rows if not item.candidate.is_refusal)
+
+    evidence = _evidence_from_messages(
+        row,
+        _canonical_comparison_messages(row, tamper_digest=True),
+    )
+    evaluation = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        canonical_submission(row),
+        evidence,
+    )
+
+    assert evaluation.evidence_qualification is QualificationVerdict.FAIL
+    assert evaluation.corpus_admission is AdmissionVerdict.REJECT
+
+
+@pytest.mark.parametrize(
+    "malformation",
+    ["ambiguous", "wrong_query", "wrong_result_name", "wrong_scope"],
+)
+def test_noncanonical_comparison_resolution_cannot_admit(malformation: str) -> None:
+    row = next(item for item in load_pairwise_audit().rows if not item.candidate.is_refusal)
+    messages = _canonical_comparison_messages(row)
+    find_call = next(
+        call
+        for message in messages
+        if isinstance(message, ChatMessageAssistant)
+        for call in (message.tool_calls or ())
+        if call.function == "find_people"
+    )
+    find_result = next(
+        message
+        for message in messages
+        if isinstance(message, ChatMessageTool) and message.function == "find_people"
+    )
+    payload = json.loads(str(find_result.content))
+    if malformation == "ambiguous":
+        payload["people"].append({"person_id": "EXTRA", "name": "Another Member"})
+        payload["count"] = 2
+    elif malformation == "wrong_query":
+        find_call.arguments["name"] = "Broad Name"
+    elif malformation == "wrong_result_name":
+        payload["people"][0]["name"] = "Different Member"
+    elif malformation == "wrong_scope":
+        find_call.arguments["congress"] = "119"
+    find_result.content = json.dumps(payload)
+
+    evidence = _evidence_from_messages(row, messages)
+    evaluation = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        canonical_submission(row),
+        evidence,
+    )
+
+    assert evidence == ()
+    assert evaluation.evidence_qualification is QualificationVerdict.FAIL
+    assert evaluation.corpus_admission is AdmissionVerdict.REJECT
+
+
+def test_duplicate_comparison_calls_cannot_admit() -> None:
+    row = next(item for item in load_pairwise_audit().rows if not item.candidate.is_refusal)
+    messages = _canonical_comparison_messages(row)
+    person_a, person_b = row.canonical_evidence
+    comparison_payload = str(messages[-1].content)
+    messages.extend(
+        [
+            ChatMessageAssistant(
+                content="",
+                tool_calls=[
+                    ToolCall(
+                        id="compare-2",
+                        function="compare_member_vote_positions",
+                        arguments={
+                            "person_a_id": person_a.person_id,
+                            "person_b_id": person_b.person_id,
+                            "congress": "118",
+                            "chamber": "house",
+                        },
+                    )
+                ],
+            ),
+            ChatMessageTool(
+                content=comparison_payload,
+                tool_call_id="compare-2",
+                function="compare_member_vote_positions",
+            ),
+        ]
+    )
+
+    evidence = _evidence_from_messages(row, messages)
+    evaluation = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        canonical_submission(row),
+        evidence,
+    )
+
+    assert evidence == ()
+    assert evaluation.evidence_qualification is QualificationVerdict.FAIL
+    assert evaluation.corpus_admission is AdmissionVerdict.REJECT
+
+
 def _canonical_answerable_messages(row) -> list:
     messages = []
     for index, member in enumerate(row.canonical_evidence):
@@ -167,9 +408,7 @@ def _canonical_answerable_messages(row) -> list:
                 ChatMessageTool(
                     content=json.dumps(
                         {
-                            "people": [
-                                {"person_id": member.person_id, "name": member.queried_as}
-                            ],
+                            "people": [{"person_id": member.person_id, "name": member.queried_as}],
                             "count": 1,
                         }
                     ),
@@ -255,13 +494,9 @@ async def test_real_local_tools_preserve_identity_and_explicit_empty_state() -> 
     find_people, search_vote_events = pairwise_tools()
     answerable = load_pairwise_audit().rows[0]
 
-    resolved = json.loads(
-        await find_people(answerable.candidate.person_a, "118", "house")
-    )
+    resolved = json.loads(await find_people(answerable.candidate.person_a, "118", "house"))
     missing = json.loads(await find_people("NX-NOT-PRESENT", "118", "house"))
-    votes = json.loads(
-        await search_vote_events(answerable.candidate.person_a, "118", "house")
-    )
+    votes = json.loads(await search_vote_events(answerable.candidate.person_a, "118", "house"))
 
     assert resolved["people"][0]["person_id"] == answerable.candidate.person_a
     assert resolved["state"] == "observed"
@@ -337,9 +572,7 @@ def test_inspect_log_retains_separate_typed_outcomes() -> None:
             "evidence_state": "observed",
             "owner": "model",
         }
-        assert "correct" not in json.loads(
-            Path(log.location).read_text(encoding="utf-8")
-        )
+        assert "correct" not in json.loads(Path(log.location).read_text(encoding="utf-8"))
 
 
 def test_dataset_reordering_preserves_stable_ids() -> None:
@@ -347,9 +580,7 @@ def test_dataset_reordering_preserves_stable_ids() -> None:
     forward = pairwise_inspect_task(audit.rows[:3]).dataset
     reverse = pairwise_inspect_task(tuple(reversed(audit.rows[:3]))).dataset
 
-    assert {str(sample.id) for sample in forward} == {
-        str(sample.id) for sample in reverse
-    }
+    assert {str(sample.id) for sample in forward} == {str(sample.id) for sample in reverse}
 
 
 def test_full_frozen_population_runs_through_inspect() -> None:
@@ -379,11 +610,8 @@ def test_full_frozen_population_runs_through_inspect() -> None:
 
         assert len(samples) == 48
         assert all(
-            _score_values(sample)
-            == {"answer_pass": 1, "evidence_pass": 1, "corpus_admit": 1}
+            _score_values(sample) == {"answer_pass": 1, "evidence_pass": 1, "corpus_admit": 1}
             for sample in samples
         )
-        trace = audit_eval_log(
-            log, [row.candidate.candidate_id for row in audit.rows]
-        )
+        trace = audit_eval_log(log, [row.candidate.candidate_id for row in audit.rows])
         assert trace.complete
