@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
-import math
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -37,6 +37,12 @@ from lab.eval_v2.pairwise import (
     SourceSnapshot,
     load_pairwise_audit,
 )
+from lab.eval_v2.successor_stability import (
+    response_signature,
+    stability_decision,
+    valid_positive_metric,
+    validate_stability_contract,
+)
 from src.llm.tool_payloads import (
     build_position_comparison_payload,
     encode_position_records,
@@ -63,6 +69,9 @@ DEFAULT_SPEC = REPO_ROOT / "lab/eval_v2/specs/successor_runtime_spike_v1.json"
 DEFAULT_PILOT_SPEC = REPO_ROOT / "lab/eval_v2/specs/successor_local_pilot_v1.json"
 DEFAULT_COMPARISON_PILOT_SPEC = (
     REPO_ROOT / "lab/eval_v2/specs/successor_local_qwen35_comparison_pilot_v1.json"
+)
+DEFAULT_STABILITY_PILOT_SPEC = (
+    REPO_ROOT / "lab/eval_v2/specs/successor_local_qwen35_stability_pilot_v1.json"
 )
 TOOL_NAMES = ("find_people", "get_member_vote_positions")
 COMPARISON_TOOL_NAMES = ("find_people", "compare_member_vote_positions")
@@ -151,6 +160,7 @@ class MatrixCell:
     base_url: str | None = None
     model_digest: str | None = None
     tool_names: tuple[str, ...] = TOOL_NAMES
+    repetition: int = 1
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -199,8 +209,11 @@ def load_spike_spec(path: Path) -> dict[str, Any]:
         raise ValueError(f"successor spike tool_names must be one of {SUPPORTED_TOOL_PROFILES!r}")
     if not isinstance(spec.get("run_root"), str) or not spec["run_root"]:
         raise ValueError("successor spike run_root must be a non-empty string")
-    if tuple(spec.get("arms", ())) != REQUIRED_ARMS:
-        raise ValueError(f"successor spike arms must be {REQUIRED_ARMS!r}")
+    arms = tuple(spec.get("arms", ()))
+    if not arms or len(set(arms)) != len(arms) or any(arm not in REQUIRED_ARMS for arm in arms):
+        raise ValueError(
+            f"successor spike arms must be a non-empty unique subset of {REQUIRED_ARMS!r}"
+        )
     models = spec.get("models")
     if (
         not isinstance(models, list)
@@ -243,15 +256,25 @@ def load_spike_spec(path: Path) -> dict[str, Any]:
     candidate_ids = [sample["candidate_id"] for sample in samples]
     if len(set(candidate_ids)) != len(candidate_ids):
         raise ValueError("successor spike sample candidate IDs must be unique")
-    expected_trajectories = len(REQUIRED_ARMS) * len(models) * len(samples)
+    repetitions = spec.get("repetitions", 1)
+    if (
+        not isinstance(repetitions, int)
+        or isinstance(repetitions, bool)
+        or not 1 <= repetitions <= 20
+    ):
+        raise ValueError("successor spike repetitions must be an integer from 1 to 20")
+    spec["repetitions"] = repetitions
+    expected_trajectories = len(arms) * len(models) * len(samples) * repetitions
     if spec.get("trajectory_count") != expected_trajectories:
         raise ValueError(f"successor spike trajectory_count must be {expected_trajectories}")
     decision_rule = spec.get("decision_rule")
     if not isinstance(decision_rule, dict):
         raise ValueError("successor spike decision_rule must be an object")
     decision_mode = decision_rule.setdefault("mode", "strict_lift")
-    if decision_mode not in {"strict_lift", "absolute_contract"}:
+    if decision_mode not in {"strict_lift", "absolute_contract", "stability_contract"}:
         raise ValueError(f"unsupported successor spike decision mode: {decision_mode!r}")
+    if repetitions > 1 and decision_mode != "stability_contract":
+        raise ValueError("repeated successor spikes require stability_contract decision mode")
     if decision_mode == "absolute_contract":
         required_passes = decision_rule.get("required_passes_per_cell")
         if required_passes != len(samples):
@@ -262,27 +285,42 @@ def load_spike_spec(path: Path) -> dict[str, Any]:
             value = decision_rule.get(field)
             if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
                 raise ValueError(f"absolute_contract {field} must be positive")
+    if decision_mode == "stability_contract":
+        validate_stability_contract(
+            arms=arms,
+            repetitions=repetitions,
+            sample_count=len(samples),
+            rule=decision_rule,
+            bare_arm=RuntimeArm.BARE.value,
+        )
+    elif arms != REQUIRED_ARMS:
+        raise ValueError(f"{decision_mode} requires arms in canonical order {REQUIRED_ARMS!r}")
     return spec
 
 
 def matrix_cells(spec: dict[str, Any]) -> tuple[MatrixCell, ...]:
     cells = []
+    repetitions = int(spec.get("repetitions", 1))
     for arm_value in spec["arms"]:
         for model in spec["models"]:
             arm = RuntimeArm(arm_value)
-            cells.append(
-                MatrixCell(
-                    cell_id=f"{arm.value}__{model['tier']}",
-                    arm=arm,
-                    tier=model["tier"],
-                    model=model["model"],
-                    max_model_calls=spec["max_model_calls_per_cell"],
-                    provider=model.get("provider", "hosted"),
-                    base_url=model.get("base_url"),
-                    model_digest=model.get("model_digest"),
-                    tool_names=tuple(spec["tool_names"]),
+            for repetition in range(1, repetitions + 1):
+                base_id = f"{arm.value}__{model['tier']}"
+                cell_id = base_id if repetitions == 1 else f"{base_id}__r{repetition:02d}"
+                cells.append(
+                    MatrixCell(
+                        cell_id=cell_id,
+                        arm=arm,
+                        tier=model["tier"],
+                        model=model["model"],
+                        max_model_calls=spec["max_model_calls_per_cell"],
+                        provider=model.get("provider", "hosted"),
+                        base_url=model.get("base_url"),
+                        model_digest=model.get("model_digest"),
+                        tool_names=tuple(spec["tool_names"]),
+                        repetition=repetition,
+                    )
                 )
-            )
     return tuple(cells)
 
 
@@ -608,12 +646,14 @@ def _sample_summary(sample: Any) -> dict[str, Any]:
     scientific = scores.get("scientific_components")
     output = getattr(sample, "output", None)
     output_metadata = (getattr(output, "metadata", None) or {}) if output else {}
+    completion = getattr(output, "completion", None) if output else None
     return {
         "candidate_id": str(sample.id),
         "operational_status": "APPARATUS_FAILURE" if error is not None else "MODEL_OUTCOME",
         "error": str(error) if error is not None else None,
         "scores": dict(scientific.value) if scientific is not None else None,
         "runtime_status": output_metadata.get("runtime_status"),
+        "response": response_signature(completion),
         "metrics": output_metadata.get("runtime_metrics"),
         "runtime_config_hash": output_metadata.get("runtime_config_hash"),
     }
@@ -624,6 +664,7 @@ def _apparatus_failure_summary(cell: MatrixCell, error: str) -> dict[str, Any]:
         "cell_id": cell.cell_id,
         "arm": cell.arm.value,
         "tier": cell.tier,
+        "repetition": cell.repetition,
         "model": cell.model,
         "provider": cell.provider,
         "endpoint": cell.base_url,
@@ -663,6 +704,7 @@ def _cell_summary(cell: MatrixCell, logs: list[Any], expected_samples: int) -> d
         "cell_id": cell.cell_id,
         "arm": cell.arm.value,
         "tier": cell.tier,
+        "repetition": cell.repetition,
         "model": cell.model,
         "provider": cell.provider,
         "endpoint": cell.base_url,
@@ -687,6 +729,9 @@ def _trial_decision(
     cells: Sequence[dict[str, Any]],
     *,
     expected_tiers: Sequence[str] | None = None,
+    expected_arms: Sequence[str] | None = None,
+    expected_repetitions: int = 1,
+    expected_candidate_ids: Sequence[str] | None = None,
     rule: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     by_key = {(cell["arm"], cell["tier"]): cell for cell in cells}
@@ -704,12 +749,32 @@ def _trial_decision(
         advance = False
         reasons.extend(f"{tier}: tier omitted from results" for tier in omitted_tiers)
     rule = rule or {"mode": "strict_lift"}
+    arms = tuple(expected_arms) if expected_arms is not None else REQUIRED_ARMS
+    if rule.get("mode") == "stability_contract":
+        candidate_ids = tuple(expected_candidate_ids or ())
+        if not candidate_ids:
+            return {
+                "verdict": "STOP_OR_REVISE",
+                "apparatus": "UNSTABLE",
+                "model_consistency": "UNDETERMINED",
+                "quality": "MISSES_EXACT_ANSWER_CONTRACT",
+                "resources": "UNDETERMINED",
+                "reasons": ["no frozen candidate IDs were provided"],
+            }
+        return stability_decision(
+            cells,
+            tiers=tiers,
+            arms=arms,
+            repetitions=expected_repetitions,
+            candidate_ids=candidate_ids,
+            rule=rule,
+        )
     if rule.get("mode", "strict_lift") == "absolute_contract":
         required_passes = int(rule["required_passes_per_cell"])
         max_input_tokens = float(rule["max_input_tokens_per_cell"])
         max_latency_ms = float(rule["max_latency_ms_per_cell"])
         for tier in tiers:
-            for arm in REQUIRED_ARMS:
+            for arm in arms:
                 cell = by_key.get((arm, tier))
                 label = f"{arm}/{tier}"
                 if not cell or cell["operational_status"] != "COMPLETED":
@@ -724,24 +789,14 @@ def _trial_decision(
                     advance = False
                     reasons.append(f"{label}: absolute scientific contract not met")
                 input_tokens = cell.get("metrics", {}).get("input_tokens")
-                if (
-                    not isinstance(input_tokens, (int, float))
-                    or isinstance(input_tokens, bool)
-                    or not math.isfinite(input_tokens)
-                    or input_tokens <= 0
-                ):
+                if not valid_positive_metric(input_tokens):
                     advance = False
                     reasons.append(f"{label}: input token measurement unavailable")
                 elif input_tokens > max_input_tokens:
                     advance = False
                     reasons.append(f"{label}: input token ceiling exceeded")
                 latency_ms = cell.get("metrics", {}).get("latency_ms")
-                if (
-                    not isinstance(latency_ms, (int, float))
-                    or isinstance(latency_ms, bool)
-                    or not math.isfinite(latency_ms)
-                    or latency_ms <= 0
-                ):
+                if not valid_positive_metric(latency_ms):
                     advance = False
                     reasons.append(f"{label}: latency measurement unavailable")
                 elif latency_ms > max_latency_ms:
@@ -804,21 +859,28 @@ def execute_live_matrix(
     runtime_factory: Callable[[MatrixCell, SourceSnapshot], Any] = build_cell_runtime,
     display: str = "plain",
 ) -> dict[str, Any]:
-    """Execute every preregistered cell once; failures never authorize retries."""
+    """Execute every preregistered cell and repetition; failures never authorize retries."""
 
     spec = load_spike_spec(spec_path)
-    _require_credentials(spec)
-    _preflight_models(spec)
     candidate_ids = tuple(str(sample["candidate_id"]) for sample in spec["samples"])
     audit = load_pairwise_audit(candidate_ids)
+    if not audit.source.provenance_valid:
+        raise RuntimeError("live successor matrix source audit has invalid provenance")
     rows = _selected_rows(spec, audit)
     source = audit.source
-    shared_scorer = scientific_components(rows)
-    evaluator_model = deterministic_pairwise_model(rows)
+    _require_credentials(spec)
+    _preflight_models(spec)
     run_root = (REPO_ROOT / str(spec["run_root"])).resolve()
     if REPO_ROOT not in run_root.parents:
         raise ValueError("successor spike run_root escapes repository")
     run_root.mkdir(parents=True, exist_ok=False)
+    snapshot_path = run_root / "spec.snapshot.json"
+    snapshot_bytes = (json.dumps(spec, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    snapshot_path.write_bytes(snapshot_bytes)
+    snapshot_sha256 = hashlib.sha256(snapshot_bytes).hexdigest()
+
+    shared_scorer = scientific_components(rows)
+    evaluator_model = deterministic_pairwise_model(rows)
 
     summaries = []
     for cell in matrix_cells(spec):
@@ -843,12 +905,21 @@ def execute_live_matrix(
     report = {
         "schema_version": "successor-runtime-spike-result/v1",
         "spec": str(spec_path),
+        "spec_snapshot": {
+            "path": str(snapshot_path),
+            "sha256": snapshot_sha256,
+        },
         "sample_count_per_cell": len(rows),
+        "repetitions": int(spec.get("repetitions", 1)),
+        "trajectory_count": len(rows) * len(summaries),
         "cell_count": len(summaries),
         "cells": summaries,
         "decision": _trial_decision(
             summaries,
             expected_tiers=tuple(str(model["tier"]) for model in spec["models"]),
+            expected_arms=tuple(str(arm) for arm in spec["arms"]),
+            expected_repetitions=int(spec.get("repetitions", 1)),
+            expected_candidate_ids=candidate_ids,
             rule=spec["decision_rule"],
         ),
     }
@@ -887,6 +958,7 @@ __all__ = [
     "COMPARISON_TOOL_NAMES",
     "DEFAULT_COMPARISON_PILOT_SPEC",
     "DEFAULT_PILOT_SPEC",
+    "DEFAULT_STABILITY_PILOT_SPEC",
     "load_spike_spec",
     "matrix_cells",
     "build_cell_runtime",

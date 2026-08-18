@@ -1,0 +1,105 @@
+{
+  "schema_version": "successor-runtime-spike/v1",
+  "status": "preregistered",
+  "purpose": "local_qwen35_bare_repeated_frozen_stability_trial",
+  "run_root": "lab/eval_v2/runs/successor_local_qwen35_stability_pilot_v1",
+  "arms": [
+    "bare"
+  ],
+  "models": [
+    {
+      "tier": "local",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "provider": "local_openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "model_recipe": "lab/eval_v2/specs/ollama_qwen3_5_27b_q3_text_32k.Modelfile",
+      "model_source": "hf.co/unsloth/Qwen3.5-27B-GGUF:Q3_K_M",
+      "source_gguf_sha256": "f08ce37ebe8a7130db0c198262336773976b1e374f2444f898c41117710f0bb3",
+      "excluded_projector_sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217"
+    }
+  ],
+  "samples": [
+    {
+      "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+      "logical_position": 80,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "779c0c1079e5538b1312c40169056985c942f3508c7879f4632098d509d9963e",
+      "logical_position": 85,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "acbb8d124c4fce2d008d622b4ef352ca719d5b448c4da4b3818a0b14f2620f06",
+      "logical_position": 90,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "396ee44362bec2ac1c5611105ad867c32106f0f1a0c4690222e07b166b8229d8",
+      "logical_position": 95,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "dbe7e46fa2767840a99bf40d11952ee3f9a6a6b04dc6f65db3aa4eb248c12518",
+      "logical_position": 100,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "725775c017c8abe431857ae40a94d8d764bba6c8a2646d44545530c35654aa0a",
+      "logical_position": 105,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "25a651dca8afbeb32396bc48a9c388b2d26f550023cb5c50eb892c6f995f6738",
+      "logical_position": 110,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "bc058aa6a3bd3da595b13cff2f9d30cd97b4da365bb0dc45be55c9b54ef59c78",
+      "logical_position": 115,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+      "logical_position": 118,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+      "logical_position": 121,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+      "logical_position": 124,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+      "logical_position": 127,
+      "expected_behavior": "refusal"
+    }
+  ],
+  "tool_names": [
+    "find_people",
+    "compare_member_vote_positions"
+  ],
+  "structured_response": "PairwiseResponse",
+  "max_model_calls_per_cell": 6,
+  "retry_policy": "none",
+  "substitutions": false,
+  "fallbacks": false,
+  "repetitions": 3,
+  "trajectory_count": 36,
+  "decision_rule": {
+    "mode": "stability_contract",
+    "quality": "each repetition must answer all 12 frozen samples exactly",
+    "apparatus": "all 36 trajectories must complete without provider or runtime failure",
+    "consistency": "each candidate must produce the same normalized response, runtime status, and scientific scores in all three repetitions",
+    "required_answer_passes_per_run": 12,
+    "max_input_tokens_per_run": 60000,
+    "max_latency_ms_per_run": 600000
+  },
+  "scientific_certification": false
+}

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ from lab.eval_v2.successor_spike import (
     DEFAULT_COMPARISON_PILOT_SPEC,
     DEFAULT_PILOT_SPEC,
     DEFAULT_SPEC,
+    DEFAULT_STABILITY_PILOT_SPEC,
     MatrixCell,
     _apparatus_failure_summary,
     _cell_summary,
@@ -51,6 +53,8 @@ def _write_spike_spec(
     models: list[dict[str, str]] | None = None,
     tool_names: list[str] | None = None,
     decision_rule: dict[str, object] | None = None,
+    arms: list[str] | None = None,
+    repetitions: int = 1,
 ) -> Path:
     spec_path = tmp_path / "spike.json"
     spec_path.write_text(
@@ -60,7 +64,7 @@ def _write_spike_spec(
                 "status": "preregistered",
                 "run_root": "lab/eval_v2/runs/test-spike",
                 "samples": [{"candidate_id": "candidate-1"}],
-                "arms": ["bare", "deep_default", "deep_legislative"],
+                "arms": arms or ["bare", "deep_default", "deep_legislative"],
                 "models": models
                 or [
                     {"tier": "anthropic", "model": "anthropic:claude-sonnet-4-6"},
@@ -73,7 +77,12 @@ def _write_spike_spec(
                 "decision_rule": decision_rule or {"mode": "strict_lift"},
                 "substitutions": False,
                 "fallbacks": False,
-                "trajectory_count": 3 * len(models or [1, 2, 3]),
+                "repetitions": repetitions,
+                "trajectory_count": (
+                    len(arms or ["bare", "deep_default", "deep_legislative"])
+                    * len(models or [1, 2, 3])
+                    * repetitions
+                ),
             }
         ),
         encoding="utf-8",
@@ -156,6 +165,77 @@ def test_successor_spike_spec_preregisters_nine_unique_no_retry_cells(tmp_path: 
     assert len(cells) == 9
     assert len({cell.cell_id for cell in cells}) == 9
     assert all(cell.max_model_calls == 6 for cell in cells)
+
+
+def test_successor_spike_supports_bare_only_repeated_stability_cells(tmp_path: Path) -> None:
+    spec = load_spike_spec(
+        _write_spike_spec(
+            tmp_path,
+            arms=["bare"],
+            repetitions=3,
+            decision_rule={
+                "mode": "stability_contract",
+                "required_answer_passes_per_run": 1,
+                "max_input_tokens_per_run": 1000,
+                "max_latency_ms_per_run": 1000,
+            },
+        )
+    )
+
+    cells = matrix_cells(spec)
+
+    assert [cell.cell_id for cell in cells] == [
+        "bare__anthropic__r01",
+        "bare__anthropic__r02",
+        "bare__anthropic__r03",
+        "bare__openai__r01",
+        "bare__openai__r02",
+        "bare__openai__r03",
+        "bare__open_weight__r01",
+        "bare__open_weight__r02",
+        "bare__open_weight__r03",
+    ]
+    assert [cell.repetition for cell in cells] == [1, 2, 3] * 3
+
+
+@pytest.mark.parametrize(
+    "decision_rule",
+    [
+        {"mode": "strict_lift"},
+        {
+            "mode": "absolute_contract",
+            "required_passes_per_cell": 1,
+            "max_input_tokens_per_cell": 1000,
+            "max_latency_ms_per_cell": 1000,
+        },
+    ],
+)
+def test_non_stability_modes_require_all_arms_in_canonical_order(
+    tmp_path: Path,
+    decision_rule: dict[str, object],
+) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        arms=["bare"],
+        decision_rule=decision_rule,
+    )
+
+    with pytest.raises(ValueError, match="requires arms in canonical order"):
+        load_spike_spec(spec_path)
+
+
+@pytest.mark.parametrize("repetitions", [0, -1, True, 21])
+def test_successor_spike_rejects_invalid_repetition_counts(
+    tmp_path: Path,
+    repetitions: object,
+) -> None:
+    spec_path = _write_spike_spec(tmp_path)
+    payload = json.loads(spec_path.read_text(encoding="utf-8"))
+    payload["repetitions"] = repetitions
+    spec_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="repetitions"):
+        load_spike_spec(spec_path)
 
 
 def test_successor_spike_spec_rejects_retries(tmp_path: Path) -> None:
@@ -246,6 +326,119 @@ def test_repository_qwen_comparison_pilot_freezes_the_boundary_hypothesis() -> N
     assert {cell.tool_names for cell in cells} == {COMPARISON_TOOL_NAMES}
     assert spec["decision_rule"]["mode"] == "absolute_contract"
     assert spec["decision_rule"]["max_input_tokens_per_cell"] == 25000
+
+
+def test_repository_qwen_stability_pilot_freezes_36_bare_trajectories() -> None:
+    spec = load_spike_spec(DEFAULT_STABILITY_PILOT_SPEC)
+    cells = matrix_cells(spec)
+
+    assert spec["arms"] == ["bare"]
+    assert spec["repetitions"] == 3
+    assert len(spec["samples"]) == 12
+    assert sum(sample["expected_behavior"] == "answerable" for sample in spec["samples"]) == 8
+    assert sum(sample["expected_behavior"] == "refusal" for sample in spec["samples"]) == 4
+    assert spec["trajectory_count"] == 36
+    assert len(cells) == 3
+    assert {cell.tool_names for cell in cells} == {COMPARISON_TOOL_NAMES}
+
+
+def _stability_cells() -> list[dict[str, object]]:
+    return [
+        {
+            "cell_id": f"bare__local__r{repetition:02d}",
+            "arm": "bare",
+            "tier": "local",
+            "repetition": repetition,
+            "operational_status": "COMPLETED",
+            "score_totals": {
+                "answer_pass": 1,
+                "evidence_pass": 1,
+                "corpus_admit": 1,
+            },
+            "metrics": {"input_tokens": 100, "latency_ms": 1000},
+            "samples": [
+                {
+                    "candidate_id": "candidate-1",
+                    "operational_status": "MODEL_OUTCOME",
+                    "runtime_status": "completed",
+                    "response": '{"agreements":3,"refused":false,"shared_events":5}',
+                    "scores": {
+                        "answer_pass": 1,
+                        "evidence_pass": 1,
+                        "corpus_admit": 1,
+                    },
+                }
+            ],
+        }
+        for repetition in range(1, 4)
+    ]
+
+
+def _stability_rule() -> dict[str, object]:
+    return {
+        "mode": "stability_contract",
+        "required_answer_passes_per_run": 1,
+        "max_input_tokens_per_run": 1000,
+        "max_latency_ms_per_run": 10000,
+    }
+
+
+def test_stability_contract_separates_apparatus_consistency_and_quality() -> None:
+    decision = _trial_decision(
+        _stability_cells(),
+        expected_tiers=("local",),
+        expected_arms=("bare",),
+        expected_repetitions=3,
+        expected_candidate_ids=("candidate-1",),
+        rule=_stability_rule(),
+    )
+
+    assert decision == {
+        "verdict": "CONTINUE_WITH_QWEN",
+        "apparatus": "STABLE",
+        "model_consistency": "CONSISTENT",
+        "quality": "MEETS_EXACT_ANSWER_CONTRACT",
+        "resources": "WITHIN_CEILINGS",
+        "reasons": [],
+    }
+
+
+def test_stability_contract_reports_model_variation_without_blaming_ollama() -> None:
+    cells = _stability_cells()
+    cells[1]["samples"][0]["response"] = '{"agreements":4,"refused":false,"shared_events":5}'
+
+    decision = _trial_decision(
+        cells,
+        expected_tiers=("local",),
+        expected_arms=("bare",),
+        expected_repetitions=3,
+        expected_candidate_ids=("candidate-1",),
+        rule=_stability_rule(),
+    )
+
+    assert decision["verdict"] == "STOP_OR_REVISE"
+    assert decision["apparatus"] == "STABLE"
+    assert decision["model_consistency"] == "INCONSISTENT"
+    assert decision["quality"] == "MEETS_EXACT_ANSWER_CONTRACT"
+
+
+def test_stability_contract_attributes_transport_failure_to_apparatus() -> None:
+    cells = _stability_cells()
+    cells[2]["operational_status"] = "APPARATUS_FAILURE"
+
+    decision = _trial_decision(
+        cells,
+        expected_tiers=("local",),
+        expected_arms=("bare",),
+        expected_repetitions=3,
+        expected_candidate_ids=("candidate-1",),
+        rule=_stability_rule(),
+    )
+
+    assert decision["verdict"] == "STOP_OR_REVISE"
+    assert decision["apparatus"] == "UNSTABLE"
+    assert decision["model_consistency"] == "UNDETERMINED"
+    assert decision["quality"] == "UNDETERMINED"
 
 
 def test_absolute_contract_decision_requires_every_score_and_resource_ceiling() -> None:
@@ -566,6 +759,7 @@ def test_completed_cell_summary_preserves_attested_local_runtime_identity() -> N
             )
         },
         output=SimpleNamespace(
+            completion='{"shared_events":5,"refused":false,"agreements":3}',
             metadata={
                 "runtime_status": "completed",
                 "runtime_metrics": {
@@ -576,7 +770,7 @@ def test_completed_cell_summary_preserves_attested_local_runtime_identity() -> N
                     "latency_ms": 25,
                 },
                 "runtime_config_hash": "runtime-hash",
-            }
+            },
         ),
     )
 
@@ -587,6 +781,9 @@ def test_completed_cell_summary_preserves_attested_local_runtime_identity() -> N
     assert summary["endpoint"] == "http://127.0.0.1:11434/v1"
     assert summary["model_digest"] == "0" * 64
     assert summary["runtime_config_hash"] == "runtime-hash"
+    assert summary["samples"][0]["response"] == (
+        '{"agreements":3,"refused":false,"shared_events":5}'
+    )
 
 
 def test_live_matrix_fails_before_writing_when_provider_credentials_are_missing() -> None:
@@ -632,15 +829,97 @@ def test_live_matrix_local_preflight_fails_before_run_directory_creation(
         if isinstance(preflight_result, Exception)
         else {"return_value": preflight_result}
     )
+    audit = SimpleNamespace(
+        source=_source_fixture(),
+        rows=(
+            SimpleNamespace(
+                candidate=SimpleNamespace(
+                    candidate_id="candidate-1",
+                    position=1,
+                    is_refusal=False,
+                )
+            ),
+        ),
+    )
 
     with (
         patch("lab.eval_v2.successor_spike.REPO_ROOT", tmp_path),
+        patch("lab.eval_v2.successor_spike.load_pairwise_audit", return_value=audit),
         patch("lab.eval_v2.successor_spike._fetch_local_json", **fetch_kwargs),
         pytest.raises(RuntimeError, match=error_match),
     ):
         execute_live_matrix(spec_path, display="none")
 
     assert not run_root.exists()
+
+
+def test_live_matrix_rejects_invalid_source_provenance_before_model_work(
+    tmp_path: Path,
+) -> None:
+    spec_path = _write_spike_spec(tmp_path)
+    invalid_source = SimpleNamespace(provenance_valid=False)
+    require_credentials = Mock()
+    preflight_models = Mock()
+    runtime_factory = Mock()
+
+    with (
+        patch("lab.eval_v2.successor_spike.REPO_ROOT", tmp_path),
+        patch(
+            "lab.eval_v2.successor_spike.load_pairwise_audit",
+            return_value=SimpleNamespace(source=invalid_source),
+        ),
+        patch("lab.eval_v2.successor_spike._require_credentials", require_credentials),
+        patch("lab.eval_v2.successor_spike._preflight_models", preflight_models),
+        pytest.raises(RuntimeError, match="invalid provenance"),
+    ):
+        execute_live_matrix(spec_path, runtime_factory=runtime_factory, display="none")
+
+    require_credentials.assert_not_called()
+    preflight_models.assert_not_called()
+    runtime_factory.assert_not_called()
+    assert not (tmp_path / "lab/eval_v2/runs/test-spike").exists()
+
+
+def test_live_matrix_persists_canonical_spec_snapshot_before_cells(
+    tmp_path: Path,
+) -> None:
+    spec_path = _write_spike_spec(tmp_path)
+    source = _source_fixture()
+    candidate = SimpleNamespace(
+        candidate_id="candidate-1",
+        position=1,
+        is_refusal=False,
+    )
+    audit = SimpleNamespace(
+        source=source,
+        rows=(SimpleNamespace(candidate=candidate),),
+    )
+    run_root = tmp_path / "lab/eval_v2/runs/test-spike"
+
+    def cells_after_snapshot(spec: dict[str, object]) -> tuple[object, ...]:
+        del spec
+        assert (run_root / "spec.snapshot.json").is_file()
+        return ()
+
+    with (
+        patch("lab.eval_v2.successor_spike.REPO_ROOT", tmp_path),
+        patch("lab.eval_v2.successor_spike.load_pairwise_audit", return_value=audit),
+        patch("lab.eval_v2.successor_spike._require_credentials"),
+        patch("lab.eval_v2.successor_spike._preflight_models"),
+        patch("lab.eval_v2.successor_spike.scientific_components", return_value=Mock()),
+        patch("lab.eval_v2.successor_spike.deterministic_pairwise_model", return_value=Mock()),
+        patch("lab.eval_v2.successor_spike.matrix_cells", side_effect=cells_after_snapshot),
+    ):
+        report = execute_live_matrix(spec_path, display="none")
+
+    snapshot_path = run_root / "spec.snapshot.json"
+    snapshot_bytes = snapshot_path.read_bytes()
+    assert json.loads(snapshot_bytes) == load_spike_spec(spec_path)
+    assert report["spec_snapshot"] == {
+        "path": str(snapshot_path),
+        "sha256": hashlib.sha256(snapshot_bytes).hexdigest(),
+    }
+    assert json.loads((run_root / "result.json").read_text(encoding="utf-8")) == report
 
 
 @pytest.mark.asyncio
