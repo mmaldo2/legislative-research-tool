@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import os
@@ -29,6 +30,7 @@ from lab.eval_v2.successor_spike import (
     _fetch_local_json,
     _NoRedirectHandler,
     _preflight_models,
+    _prepare_custom_runtimes,
     _require_credentials,
     _trial_decision,
     build_cell_runtime,
@@ -923,6 +925,150 @@ def test_live_matrix_persists_canonical_spec_snapshot_before_cells(
 
 
 @pytest.mark.asyncio
+async def test_live_matrix_keeps_repetitions_on_one_event_loop(tmp_path: Path) -> None:
+    spec_path = tmp_path / "spike.json"
+    spec = {
+        "samples": [{"candidate_id": "candidate-1"}],
+        "run_root": "lab/eval_v2/runs/test-spike",
+        "repetitions": 3,
+        "models": [{"tier": "local"}],
+        "arms": ["bare"],
+        "decision_rule": {"mode": "stability_contract"},
+    }
+    source = SimpleNamespace(provenance_valid=True)
+    local_cells = tuple(
+        MatrixCell(
+            cell_id=f"bare__local__r{repetition:02d}",
+            arm=RuntimeArm.BARE,
+            tier="local",
+            model="local-model",
+            max_model_calls=6,
+            provider="local_openai_compatible",
+            base_url="http://127.0.0.1:11434/v1",
+            repetition=repetition,
+        )
+        for repetition in range(1, 4)
+    )
+    cells = local_cells + (
+        MatrixCell(
+            cell_id="bare__hosted__r01",
+            arm=RuntimeArm.BARE,
+            tier="hosted",
+            model="hosted-model",
+            max_model_calls=6,
+        ),
+    )
+    loop_ids: list[int] = []
+
+    async def fake_inspect_eval(*args, **kwargs):
+        del args, kwargs
+        loop_ids.append(id(asyncio.get_running_loop()))
+        if len(loop_ids) == 2:
+            raise RuntimeError("synthetic connection failure")
+        return []
+
+    runtime = SimpleNamespace(config=SimpleNamespace(timeout_seconds=1))
+    runtime_factory = Mock(return_value=runtime)
+    cell_summary = Mock(
+        side_effect=lambda cell, logs, expected: {
+            "cell_id": cell.cell_id,
+            "arm": cell.arm.value,
+            "tier": cell.tier,
+            "repetition": cell.repetition,
+            "operational_status": "COMPLETED",
+        }
+    )
+
+    with (
+        patch("lab.eval_v2.successor_spike.REPO_ROOT", tmp_path),
+        patch("lab.eval_v2.successor_spike.load_spike_spec", return_value=spec),
+        patch(
+            "lab.eval_v2.successor_spike.load_pairwise_audit",
+            return_value=SimpleNamespace(source=source),
+        ),
+        patch("lab.eval_v2.successor_spike._selected_rows", return_value=(object(),)),
+        patch("lab.eval_v2.successor_spike._require_credentials"),
+        patch("lab.eval_v2.successor_spike._preflight_models"),
+        patch("lab.eval_v2.successor_spike.scientific_components", return_value=Mock()),
+        patch("lab.eval_v2.successor_spike.deterministic_pairwise_model", return_value=Mock()),
+        patch("lab.eval_v2.successor_spike.matrix_cells", return_value=cells),
+        patch("lab.eval_v2.successor_spike.build_cell_runtime", runtime_factory),
+        patch("lab.eval_v2.successor_spike.successor_inspect_task", return_value=Mock()),
+        patch("lab.eval_v2.successor_spike.inspect_eval_async", side_effect=fake_inspect_eval),
+        patch("lab.eval_v2.successor_spike._cell_summary", cell_summary),
+        patch(
+            "lab.eval_v2.successor_spike._apparatus_failure_summary",
+            side_effect=lambda cell, error: {
+                "cell_id": cell.cell_id,
+                "operational_status": "APPARATUS_FAILURE",
+                "error": error,
+            },
+        ),
+        patch(
+            "lab.eval_v2.successor_spike._trial_decision",
+            return_value={"verdict": "TEST"},
+        ),
+    ):
+        report = execute_live_matrix(spec_path, display="none")
+
+    assert len(loop_ids) == 4
+    assert len(set(loop_ids)) == 1
+    local_calls = runtime_factory.call_args_list[:3]
+    clients = [call.kwargs["http_async_client"] for call in local_calls]
+    assert len(clients) == 3
+    assert len({id(client) for client in clients}) == 1
+    assert runtime_factory.call_args_list[3].kwargs == {}
+    assert [cell["operational_status"] for cell in report["cells"]] == [
+        "COMPLETED",
+        "APPARATUS_FAILURE",
+        "COMPLETED",
+        "COMPLETED",
+    ]
+    assert report["cells"][1]["error"] == "RuntimeError: synthetic connection failure"
+
+
+def test_custom_runtime_factory_runs_before_executor_loop() -> None:
+    source = SimpleNamespace(provenance_valid=True)
+    cells = (
+        MatrixCell(
+            cell_id="bare__local__r01",
+            arm=RuntimeArm.BARE,
+            tier="local",
+            model="local-model",
+            max_model_calls=6,
+            provider="local_openai_compatible",
+            base_url="http://127.0.0.1:11434/v1",
+        ),
+        MatrixCell(
+            cell_id="bare__local__r02",
+            arm=RuntimeArm.BARE,
+            tier="local",
+            model="local-model",
+            max_model_calls=6,
+            provider="local_openai_compatible",
+            base_url="http://127.0.0.1:11434/v1",
+            repetition=2,
+        ),
+    )
+    runtime = object()
+
+    def runtime_factory(cell, received_source):
+        assert received_source is source
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        if cell.repetition == 2:
+            raise ValueError("synthetic factory failure")
+        return runtime
+
+    prepared = _prepare_custom_runtimes(cells, source, runtime_factory)
+
+    assert prepared[0].value is runtime
+    assert prepared[0].failure is None
+    assert prepared[1].value is None
+    assert prepared[1].failure == "ValueError: synthetic factory failure"
+
+
+@pytest.mark.asyncio
 async def test_snapshot_executor_uses_canonical_product_tool_shapes() -> None:
     source = _source_fixture()
     execute = snapshot_tool_executor(source)
@@ -1066,13 +1212,14 @@ def test_local_cell_runtime_uses_openai_compatible_loopback_without_api_key() ->
         model_digest="0" * 64,
     )
     provider_model = object()
+    http_async_client = object()
 
     with (
         patch("langchain.chat_models.init_chat_model", return_value=provider_model) as initialize,
         patch("lab.eval_v2.successor_spike.build_langchain_tools", return_value=["tool"]),
         patch("lab.eval_v2.successor_spike.LangGraphResearchRuntime") as runtime,
     ):
-        build_cell_runtime(cell, source)
+        build_cell_runtime(cell, source, http_async_client=http_async_client)
 
     initialize.assert_called_once_with(
         "gpt-oss:20b",
@@ -1080,6 +1227,7 @@ def test_local_cell_runtime_uses_openai_compatible_loopback_without_api_key() ->
         base_url="http://127.0.0.1:11434/v1",
         api_key="ollama",
         max_retries=0,
+        http_async_client=http_async_client,
     )
     config = runtime.call_args.args[0]
     assert config.provider == "local_openai_compatible"

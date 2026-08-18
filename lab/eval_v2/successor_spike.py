@@ -13,8 +13,10 @@ from typing import Any
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, build_opener
 
+import httpx
 from inspect_ai import Task
-from inspect_ai import eval as inspect_eval
+from inspect_ai import eval_async as inspect_eval_async
+from inspect_ai._util._async import run_coroutine
 from inspect_ai.model import (
     ChatMessage,
     ChatMessageAssistant,
@@ -161,6 +163,12 @@ class MatrixCell:
     model_digest: str | None = None
     tool_names: tuple[str, ...] = TOOL_NAMES
     repetition: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedRuntime:
+    value: Any = None
+    failure: str | None = None
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -497,7 +505,12 @@ def successor_inspect_task(
     )
 
 
-def build_cell_runtime(cell: MatrixCell, source: SourceSnapshot) -> LangGraphResearchRuntime:
+def build_cell_runtime(
+    cell: MatrixCell,
+    source: SourceSnapshot,
+    *,
+    http_async_client: Any | None = None,
+) -> LangGraphResearchRuntime:
     from langchain.chat_models import init_chat_model
 
     executor = snapshot_tool_executor(source)
@@ -513,12 +526,16 @@ def build_cell_runtime(cell: MatrixCell, source: SourceSnapshot) -> LangGraphRes
         system_prompt = SYSTEM_PROMPT
     if cell.provider == "local_openai_compatible":
         assert cell.base_url is not None
+        client_kwargs = (
+            {"http_async_client": http_async_client} if http_async_client is not None else {}
+        )
         model = init_chat_model(
             cell.model,
             model_provider="openai",
             base_url=cell.base_url,
             api_key="ollama",
             max_retries=0,
+            **client_kwargs,
         )
     else:
         model = init_chat_model(cell.model, max_retries=0)
@@ -853,10 +870,71 @@ def _trial_decision(
     }
 
 
+async def _execute_matrix_cells(
+    *,
+    cells: tuple[MatrixCell, ...],
+    rows: tuple[PairwiseAuditRow, ...],
+    source: SourceSnapshot,
+    run_root: Path,
+    shared_scorer: Any,
+    evaluator_model: Any,
+    prepared_runtimes: tuple[_PreparedRuntime, ...] | None,
+    display: str,
+) -> list[dict[str, Any]]:
+    summaries = []
+    async with httpx.AsyncClient(timeout=None, trust_env=False) as local_http_client:
+        for index, cell in enumerate(cells):
+            prepared = prepared_runtimes[index] if prepared_runtimes is not None else None
+            if prepared is not None and prepared.failure is not None:
+                summaries.append(_apparatus_failure_summary(cell, prepared.failure))
+                continue
+            try:
+                if prepared is not None:
+                    runtime = prepared.value
+                elif cell.provider == "local_openai_compatible":
+                    runtime = build_cell_runtime(
+                        cell,
+                        source,
+                        http_async_client=local_http_client,
+                    )
+                else:
+                    runtime = build_cell_runtime(cell, source)
+                logs = await inspect_eval_async(
+                    successor_inspect_task(rows, runtime, scientific_scorer=shared_scorer),
+                    model=evaluator_model,
+                    trace=False,
+                    log_dir=str(run_root / cell.cell_id),
+                    log_format="eval",
+                    log_realtime=False,
+                    display=display,
+                    max_samples=1,
+                    retry_on_error=0,
+                    time_limit=int(runtime.config.timeout_seconds * len(rows)),
+                )
+                summaries.append(_cell_summary(cell, logs, len(rows)))
+            except Exception as exc:
+                summaries.append(_apparatus_failure_summary(cell, f"{type(exc).__name__}: {exc}"))
+    return summaries
+
+
+def _prepare_custom_runtimes(
+    cells: tuple[MatrixCell, ...],
+    source: SourceSnapshot,
+    runtime_factory: Callable[[MatrixCell, SourceSnapshot], Any],
+) -> tuple[_PreparedRuntime, ...]:
+    prepared = []
+    for cell in cells:
+        try:
+            prepared.append(_PreparedRuntime(value=runtime_factory(cell, source)))
+        except Exception as exc:
+            prepared.append(_PreparedRuntime(failure=f"{type(exc).__name__}: {exc}"))
+    return tuple(prepared)
+
+
 def execute_live_matrix(
     spec_path: Path = DEFAULT_SPEC,
     *,
-    runtime_factory: Callable[[MatrixCell, SourceSnapshot], Any] = build_cell_runtime,
+    runtime_factory: Callable[[MatrixCell, SourceSnapshot], Any] | None = None,
     display: str = "plain",
 ) -> dict[str, Any]:
     """Execute every preregistered cell and repetition; failures never authorize retries."""
@@ -881,26 +959,24 @@ def execute_live_matrix(
 
     shared_scorer = scientific_components(rows)
     evaluator_model = deterministic_pairwise_model(rows)
-
-    summaries = []
-    for cell in matrix_cells(spec):
-        try:
-            runtime = runtime_factory(cell, source)
-            logs = inspect_eval(
-                successor_inspect_task(rows, runtime, scientific_scorer=shared_scorer),
-                model=evaluator_model,
-                trace=False,
-                log_dir=str(run_root / cell.cell_id),
-                log_format="eval",
-                log_realtime=False,
-                display=display,
-                max_samples=1,
-                retry_on_error=0,
-                time_limit=int(runtime.config.timeout_seconds * len(rows)),
-            )
-            summaries.append(_cell_summary(cell, logs, len(rows)))
-        except Exception as exc:
-            summaries.append(_apparatus_failure_summary(cell, f"{type(exc).__name__}: {exc}"))
+    cells = matrix_cells(spec)
+    prepared_runtimes = (
+        _prepare_custom_runtimes(cells, source, runtime_factory)
+        if runtime_factory is not None
+        else None
+    )
+    summaries = run_coroutine(
+        _execute_matrix_cells(
+            cells=cells,
+            rows=rows,
+            source=source,
+            run_root=run_root,
+            shared_scorer=shared_scorer,
+            evaluator_model=evaluator_model,
+            prepared_runtimes=prepared_runtimes,
+            display=display,
+        )
+    )
 
     report = {
         "schema_version": "successor-runtime-spike-result/v1",
