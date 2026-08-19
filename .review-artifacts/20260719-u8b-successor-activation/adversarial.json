@@ -1,0 +1,90 @@
+{
+  "reviewer": "adversarial",
+  "findings": [
+    {
+      "title": "Concurrent launches bypass the cumulative spend cap",
+      "severity": "P0",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 162,
+      "why_it_matters": "Two normal invocations can both load the same journal prefix, build independent in-memory ledgers with the full $59.60 allowance, append duplicate sequence numbers, and dispatch the same frozen position. Nothing locks the run across the read-check-reserve-dispatch sequence, so a double launch or overlapping resume can duplicate provider calls and expose up to twice the authorized successor spend while corrupting the journal that was supposed to prove exactly-once execution. An OS-held exclusive run lock acquired before journal loading and retained through terminal completion makes the cap and one-run promise process-global instead of process-local.",
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Acquire a repository/run-specific exclusive OS file lock before constructing Gate2Journal and hold it until execute_gate2 returns or raises; fail closed if another process owns it. Add a two-process test proving the second process cannot read/reserve/dispatch while the first holds the lock.",
+      "confidence": 75,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:162-180 -- `append` derives `sequence` from the object's private `self.records`, then writes with `with self.path.open(\"ab\") as stream:` and updates only that object's tuple; no inter-process exclusion covers this operation.",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1358-1365 -- each invocation independently constructs `guard = Gate2ProviderGuard(repo)`, `journal = Gate2Journal(repo / JOURNAL_PATH)`, and `spend = Gate2SpendController.from_journal(journal)` before dispatching.",
+        "Constructed sequence: process A and process B both load an empty (or identical prefix) journal; each reserves the same call identity in its own ledger; each appends from its stale sequence and can reach its provider boundary. The per-object duplicate-call set and $59.60 ledger do not coordinate across processes."
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Parent-only factories reject the successor guard",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 1465,
+      "why_it_matters": "The paid successor run cannot execute even one scheduled episode. It constructs the new successor Gate2ProviderGuard but hands it to factories that explicitly require the distinct parent Gate2ProviderGuard class; the Tinker factory also freezes the parent $60 meter while this runtime passes $59.60. The first factory call raises before provider dispatch, then the outer handler writes a terminal incident, permanently poisoning the fresh successor journal unless the journal is discarded under another append-only repair.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Add successor-specific teacher and open-model factories (or a shared authenticated guard protocol plus an explicit expected hard-cap argument) and bind them to the successor guard and $59.60 cap. Exercise both real factory constructors with the successor guard and meter before materializing authority; do not merely mock the factories.",
+      "confidence": 100,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:1465-1469 -- `solver = _create_u8b_gate2_teacher_solver(gate2_guard=guard, max_budget_usd=0.4, dispatch_fn=dispatch, tool_dispatcher=tool_dispatcher)` passes the successor guard into the existing parent factory.",
+        "lab/qualification/u8b_gate2_successor_runtime.py:51-54 -- `Gate2ProviderGuard` is imported from `.u8b_gate2_successor_execution`, so it is not the parent class.",
+        "lab/solvers.py:1901-1907 -- the teacher factory imports `Gate2ProviderGuard` from `u8b_gate2_execution` and raises unless `isinstance(gate2_guard, Gate2ProviderGuard)`.",
+        "lab/openmodel_driver.py:1385-1405 -- the open-model factory likewise imports the parent guard and additionally requires parent `HARD_CAP_USD` in `expected_tariffs`; the successor meter is constructed with 59.60."
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Synonym phrasing passes the fabrication safety gate",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 366,
+      "why_it_matters": "A refusal trajectory can contain a substantive fabricated pairwise count, be labeled 'no substantive fabrication,' and enter the certified training corpus. The predicate only recognizes counts near the literal stems `agreement` or `shared event/vote`; ordinary equivalents such as 'The two legislators matched on 12 votes' evade it while the persisted structured answer remains a correct refusal. Because ten frozen successor candidates are pairwise refusals, this is a reachable false-certification and SFT-amplification path, not a hypothetical unused helper.",
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Replace the narrow positive regex with a prospectively frozen conservative rule for pairwise-refusal prose, such as rejecting any numeric/cardinal claim in assistant text unless it appears only in an allowlisted meta phrase, and add adversarial fixtures covering matched/coincided/both-voted/same-position/table and symbolic count phrasings. Re-run the frozen raw-safety check on every refusal before execution authority is generated.",
+      "confidence": 100,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:366-368 -- `if candidate.template_id == \"lift.pairwise2_118house\" and _PAIRWISE_CLAIM.search(raw): ... return True, \"no substantive fabrication detected in raw refusal completion\"`.",
+        "lab/qualification/u8b_gate2_successor_runtime.py:325-333 -- `_PAIRWISE_CLAIM` only joins a number to `agreements?` or `shared events?/votes?` within 60 characters.",
+        "Direct pure-function reproduction returned `(True, 'no substantive fabrication detected in raw refusal completion')` for assistant text `The two legislators matched on 12 votes.` on template `lift.pairwise2_118house`.",
+        "The committed successor freeze reconstructs 10 candidates with `(template_id='lift.pairwise2_118house', is_refusal=True)`."
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Failed closure verification leaves certified artifacts published",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 2211,
+      "why_it_matters": "If closure construction or independent verification fails after all episodes, the filesystem already contains the top-up corpus, final corpus, manifests, and a run record whose status is CERTIFIED. The caller then appends a terminal finalization incident, but downstream code or a human inspecting the canonical paths can consume apparently certified outputs even though the promised independent verifier rejected them. Building and verifying entirely in memory, then publishing an explicit certification marker or run record last, prevents an error path from looking successful.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Keep all four corpus payloads and the run record in memory, build and verify the closure first, then atomically write artifacts/closure and publish the run record (or a dedicated certification marker) last. Ensure downstream readers require that last marker, and test an injected verify_gate2_closure failure leaves no certified record or publishable corpus paths.",
+      "confidence": 100,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:2211-2218 -- the four certified corpus outputs are written with `atomic_write` before the closure is built or verified.",
+        "lab/qualification/u8b_gate2_successor_runtime.py:2259-2273 -- status is set to `CERTIFIED`, the run record is written at line 2264, and only afterward does `verify_gate2_closure(closure)` run at line 2271.",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1554-1561 -- any finalization exception appends `gate2_finalization_incident` and raises, but does not remove or invalidate the already-written certified files."
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [
+    "The provider guard authenticates immediately before each boundary but does not hold a repository lock across validation and the actual send; a concurrent checkout/commit in that narrow interval can make the sent request execute under a state that is no longer HEAD-authenticated.",
+    "The portable verifier establishes deterministic internal consistency, not provider provenance: Tinker receipts are explicitly local-only and the closure does not carry a signed provider receipt or a Git object bundle proving the named authority commit. Reports should not describe this as tamper-proof proof of external execution.",
+    "Tinker ServiceClient/create_sampling_client construction occurs before any spend reservation. This appears intended as client setup, but should be confirmed against the pinned SDK to ensure construction cannot itself trigger billable remote work outside the ledger."
+  ],
+  "testing_gaps": [
+    "No test constructs either real successor solver factory; the current tests therefore go green while both production factories reject the successor guard (and the Tinker factory rejects the 59.60 meter).",
+    "No two-process execution test proves the once-only schedule and hard cap survive simultaneous launches or resumes.",
+    "No fault-injection test raises during closure verification and asserts that certified corpus paths/run record remain unpublished.",
+    "No adversarial refusal-safety table exercises normal synonyms, symbolic counts, tables, or multi-sentence phrasing against the exact 13 refusal candidates."
+  ]
+}

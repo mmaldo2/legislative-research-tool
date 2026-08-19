@@ -1,0 +1,62 @@
+{
+  "cell_count": 3,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r01",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "RuntimeError: no running event loop",
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 1,
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r02",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "RuntimeError: no running event loop",
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 2,
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r03",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "RuntimeError: no running event loop",
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 3,
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "apparatus": "UNSTABLE",
+    "model_consistency": "UNDETERMINED",
+    "quality": "UNDETERMINED",
+    "reasons": [
+      "bare/local/r01: incomplete apparatus path",
+      "bare/local/r02: incomplete apparatus path",
+      "bare/local/r03: incomplete apparatus path"
+    ],
+    "resources": "UNDETERMINED",
+    "verdict": "STOP_OR_REVISE"
+  },
+  "repetitions": 3,
+  "sample_count_per_cell": 12,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "lab\\eval_v2\\specs\\successor_local_qwen35_stability_16k_flash_attn_off_v1.json",
+  "spec_snapshot": {
+    "path": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_16k_flash_attn_off_v1\\spec.snapshot.json",
+    "sha256": "8dc311ec5348acc25947657b273e2412e10c278e9d0f279284140a4dc61b3da0"
+  },
+  "trajectory_count": 36
+}

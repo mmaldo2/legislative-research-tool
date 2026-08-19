@@ -1,0 +1,70 @@
+{
+  "reviewer": "correctness",
+  "findings": [
+    {
+      "title": "Original factories reject the successor guard",
+      "severity": "P0",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 1465,
+      "why_it_matters": "The exact authorized run cannot execute even its first trajectory. Schedule position 0 is a teacher row: the runtime durably reserves $0.40, then passes the new successor guard to the old private factory, whose nominal `isinstance` check accepts only the parent guard class and raises before dispatch; the exception path writes a terminal incident, so this one-shot successor authority is poisoned without making a provider call. The self-distill factory has the same class mismatch and additionally freezes the parent $60 meter rather than the successor $59.60 meter.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Add successor-specific private teacher and open-model factories (or a shared authenticated guard contract) that explicitly accept `u8b_gate2_successor_execution.Gate2ProviderGuard`; make the open-model factory validate the successor $59.60 cap. Route the successor runtime through those factories and add must-fire tests that instantiate both paths under a successor guard before authority materialization.",
+      "confidence": 100,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:1465 -- solver = _create_u8b_gate2_teacher_solver(",
+        "lab/solvers.py:1906-1907 -- if not isinstance(gate2_guard, Gate2ProviderGuard): / raise TypeError(\"Gate 2 teacher factory requires the authenticated provider guard\")",
+        "lab/openmodel_driver.py:1392-1393 -- if not isinstance(gate2_guard, Gate2ProviderGuard): / raise TypeError(\"Gate 2 open-model factory requires the authenticated provider guard\")",
+        "lab/openmodel_driver.py:1397-1404 -- expected_tariffs uses HARD_CAP_USD imported from u8b_gate2_execution (60.00000000), while the successor runtime constructs SpendMeter with 59.60000000",
+        "Reproduced locally without provider access: passing an object of successor_execution.Gate2ProviderGuard to _create_u8b_gate2_teacher_solver raises the stated TypeError."
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Failed closure verification leaves certified artifacts published",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 2217,
+      "why_it_matters": "If the independent closure check catches any finalization defect, the canonical top-up corpus, final corpus, both manifests, and a run record labeled `CERTIFIED` have already been written. The caller then records a finalization incident, but those contradictory certified-looking artifacts remain at the normal consumer paths with no verified closure, allowing a later training or reporting step to consume a run that the apparatus itself rejected. Keeping all outputs in memory or a staging area until verification succeeds makes the failure path genuinely fail closed.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Build the corpora, manifests, run record, and closure entirely in memory (or under a quarantined staging directory), call `verify_gate2_closure` first, and only then publish the canonical paths, with the closure/certification marker written last. Add a test that forces closure verification to raise and asserts that none of the canonical corpus, manifest, run-record, or closure paths exists or changes.",
+      "confidence": 75,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:2217 -- atomic_write(repo / path, payload)",
+        "lab/qualification/u8b_gate2_successor_runtime.py:2264 -- atomic_write(repo / RUN_RECORD_PATH, canonical_json_bytes(run_record))",
+        "lab/qualification/u8b_gate2_successor_runtime.py:2271-2272 -- if verify_gate2_closure(closure) != run_record: / raise RuntimeError(\"independent Gate 2 closure reconstruction differs\")",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1554 -- code=\"gate2_finalization_incident\""
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Authority document corrupts the authorization quote",
+      "severity": "P2",
+      "file": "docs/plans/2026-07-19-u8b-gate2-successor-execution-authority.md",
+      "line": 5,
+      "why_it_matters": "The human-readable authority record that will be hashed and committed contains replacement-character garbage around the user's quoted authorization. The executable JSON constant is clean, so this does not change runtime scope, but it damages the audit trail meant to show what statement authorized the paid run and will permanently bind corrupted bytes into the authority digest.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Replace the corrupted sequence with a plain UTF-8 or ASCII quotation, for example `The user replied \"Okay go ahead\" ...`, before committing the implementation and generating the authority.",
+      "confidence": 100,
+      "evidence": [
+        "docs/plans/2026-07-19-u8b-gate2-successor-execution-authority.md:5 -- The user replied\"��y��y�Okay go ahead�w^~)�u after being told that the remaining step was fresh"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [
+    "The portable closure verifier was inspected statically but not exercised against a synthetic complete 162-episode closure, so additional interaction bugs in the copied 2,323-line runtime may remain.",
+    "The closure authenticates the parent incident journal only indirectly through the embedded successor authority's parent_journal_sha256; it does not embed the parent incident journal bytes, so a closure-only auditor cannot independently reconstruct the retained $0.40 liability."
+  ],
+  "testing_gaps": [
+    "No test enters `execute_gate2` far enough to construct the first teacher solver with the successor guard; the current tests assert constants and path isolation only.",
+    "No test constructs the self-distill solver with the successor $59.60 SpendMeter, so the inherited parent-factory guard and $60 hard-cap checks are unexercised.",
+    "No failure-injection test proves finalization leaves canonical corpus and certification paths untouched when closure verification fails.",
+    "No synthetic end-to-end closure test covers both `CERTIFIED` and `EXECUTED/NOT_CERTIFIED` successor outcomes."
+  ]
+}

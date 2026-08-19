@@ -1,0 +1,5 @@
+docs/plans/2026-07-19-u8b-gate2-successor-execution-authority.md
+lab/qualification/u8b_gate2_successor_execution.py
+lab/qualification/u8b_gate2_successor_runtime.py
+tests/test_lab/test_qualification_u8b_gate2_successor_execution.py
+tests/test_lab/test_qualification_u8b_gate2_successor_runtime.py

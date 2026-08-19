@@ -1,0 +1,20 @@
+{
+  "routes": [
+    {
+      "answer_correctness_required": false,
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\pairwise_operational_smoke_v1\\claude/2026-07-24T00-48-05-00-00_lift-pairwise2-118house-eval-v2-operational-smoke_einz92jiE8Bvc7SNVuDCVH.eval",
+      "operational_status": "APPARATUS_FAILURE",
+      "route": "claude",
+      "tool_call_count_required": false
+    },
+    {
+      "answer_correctness_required": false,
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\pairwise_operational_smoke_v1\\tinker/2026-07-24T00-48-15-00-00_lift-pairwise2-118house-eval-v2-operational-smoke_5YcJoB25V6G8ucQKMs87Fk.eval",
+      "operational_status": "APPARATUS_FAILURE",
+      "route": "tinker",
+      "tool_call_count_required": false
+    }
+  ],
+  "schema_version": "eval-v2-operational-smoke-result/v1",
+  "scientific_certification": false
+}

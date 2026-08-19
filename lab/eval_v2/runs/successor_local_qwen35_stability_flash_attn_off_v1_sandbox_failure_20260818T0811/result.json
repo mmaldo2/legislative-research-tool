@@ -1,0 +1,62 @@
+{
+  "cell_count": 3,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r01",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-38160.log'",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 1,
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r02",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-38160.log'",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 2,
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r03",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-38160.log'",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 3,
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "apparatus": "UNSTABLE",
+    "model_consistency": "UNDETERMINED",
+    "quality": "UNDETERMINED",
+    "reasons": [
+      "bare/local/r01: incomplete apparatus path",
+      "bare/local/r02: incomplete apparatus path",
+      "bare/local/r03: incomplete apparatus path"
+    ],
+    "resources": "UNDETERMINED",
+    "verdict": "STOP_OR_REVISE"
+  },
+  "repetitions": 3,
+  "sample_count_per_cell": 12,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "lab\\eval_v2\\specs\\successor_local_qwen35_stability_flash_attn_off_v1.json",
+  "spec_snapshot": {
+    "path": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_flash_attn_off_v1\\spec.snapshot.json",
+    "sha256": "1ec9be2c8298efc4009c89fd50e65b30ba005d434aed0c14fd7c91c56956252e"
+  },
+  "trajectory_count": 36
+}

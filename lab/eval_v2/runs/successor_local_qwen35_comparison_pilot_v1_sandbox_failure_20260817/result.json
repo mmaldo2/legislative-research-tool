@@ -1,0 +1,49 @@
+{
+  "cell_count": 3,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-28960.log'",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "tier": "local"
+    },
+    {
+      "arm": "deep_default",
+      "cell_id": "deep_default__local",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-28960.log'",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "tier": "local"
+    },
+    {
+      "arm": "deep_legislative",
+      "cell_id": "deep_legislative__local",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-28960.log'",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "reasons": [
+      "bare/local: incomplete apparatus path",
+      "deep_default/local: incomplete apparatus path",
+      "deep_legislative/local: incomplete apparatus path"
+    ],
+    "verdict": "STOP_OR_REVISE"
+  },
+  "sample_count_per_cell": 3,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "lab\\eval_v2\\specs\\successor_local_qwen35_comparison_pilot_v1.json"
+}

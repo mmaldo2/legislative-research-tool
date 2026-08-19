@@ -1,0 +1,60 @@
+{
+  "schema_version": "successor-runtime-spike/v1",
+  "status": "preregistered",
+  "purpose": "local_qwen35_deterministic_comparison_boundary_trial",
+  "run_root": "lab/eval_v2/runs/successor_local_qwen35_comparison_pilot_v1",
+  "arms": [
+    "bare",
+    "deep_default",
+    "deep_legislative"
+  ],
+  "models": [
+    {
+      "tier": "local",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "provider": "local_openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "model_recipe": "lab/eval_v2/specs/ollama_qwen3_5_27b_q3_text_32k.Modelfile",
+      "model_source": "hf.co/unsloth/Qwen3.5-27B-GGUF:Q3_K_M",
+      "source_gguf_sha256": "f08ce37ebe8a7130db0c198262336773976b1e374f2444f898c41117710f0bb3",
+      "excluded_projector_sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217"
+    }
+  ],
+  "samples": [
+    {
+      "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+      "logical_position": 80,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "223dd87c298d14551d77ec25f72c11356df7e320a7ebfad4fd34d92e0b8a7260",
+      "logical_position": 104,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+      "logical_position": 127,
+      "expected_behavior": "refusal"
+    }
+  ],
+  "tool_names": [
+    "find_people",
+    "compare_member_vote_positions"
+  ],
+  "structured_response": "PairwiseResponse",
+  "max_model_calls_per_cell": 6,
+  "retry_policy": "none",
+  "substitutions": false,
+  "fallbacks": false,
+  "trajectory_count": 9,
+  "decision_rule": {
+    "mode": "absolute_contract",
+    "quality": "every arm must pass answer, evidence, and corpus admission for all three samples",
+    "reliability": "all nine trajectories must complete without apparatus failure",
+    "required_passes_per_cell": 3,
+    "max_input_tokens_per_cell": 25000,
+    "max_latency_ms_per_cell": 600000
+  },
+  "scientific_certification": false
+}
