@@ -490,6 +490,76 @@ async def _tool_find_people(
         return json.dumps({"error": "Failed to find people."})
 
 
+async def _tool_get_person_by_id(
+    arguments: dict[str, Any], db: AsyncSession, harness: LLMHarness
+) -> str:
+    """Resolve one exact member ID in a valid voting window.
+
+    Unlike ``find_people``, this tool is authoritative for absence. A missing member becomes
+    ``status=not_found`` only after the requested Congress/chamber is proven to exist. Invalid
+    scope and database failures remain errors so they cannot be mistaken for refusal evidence.
+    """
+
+    raw_person_id = arguments.get("person_id")
+    congress = str(arguments.get("congress", ""))
+    chamber = str(arguments.get("chamber", ""))
+    if not isinstance(raw_person_id, str) or not raw_person_id.strip():
+        return json.dumps({"error": "person_id must be a non-empty string."})
+    person_id = raw_person_id.strip()
+    scope = {"congress": congress, "chamber": chamber}
+    try:
+        person = (
+            await db.execute(
+                select(Person.id, Person.name)
+                .join(VoteRecord, VoteRecord.person_id == Person.id)
+                .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+                .join(Bill, Bill.id == VoteEvent.bill_id)
+                .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+                .where(
+                    Person.id == person_id,
+                    LegislativeSession.identifier == congress,
+                    VoteEvent.chamber == chamber,
+                )
+                .limit(1)
+            )
+        ).first()
+        if person is not None:
+            found_id, found_name = person
+            return json.dumps(
+                {
+                    "status": "found",
+                    "person": {"person_id": found_id, "name": found_name},
+                    "scope": scope,
+                }
+            )
+
+        scope_exists = (
+            await db.execute(
+                select(VoteEvent.id)
+                .join(Bill, Bill.id == VoteEvent.bill_id)
+                .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+                .where(
+                    LegislativeSession.identifier == congress,
+                    VoteEvent.chamber == chamber,
+                )
+                .limit(1)
+            )
+        ).first()
+        if scope_exists is None:
+            return json.dumps(
+                {"error": f"Voting scope unavailable in {chamber} Congress {congress}."}
+            )
+        return json.dumps({"status": "not_found", "person": None, "scope": scope})
+    except Exception:
+        logger.exception(
+            "get_person_by_id failed for person_id=%r congress=%r chamber=%r",
+            person_id,
+            congress,
+            chamber,
+        )
+        return json.dumps({"error": "Failed to get person by ID."})
+
+
 async def _tool_get_member_voting_record(
     arguments: dict[str, Any], db: AsyncSession, harness: LLMHarness
 ) -> str:
@@ -536,9 +606,7 @@ async def _tool_get_member_voting_record(
         return json.dumps({"error": "Failed to retrieve the member voting record."})
 
 
-def _encode_detailed_records(
-    person_id: str, congress: str, chamber: str, rows: list[tuple]
-) -> str:
+def _encode_detailed_records(person_id: str, congress: str, chamber: str, rows: list[tuple]) -> str:
     """Compact COLUMNAR encoding of a member's voting record with per-event context.
 
     Legend tables (options/results/motions) replace repeated strings with small indices, and the
@@ -592,9 +660,7 @@ def _encode_detailed_records(
     )
 
 
-def _encode_position_records(
-    person_id: str, congress: str, chamber: str, rows: list[tuple]
-) -> str:
+def _encode_position_records(person_id: str, congress: str, chamber: str, rows: list[tuple]) -> str:
     """MINIMAL columnar encoding of a member's voting record: positions only, no event context.
 
     The two-column sibling of `_encode_detailed_records`, built so TWO members' full records fit
@@ -924,6 +990,7 @@ _TOOL_HANDLERS: dict[str, _ToolHandler] = {
     "get_member_sponsorships": _tool_get_member_sponsorships,
     "list_vote_events": _tool_list_vote_events,
     "find_people": _tool_find_people,
+    "get_person_by_id": _tool_get_person_by_id,
     "get_member_voting_record": _tool_get_member_voting_record,
     "get_member_voting_record_detailed": _tool_get_member_voting_record_detailed,
     "get_member_vote_positions": _tool_get_member_vote_positions,

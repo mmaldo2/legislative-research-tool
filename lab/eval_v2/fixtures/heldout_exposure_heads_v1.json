@@ -1,0 +1,10 @@
+{
+  "schema_version": "heldout-exposure-heads/v1",
+  "families": {
+    "u8b-pairwise-unused-heldout-v1": {
+      "path": "lab/eval_v2/fixtures/u8b_pairwise_exposure_ledger_v2.json",
+      "sha256": "15f3eed8ae678d985121bbfa17ad420e54416ea9db99dc97d39c6162691278a9",
+      "claim_head": null
+    }
+  }
+}

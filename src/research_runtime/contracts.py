@@ -31,10 +31,32 @@ class FailureKind(StrEnum):
     CONTRACT = "contract"
 
 
+class RefusalEvidencePolicy(StrEnum):
+    """Serving-time evidence requirements for structured refusal outcomes."""
+
+    NONE = "none"
+    AUTHORITATIVE_PERSON_ID = "authoritative_person_id"
+
+
 class TraceEventType(StrEnum):
     TOOL_CALL = "tool_call"
     TOOL_RESULT = "tool_result"
     FINAL_RESPONSE = "final_response"
+
+
+class DecodingConfig(BaseModel):
+    """Serializable request-time decoding identity.
+
+    ``top_k=None`` is an explicit policy value for providers whose request API does not
+    expose top-k sampling. It is distinct from an absent decoding contract.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    temperature: float = Field(ge=0, le=2, strict=True, allow_inf_nan=False)
+    top_p: float = Field(gt=0, le=1, strict=True, allow_inf_nan=False)
+    top_k: int | None = Field(ge=1, strict=True)
+    seed: int = Field(ge=0, strict=True)
 
 
 class RuntimeConfig(BaseModel):
@@ -49,6 +71,11 @@ class RuntimeConfig(BaseModel):
     model_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     tool_names: tuple[str, ...]
     system_prompt: str
+    decoding: DecodingConfig | None = Field(default=None, exclude_if=lambda value: value is None)
+    refusal_evidence_policy: RefusalEvidencePolicy = Field(
+        default=RefusalEvidencePolicy.NONE,
+        exclude_if=lambda value: value is RefusalEvidencePolicy.NONE,
+    )
     max_model_calls: int = Field(default=6, ge=1, le=50)
     timeout_seconds: float = Field(default=600.0, gt=0)
 

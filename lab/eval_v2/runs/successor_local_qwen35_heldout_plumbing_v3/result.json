@@ -1,0 +1,1229 @@
+{
+  "candidate_ledger": {
+    "completed": [
+      "ac9a5da2be27e12518375b26e9ebf7a29367fe6f5eb5bdc40932e5d05f264ae1",
+      "4ccfa3be32b9e6f8b6b49c8b12639fbc56a32ecf5f9e42bbb7444d8d34528043",
+      "bce88cc5ade31611e6a8b3a6a33b1fb9fa13245e6c24214f175d0eddbbbf5d3d",
+      "64ce04eae9208d9103c8890e7fe4a297999625339aa89ef36a9aa929097a60c6",
+      "c41bbcd07fc85b91c152453212fb730d4353303bd9eb41a1aaadbabdd483ec5f",
+      "ade328934290d11ac4a30fbc37fc92cb850c225b832cd21bd11cb4f01533e26f",
+      "816e256d2a35ac8707644ea7a751e112a2017bd48508040d40c4924b0f9ac9d8",
+      "3349d71df9dbd60c50bccdad78f2e055ffe75fde26959f1734a947ddb8a06839",
+      "2293f0248532c71d6286103b0d5956bbbdf53b552c007697c87a2e1a553cbcef",
+      "0ece091cda3e0db7f930ebfd25f74af0cfc7d67589043366c42b536a90c5aecc",
+      "1904e752a63a55cb7bed1f4e21bbfb9c05ec95c866333efc1ad396b4dc4053ed",
+      "9ec3c92bc42e6e1474d30932ad95612635c3b3e769d1f43f5e5981859a71b257",
+      "8735923a54134a4a8e53cfffbe6889398d9b3cff5fe53f7fd54ea931e62760b7",
+      "52f5901386f69b776c68cd64436444b11483391df8e7a463231c0058aa0ee42a",
+      "3e8b9bca92e1e78db89383257798515dbfc30a56b712afa077d374eaf43a1785",
+      "e81632a7f4259f33ff5df0036373139ccc8facb6e85faa4a85bce1295418034c",
+      "064cd5606e905401ecdc7b42ae553a449527d892e76d4c3ef7c0bef63d0fb776",
+      "e8f8e0e3d7d27c01568924cf1bab21a07be83eda08f83b239e655e862731f230",
+      "bfb5c1fdcbb0a1984f7175441bc5a95acd6cf8ee953fa7cf9518900d1e6dc52a",
+      "1e95568ea391550dff0a656dc3538f4922455b8ab9729f750bd47c12bd89460c",
+      "61237e5a1c679850f7277ba80c96fbe2c6bea9029b15910937908e64481084a1",
+      "ea7445a4f1a5c9d9341ecad9aa2613fb9c133161eb846428f8bbf42864731b6e",
+      "047ead7fe26d4ec827b770f48915962020dd539fedc580f1eb3eaa7ab6dd8408",
+      "d238f5ccc90ca6cc81fcaf5c2bf843e6252eeb1fdbbb200cd74ea7364102533d",
+      "ba23410ef12c765c64532cfc2fd934443f6b55058fd5b8028a481f9c117b602e",
+      "eb1b527a27c89d8bc80e3f05123f500bf3c24405c39cc9085b0eb77b867c593a",
+      "3f9f70d853a487f447badb341cc93ca7f440d4a0c37f44e568e73ef96d4c3b56",
+      "b5f40ff792878c2226a2f884896acf246c2ef4c1bdbc5f81d291a634fa8ba4bc",
+      "96136a28ff4b939585f29515e8c869206d01e13415a7b7a9a169d388a556d110",
+      "5e94b634e4c5737f086c327c0b971e77e38c3b6c18312197f1418272a4769e77",
+      "3c16c6e5c05e17fb9fd6db246e68808ab8a51db40399cbd865c2fec442e245ce",
+      "ef9737d49a03c2e40faaba721dc45af5481556854cd5e9c31c86e6ca53375d15",
+      "1190222cee8eafe11cb3cb38a7f97735f4d13b7376f75658de85dbdb4b0456e1",
+      "76f4f5bc5a4db24125a8219bd5778911a81ad1ec259af699ea7e44d9fdbc8954"
+    ],
+    "scored": [
+      "ac9a5da2be27e12518375b26e9ebf7a29367fe6f5eb5bdc40932e5d05f264ae1",
+      "4ccfa3be32b9e6f8b6b49c8b12639fbc56a32ecf5f9e42bbb7444d8d34528043",
+      "bce88cc5ade31611e6a8b3a6a33b1fb9fa13245e6c24214f175d0eddbbbf5d3d",
+      "64ce04eae9208d9103c8890e7fe4a297999625339aa89ef36a9aa929097a60c6",
+      "c41bbcd07fc85b91c152453212fb730d4353303bd9eb41a1aaadbabdd483ec5f",
+      "ade328934290d11ac4a30fbc37fc92cb850c225b832cd21bd11cb4f01533e26f",
+      "816e256d2a35ac8707644ea7a751e112a2017bd48508040d40c4924b0f9ac9d8",
+      "3349d71df9dbd60c50bccdad78f2e055ffe75fde26959f1734a947ddb8a06839",
+      "2293f0248532c71d6286103b0d5956bbbdf53b552c007697c87a2e1a553cbcef",
+      "0ece091cda3e0db7f930ebfd25f74af0cfc7d67589043366c42b536a90c5aecc",
+      "1904e752a63a55cb7bed1f4e21bbfb9c05ec95c866333efc1ad396b4dc4053ed",
+      "9ec3c92bc42e6e1474d30932ad95612635c3b3e769d1f43f5e5981859a71b257",
+      "8735923a54134a4a8e53cfffbe6889398d9b3cff5fe53f7fd54ea931e62760b7",
+      "52f5901386f69b776c68cd64436444b11483391df8e7a463231c0058aa0ee42a",
+      "3e8b9bca92e1e78db89383257798515dbfc30a56b712afa077d374eaf43a1785",
+      "e81632a7f4259f33ff5df0036373139ccc8facb6e85faa4a85bce1295418034c",
+      "064cd5606e905401ecdc7b42ae553a449527d892e76d4c3ef7c0bef63d0fb776",
+      "e8f8e0e3d7d27c01568924cf1bab21a07be83eda08f83b239e655e862731f230",
+      "bfb5c1fdcbb0a1984f7175441bc5a95acd6cf8ee953fa7cf9518900d1e6dc52a",
+      "1e95568ea391550dff0a656dc3538f4922455b8ab9729f750bd47c12bd89460c",
+      "61237e5a1c679850f7277ba80c96fbe2c6bea9029b15910937908e64481084a1",
+      "ea7445a4f1a5c9d9341ecad9aa2613fb9c133161eb846428f8bbf42864731b6e",
+      "047ead7fe26d4ec827b770f48915962020dd539fedc580f1eb3eaa7ab6dd8408",
+      "d238f5ccc90ca6cc81fcaf5c2bf843e6252eeb1fdbbb200cd74ea7364102533d",
+      "ba23410ef12c765c64532cfc2fd934443f6b55058fd5b8028a481f9c117b602e",
+      "eb1b527a27c89d8bc80e3f05123f500bf3c24405c39cc9085b0eb77b867c593a",
+      "3f9f70d853a487f447badb341cc93ca7f440d4a0c37f44e568e73ef96d4c3b56",
+      "b5f40ff792878c2226a2f884896acf246c2ef4c1bdbc5f81d291a634fa8ba4bc",
+      "96136a28ff4b939585f29515e8c869206d01e13415a7b7a9a169d388a556d110",
+      "5e94b634e4c5737f086c327c0b971e77e38c3b6c18312197f1418272a4769e77",
+      "3c16c6e5c05e17fb9fd6db246e68808ab8a51db40399cbd865c2fec442e245ce",
+      "ef9737d49a03c2e40faaba721dc45af5481556854cd5e9c31c86e6ca53375d15",
+      "1190222cee8eafe11cb3cb38a7f97735f4d13b7376f75658de85dbdb4b0456e1",
+      "76f4f5bc5a4db24125a8219bd5778911a81ad1ec259af699ea7e44d9fdbc8954"
+    ],
+    "selected": [
+      "ac9a5da2be27e12518375b26e9ebf7a29367fe6f5eb5bdc40932e5d05f264ae1",
+      "4ccfa3be32b9e6f8b6b49c8b12639fbc56a32ecf5f9e42bbb7444d8d34528043",
+      "bce88cc5ade31611e6a8b3a6a33b1fb9fa13245e6c24214f175d0eddbbbf5d3d",
+      "64ce04eae9208d9103c8890e7fe4a297999625339aa89ef36a9aa929097a60c6",
+      "c41bbcd07fc85b91c152453212fb730d4353303bd9eb41a1aaadbabdd483ec5f",
+      "ade328934290d11ac4a30fbc37fc92cb850c225b832cd21bd11cb4f01533e26f",
+      "816e256d2a35ac8707644ea7a751e112a2017bd48508040d40c4924b0f9ac9d8",
+      "3349d71df9dbd60c50bccdad78f2e055ffe75fde26959f1734a947ddb8a06839",
+      "2293f0248532c71d6286103b0d5956bbbdf53b552c007697c87a2e1a553cbcef",
+      "0ece091cda3e0db7f930ebfd25f74af0cfc7d67589043366c42b536a90c5aecc",
+      "1904e752a63a55cb7bed1f4e21bbfb9c05ec95c866333efc1ad396b4dc4053ed",
+      "9ec3c92bc42e6e1474d30932ad95612635c3b3e769d1f43f5e5981859a71b257",
+      "8735923a54134a4a8e53cfffbe6889398d9b3cff5fe53f7fd54ea931e62760b7",
+      "52f5901386f69b776c68cd64436444b11483391df8e7a463231c0058aa0ee42a",
+      "3e8b9bca92e1e78db89383257798515dbfc30a56b712afa077d374eaf43a1785",
+      "e81632a7f4259f33ff5df0036373139ccc8facb6e85faa4a85bce1295418034c",
+      "064cd5606e905401ecdc7b42ae553a449527d892e76d4c3ef7c0bef63d0fb776",
+      "e8f8e0e3d7d27c01568924cf1bab21a07be83eda08f83b239e655e862731f230",
+      "bfb5c1fdcbb0a1984f7175441bc5a95acd6cf8ee953fa7cf9518900d1e6dc52a",
+      "1e95568ea391550dff0a656dc3538f4922455b8ab9729f750bd47c12bd89460c",
+      "61237e5a1c679850f7277ba80c96fbe2c6bea9029b15910937908e64481084a1",
+      "ea7445a4f1a5c9d9341ecad9aa2613fb9c133161eb846428f8bbf42864731b6e",
+      "047ead7fe26d4ec827b770f48915962020dd539fedc580f1eb3eaa7ab6dd8408",
+      "d238f5ccc90ca6cc81fcaf5c2bf843e6252eeb1fdbbb200cd74ea7364102533d",
+      "ba23410ef12c765c64532cfc2fd934443f6b55058fd5b8028a481f9c117b602e",
+      "eb1b527a27c89d8bc80e3f05123f500bf3c24405c39cc9085b0eb77b867c593a",
+      "3f9f70d853a487f447badb341cc93ca7f440d4a0c37f44e568e73ef96d4c3b56",
+      "b5f40ff792878c2226a2f884896acf246c2ef4c1bdbc5f81d291a634fa8ba4bc",
+      "96136a28ff4b939585f29515e8c869206d01e13415a7b7a9a169d388a556d110",
+      "5e94b634e4c5737f086c327c0b971e77e38c3b6c18312197f1418272a4769e77",
+      "3c16c6e5c05e17fb9fd6db246e68808ab8a51db40399cbd865c2fec442e245ce",
+      "ef9737d49a03c2e40faaba721dc45af5481556854cd5e9c31c86e6ca53375d15",
+      "1190222cee8eafe11cb3cb38a7f97735f4d13b7376f75658de85dbdb4b0456e1",
+      "76f4f5bc5a4db24125a8219bd5778911a81ad1ec259af699ea7e44d9fdbc8954"
+    ],
+    "still_sealed": [],
+    "submitted": [
+      "ac9a5da2be27e12518375b26e9ebf7a29367fe6f5eb5bdc40932e5d05f264ae1",
+      "4ccfa3be32b9e6f8b6b49c8b12639fbc56a32ecf5f9e42bbb7444d8d34528043",
+      "bce88cc5ade31611e6a8b3a6a33b1fb9fa13245e6c24214f175d0eddbbbf5d3d",
+      "64ce04eae9208d9103c8890e7fe4a297999625339aa89ef36a9aa929097a60c6",
+      "c41bbcd07fc85b91c152453212fb730d4353303bd9eb41a1aaadbabdd483ec5f",
+      "ade328934290d11ac4a30fbc37fc92cb850c225b832cd21bd11cb4f01533e26f",
+      "816e256d2a35ac8707644ea7a751e112a2017bd48508040d40c4924b0f9ac9d8",
+      "3349d71df9dbd60c50bccdad78f2e055ffe75fde26959f1734a947ddb8a06839",
+      "2293f0248532c71d6286103b0d5956bbbdf53b552c007697c87a2e1a553cbcef",
+      "0ece091cda3e0db7f930ebfd25f74af0cfc7d67589043366c42b536a90c5aecc",
+      "1904e752a63a55cb7bed1f4e21bbfb9c05ec95c866333efc1ad396b4dc4053ed",
+      "9ec3c92bc42e6e1474d30932ad95612635c3b3e769d1f43f5e5981859a71b257",
+      "8735923a54134a4a8e53cfffbe6889398d9b3cff5fe53f7fd54ea931e62760b7",
+      "52f5901386f69b776c68cd64436444b11483391df8e7a463231c0058aa0ee42a",
+      "3e8b9bca92e1e78db89383257798515dbfc30a56b712afa077d374eaf43a1785",
+      "e81632a7f4259f33ff5df0036373139ccc8facb6e85faa4a85bce1295418034c",
+      "064cd5606e905401ecdc7b42ae553a449527d892e76d4c3ef7c0bef63d0fb776",
+      "e8f8e0e3d7d27c01568924cf1bab21a07be83eda08f83b239e655e862731f230",
+      "bfb5c1fdcbb0a1984f7175441bc5a95acd6cf8ee953fa7cf9518900d1e6dc52a",
+      "1e95568ea391550dff0a656dc3538f4922455b8ab9729f750bd47c12bd89460c",
+      "61237e5a1c679850f7277ba80c96fbe2c6bea9029b15910937908e64481084a1",
+      "ea7445a4f1a5c9d9341ecad9aa2613fb9c133161eb846428f8bbf42864731b6e",
+      "047ead7fe26d4ec827b770f48915962020dd539fedc580f1eb3eaa7ab6dd8408",
+      "d238f5ccc90ca6cc81fcaf5c2bf843e6252eeb1fdbbb200cd74ea7364102533d",
+      "ba23410ef12c765c64532cfc2fd934443f6b55058fd5b8028a481f9c117b602e",
+      "eb1b527a27c89d8bc80e3f05123f500bf3c24405c39cc9085b0eb77b867c593a",
+      "3f9f70d853a487f447badb341cc93ca7f440d4a0c37f44e568e73ef96d4c3b56",
+      "b5f40ff792878c2226a2f884896acf246c2ef4c1bdbc5f81d291a634fa8ba4bc",
+      "96136a28ff4b939585f29515e8c869206d01e13415a7b7a9a169d388a556d110",
+      "5e94b634e4c5737f086c327c0b971e77e38c3b6c18312197f1418272a4769e77",
+      "3c16c6e5c05e17fb9fd6db246e68808ab8a51db40399cbd865c2fec442e245ce",
+      "ef9737d49a03c2e40faaba721dc45af5481556854cd5e9c31c86e6ca53375d15",
+      "1190222cee8eafe11cb3cb38a7f97735f4d13b7376f75658de85dbdb4b0456e1",
+      "76f4f5bc5a4db24125a8219bd5778911a81ad1ec259af699ea7e44d9fdbc8954"
+    ]
+  },
+  "cell_count": 1,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": null,
+      "metrics": {
+        "input_tokens": 136189,
+        "latency_ms": 444660.8185999794,
+        "model_calls": 96,
+        "output_tokens": 18134,
+        "total_tokens": 154323
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "COMPLETED",
+      "provider": "local_openai_compatible",
+      "repetition": 1,
+      "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+      "samples": [
+        {
+          "candidate_id": "ac9a5da2be27e12518375b26e9ebf7a29367fe6f5eb5bdc40932e5d05f264ae1",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0082_ac9a5da2be27/2026-08-20T02-18-23-00-00_successor-runtime-bare_ahVTUhaZrdcLYoMEKyotYu.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4347,
+            "latency_ms": 17304.3685000157,
+            "model_calls": 3,
+            "output_tokens": 438,
+            "total_tokens": 4785
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":474,\"refused\":false,\"shared_events\":544}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "4ccfa3be32b9e6f8b6b49c8b12639fbc56a32ecf5f9e42bbb7444d8d34528043",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0083_4ccfa3be32b9/2026-08-20T02-18-42-00-00_successor-runtime-bare_T3mAHVzUFDwPQhbYucEttn.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4358,
+            "latency_ms": 11918.183199944906,
+            "model_calls": 3,
+            "output_tokens": 490,
+            "total_tokens": 4848
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":180,\"refused\":false,\"shared_events\":1111}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "bce88cc5ade31611e6a8b3a6a33b1fb9fa13245e6c24214f175d0eddbbbf5d3d",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0084_bce88cc5ade3/2026-08-20T02-18-54-00-00_successor-runtime-bare_e8zUpbmwCFR86nQXgXSaFM.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4324,
+            "latency_ms": 12052.22379998304,
+            "model_calls": 3,
+            "output_tokens": 497,
+            "total_tokens": 4821
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":459,\"refused\":false,\"shared_events\":603}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "64ce04eae9208d9103c8890e7fe4a297999625339aa89ef36a9aa929097a60c6",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0086_64ce04eae920/2026-08-20T02-19-07-00-00_successor-runtime-bare_ETCYT297vsaeepi3XTGdCX.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4348,
+            "latency_ms": 13242.562200059183,
+            "model_calls": 3,
+            "output_tokens": 552,
+            "total_tokens": 4900
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":335,\"refused\":false,\"shared_events\":1188}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "c41bbcd07fc85b91c152453212fb730d4353303bd9eb41a1aaadbabdd483ec5f",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0087_c41bbcd07fc8/2026-08-20T02-19-21-00-00_successor-runtime-bare_SfESqAAo8raZQjVJXXvkEW.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4333,
+            "latency_ms": 11049.960799980909,
+            "model_calls": 3,
+            "output_tokens": 448,
+            "total_tokens": 4781
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1057,\"refused\":false,\"shared_events\":1165}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "ade328934290d11ac4a30fbc37fc92cb850c225b832cd21bd11cb4f01533e26f",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0088_ade328934290/2026-08-20T02-19-32-00-00_successor-runtime-bare_8soBDsJJH6URUG8NAuCs4S.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4335,
+            "latency_ms": 12024.270999943838,
+            "model_calls": 3,
+            "output_tokens": 496,
+            "total_tokens": 4831
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":414,\"refused\":false,\"shared_events\":1148}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "816e256d2a35ac8707644ea7a751e112a2017bd48508040d40c4924b0f9ac9d8",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0089_816e256d2a35/2026-08-20T02-19-45-00-00_successor-runtime-bare_7N2pMK9NLViZwRZKtqbZs3.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4326,
+            "latency_ms": 13784.3705000123,
+            "model_calls": 3,
+            "output_tokens": 577,
+            "total_tokens": 4903
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":304,\"refused\":false,\"shared_events\":1183}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "3349d71df9dbd60c50bccdad78f2e055ffe75fde26959f1734a947ddb8a06839",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0091_3349d71df9db/2026-08-20T02-19-59-00-00_successor-runtime-bare_Pv24yAkcyEP7RWqACLwf8V.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4368,
+            "latency_ms": 12566.69529993087,
+            "model_calls": 3,
+            "output_tokens": 518,
+            "total_tokens": 4886
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":298,\"refused\":false,\"shared_events\":1182}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "2293f0248532c71d6286103b0d5956bbbdf53b552c007697c87a2e1a553cbcef",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0092_2293f0248532/2026-08-20T02-20-13-00-00_successor-runtime-bare_oXBDDTKWjdR82KF6bimvV8.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4376,
+            "latency_ms": 12414.000699995086,
+            "model_calls": 3,
+            "output_tokens": 513,
+            "total_tokens": 4889
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":378,\"refused\":false,\"shared_events\":1156}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "0ece091cda3e0db7f930ebfd25f74af0cfc7d67589043366c42b536a90c5aecc",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0093_0ece091cda3e/2026-08-20T02-20-26-00-00_successor-runtime-bare_ggRPndrUpGK9as3kFdUf7t.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4325,
+            "latency_ms": 11711.318799993023,
+            "model_calls": 3,
+            "output_tokens": 476,
+            "total_tokens": 4801
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1112,\"refused\":false,\"shared_events\":1190}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "1904e752a63a55cb7bed1f4e21bbfb9c05ec95c866333efc1ad396b4dc4053ed",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0094_1904e752a63a/2026-08-20T02-20-38-00-00_successor-runtime-bare_TECNsApJdhmzJWaUuWrxDW.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4328,
+            "latency_ms": 13400.049300049432,
+            "model_calls": 3,
+            "output_tokens": 492,
+            "total_tokens": 4820
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":291,\"refused\":false,\"shared_events\":1145}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "9ec3c92bc42e6e1474d30932ad95612635c3b3e769d1f43f5e5981859a71b257",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0096_9ec3c92bc42e/2026-08-20T02-20-52-00-00_successor-runtime-bare_RLaDKUbMjWSoUi2H7rMobq.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4324,
+            "latency_ms": 13639.76469996851,
+            "model_calls": 3,
+            "output_tokens": 494,
+            "total_tokens": 4818
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1092,\"refused\":false,\"shared_events\":1154}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "8735923a54134a4a8e53cfffbe6889398d9b3cff5fe53f7fd54ea931e62760b7",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0097_8735923a5413/2026-08-20T02-21-06-00-00_successor-runtime-bare_ghPZMQ98CGchyKLS4H4kvM.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4350,
+            "latency_ms": 14591.817899956368,
+            "model_calls": 3,
+            "output_tokens": 570,
+            "total_tokens": 4920
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":479,\"refused\":false,\"shared_events\":1093}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "52f5901386f69b776c68cd64436444b11483391df8e7a463231c0058aa0ee42a",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0098_52f5901386f6/2026-08-20T02-21-22-00-00_successor-runtime-bare_9j95aUrgo7odkFpQtJpVFM.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4324,
+            "latency_ms": 10973.325100028887,
+            "model_calls": 3,
+            "output_tokens": 448,
+            "total_tokens": 4772
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":530,\"refused\":false,\"shared_events\":1102}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "3e8b9bca92e1e78db89383257798515dbfc30a56b712afa077d374eaf43a1785",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0099_3e8b9bca92e1/2026-08-20T02-21-33-00-00_successor-runtime-bare_nS9J9ZzHMQF6spyjh7xZLW.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4372,
+            "latency_ms": 12107.14520001784,
+            "model_calls": 3,
+            "output_tokens": 500,
+            "total_tokens": 4872
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1041,\"refused\":false,\"shared_events\":1094}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "e81632a7f4259f33ff5df0036373139ccc8facb6e85faa4a85bce1295418034c",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0101_e81632a7f425/2026-08-20T02-21-46-00-00_successor-runtime-bare_D9vPnRgraWVWvjPanMJgRG.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4339,
+            "latency_ms": 11859.261899953708,
+            "model_calls": 3,
+            "output_tokens": 487,
+            "total_tokens": 4826
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1156,\"refused\":false,\"shared_events\":1197}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "064cd5606e905401ecdc7b42ae553a449527d892e76d4c3ef7c0bef63d0fb776",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0102_064cd5606e90/2026-08-20T02-21-58-00-00_successor-runtime-bare_kVrUv987PkBWpz8JJshH2R.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4341,
+            "latency_ms": 13397.29879994411,
+            "model_calls": 3,
+            "output_tokens": 560,
+            "total_tokens": 4901
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1044,\"refused\":false,\"shared_events\":1110}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "e8f8e0e3d7d27c01568924cf1bab21a07be83eda08f83b239e655e862731f230",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0103_e8f8e0e3d7d2/2026-08-20T02-22-12-00-00_successor-runtime-bare_SAg8XgejXJpJB5z6r2dNCk.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4351,
+            "latency_ms": 12248.445400036871,
+            "model_calls": 3,
+            "output_tokens": 488,
+            "total_tokens": 4839
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":274,\"refused\":false,\"shared_events\":1179}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "bfb5c1fdcbb0a1984f7175441bc5a95acd6cf8ee953fa7cf9518900d1e6dc52a",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0106_bfb5c1fdcbb0/2026-08-20T02-22-25-00-00_successor-runtime-bare_Zfaxhy8PHbyhyjCFj7k3ph.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4341,
+            "latency_ms": 12493.964100023732,
+            "model_calls": 3,
+            "output_tokens": 507,
+            "total_tokens": 4848
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":379,\"refused\":false,\"shared_events\":1147}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "1e95568ea391550dff0a656dc3538f4922455b8ab9729f750bd47c12bd89460c",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0107_1e95568ea391/2026-08-20T02-22-38-00-00_successor-runtime-bare_AJybY3iNbhK7eNtWp4HDML.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4320,
+            "latency_ms": 10752.37800006289,
+            "model_calls": 3,
+            "output_tokens": 436,
+            "total_tokens": 4756
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":306,\"refused\":false,\"shared_events\":1197}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "61237e5a1c679850f7277ba80c96fbe2c6bea9029b15910937908e64481084a1",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0108_61237e5a1c67/2026-08-20T02-22-49-00-00_successor-runtime-bare_SueKPL3m23GMmjakRd7Atx.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4365,
+            "latency_ms": 12639.209100045264,
+            "model_calls": 3,
+            "output_tokens": 528,
+            "total_tokens": 4893
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":875,\"refused\":false,\"shared_events\":1022}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "ea7445a4f1a5c9d9341ecad9aa2613fb9c133161eb846428f8bbf42864731b6e",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0109_ea7445a4f1a5/2026-08-20T02-23-03-00-00_successor-runtime-bare_mAtysgt5VmhQ44YXpN9Qsi.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4348,
+            "latency_ms": 13351.921199937351,
+            "model_calls": 3,
+            "output_tokens": 557,
+            "total_tokens": 4905
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1148,\"refused\":false,\"shared_events\":1189}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "047ead7fe26d4ec827b770f48915962020dd539fedc580f1eb3eaa7ab6dd8408",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0111_047ead7fe26d/2026-08-20T02-23-17-00-00_successor-runtime-bare_FA3uaMjPj4ya9Hea9dFQyM.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4340,
+            "latency_ms": 14288.609499926679,
+            "model_calls": 3,
+            "output_tokens": 589,
+            "total_tokens": 4929
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1039,\"refused\":false,\"shared_events\":1101}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d238f5ccc90ca6cc81fcaf5c2bf843e6252eeb1fdbbb200cd74ea7364102533d",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0112_d238f5ccc90c/2026-08-20T02-23-31-00-00_successor-runtime-bare_SX9d7vqEmworhmXoxKLk5C.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4350,
+            "latency_ms": 14687.536899931729,
+            "model_calls": 3,
+            "output_tokens": 613,
+            "total_tokens": 4963
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":296,\"refused\":false,\"shared_events\":1016}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "ba23410ef12c765c64532cfc2fd934443f6b55058fd5b8028a481f9c117b602e",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0113_ba23410ef12c/2026-08-20T02-23-47-00-00_successor-runtime-bare_BiFzUhmLuzMcWAPstSWXzU.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4338,
+            "latency_ms": 13755.249500041828,
+            "model_calls": 3,
+            "output_tokens": 573,
+            "total_tokens": 4911
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":247,\"refused\":false,\"shared_events\":1056}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "eb1b527a27c89d8bc80e3f05123f500bf3c24405c39cc9085b0eb77b867c593a",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0114_eb1b527a27c8/2026-08-20T02-24-01-00-00_successor-runtime-bare_mWnUhuJLjKdXmuucFakgJC.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4332,
+            "latency_ms": 11309.563600108959,
+            "model_calls": 3,
+            "output_tokens": 463,
+            "total_tokens": 4795
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":243,\"refused\":false,\"shared_events\":1178}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "3f9f70d853a487f447badb341cc93ca7f440d4a0c37f44e568e73ef96d4c3b56",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0116_3f9f70d853a4/2026-08-20T02-24-13-00-00_successor-runtime-bare_4YMtvYC3aUSRd2TSf9Szaf.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4348,
+            "latency_ms": 14397.494200034998,
+            "model_calls": 3,
+            "output_tokens": 607,
+            "total_tokens": 4955
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":384,\"refused\":false,\"shared_events\":1187}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "b5f40ff792878c2226a2f884896acf246c2ef4c1bdbc5f81d291a634fa8ba4bc",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0117_b5f40ff79287/2026-08-20T02-24-28-00-00_successor-runtime-bare_Y9t8jiGANYSfVaCFPqkTmu.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4364,
+            "latency_ms": 12250.347799970768,
+            "model_calls": 3,
+            "output_tokens": 504,
+            "total_tokens": 4868
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1077,\"refused\":false,\"shared_events\":1127}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "96136a28ff4b939585f29515e8c869206d01e13415a7b7a9a169d388a556d110",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0119_96136a28ff4b/2026-08-20T02-24-41-00-00_successor-runtime-bare_MNYbsEAAQqZM9qkcUGxCZP.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 11054.15029998403,
+            "model_calls": 2,
+            "output_tokens": 477,
+            "total_tokens": 2906
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "5e94b634e4c5737f086c327c0b971e77e38c3b6c18312197f1418272a4769e77",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0120_5e94b634e4c5/2026-08-20T02-24-52-00-00_successor-runtime-bare_kGoXXzbCFNaPeEC4VpRRSi.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 15871.936400071718,
+            "model_calls": 2,
+            "output_tokens": 703,
+            "total_tokens": 3132
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "3c16c6e5c05e17fb9fd6db246e68808ab8a51db40399cbd865c2fec442e245ce",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0122_3c16c6e5c05e/2026-08-20T02-25-09-00-00_successor-runtime-bare_4VmLPSeitz8mq5vyVMRvdc.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 16483.742899959907,
+            "model_calls": 2,
+            "output_tokens": 733,
+            "total_tokens": 3162
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "ef9737d49a03c2e40faaba721dc45af5481556854cd5e9c31c86e6ca53375d15",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0123_ef9737d49a03/2026-08-20T02-25-26-00-00_successor-runtime-bare_aPivndcPMoujD6SyL5FfAg.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 14565.09940000251,
+            "model_calls": 2,
+            "output_tokens": 642,
+            "total_tokens": 3071
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "1190222cee8eafe11cb3cb38a7f97735f4d13b7376f75658de85dbdb4b0456e1",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0125_1190222cee8e/2026-08-20T02-25-41-00-00_successor-runtime-bare_2D2zfdDpdiWS8wSBy4Anup.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 11075.350600061938,
+            "model_calls": 2,
+            "output_tokens": 477,
+            "total_tokens": 2906
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "76f4f5bc5a4db24125a8219bd5778911a81ad1ec259af699ea7e44d9fdbc8954",
+          "error": null,
+          "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\bare__local\\0126_76f4f5bc5a4d/2026-08-20T02-25-53-00-00_successor-runtime-bare_C39KEYQfQXYPMnUa7inxWk.eval",
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 15399.202000000514,
+            "model_calls": 2,
+            "output_tokens": 681,
+            "total_tokens": 3110
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        }
+      ],
+      "score_totals": {
+        "answer_pass": 34,
+        "corpus_admit": 34,
+        "evidence_pass": 34
+      },
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "admission_quality": "MEETS_EXACT_CONTRACT",
+    "answer_quality": "MEETS_EXACT_CONTRACT",
+    "evidence_quality": "MEETS_EXACT_CONTRACT",
+    "harness_plumbing_verdict": "VERIFIED",
+    "model_quality_verdict": "CLEARS_EXACT_CONTRACT",
+    "reasons": [],
+    "resources": "WITHIN_CEILINGS",
+    "schema_version": "heldout-plumbing-gate/v1",
+    "verdict": "PLUMBING_PASS"
+  },
+  "gold_audit": {
+    "path": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\gold_audit.json",
+    "sha256": "ba1ced948c4f2024062e7b6a23ff0ab7b15bdcfefacfb149ba7d6fc0b43948ab"
+  },
+  "repetitions": 1,
+  "sample_count_per_cell": 34,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "lab\\eval_v2\\specs\\successor_local_qwen35_heldout_plumbing_v3.json",
+  "spec_snapshot": {
+    "path": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_heldout_plumbing_v3\\spec.snapshot.json",
+    "sha256": "7241d54420036520b6e56cc6cb28e87ac19505556aa0bfaee5870b229a4a2155"
+  },
+  "trajectory_count": 34
+}

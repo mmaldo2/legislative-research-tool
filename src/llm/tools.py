@@ -187,6 +187,35 @@ RESEARCH_TOOLS = [
         },
     },
     {
+        "name": "get_person_by_id",
+        "description": (
+            "Look up one exact legislative member ID within a (congress, chamber) voting "
+            "window. Returns status='found' with the canonical person, or status='not_found' "
+            "only after an authoritative lookup in a valid scope. Use this for ID-looking "
+            "references and before refusing because an ID is absent; find_people is name-only. "
+            "An error means the scope or lookup was unavailable and is not proof of absence."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "person_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The exact stable legislative member ID.",
+                },
+                "congress": {
+                    "type": "string",
+                    "description": "The Congress number (e.g. '118').",
+                },
+                "chamber": {
+                    "type": "string",
+                    "description": "The chamber: 'house' or 'senate'.",
+                },
+            },
+            "required": ["person_id", "congress", "chamber"],
+        },
+    },
+    {
         "name": "get_member_voting_record",
         "description": (
             "Get one member's recorded option on each roll call they voted on in a (congress, "

@@ -61,7 +61,7 @@ async def test_claude_agent_bridge_preserves_tools_messages_usage_and_auth_surfa
         call = ToolUseBlock(
             id="call-1",
             name="mcp__eval_v2__find_people",
-            input={"name": "Y000067", "congress": "118", "chamber": "house"},
+            input={"name": "Rudy Yakym", "congress": "118", "chamber": "house"},
         )
         yield AssistantMessage(
             content=[TextBlock(text="Looking up the member."), call],
@@ -87,7 +87,9 @@ async def test_claude_agent_bridge_preserves_tools_messages_usage_and_auth_surfa
         )
         yield _result_message()
 
-    find_people, search_vote_events = pairwise_tools()
+    pairwise = pairwise_tools()
+    find_people = pairwise["find_people"]
+    search_vote_events = pairwise["search_vote_events"]
     adapter = ClaudeAgentSDKAdapter(
         model_name="claude-sonnet-4-6",
         tools={
@@ -144,7 +146,7 @@ async def test_claude_adapter_sanitizes_exception_and_never_retries() -> None:
         raise RuntimeError("secret-token-value")
         yield
 
-    find_people, _ = pairwise_tools()
+    find_people = pairwise_tools()["find_people"]
     adapter = ClaudeAgentSDKAdapter(
         model_name="claude-sonnet-4-6",
         tools={"find_people": find_people},
@@ -175,7 +177,7 @@ async def test_claude_adapter_rejects_unmatched_tool_results() -> None:
             ]
         )
 
-    find_people, _ = pairwise_tools()
+    find_people = pairwise_tools()["find_people"]
     adapter = ClaudeAgentSDKAdapter(
         model_name="claude-sonnet-4-6",
         tools={"find_people": find_people},
@@ -196,7 +198,7 @@ async def test_claude_adapter_preserves_tool_error_as_apparatus_evidence() -> No
         call = ToolUseBlock(
             id="call-1",
             name="mcp__eval_v2__find_people",
-            input={"name": "Y000067", "congress": "118", "chamber": "house"},
+            input={"name": "Rudy Yakym", "congress": "118", "chamber": "house"},
         )
         yield AssistantMessage(
             content=[call],
@@ -215,7 +217,7 @@ async def test_claude_adapter_preserves_tool_error_as_apparatus_evidence() -> No
         )
         yield _result_message(error=True)
 
-    find_people, _ = pairwise_tools()
+    find_people = pairwise_tools()["find_people"]
     adapter = ClaudeAgentSDKAdapter(
         model_name="claude-sonnet-4-6",
         tools={"find_people": find_people},

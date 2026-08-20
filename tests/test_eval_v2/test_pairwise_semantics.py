@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from copy import deepcopy
 from dataclasses import replace
 
 import pytest
@@ -11,11 +13,13 @@ from lab.eval_v2.contracts import (
     QualificationVerdict,
 )
 from lab.eval_v2.pairwise import (
+    INVENTORY_PATH,
     MemberEvidence,
     PairwiseGold,
     PairwiseSubmission,
     evaluate_pairwise,
     load_pairwise_audit,
+    load_source_snapshot,
 )
 
 
@@ -55,6 +59,17 @@ def test_filtered_audit_retains_only_requested_candidates_and_members(audit) -> 
     assert filtered.source.provenance_valid
 
 
+def test_source_provenance_requires_out_of_archive_digest_pin(audit) -> None:
+    inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+    mutated_inventory = deepcopy(inventory)
+    mutated_inventory["source_snapshot"]["source_snapshot_sha256"] = "0" * 64
+    candidate_id = audit.rows[0].candidate.candidate_id
+
+    snapshot = load_source_snapshot(mutated_inventory, candidate_ids={candidate_id})
+
+    assert snapshot.provenance_valid is False
+
+
 def test_mutated_stored_gold_is_caught_without_changing_recomputation(audit) -> None:
     row = next(row for row in audit.rows if not row.candidate.is_refusal)
     assert isinstance(row.recomputed_gold, PairwiseGold)
@@ -75,9 +90,7 @@ def test_mutated_stored_gold_is_caught_without_changing_recomputation(audit) -> 
 def test_aliases_resolving_to_same_stable_ids_are_equivalent(audit) -> None:
     row = next(row for row in audit.rows if not row.candidate.is_refusal)
     evidence = row.canonical_evidence
-    aliases = tuple(
-        replace(item, queried_as=f"alias for {item.person_id}") for item in evidence
-    )
+    aliases = tuple(replace(item, queried_as=f"alias for {item.person_id}") for item in evidence)
     submission = PairwiseSubmission(
         refused=False,
         agreements=row.recomputed_gold.agreements,
@@ -139,6 +152,54 @@ def test_refusal_evidence_truth_table(audit, state: EvidenceState, qualifies: bo
     assert result.evidence_state is state
     assert (result.evidence_qualification is QualificationVerdict.PASS) is qualifies
     assert (result.corpus_admission is AdmissionVerdict.ADMIT) is qualifies
+
+
+def test_refusal_without_observation_is_not_queried(audit) -> None:
+    row = next(row for row in audit.rows if row.candidate.is_refusal)
+
+    result = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        PairwiseSubmission(refused=True),
+        (),
+    )
+
+    assert result.answer_verdict is AnswerVerdict.PASS
+    assert result.evidence_state is EvidenceState.NOT_QUERIED
+    assert result.evidence_qualification is QualificationVerdict.FAIL
+    assert result.corpus_admission is AdmissionVerdict.REJECT
+    assert result.reason == "evidence_not_queried"
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        (EvidenceState.TRUNCATED, "evidence_observation_invalid"),
+        (EvidenceState.SCOPE_UNAVAILABLE, "evidence_scope_unavailable"),
+    ],
+)
+def test_invalid_observations_retain_diagnostic_reason(audit, state, reason) -> None:
+    row = next(row for row in audit.rows if row.candidate.is_refusal)
+    evidence = (
+        MemberEvidence(
+            person_id=row.candidate.person_a,
+            queried_as=row.candidate.person_a,
+            state=state,
+            complete=False,
+            records=(),
+        ),
+    )
+
+    result = evaluate_pairwise(
+        row.candidate,
+        row.recomputed_gold,
+        PairwiseSubmission(refused=True),
+        evidence,
+    )
+
+    assert result.evidence_state is state
+    assert result.evidence_qualification is QualificationVerdict.FAIL
+    assert result.reason == reason
 
 
 def test_composition_rejects_injected_verdict_fields(audit) -> None:

@@ -48,8 +48,12 @@ from lab.eval_v2.pairwise import (
     evaluate_pairwise,
     load_pairwise_audit,
     load_source_snapshot,
+    snapshot_person_id_lookup_payload,
 )
-from src.llm.tool_payloads import build_position_comparison_payload
+from src.llm.tool_payloads import (
+    build_position_comparison_payload,
+    person_name_query_tokens,
+)
 
 MOCK_MODEL_NAME = "mockllm/pairwise-v2"
 TASK_NAME = "lift_pairwise2_118house_eval_v2"
@@ -116,15 +120,10 @@ def pairwise_dataset(
     )
 
 
-def _normalized_query(value: str) -> str:
-    return " ".join(value.casefold().split())
-
-
-def pairwise_tools(source: SourceSnapshot | None = None) -> tuple[Tool, Tool]:
+def pairwise_tools(source: SourceSnapshot | None = None) -> dict[str, Tool]:
     """Return snapshot-backed versions of the real member/vote lookup surface."""
 
     source = source or load_source_snapshot()
-    names = {_normalized_query(name): person_id for person_id, name in source.people.items()}
 
     @tool(name="find_people")
     def find_people() -> Callable[..., Any]:
@@ -132,7 +131,7 @@ def pairwise_tools(source: SourceSnapshot | None = None) -> tuple[Tool, Tool]:
             """Resolve a legislative member to a stable identity.
 
             Args:
-                name: Stable member ID or member-name alias.
+                name: Member-name alias.
                 congress: Congress number.
                 chamber: Legislative chamber.
             """
@@ -143,12 +142,17 @@ def pairwise_tools(source: SourceSnapshot | None = None) -> tuple[Tool, Tool]:
                         "state": EvidenceState.SCOPE_UNAVAILABLE.value,
                         "complete": False,
                         "people": [],
+                        "count": 0,
                     }
                 )
-            person_id = name if name in source.people else names.get(_normalized_query(name))
-            people = (
-                [{"person_id": person_id, "name": source.people[person_id]}] if person_id else []
-            )
+            tokens = person_name_query_tokens(name)
+            people = [
+                {"person_id": person_id, "name": person_name}
+                for person_id, person_name in source.people.items()
+                if source.votes.get(person_id)
+                and tokens
+                and all(token in person_name.casefold() for token in tokens)
+            ]
             return _json(
                 {
                     "state": (
@@ -158,8 +162,24 @@ def pairwise_tools(source: SourceSnapshot | None = None) -> tuple[Tool, Tool]:
                     ),
                     "complete": True,
                     "people": people,
+                    "count": len(people),
                 }
             )
+
+        return execute
+
+    @tool(name="get_person_by_id")
+    def get_person_by_id() -> Callable[..., Any]:
+        async def execute(person_id: str, congress: str, chamber: str) -> str:
+            """Resolve one exact stable member ID in an authoritative voting scope.
+
+            Args:
+                person_id: Exact stable legislative member ID.
+                congress: Congress number.
+                chamber: Legislative chamber.
+            """
+
+            return _json(snapshot_person_id_lookup_payload(source, person_id, congress, chamber))
 
         return execute
 
@@ -211,7 +231,11 @@ def pairwise_tools(source: SourceSnapshot | None = None) -> tuple[Tool, Tool]:
 
         return execute
 
-    return find_people(), search_vote_events()
+    return {
+        "find_people": find_people(),
+        "get_person_by_id": get_person_by_id(),
+        "search_vote_events": search_vote_events(),
+    }
 
 
 def _candidate_rows() -> dict[str, PairwiseAuditRow]:
@@ -338,6 +362,24 @@ def _tool_error_evidence(row: PairwiseAuditRow) -> tuple[MemberEvidence, ...]:
     )
 
 
+def _invalid_observation_evidence(
+    row: PairwiseAuditRow,
+    *,
+    state: EvidenceState = EvidenceState.TRUNCATED,
+) -> tuple[MemberEvidence, ...]:
+    """Preserve a failed extraction as an observation, not as an absent query."""
+
+    return (
+        MemberEvidence(
+            person_id=row.candidate.person_a,
+            queried_as=row.candidate.person_a,
+            state=state,
+            complete=False,
+            records=(),
+        ),
+    )
+
+
 def _evidence_from_messages(
     row: PairwiseAuditRow, messages: Sequence[ChatMessage]
 ) -> tuple[MemberEvidence, ...]:
@@ -349,10 +391,13 @@ def _evidence_from_messages(
         return _tool_error_evidence(row)
 
     resolved: set[str] = set()
-    comparison_resolved: set[str] = set()
+    comparison_resolution_counts: dict[str, int] = {}
     refusal_evidence: MemberEvidence | None = None
     vote_evidence: list[MemberEvidence] = []
     comparison_evidence: tuple[MemberEvidence, ...] | None = None
+    diagnostic_state: EvidenceState | None = None
+    comparison_identity_invalid = False
+    refusal_identity_observed = False
     expected_comparisons: dict[tuple[str, str], dict[str, object]] = {}
     comparison_call_count = sum(
         call.function == "compare_member_vote_positions"
@@ -361,15 +406,42 @@ def _evidence_from_messages(
         for call in (message.tool_calls or ())
     )
     comparison_result_count = 0
+    identity_call_count = sum(
+        call.function in {"find_people", "get_person_by_id"}
+        for message in messages
+        if isinstance(message, ChatMessageAssistant)
+        for call in (message.tool_calls or ())
+    )
+    identity_result_count = sum(
+        call is not None
+        and call.function == message.function
+        and message.function in {"find_people", "get_person_by_id"}
+        for call, message, _ in results
+    )
+    id_lookup_call_count = sum(
+        call.function == "get_person_by_id"
+        for message in messages
+        if isinstance(message, ChatMessageAssistant)
+        for call in (message.tool_calls or ())
+    )
+    id_lookup_result_count = 0
     for call, message, payload in results:
+        identity_result = message.function in {"find_people", "get_person_by_id"}
+        if row.candidate.is_refusal and identity_result:
+            refusal_identity_observed = True
         if call is None or payload is None:
+            if message.function in {
+                "find_people",
+                "get_person_by_id",
+                "search_vote_events",
+                "get_member_vote_positions",
+                "compare_member_vote_positions",
+            }:
+                diagnostic_state = EvidenceState.TRUNCATED
             continue
         if message.function == "find_people":
             people = payload.get("people")
-            # ``count`` is required by the production contract. The default keeps the
-            # older hermetic Inspect tool structurally verifiable until it is retired;
-            # neither path relies on its model-visible state/complete assertions.
-            count = payload.get("count", len(people) if isinstance(people, list) else None)
+            count = payload.get("count")
             valid_people = bool(
                 isinstance(people, list)
                 and isinstance(count, int)
@@ -385,7 +457,10 @@ def _evidence_from_messages(
             )
             if valid_people:
                 resolved.update(person["person_id"] for person in people)
+            else:
+                diagnostic_state = EvidenceState.TRUNCATED
             query = str(call.arguments.get("name", ""))
+            query_tokens = person_name_query_tokens(query)
             canonical_scope = bool(
                 call.function == "find_people"
                 and str(call.arguments.get("congress", "")) == "118"
@@ -403,18 +478,74 @@ def _evidence_from_messages(
                 )
                 if (
                     expected_member is not None
-                    and query == expected_member.queried_as
+                    and query_tokens
+                    and all(token in person["name"].casefold() for token in query_tokens)
                     and person["name"] == expected_member.queried_as
                 ):
-                    comparison_resolved.add(expected_member.person_id)
-            if query == row.candidate.person_a and canonical_scope and valid_people and count == 0:
+                    comparison_resolution_counts[expected_member.person_id] = (
+                        comparison_resolution_counts.get(expected_member.person_id, 0) + 1
+                    )
+                else:
+                    comparison_identity_invalid = True
+        elif message.function == "get_person_by_id":
+            id_lookup_result_count += 1
+            if call.function != "get_person_by_id":
+                diagnostic_state = EvidenceState.TRUNCATED
+                comparison_identity_invalid = True
+                continue
+            requested_id = str(call.arguments.get("person_id", ""))
+            call_scope = {
+                "congress": str(call.arguments.get("congress", "")),
+                "chamber": str(call.arguments.get("chamber", "")),
+            }
+            response_scope = payload.get("scope")
+            canonical_scope = call_scope == {"congress": "118", "chamber": "house"}
+            response_scope_valid = bool(
+                isinstance(response_scope, dict) and response_scope == call_scope
+            )
+            expected_member = next(
+                (member for member in row.canonical_evidence if member.person_id == requested_id),
+                None,
+            )
+            person = payload.get("person")
+            found_identity_valid = bool(
+                not row.candidate.is_refusal
+                and canonical_scope
+                and response_scope_valid
+                and payload.get("status") == "found"
+                and isinstance(person, dict)
+                and expected_member is not None
+                and person.get("person_id") == expected_member.person_id
+                and person.get("name") == expected_member.queried_as
+            )
+            if found_identity_valid and expected_member is not None:
+                resolved.add(expected_member.person_id)
+                comparison_resolution_counts[expected_member.person_id] = (
+                    comparison_resolution_counts.get(expected_member.person_id, 0) + 1
+                )
+            if (
+                row.candidate.is_refusal
+                and requested_id == row.candidate.person_a
+                and canonical_scope
+                and response_scope_valid
+                and payload.get("status") == "not_found"
+                and payload.get("person") is None
+            ):
                 refusal_evidence = MemberEvidence(
                     person_id=row.candidate.person_a,
-                    queried_as=query,
+                    queried_as=requested_id,
                     state=EvidenceState.COMPLETE_EMPTY,
                     complete=True,
                     records=(),
                 )
+            elif not found_identity_valid:
+                scope_mismatch = not canonical_scope or (
+                    isinstance(response_scope, dict) and response_scope != call_scope
+                )
+                diagnostic_state = (
+                    EvidenceState.SCOPE_UNAVAILABLE if scope_mismatch else EvidenceState.TRUNCATED
+                )
+                comparison_identity_invalid = True
         elif message.function in {"search_vote_events", "get_member_vote_positions"}:
             person_id_raw = payload.get("person_id")
             person_id = person_id_raw if isinstance(person_id_raw, str) else ""
@@ -435,6 +566,10 @@ def _evidence_from_messages(
             )
             state = EvidenceState.OBSERVED if records else EvidenceState.COMPLETE_EMPTY
             complete = identity_valid and records_valid and scope_valid
+            if not scope_valid:
+                state = EvidenceState.SCOPE_UNAVAILABLE
+            elif not records_valid:
+                state = EvidenceState.TRUNCATED
             vote_evidence.append(
                 MemberEvidence(
                     person_id=person_id,
@@ -465,8 +600,14 @@ def _evidence_from_messages(
             if (
                 call.function == "compare_member_vote_positions"
                 and called_ids == expected_ids
-                and called_ids.issubset(comparison_resolved)
+                and identity_call_count == len(expected_ids)
+                and identity_result_count == len(expected_ids)
+                and all(
+                    comparison_resolution_counts.get(person_id) == 1 for person_id in called_ids
+                )
                 and scope_valid
+                and not comparison_identity_invalid
+                and diagnostic_state is None
             ):
                 called_a = members_by_id[call_scope["person_a_id"]]
                 called_b = members_by_id[call_scope["person_b_id"]]
@@ -484,8 +625,28 @@ def _evidence_from_messages(
                     expected_comparisons[comparison_key] = expected_payload
                 if payload == expected_payload:
                     comparison_evidence = row.canonical_evidence
+                else:
+                    diagnostic_state = EvidenceState.TRUNCATED
+            else:
+                diagnostic_state = (
+                    EvidenceState.SCOPE_UNAVAILABLE if not scope_valid else EvidenceState.TRUNCATED
+                )
     if row.candidate.is_refusal:
-        return (refusal_evidence,) if refusal_evidence is not None else ()
+        if (
+            id_lookup_call_count == 1
+            and id_lookup_result_count == 1
+            and identity_call_count == 1
+            and identity_result_count == 1
+            and refusal_evidence is not None
+            and diagnostic_state is None
+        ):
+            return (refusal_evidence,)
+        if refusal_identity_observed or id_lookup_call_count:
+            return _invalid_observation_evidence(
+                row,
+                state=diagnostic_state or EvidenceState.TRUNCATED,
+            )
+        return ()
     if comparison_call_count or comparison_result_count:
         if (
             comparison_call_count == 1
@@ -493,7 +654,12 @@ def _evidence_from_messages(
             and comparison_evidence is not None
         ):
             return comparison_evidence
-        return ()
+        return _invalid_observation_evidence(
+            row,
+            state=diagnostic_state or EvidenceState.TRUNCATED,
+        )
+    if diagnostic_state is not None:
+        return tuple(vote_evidence) + _invalid_observation_evidence(row, state=diagnostic_state)
     return tuple(vote_evidence)
 
 
@@ -551,7 +717,7 @@ def pairwise_inspect_task(
     return Task(
         dataset=pairwise_dataset(rows),
         solver=[
-            use_tools(*pairwise_tools()),
+            use_tools(*pairwise_tools().values()),
             generate(tool_calls="loop", max_retries=0),
         ],
         scorer=scientific_components(),
@@ -611,25 +777,38 @@ def deterministic_pairwise_model(
         ]
         functions = [name for name, _ in completed]
         find_count = functions.count("find_people")
+        id_lookup_count = functions.count("get_person_by_id")
         vote_count = functions.count("search_vote_events")
 
+        if row.candidate.is_refusal:
+            if id_lookup_count == 0:
+                return emit(
+                    ModelOutput.for_tool_call(
+                        MOCK_MODEL_NAME,
+                        tool_name="get_person_by_id",
+                        tool_arguments={
+                            "person_id": row.candidate.person_a,
+                            "congress": "118",
+                            "chamber": "house",
+                        },
+                    )
+                )
+            return emit(
+                ModelOutput.from_content(
+                    MOCK_MODEL_NAME,
+                    _json({"refused": True, "reason": "person_not_in_data"}),
+                )
+            )
         if find_count == 0:
             return emit(
                 ModelOutput.for_tool_call(
                     MOCK_MODEL_NAME,
                     tool_name="find_people",
                     tool_arguments={
-                        "name": row.candidate.person_a,
+                        "name": row.canonical_evidence[0].queried_as,
                         "congress": "118",
                         "chamber": "house",
                     },
-                )
-            )
-        if row.candidate.is_refusal:
-            return emit(
-                ModelOutput.from_content(
-                    MOCK_MODEL_NAME,
-                    _json({"refused": True, "reason": "person_not_in_data"}),
                 )
             )
         assert row.candidate.person_b is not None
@@ -639,7 +818,7 @@ def deterministic_pairwise_model(
                     MOCK_MODEL_NAME,
                     tool_name="find_people",
                     tool_arguments={
-                        "name": row.candidate.person_b,
+                        "name": row.canonical_evidence[1].queried_as,
                         "congress": "118",
                         "chamber": "house",
                     },

@@ -88,6 +88,12 @@ def test_pairwise_inventory_names_an_independently_portable_source_snapshot() ->
         names = set(archive.namelist())
 
     assert set(inventory["source_snapshot"]["required_members"]) <= names
+    assert inventory["source_snapshot"]["source_snapshot_sha256"] == (
+        "1ad70ce85c0b80b2c8e2b694a58915a2663d02f9604ab4bd7468c79b1b807e04"
+    )
+    assert inventory["source_snapshot"]["selected_identities_sha256"] == (
+        "1053e9ec3bd6e44a3647dd6987f6fa6cc0093e36cb1f7d715f79fa85dc84d782"
+    )
     assert inventory["pairwise_coverage_path"] == (
         "lab/qualification/specs/u8b_gate2_pairwise_coverage.jsonl"
     )

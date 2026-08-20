@@ -97,7 +97,7 @@ def _task(row, route_solver=None, *, turn_limit: int = 6) -> Task:
         solver=route_solver
         if route_solver is not None
         else [
-            use_tools(*tools),
+            use_tools(*tools.values()),
             generate(
                 tool_calls="loop",
                 max_retries=0,
@@ -129,9 +129,7 @@ def _route_summary(route: str, logs: list[Any]) -> dict[str, Any]:
     )
     return {
         "route": route,
-        "operational_status": (
-            "COMPLETED_MODEL_OUTCOME" if completed else "APPARATUS_FAILURE"
-        ),
+        "operational_status": ("COMPLETED_MODEL_OUTCOME" if completed else "APPARATUS_FAILURE"),
         "answer_correctness_required": False,
         "tool_call_count_required": False,
         "log_location": str(getattr(log, "location", "")),
@@ -152,9 +150,7 @@ def execute_paid_smoke(
     audit = load_pairwise_audit()
     feasibility = assess_feasibility(audit)
     if not feasibility.eligible:
-        raise RuntimeError(
-            "scientific feasibility is INELIGIBLE; provider execution is blocked"
-        )
+        raise RuntimeError("scientific feasibility is INELIGIBLE; provider execution is blocked")
     row = _row(spec, audit)
     run_root = (REPO_ROOT / str(spec["run_root"])).resolve()
     if REPO_ROOT not in run_root.parents:
@@ -166,7 +162,9 @@ def execute_paid_smoke(
     route_by_name = {route["route"]: route for route in spec["routes"]}
     claude_route = route_by_name["claude"]
     if claude_adapter_factory is None:
-        find_people, search_vote_events = pairwise_tools()
+        tools = pairwise_tools()
+        find_people = tools["find_people"]
+        search_vote_events = tools["search_vote_events"]
         claude_adapter = ClaudeAgentSDKAdapter(
             model_name=str(claude_route["model"]),
             tools={
@@ -278,8 +276,7 @@ def main() -> int:
     args = _parse_args()
     if not args.execute_paid_smoke:
         raise SystemExit(
-            "NOT_EXECUTED: fresh explicit authorization and "
-            "--execute-paid-smoke are required"
+            "NOT_EXECUTED: fresh explicit authorization and --execute-paid-smoke are required"
         )
     print(json.dumps(execute_paid_smoke(args.spec), indent=2, sort_keys=True))
     return 0

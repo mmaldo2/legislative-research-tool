@@ -346,6 +346,7 @@ def _tool_description(tool_name: str, tool_input: dict) -> str:
             f"Listing {args.get('chamber', '')} roll calls of Congress {args.get('congress', '')}"
         ),
         "find_people": lambda args: f"Finding member '{args.get('name', '')}'...",
+        "get_person_by_id": lambda args: f"Checking member ID '{args.get('person_id', '')}'...",
         "get_member_voting_record": lambda args: (
             f"Reading the voting record of {args.get('person_id', '')}..."
         ),

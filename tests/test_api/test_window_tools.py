@@ -16,6 +16,7 @@ from sqlalchemy import text
 from src.api.chat import (
     _tool_find_people,
     _tool_get_member_voting_record,
+    _tool_get_person_by_id,
     _tool_list_vote_events,
 )
 
@@ -86,6 +87,93 @@ async def test_find_people_non_name_query_returns_empty_without_db():
     )
     assert out == {"people": [], "count": 0}
     db.execute.assert_not_called()
+
+
+# --- get_person_by_id -------------------------------------------------------------------------
+
+
+async def test_get_person_by_id_returns_exact_scoped_identity():
+    db = AsyncMock()
+    db.execute.return_value = _first(("Y000067", "Rep. Yakym, Rudy [R-IN-2]"))
+
+    out = json.loads(
+        await _tool_get_person_by_id(
+            {"person_id": "Y000067", "congress": "118", "chamber": "house"},
+            db,
+            None,
+        )
+    )
+
+    assert out == {
+        "status": "found",
+        "person": {"person_id": "Y000067", "name": "Rep. Yakym, Rudy [R-IN-2]"},
+        "scope": {"congress": "118", "chamber": "house"},
+    }
+
+
+async def test_get_person_by_id_returns_authoritative_not_found_only_in_valid_scope():
+    db = AsyncMock()
+    db.execute.side_effect = [_first(None), _first(("vote-event",))]
+
+    out = json.loads(
+        await _tool_get_person_by_id(
+            {"person_id": "NX-NOT-PRESENT", "congress": "118", "chamber": "house"},
+            db,
+            None,
+        )
+    )
+
+    assert out == {
+        "status": "not_found",
+        "person": None,
+        "scope": {"congress": "118", "chamber": "house"},
+    }
+
+
+async def test_get_person_by_id_invalid_scope_is_not_reported_as_absence():
+    db = AsyncMock()
+    db.execute.side_effect = [_first(None), _first(None)]
+
+    out = json.loads(
+        await _tool_get_person_by_id(
+            {"person_id": "NX-NOT-PRESENT", "congress": "119", "chamber": "senate"},
+            db,
+            None,
+        )
+    )
+
+    assert out == {"error": "Voting scope unavailable in senate Congress 119."}
+
+
+async def test_get_person_by_id_rejects_empty_id_without_db():
+    db = AsyncMock()
+
+    out = json.loads(
+        await _tool_get_person_by_id(
+            {"person_id": "   ", "congress": "118", "chamber": "house"},
+            db,
+            None,
+        )
+    )
+
+    assert out == {"error": "person_id must be a non-empty string."}
+    db.execute.assert_not_called()
+
+
+async def test_get_person_by_id_db_error_no_traceback_leak():
+    db = AsyncMock()
+    db.execute.side_effect = RuntimeError("ProgrammingError: secret relation")
+
+    out = json.loads(
+        await _tool_get_person_by_id(
+            {"person_id": "Y000067", "congress": "118", "chamber": "house"},
+            db,
+            None,
+        )
+    )
+
+    assert out == {"error": "Failed to get person by ID."}
+    assert "ProgrammingError" not in json.dumps(out)
 
 
 # --- get_member_voting_record -----------------------------------------------------------------
@@ -186,6 +274,17 @@ async def test_window_tools_against_real_window():
         )
         assert pid in {p["person_id"] for p in natural["people"]}, "natural name must token-match"
 
+        exact = json.loads(
+            await _tool_get_person_by_id(
+                {"person_id": pid, "congress": congress, "chamber": chamber}, db, None
+            )
+        )
+        assert exact == {
+            "status": "found",
+            "person": {"person_id": pid, "name": pname},
+            "scope": {"congress": congress, "chamber": chamber},
+        }
+
         gmr = json.loads(
             await _tool_get_member_voting_record(
                 {"person_id": pid, "congress": congress, "chamber": chamber}, db, None
@@ -203,6 +302,22 @@ async def test_window_tools_against_real_window():
             )
         )
         assert "error" in nf
+        missing_identity = json.loads(
+            await _tool_get_person_by_id(
+                {
+                    "person_id": "ZZ-NX-PERSON",
+                    "congress": congress,
+                    "chamber": chamber,
+                },
+                db,
+                None,
+            )
+        )
+        assert missing_identity == {
+            "status": "not_found",
+            "person": None,
+            "scope": {"congress": congress, "chamber": chamber},
+        }
         nc = json.loads(
             await _tool_list_vote_events(
                 {"congress": "ZZ-NX-CONGRESS", "chamber": chamber}, db, None

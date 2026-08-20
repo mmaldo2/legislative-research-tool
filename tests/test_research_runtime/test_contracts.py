@@ -1,10 +1,13 @@
+import hashlib
 import json
 
 import pytest
 
 from src.research_runtime.contracts import (
     ApparatusFailure,
+    DecodingConfig,
     FailureKind,
+    RefusalEvidencePolicy,
     ResearchRequest,
     ResearchRunResult,
     RunStatus,
@@ -29,6 +32,7 @@ def test_runtime_config_fingerprint_is_stable_and_semantic():
     assert right.provider == "local_openai_compatible"
     assert right.endpoint == "http://127.0.0.1:11434/v1"
     assert right.model_digest == "a" * 64
+    assert right.refusal_evidence_policy is RefusalEvidencePolicy.NONE
     assert left.fingerprint != left.model_copy(update={"model": "openai:gpt-5.4"}).fingerprint
     assert left.fingerprint != left.model_copy(update={"provider": "hosted"}).fingerprint
     assert (
@@ -36,8 +40,75 @@ def test_runtime_config_fingerprint_is_stable_and_semantic():
         != left.model_copy(update={"endpoint": "http://localhost:11434/v1"}).fingerprint
     )
     assert left.fingerprint != left.model_copy(update={"model_digest": "b" * 64}).fingerprint
+    enforced = left.model_copy(
+        update={"refusal_evidence_policy": RefusalEvidencePolicy.AUTHORITATIVE_PERSON_ID}
+    )
+    assert enforced.refusal_evidence_policy is RefusalEvidencePolicy.AUTHORITATIVE_PERSON_ID
+    assert RuntimeConfig.model_validate(enforced.model_dump()) == enforced
+    assert left.fingerprint != enforced.fingerprint
     assert len(left.fingerprint) == 64
     json.dumps(left.model_dump(mode="json"))
+
+
+def test_decoding_config_is_typed_serializable_and_part_of_runtime_identity():
+    decoding = DecodingConfig(temperature=0, top_p=1, top_k=None, seed=42)
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="legislative-qwen3.5:27b-q3-text-16k",
+        provider="local_openai_compatible",
+        endpoint="http://127.0.0.1:11434/v1",
+        tool_names=("find_people",),
+        system_prompt="Use primary evidence.",
+        decoding=decoding,
+    )
+
+    assert config.model_dump(mode="json")["decoding"] == {
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "top_k": None,
+        "seed": 42,
+    }
+    assert RuntimeConfig.model_validate(config.model_dump()) == config
+    assert config.fingerprint != config.model_copy(update={"decoding": None}).fingerprint
+
+
+@pytest.mark.parametrize(
+    "decoding",
+    [
+        {"temperature": -0.1, "top_p": 1, "top_k": 1, "seed": 42},
+        {"temperature": 0, "top_p": 0, "top_k": 1, "seed": 42},
+        {"temperature": 0, "top_p": 1, "top_k": 0, "seed": 42},
+        {"temperature": 0, "top_p": 1, "top_k": 1, "seed": -1},
+        {"temperature": 0, "top_p": 1, "seed": 42},
+        {"temperature": 0, "top_p": 1, "top_k": 1, "seed": 42, "extra": True},
+    ],
+)
+def test_decoding_config_rejects_malformed_values(decoding: dict[str, object]):
+    with pytest.raises(ValueError):
+        DecodingConfig.model_validate(decoding)
+
+
+def test_legacy_runtime_config_omits_opt_in_contracts_from_serialization():
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="legacy-model",
+        tool_names=(),
+        system_prompt="Legacy prompt.",
+    )
+
+    assert config.decoding is None
+    payload = config.model_dump(mode="json")
+    assert "decoding" not in payload
+    assert "refusal_evidence_policy" not in payload
+    expected_fingerprint = hashlib.sha256(
+        json.dumps(
+            payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        ).encode()
+    ).hexdigest()
+    assert config.fingerprint == expected_fingerprint
 
 
 def test_failed_result_requires_typed_apparatus_failure():

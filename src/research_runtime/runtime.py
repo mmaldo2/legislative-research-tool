@@ -15,6 +15,7 @@ from langchain_core.outputs import LLMResult
 from src.research_runtime.contracts import (
     ApparatusFailure,
     FailureKind,
+    RefusalEvidencePolicy,
     ResearchRequest,
     ResearchRunResult,
     RunMetrics,
@@ -88,10 +89,7 @@ class _RunAccountingCallback(BaseCallbackHandler):
                     token_usage.get("input_tokens", token_usage.get("prompt_tokens", 0)) or 0
                 )
                 output_tokens = int(
-                    token_usage.get(
-                        "output_tokens", token_usage.get("completion_tokens", 0)
-                    )
-                    or 0
+                    token_usage.get("output_tokens", token_usage.get("completion_tokens", 0)) or 0
                 )
 
         with self._lock:
@@ -323,6 +321,7 @@ class LangGraphResearchRuntime:
         )
         callback_metrics = accounting.metrics(latency_ms)
         metrics = callback_metrics if callback_metrics.model_calls else message_metrics
+        structured = _jsonable(state.get("structured_response"))
         tool_error = next((event for event in trace if event.error is not None), None)
         if tool_error is not None:
             tool_identity = tool_error.name or tool_error.call_id or "unknown tool"
@@ -337,8 +336,23 @@ class LangGraphResearchRuntime:
                     message=f"{tool_identity} returned an error result",
                 ),
             )
-
-        structured = _jsonable(state.get("structured_response"))
+        if (
+            _is_refusal(structured)
+            and self.config.refusal_evidence_policy is RefusalEvidencePolicy.AUTHORITATIVE_PERSON_ID
+        ):
+            refusal_error = _authoritative_person_id_refusal_error(request, trace)
+            if refusal_error is not None:
+                return ResearchRunResult(
+                    status=RunStatus.APPARATUS_FAILURE,
+                    config=self.config,
+                    request=request,
+                    trace=tuple(trace),
+                    metrics=metrics,
+                    failure=ApparatusFailure(
+                        kind=FailureKind.CONTRACT,
+                        message=refusal_error,
+                    ),
+                )
         if self._expects_structured_response and structured is None:
             return ResearchRunResult(
                 status=RunStatus.APPARATUS_FAILURE,
@@ -365,6 +379,76 @@ class LangGraphResearchRuntime:
 
 def _is_refusal(structured: Any) -> bool:
     return isinstance(structured, dict) and structured.get("refused") is True
+
+
+def _authoritative_person_id_refusal_error(
+    request: ResearchRequest,
+    trace: Sequence[TraceEvent],
+) -> str | None:
+    expected = request.metadata.get("expected_refusal_evidence")
+    if not isinstance(expected, dict):
+        return "refusal requires expected person-ID evidence metadata"
+    expected_person_id = expected.get("person_id")
+    expected_congress = expected.get("congress")
+    expected_chamber = expected.get("chamber")
+    if not all(
+        isinstance(value, str) and bool(value)
+        for value in (expected_person_id, expected_congress, expected_chamber)
+    ):
+        return "refusal requires complete expected person-ID evidence metadata"
+
+    calls = [
+        event
+        for event in trace
+        if event.type is TraceEventType.TOOL_CALL and event.name == "get_person_by_id"
+    ]
+    results = [
+        event
+        for event in trace
+        if event.type is TraceEventType.TOOL_RESULT and event.name == "get_person_by_id"
+    ]
+    if len(calls) != 1 or len(results) != 1:
+        return "refusal requires exactly one get_person_by_id call and result"
+
+    call = calls[0]
+    result = results[0]
+    if not call.call_id or result.call_id != call.call_id:
+        return "refusal get_person_by_id result does not match its call"
+    if call.arguments is None or any(
+        call.arguments.get(key) != value
+        for key, value in (
+            ("person_id", expected_person_id),
+            ("congress", expected_congress),
+            ("chamber", expected_chamber),
+        )
+    ):
+        return "refusal get_person_by_id call does not match the expected identity and scope"
+    if result.error is not None:
+        return "refusal get_person_by_id returned a tool error"
+
+    payload = _json_object(result.content)
+    if payload is None:
+        return "refusal get_person_by_id result is not a JSON object"
+    if (
+        payload.get("status") != "not_found"
+        or payload.get("person", object()) is not None
+        or payload.get("scope") != {"congress": expected_congress, "chamber": expected_chamber}
+        or payload.get("error") is not None
+    ):
+        return "refusal get_person_by_id result is not authoritative absence evidence"
+    return None
+
+
+def _json_object(content: Any) -> dict[str, Any] | None:
+    if isinstance(content, dict):
+        return content
+    if not isinstance(content, str):
+        return None
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
 
 
 __all__ = [

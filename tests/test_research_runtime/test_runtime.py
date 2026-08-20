@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -8,6 +9,7 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 
 from src.research_runtime.contracts import (
     FailureKind,
+    RefusalEvidencePolicy,
     ResearchRequest,
     RunStatus,
     RuntimeArm,
@@ -52,11 +54,7 @@ class CallbackDrivenGraph(FakeGraph):
             callback.on_llm_end(
                 LLMResult(
                     generations=[
-                        [
-                            ChatGeneration(
-                                message=AIMessage(content="", usage_metadata=usage)
-                            )
-                        ]
+                        [ChatGeneration(message=AIMessage(content="", usage_metadata=usage))]
                     ]
                 ),
                 run_id=run_id,
@@ -71,6 +69,96 @@ def _config(arm: RuntimeArm) -> RuntimeConfig:
         tool_names=("find_people",),
         system_prompt="Use evidence.",
         max_model_calls=4,
+    )
+
+
+def _refusal_state(
+    *,
+    call_args=None,
+    payload=None,
+    result_call_id="lookup-1",
+    result_status=None,
+    duplicate=False,
+):
+    call_args = call_args or {
+        "person_id": "X999999",
+        "congress": "118",
+        "chamber": "house",
+    }
+    payload = payload or {
+        "status": "not_found",
+        "person": None,
+        "scope": {"congress": "118", "chamber": "house"},
+    }
+    tool_calls = [
+        {
+            "id": "lookup-1",
+            "name": "get_person_by_id",
+            "args": call_args,
+        }
+    ]
+    tool_results = [
+        {
+            "type": "tool",
+            "tool_call_id": result_call_id,
+            "name": "get_person_by_id",
+            "content": json.dumps(payload),
+            **({"status": result_status} if result_status is not None else {}),
+        }
+    ]
+    if duplicate:
+        tool_calls.append(
+            {
+                "id": "lookup-2",
+                "name": "get_person_by_id",
+                "args": call_args,
+            }
+        )
+        tool_results.append(
+            {
+                "type": "tool",
+                "tool_call_id": "lookup-2",
+                "name": "get_person_by_id",
+                "content": json.dumps(payload),
+            }
+        )
+    return {
+        "messages": [
+            {"type": "ai", "tool_calls": tool_calls},
+            *tool_results,
+            {"type": "ai", "content": "I cannot complete the comparison."},
+        ],
+        "structured_response": {"refused": True},
+    }
+
+
+def _enforced_refusal_runtime(state):
+    config = _config(RuntimeArm.BARE).model_copy(
+        update={
+            "tool_names": ("get_person_by_id",),
+            "refusal_evidence_policy": RefusalEvidencePolicy.AUTHORITATIVE_PERSON_ID,
+        }
+    )
+    return LangGraphResearchRuntime(
+        config,
+        tools=[],
+        response_format=dict,
+        bare_builder=lambda **_: FakeGraph(state),
+    )
+
+
+def _refusal_request(metadata=None):
+    return ResearchRequest(
+        prompt="Compare X999999 with the member.",
+        thread_id="refusal-contract",
+        metadata=metadata
+        or {
+            "expected_refusal_evidence": {
+                "person_id": "X999999",
+                "congress": "118",
+                "chamber": "house",
+            }
+        },
     )
 
 
@@ -254,6 +342,150 @@ async def test_missing_required_structured_response_is_contract_failure():
 
 
 @pytest.mark.asyncio
+async def test_enforced_refusal_accepts_one_authoritative_person_id_lookup():
+    runtime = _enforced_refusal_runtime(_refusal_state())
+
+    result = await runtime.run(_refusal_request())
+
+    assert result.status is RunStatus.REFUSED
+    assert result.structured_response == {"refused": True}
+    assert result.failure is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "metadata", "message"),
+    [
+        (
+            {
+                "messages": [{"type": "ai", "content": "I refuse."}],
+                "structured_response": {"refused": True},
+            },
+            None,
+            "exactly one",
+        ),
+        (_refusal_state(result_call_id="wrong-call"), None, "does not match its call"),
+        (
+            _refusal_state(
+                call_args={
+                    "person_id": "WRONG",
+                    "congress": "118",
+                    "chamber": "house",
+                }
+            ),
+            None,
+            "expected identity and scope",
+        ),
+        (
+            _refusal_state(
+                payload={
+                    "status": "not_found",
+                    "person": None,
+                    "scope": {"congress": "117", "chamber": "house"},
+                }
+            ),
+            None,
+            "not authoritative absence evidence",
+        ),
+        (
+            _refusal_state(
+                call_args={
+                    "person_id": "X999999",
+                    "congress": "117",
+                    "chamber": "house",
+                }
+            ),
+            None,
+            "expected identity and scope",
+        ),
+        (_refusal_state(duplicate=True), None, "exactly one"),
+        (
+            _refusal_state(
+                payload={
+                    "status": "found",
+                    "person": {"person_id": "X999999", "name": "Invented Person"},
+                    "scope": {"congress": "118", "chamber": "house"},
+                }
+            ),
+            None,
+            "not authoritative absence evidence",
+        ),
+        (
+            _refusal_state(),
+            {"candidate_id": "candidate-1"},
+            "requires expected person-ID evidence metadata",
+        ),
+    ],
+)
+async def test_enforced_refusal_rejects_invalid_or_missing_id_evidence(state, metadata, message):
+    runtime = _enforced_refusal_runtime(state)
+
+    result = await runtime.run(_refusal_request(metadata))
+
+    assert result.status is RunStatus.APPARATUS_FAILURE
+    assert result.failure is not None
+    assert result.failure.kind is FailureKind.CONTRACT
+    assert message in result.failure.message
+    assert result.final_text is None
+    assert result.structured_response is None
+    assert result.trace
+    assert result.metrics.model_calls >= 1
+
+
+@pytest.mark.asyncio
+async def test_enforced_refusal_preserves_tool_error_classification():
+    runtime = _enforced_refusal_runtime(
+        _refusal_state(
+            payload={"error": "database unavailable"},
+            result_status="error",
+        )
+    )
+
+    result = await runtime.run(_refusal_request())
+
+    assert result.status is RunStatus.APPARATUS_FAILURE
+    assert result.failure is not None
+    assert result.failure.kind is FailureKind.TOOL
+    assert result.final_text is None
+    assert result.structured_response is None
+    assert result.trace
+    assert result.metrics.model_calls >= 1
+
+
+@pytest.mark.asyncio
+async def test_legacy_profile_does_not_enforce_refusal_id_evidence():
+    graph = FakeGraph(
+        {
+            "messages": [{"type": "ai", "content": "I refuse."}],
+            "structured_response": {"refused": True},
+        }
+    )
+    runtime = LangGraphResearchRuntime(
+        _config(RuntimeArm.BARE),
+        tools=[],
+        response_format=dict,
+        bare_builder=lambda **_: graph,
+    )
+
+    result = await runtime.run(_refusal_request({"candidate_id": "legacy"}))
+
+    assert result.status is RunStatus.REFUSED
+
+
+@pytest.mark.asyncio
+async def test_enforced_profile_only_applies_to_refusal_outcomes():
+    state = {
+        "messages": [{"type": "ai", "content": "Completed."}],
+        "structured_response": {"refused": False, "answer": "complete"},
+    }
+    runtime = _enforced_refusal_runtime(state)
+
+    result = await runtime.run(_refusal_request({"candidate_id": "answerable"}))
+
+    assert result.status is RunStatus.COMPLETED
+
+
+@pytest.mark.asyncio
 async def test_callback_aggregates_usage_from_nested_model_calls():
     graph = CallbackDrivenGraph(
         [
@@ -278,9 +510,7 @@ async def test_callback_aggregates_usage_from_nested_model_calls():
 
 @pytest.mark.asyncio
 async def test_callback_enforces_run_wide_model_call_limit():
-    graph = CallbackDrivenGraph(
-        [{"input_tokens": 1, "output_tokens": 0, "total_tokens": 1}] * 3
-    )
+    graph = CallbackDrivenGraph([{"input_tokens": 1, "output_tokens": 0, "total_tokens": 1}] * 3)
     config = _config(RuntimeArm.DEEP_DEFAULT).model_copy(update={"max_model_calls": 2})
     runtime = LangGraphResearchRuntime(
         config,

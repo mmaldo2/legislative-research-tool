@@ -23,6 +23,8 @@
   "recovery_closure_path": "lab/qualification/runs/u8b_gate2_active_primary_v1/recovery_closure.json",
   "source_snapshot": {
     "archive_path": "lab/qualification/portable/u8b_topup_identity_freeze_v2.zip",
+    "source_snapshot_sha256": "1ad70ce85c0b80b2c8e2b694a58915a2663d02f9604ab4bd7468c79b1b807e04",
+    "selected_identities_sha256": "1053e9ec3bd6e44a3647dd6987f6fa6cc0093e36cb1f7d715f79fa85dc84d782",
     "required_members": [
       "selected_identities.jsonl",
       "source_snapshot.jsonl",

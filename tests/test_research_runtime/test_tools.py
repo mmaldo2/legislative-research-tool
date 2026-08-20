@@ -10,13 +10,21 @@ from src.research_runtime.tools import (
 
 
 def test_select_research_tool_definitions_reuses_canonical_product_schemas():
-    selected = select_research_tool_definitions(("find_people", "get_member_vote_positions"))
+    selected = select_research_tool_definitions(
+        ("find_people", "get_person_by_id", "get_member_vote_positions")
+    )
 
     assert [tool["name"] for tool in selected] == [
         "find_people",
+        "get_person_by_id",
         "get_member_vote_positions",
     ]
     assert selected[0]["input_schema"]["required"] == ["name", "congress", "chamber"]
+    assert selected[1]["input_schema"]["required"] == [
+        "person_id",
+        "congress",
+        "chamber",
+    ]
 
 
 def test_select_research_tool_definitions_rejects_unknown_or_duplicate_names():

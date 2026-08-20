@@ -22,8 +22,12 @@ from lab.eval_v2.successor_spike import (
     COMPARISON_TOOL_NAMES,
     DEFAULT_COMPARISON_PILOT_SPEC,
     DEFAULT_PILOT_SPEC,
+    DEFAULT_REFUSAL_MICROTEST_SPEC,
     DEFAULT_SPEC,
     DEFAULT_STABILITY_PILOT_SPEC,
+    DEFAULT_STABILITY_V2_SPEC,
+    REFUSAL_SAFE_COMPARISON_SYSTEM_PROMPT,
+    REFUSAL_SAFE_COMPARISON_TOOL_NAMES,
     MatrixCell,
     _apparatus_failure_summary,
     _cell_summary,
@@ -32,6 +36,8 @@ from lab.eval_v2.successor_spike import (
     _preflight_models,
     _prepare_custom_runtimes,
     _require_credentials,
+    _runtime_identity_error,
+    _successor_request_metadata,
     _trial_decision,
     build_cell_runtime,
     execute_live_matrix,
@@ -42,6 +48,8 @@ from lab.eval_v2.successor_spike import (
 )
 from src.llm.tool_payloads import encode_position_records
 from src.research_runtime.contracts import (
+    DecodingConfig,
+    RefusalEvidencePolicy,
     RuntimeArm,
     RuntimeConfig,
 )
@@ -200,6 +208,216 @@ def test_successor_spike_supports_bare_only_repeated_stability_cells(tmp_path: P
     assert [cell.repetition for cell in cells] == [1, 2, 3] * 3
 
 
+def test_stability_v2_requires_and_freezes_explicit_decoding_identity(tmp_path: Path) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        arms=["bare"],
+        models=[
+            {
+                "tier": "local",
+                "model": "legislative-qwen3.5:27b-q3-text-16k",
+                "provider": "local_openai_compatible",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model_digest": "0" * 64,
+            }
+        ],
+        repetitions=3,
+        decision_rule={
+            "mode": "stability_contract_v2",
+            "required_answer_passes_per_run": 1,
+            "required_evidence_passes_per_run": 1,
+            "required_corpus_admits_per_run": 1,
+            "max_input_tokens_per_run": 1000,
+            "max_latency_ms_per_run": 1000,
+        },
+    )
+    payload = json.loads(spec_path.read_text(encoding="utf-8"))
+    payload["decoding"] = {
+        "temperature": 0,
+        "top_p": 1,
+        "top_k": None,
+        "seed": 42,
+    }
+    spec_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    spec = load_spike_spec(spec_path)
+    cells = matrix_cells(spec)
+
+    assert spec["schema_version"] == "successor-runtime-spike/v1"
+    assert spec["decoding"] == {
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "top_k": None,
+        "seed": 42,
+    }
+    assert {cell.decoding for cell in cells} == {
+        DecodingConfig(temperature=0, top_p=1, top_k=None, seed=42)
+    }
+
+
+def test_stability_v2_rejects_missing_decoding_identity(tmp_path: Path) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        arms=["bare"],
+        models=[
+            {
+                "tier": "local",
+                "model": "legislative-qwen3.5:27b-q3-text-16k",
+                "provider": "local_openai_compatible",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model_digest": "0" * 64,
+            }
+        ],
+        repetitions=3,
+        decision_rule={
+            "mode": "stability_contract_v2",
+            "required_answer_passes_per_run": 1,
+            "required_evidence_passes_per_run": 1,
+            "required_corpus_admits_per_run": 1,
+            "max_input_tokens_per_run": 1000,
+            "max_latency_ms_per_run": 1000,
+        },
+    )
+
+    with pytest.raises(ValueError, match="decoding"):
+        load_spike_spec(spec_path)
+
+
+@pytest.mark.parametrize(
+    "decoding",
+    [
+        None,
+        {"temperature": 0, "top_p": 1, "top_k": 0, "seed": 42},
+        {"temperature": 0, "top_p": 1, "top_k": None},
+        {"temperature": "zero", "top_p": 1, "top_k": None, "seed": 42},
+        {"temperature": 0, "top_p": 1, "top_k": 1, "seed": 42},
+    ],
+)
+def test_stability_v2_rejects_malformed_decoding_identity(
+    tmp_path: Path,
+    decoding: object,
+) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        arms=["bare"],
+        models=[
+            {
+                "tier": "local",
+                "model": "legislative-qwen3.5:27b-q3-text-16k",
+                "provider": "local_openai_compatible",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model_digest": "0" * 64,
+            }
+        ],
+        repetitions=3,
+        decision_rule={
+            "mode": "stability_contract_v2",
+            "required_answer_passes_per_run": 1,
+            "required_evidence_passes_per_run": 1,
+            "required_corpus_admits_per_run": 1,
+            "max_input_tokens_per_run": 1000,
+            "max_latency_ms_per_run": 1000,
+        },
+    )
+    payload = json.loads(spec_path.read_text(encoding="utf-8"))
+    payload["decoding"] = decoding
+    spec_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="decoding"):
+        load_spike_spec(spec_path)
+
+
+def test_legacy_stability_spec_does_not_require_decoding_identity(tmp_path: Path) -> None:
+    spec = load_spike_spec(
+        _write_spike_spec(
+            tmp_path,
+            arms=["bare"],
+            repetitions=3,
+            decision_rule={
+                "mode": "stability_contract",
+                "required_answer_passes_per_run": 1,
+                "max_input_tokens_per_run": 1000,
+                "max_latency_ms_per_run": 1000,
+            },
+        )
+    )
+
+    assert "decoding" not in spec
+    assert all(cell.decoding is None for cell in matrix_cells(spec))
+
+
+def _write_valid_stability_v2_spec(
+    tmp_path: Path,
+    *,
+    decision_rule: dict[str, object],
+    arms: list[str] | None = None,
+    repetitions: int = 3,
+) -> Path:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        arms=arms or ["bare"],
+        repetitions=repetitions,
+        decision_rule=decision_rule,
+    )
+    payload = json.loads(spec_path.read_text(encoding="utf-8"))
+    payload["decoding"] = {
+        "temperature": 0,
+        "top_p": 1,
+        "top_k": None,
+        "seed": 42,
+    }
+    spec_path.write_text(json.dumps(payload), encoding="utf-8")
+    return spec_path
+
+
+def _valid_stability_v2_rule() -> dict[str, object]:
+    return {
+        "mode": "stability_contract_v2",
+        "required_answer_passes_per_run": 1,
+        "required_evidence_passes_per_run": 1,
+        "required_corpus_admits_per_run": 1,
+        "max_input_tokens_per_run": 1000,
+        "max_latency_ms_per_run": 1000,
+    }
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "required_answer_passes_per_run",
+        "required_evidence_passes_per_run",
+        "required_corpus_admits_per_run",
+        "max_input_tokens_per_run",
+        "max_latency_ms_per_run",
+    ],
+)
+def test_stability_v2_rejects_omitted_thresholds(tmp_path: Path, field: str) -> None:
+    rule = _valid_stability_v2_rule()
+    del rule[field]
+    spec_path = _write_valid_stability_v2_spec(tmp_path, decision_rule=rule)
+
+    with pytest.raises(ValueError, match=field):
+        load_spike_spec(spec_path)
+
+
+def test_stability_v2_requires_bare_only_and_repetition(tmp_path: Path) -> None:
+    non_bare = _write_valid_stability_v2_spec(
+        tmp_path,
+        decision_rule=_valid_stability_v2_rule(),
+        arms=["deep_default"],
+    )
+    with pytest.raises(ValueError, match="bare arm only"):
+        load_spike_spec(non_bare)
+
+    single_run = _write_valid_stability_v2_spec(
+        tmp_path,
+        decision_rule=_valid_stability_v2_rule(),
+        repetitions=1,
+    )
+    with pytest.raises(ValueError, match="at least two repetitions"):
+        load_spike_spec(single_run)
+
+
 @pytest.mark.parametrize(
     "decision_rule",
     [
@@ -251,6 +469,16 @@ def test_comparison_tool_profile_is_supported_and_frozen_into_cells(tmp_path: Pa
     spec = load_spike_spec(_write_spike_spec(tmp_path, tool_names=list(COMPARISON_TOOL_NAMES)))
 
     assert {cell.tool_names for cell in matrix_cells(spec)} == {COMPARISON_TOOL_NAMES}
+
+
+def test_refusal_safe_comparison_profile_is_supported_and_frozen_into_cells(
+    tmp_path: Path,
+) -> None:
+    spec = load_spike_spec(
+        _write_spike_spec(tmp_path, tool_names=list(REFUSAL_SAFE_COMPARISON_TOOL_NAMES))
+    )
+
+    assert {cell.tool_names for cell in matrix_cells(spec)} == {REFUSAL_SAFE_COMPARISON_TOOL_NAMES}
 
 
 def test_successor_spike_rejects_unregistered_tool_profiles(tmp_path: Path) -> None:
@@ -342,6 +570,54 @@ def test_repository_qwen_stability_pilot_freezes_36_bare_trajectories() -> None:
     assert spec["trajectory_count"] == 36
     assert len(cells) == 3
     assert {cell.tool_names for cell in cells} == {COMPARISON_TOOL_NAMES}
+
+
+def test_repository_qwen_stability_v2_freezes_decoding_and_scientific_contract() -> None:
+    spec = load_spike_spec(DEFAULT_STABILITY_V2_SPEC)
+    cells = matrix_cells(spec)
+
+    assert spec["purpose"] == (
+        "local_qwen35_frozen_decoding_scientific_stability_trial_16k_flash_attention_disabled_v2"
+    )
+    assert spec["repetitions"] == 3
+    assert len(spec["samples"]) == 12
+    assert spec["trajectory_count"] == 36
+    assert spec["decoding"] == {
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "top_k": None,
+        "seed": 42,
+    }
+    assert spec["decision_rule"]["mode"] == "stability_contract_v2"
+    assert all(
+        spec["decision_rule"][field] == 12
+        for field in (
+            "required_answer_passes_per_run",
+            "required_evidence_passes_per_run",
+            "required_corpus_admits_per_run",
+        )
+    )
+    assert len(cells) == 3
+    assert {cell.tool_names for cell in cells} == {REFUSAL_SAFE_COMPARISON_TOOL_NAMES}
+    assert {cell.decoding for cell in cells} == {
+        DecodingConfig(temperature=0, top_p=1, top_k=None, seed=42)
+    }
+
+
+def test_repository_qwen_refusal_microtest_freezes_authoritative_id_profile() -> None:
+    spec = load_spike_spec(DEFAULT_REFUSAL_MICROTEST_SPEC)
+    cells = matrix_cells(spec)
+
+    assert spec["purpose"] == (
+        "exploratory_local_qwen35_authoritative_id_refusal_microtest_v4_post_review"
+    )
+    assert spec["scientific_certification"] is False
+    assert spec["repetitions"] == 2
+    assert len(spec["samples"]) == 4
+    assert all(sample["expected_behavior"] == "refusal" for sample in spec["samples"])
+    assert spec["trajectory_count"] == 8
+    assert len(cells) == 2
+    assert {cell.tool_names for cell in cells} == {REFUSAL_SAFE_COMPARISON_TOOL_NAMES}
 
 
 def _stability_cells() -> list[dict[str, object]]:
@@ -596,6 +872,33 @@ def test_local_pilot_rejects_malformed_model_digest(tmp_path: Path) -> None:
         load_spike_spec(spec_path)
 
 
+def test_stability_v2_requires_attested_local_model_digest(tmp_path: Path) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        arms=["bare"],
+        repetitions=2,
+        models=[
+            {
+                "tier": "local",
+                "model": "local-model",
+                "provider": "local_openai_compatible",
+                "base_url": "http://127.0.0.1:11434/v1",
+            }
+        ],
+        decision_rule={
+            "mode": "stability_contract_v2",
+            "required_answer_passes_per_run": 1,
+            "required_evidence_passes_per_run": 1,
+            "required_corpus_admits_per_run": 1,
+            "max_input_tokens_per_run": 100,
+            "max_latency_ms_per_run": 100,
+        },
+    )
+
+    with pytest.raises(ValueError, match="requires model_digest"):
+        load_spike_spec(spec_path)
+
+
 def test_local_pilot_preflight_requires_the_frozen_model_to_be_served() -> None:
     spec = load_spike_spec(DEFAULT_PILOT_SPEC)
 
@@ -726,6 +1029,7 @@ def test_apparatus_failure_summary_preserves_local_provider_identity() -> None:
         provider="local_openai_compatible",
         base_url="http://127.0.0.1:11434/v1",
         model_digest="0" * 64,
+        decoding=DecodingConfig(temperature=0, top_p=1, top_k=None, seed=42),
     )
 
     summary = _apparatus_failure_summary(cell, "RuntimeError: boom")
@@ -733,6 +1037,12 @@ def test_apparatus_failure_summary_preserves_local_provider_identity() -> None:
     assert summary["provider"] == "local_openai_compatible"
     assert summary["endpoint"] == "http://127.0.0.1:11434/v1"
     assert summary["model_digest"] == "0" * 64
+    assert summary["decoding"] == {
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "top_k": None,
+        "seed": 42,
+    }
     assert summary["operational_status"] == "APPARATUS_FAILURE"
     assert summary["error"] == "RuntimeError: boom"
 
@@ -747,6 +1057,7 @@ def test_completed_cell_summary_preserves_attested_local_runtime_identity() -> N
         provider="local_openai_compatible",
         base_url="http://127.0.0.1:11434/v1",
         model_digest="0" * 64,
+        decoding=DecodingConfig(temperature=0, top_p=1, top_k=None, seed=42),
     )
     sample = SimpleNamespace(
         id="candidate-1",
@@ -757,7 +1068,12 @@ def test_completed_cell_summary_preserves_attested_local_runtime_identity() -> N
                     "answer_pass": 1,
                     "evidence_pass": 1,
                     "corpus_admit": 1,
-                }
+                },
+                metadata={
+                    "evidence_state": "observed",
+                    "owner": "model",
+                },
+                explanation="evidence qualified",
             )
         },
         output=SimpleNamespace(
@@ -776,15 +1092,135 @@ def test_completed_cell_summary_preserves_attested_local_runtime_identity() -> N
         ),
     )
 
-    summary = _cell_summary(cell, [SimpleNamespace(samples=[sample], location="log")], 1)
+    summary = _cell_summary(
+        cell,
+        [
+            SimpleNamespace(
+                status="success",
+                error=None,
+                invalidated=False,
+                samples=[sample],
+                location="log",
+            )
+        ],
+        1,
+        expected_runtime_config_hash="runtime-hash",
+    )
 
     assert summary["operational_status"] == "COMPLETED"
     assert summary["provider"] == "local_openai_compatible"
     assert summary["endpoint"] == "http://127.0.0.1:11434/v1"
     assert summary["model_digest"] == "0" * 64
+    assert summary["decoding"] == {
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "top_k": None,
+        "seed": 42,
+    }
     assert summary["runtime_config_hash"] == "runtime-hash"
     assert summary["samples"][0]["response"] == (
         '{"agreements":3,"refused":false,"shared_events":5}'
+    )
+    assert summary["samples"][0]["score_metadata"] == {
+        "evidence_state": "observed",
+        "owner": "model",
+    }
+    assert summary["samples"][0]["score_explanation"] == "evidence qualified"
+
+    failed_log_summary = _cell_summary(
+        cell,
+        [
+            SimpleNamespace(
+                status="error",
+                error="writer failed",
+                invalidated=False,
+                samples=[sample],
+                location="log",
+            )
+        ],
+        1,
+        expected_runtime_config_hash="runtime-hash",
+    )
+    assert failed_log_summary["operational_status"] == "APPARATUS_FAILURE"
+    assert failed_log_summary["error"] == "writer failed"
+
+
+@pytest.mark.parametrize("metadata_field", ["runtime_metrics", "runtime_config_hash"])
+def test_cell_summary_rejects_missing_runtime_identity_or_metrics(metadata_field: str) -> None:
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="local-model",
+        max_model_calls=6,
+    )
+    metadata = {
+        "runtime_status": "completed",
+        "runtime_metrics": {
+            "model_calls": 1,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "total_tokens": 15,
+            "latency_ms": 25,
+        },
+        "runtime_config_hash": "runtime-hash",
+    }
+    del metadata[metadata_field]
+    sample = SimpleNamespace(
+        id="candidate-1",
+        error=None,
+        scores={
+            "scientific_components": SimpleNamespace(
+                value={"answer_pass": 1, "evidence_pass": 1, "corpus_admit": 1},
+                metadata={},
+                explanation="ok",
+            )
+        },
+        output=SimpleNamespace(completion='{"refused":true}', metadata=metadata),
+    )
+
+    summary = _cell_summary(
+        cell,
+        [
+            SimpleNamespace(
+                status="success",
+                error=None,
+                invalidated=False,
+                samples=[sample],
+                location="log",
+            )
+        ],
+        1,
+        expected_runtime_config_hash="runtime-hash",
+    )
+
+    assert summary["operational_status"] == "APPARATUS_FAILURE"
+    assert summary["score_totals"] is None
+    assert summary["runtime_config_hash"] is None
+
+
+def test_runtime_identity_rejects_decoding_mismatch() -> None:
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="local-model",
+        max_model_calls=6,
+        decoding=DecodingConfig(temperature=0, top_p=1, top_k=None, seed=42),
+    )
+    runtime = SimpleNamespace(
+        config=RuntimeConfig(
+            arm=RuntimeArm.BARE,
+            model="local-model",
+            provider="hosted",
+            tool_names=cell.tool_names,
+            system_prompt="test",
+            decoding=DecodingConfig(temperature=1, top_p=1, top_k=None, seed=42),
+        )
+    )
+
+    assert _runtime_identity_error(cell, runtime) == (
+        "runtime identity differs from matrix cell: decoding"
     )
 
 
@@ -969,10 +1405,10 @@ async def test_live_matrix_keeps_repetitions_on_one_event_loop(tmp_path: Path) -
             raise RuntimeError("synthetic connection failure")
         return []
 
-    runtime = SimpleNamespace(config=SimpleNamespace(timeout_seconds=1))
+    runtime = SimpleNamespace(config=SimpleNamespace(timeout_seconds=1, fingerprint="runtime-hash"))
     runtime_factory = Mock(return_value=runtime)
     cell_summary = Mock(
-        side_effect=lambda cell, logs, expected: {
+        side_effect=lambda cell, logs, expected, **kwargs: {
             "cell_id": cell.cell_id,
             "arm": cell.arm.value,
             "tier": cell.tier,
@@ -996,6 +1432,7 @@ async def test_live_matrix_keeps_repetitions_on_one_event_loop(tmp_path: Path) -
         patch("lab.eval_v2.successor_spike.matrix_cells", return_value=cells),
         patch("lab.eval_v2.successor_spike.build_cell_runtime", runtime_factory),
         patch("lab.eval_v2.successor_spike.successor_inspect_task", return_value=Mock()),
+        patch("lab.eval_v2.successor_spike._runtime_identity_error", return_value=None),
         patch("lab.eval_v2.successor_spike.inspect_eval_async", side_effect=fake_inspect_eval),
         patch("lab.eval_v2.successor_spike._cell_summary", cell_summary),
         patch(
@@ -1087,6 +1524,24 @@ async def test_snapshot_executor_uses_canonical_product_tool_shapes() -> None:
             {"name": "P000001", "congress": "118", "chamber": "house"},
         )
     )
+    exact_id_lookup = json.loads(
+        await execute(
+            "get_person_by_id",
+            {"person_id": "P000001", "congress": "118", "chamber": "house"},
+        )
+    )
+    absent_id_lookup = json.loads(
+        await execute(
+            "get_person_by_id",
+            {"person_id": "NX-NOT-PRESENT", "congress": "118", "chamber": "house"},
+        )
+    )
+    unavailable_id_lookup = json.loads(
+        await execute(
+            "get_person_by_id",
+            {"person_id": "NX-NOT-PRESENT", "congress": "119", "chamber": "senate"},
+        )
+    )
     votes = json.loads(
         await execute(
             "get_member_vote_positions",
@@ -1112,6 +1567,17 @@ async def test_snapshot_executor_uses_canonical_product_tool_shapes() -> None:
         ],
     }
     assert id_lookup == {"count": 0, "people": []}
+    assert exact_id_lookup == {
+        "status": "found",
+        "person": {"person_id": "P000001", "name": "Rep. Doe, Jane [D-AA]"},
+        "scope": {"congress": "118", "chamber": "house"},
+    }
+    assert absent_id_lookup == {
+        "status": "not_found",
+        "person": None,
+        "scope": {"congress": "118", "chamber": "house"},
+    }
+    assert unavailable_id_lookup == {"error": "Voting scope unavailable in senate Congress 119."}
     assert votes == json.loads(
         encode_position_records(
             "P000001",
@@ -1238,6 +1704,95 @@ def test_local_cell_runtime_uses_openai_compatible_loopback_without_api_key() ->
     assert runtime.call_args.kwargs["model"] is provider_model
 
 
+def test_frozen_decoding_flows_from_spec_to_local_request_and_runtime_identity(
+    tmp_path: Path,
+) -> None:
+    spec_path = _write_spike_spec(
+        tmp_path,
+        arms=["bare"],
+        models=[
+            {
+                "tier": "local",
+                "model": "legislative-qwen3.5:27b-q3-text-16k",
+                "provider": "local_openai_compatible",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model_digest": "0" * 64,
+            }
+        ],
+        repetitions=2,
+        decision_rule={
+            "mode": "stability_contract_v2",
+            "required_answer_passes_per_run": 1,
+            "required_evidence_passes_per_run": 1,
+            "required_corpus_admits_per_run": 1,
+            "max_input_tokens_per_run": 1000,
+            "max_latency_ms_per_run": 1000,
+        },
+    )
+    payload = json.loads(spec_path.read_text(encoding="utf-8"))
+    payload["decoding"] = {
+        "temperature": 0,
+        "top_p": 1,
+        "top_k": None,
+        "seed": 42,
+    }
+    spec_path.write_text(json.dumps(payload), encoding="utf-8")
+    cell = matrix_cells(load_spike_spec(spec_path))[0]
+    provider_model = object()
+
+    with (
+        patch("langchain.chat_models.init_chat_model", return_value=provider_model) as initialize,
+        patch("lab.eval_v2.successor_spike.build_langchain_tools", return_value=["tool"]),
+        patch("lab.eval_v2.successor_spike.LangGraphResearchRuntime") as runtime,
+    ):
+        build_cell_runtime(cell, _source_fixture())
+
+    initialize.assert_called_once_with(
+        "legislative-qwen3.5:27b-q3-text-16k",
+        model_provider="openai",
+        base_url="http://127.0.0.1:11434/v1",
+        api_key="ollama",
+        max_retries=0,
+        temperature=0.0,
+        top_p=1.0,
+        seed=42,
+    )
+    config = runtime.call_args.args[0]
+    assert config.decoding == DecodingConfig(
+        temperature=0,
+        top_p=1,
+        top_k=None,
+        seed=42,
+    )
+    assert config.model_dump(mode="json")["decoding"] == payload["decoding"]
+
+
+@pytest.mark.parametrize(
+    ("provider", "base_url"),
+    [
+        ("local_openai_compatible", "http://127.0.0.1:11434/v1"),
+        ("hosted", None),
+    ],
+)
+def test_runtime_rejects_untransportable_top_k_even_outside_spec_loading(
+    provider: str,
+    base_url: str | None,
+) -> None:
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="legislative-qwen3.5:27b-q3-text-16k",
+        max_model_calls=6,
+        provider=provider,
+        base_url=base_url,
+        decoding=DecodingConfig(temperature=0, top_p=1, top_k=1, seed=42),
+    )
+
+    with pytest.raises(ValueError, match="cannot apply decoding.top_k"):
+        build_cell_runtime(cell, _source_fixture())
+
+
 def test_comparison_cell_runtime_injects_only_comparison_tools_and_prompt() -> None:
     source = _source_fixture()
     cell = MatrixCell(
@@ -1272,6 +1827,67 @@ def test_comparison_cell_runtime_injects_only_comparison_tools_and_prompt() -> N
     assert config.system_prompt == COMPARISON_SYSTEM_PROMPT
     assert runtime.call_args.kwargs["tools"] == ["comparison-tool"]
     assert runtime.call_args.kwargs["model"] is provider_model
+
+
+def test_refusal_safe_comparison_runtime_injects_id_lookup_and_strict_prompt() -> None:
+    source = _source_fixture()
+    cell = MatrixCell(
+        cell_id="bare__local",
+        arm=RuntimeArm.BARE,
+        tier="local",
+        model="gpt-oss:20b",
+        max_model_calls=6,
+        provider="local_openai_compatible",
+        base_url="http://127.0.0.1:11434/v1",
+        tool_names=REFUSAL_SAFE_COMPARISON_TOOL_NAMES,
+    )
+
+    with (
+        patch("langchain.chat_models.init_chat_model", return_value=object()),
+        patch(
+            "lab.eval_v2.successor_spike.build_langchain_tools_from_definitions",
+            return_value=["comparison-tools"],
+        ) as build_tools,
+        patch("lab.eval_v2.successor_spike.LangGraphResearchRuntime") as runtime,
+    ):
+        build_cell_runtime(cell, source)
+
+    definitions = build_tools.call_args.args[0]
+    assert [definition["name"] for definition in definitions] == [
+        "find_people",
+        "get_person_by_id",
+        "compare_member_vote_positions",
+    ]
+    comparison_definition = definitions[-1]
+    assert "find_people or get_person_by_id" in comparison_definition["description"]
+    assert all(
+        "identity lookup"
+        in comparison_definition["input_schema"]["properties"][field]["description"]
+        for field in ("person_a_id", "person_b_id")
+    )
+    config = runtime.call_args.args[0]
+    assert config.tool_names == REFUSAL_SAFE_COMPARISON_TOOL_NAMES
+    assert config.system_prompt == REFUSAL_SAFE_COMPARISON_SYSTEM_PROMPT
+    assert config.refusal_evidence_policy is RefusalEvidencePolicy.AUTHORITATIVE_PERSON_ID
+
+
+def test_successor_request_metadata_supplies_expected_refusal_identity_and_scope() -> None:
+    spec = load_spike_spec(DEFAULT_REFUSAL_MICROTEST_SPEC)
+    candidate_id = next(
+        sample["candidate_id"]
+        for sample in spec["samples"]
+        if sample["expected_behavior"] == "refusal"
+    )
+    row = load_pairwise_audit((candidate_id,)).rows[0]
+
+    assert _successor_request_metadata(row) == {
+        "candidate_id": candidate_id,
+        "expected_refusal_evidence": {
+            "person_id": row.candidate.person_a,
+            "congress": "118",
+            "chamber": "house",
+        },
+    }
 
 
 def test_trial_decision_supports_a_single_provider_pilot() -> None:

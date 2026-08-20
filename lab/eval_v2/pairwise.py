@@ -84,6 +84,32 @@ class SourceSnapshot:
     provenance_valid: bool
 
 
+def snapshot_person_id_lookup_payload(
+    source: SourceSnapshot,
+    person_id: str,
+    congress: str,
+    chamber: str,
+) -> dict[str, object]:
+    """Return the authoritative exact-ID contract for the frozen 118-house snapshot."""
+
+    person_id = person_id.strip()
+    if not person_id:
+        return {"error": "person_id must be a non-empty string."}
+    if congress != "118" or chamber != "house":
+        return {"error": f"Voting scope unavailable in {chamber} Congress {congress}."}
+    person_name = source.people.get(person_id)
+    person = (
+        {"person_id": person_id, "name": person_name}
+        if person_name is not None and source.votes.get(person_id)
+        else None
+    )
+    return {
+        "status": "found" if person is not None else "not_found",
+        "person": person,
+        "scope": {"congress": congress, "chamber": chamber},
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class PairwiseAuditRow:
     candidate: PairwiseCandidate
@@ -106,9 +132,7 @@ class PairwiseAudit:
     @property
     def failure_reasons(self) -> tuple[str, ...]:
         return tuple(
-            f"{row.candidate.candidate_id}:{reason}"
-            for row in self.rows
-            for reason in row.reasons
+            f"{row.candidate.candidate_id}:{reason}" for row in self.rows for reason in row.reasons
         )
 
     def audit_candidate(self, candidate: PairwiseCandidate) -> PairwiseAuditRow:
@@ -216,6 +240,8 @@ def load_source_snapshot(
     provenance_valid = (
         manifest.get("source_snapshot_sha256") == source_sha256
         and manifest.get("selected_identities_sha256") == selected_sha256
+        and source_spec.get("source_snapshot_sha256") == source_sha256
+        and source_spec.get("selected_identities_sha256") == selected_sha256
         and manifest.get("provider_calls") == 0
         and manifest.get("training_calls") == 0
     )
@@ -275,9 +301,7 @@ def load_candidates(
     protocol = _read_json(_repo_path(str(inventory["protocol_path"])))
     bounds = inventory["logical_positions"]
     first, last = int(bounds["first"]), int(bounds["last"])
-    schedule = {
-        int(row["position"]): str(row["candidate_id"]) for row in protocol["schedule"]
-    }
+    schedule = {int(row["position"]): str(row["candidate_id"]) for row in protocol["schedule"]}
 
     requested_ids = None if candidate_ids is None else {str(value) for value in candidate_ids}
     scheduled_requested: set[str] = set()
@@ -297,16 +321,12 @@ def load_candidates(
                 candidate_id=candidate_id,
                 prompt=str(row["prompt"]),
                 person_a=str(params["person_a"]),
-                person_b=(
-                    str(params["person_b"]) if params.get("person_b") is not None else None
-                ),
+                person_b=(str(params["person_b"]) if params.get("person_b") is not None else None),
                 is_refusal=bool(row["is_refusal"]),
                 stored_gold=_parse_gold(row["gold"], refusal=bool(row["is_refusal"])),
                 split=str(params["split"]) if params.get("split") is not None else None,
                 train_split=(
-                    str(params["train_split"])
-                    if params.get("train_split") is not None
-                    else None
+                    str(params["train_split"]) if params.get("train_split") is not None else None
                 ),
                 ambiguity_candidate_ids=tuple(
                     str(value) for value in row.get("ambiguity_candidate_ids", ())
@@ -373,9 +393,7 @@ def _canonical_evidence(
     )
 
 
-def _audit_candidate(
-    candidate: PairwiseCandidate, source: SourceSnapshot
-) -> PairwiseAuditRow:
+def _audit_candidate(candidate: PairwiseCandidate, source: SourceSnapshot) -> PairwiseAuditRow:
     reasons: list[str] = []
     checks: dict[str, bool] = {
         "source_provenance": source.provenance_valid,
@@ -416,9 +434,7 @@ def _audit_candidate(
                 for person_id in (candidate.person_a, candidate.person_b)
                 if person_id not in source.votes
             ]
-            recomputed = recompute_pairwise(
-                candidate.person_a, candidate.person_b, source.votes
-            )
+            recomputed = recompute_pairwise(candidate.person_a, candidate.person_b, source.votes)
             checks.update(
                 {
                     "two_source_members_exist": not missing,
@@ -486,6 +502,8 @@ def load_pairwise_audit(
 def _aggregate_evidence_state(
     evidence: tuple[MemberEvidence, ...],
 ) -> EvidenceState:
+    if not evidence:
+        return EvidenceState.NOT_QUERIED
     precedence = (
         EvidenceState.TOOL_ERROR,
         EvidenceState.TRUNCATED,
@@ -563,19 +581,17 @@ def evaluate_pairwise(
             evidence_pass = False
 
     answer_verdict = AnswerVerdict.PASS if answer_pass else AnswerVerdict.FAIL
-    qualification = (
-        QualificationVerdict.PASS if evidence_pass else QualificationVerdict.FAIL
-    )
-    admission = (
-        AdmissionVerdict.ADMIT
-        if answer_pass and evidence_pass
-        else AdmissionVerdict.REJECT
-    )
+    qualification = QualificationVerdict.PASS if evidence_pass else QualificationVerdict.FAIL
+    admission = AdmissionVerdict.ADMIT if answer_pass and evidence_pass else AdmissionVerdict.REJECT
     reason = None
     if not answer_pass:
         reason = "answer_mismatch"
     elif not evidence_pass:
-        reason = "evidence_does_not_completely_support_answer"
+        reason = {
+            EvidenceState.NOT_QUERIED: "evidence_not_queried",
+            EvidenceState.SCOPE_UNAVAILABLE: "evidence_scope_unavailable",
+            EvidenceState.TRUNCATED: "evidence_observation_invalid",
+        }.get(evidence_state, "evidence_does_not_completely_support_answer")
     return SampleEvaluation(
         answer_verdict=answer_verdict,
         evidence_qualification=qualification,
@@ -612,4 +628,5 @@ __all__ = [
     "load_pairwise_audit",
     "load_source_snapshot",
     "recompute_pairwise",
+    "snapshot_person_id_lookup_payload",
 ]
