@@ -7,13 +7,16 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 
+import src.research_runtime.runtime as runtime_module
 from src.research_runtime.contracts import (
+    CompletionProvenance,
     FailureKind,
     RefusalEvidencePolicy,
     ResearchRequest,
     RunStatus,
     RuntimeArm,
     RuntimeConfig,
+    TerminalPhase,
     TraceEventType,
 )
 from src.research_runtime.runtime import LangGraphResearchRuntime
@@ -59,6 +62,22 @@ class CallbackDrivenGraph(FakeGraph):
                 ),
                 run_id=run_id,
             )
+        return self.result
+
+
+class LlmOutputAccountingGraph(FakeGraph):
+    async def ainvoke(self, payload, config):
+        self.calls.append((payload, config))
+        callback = config["callbacks"][0]
+        run_id = uuid4()
+        callback.on_chat_model_start({}, [[]], run_id=run_id)
+        callback.on_llm_end(
+            LLMResult(
+                generations=[[ChatGeneration(message=AIMessage(content="done"))]],
+                llm_output={"token_usage": {"prompt_tokens": 7, "completion_tokens": 3}},
+            ),
+            run_id=run_id,
+        )
         return self.result
 
 
@@ -265,6 +284,10 @@ async def test_runtime_classifies_provider_failures_without_claiming_model_outco
     assert result.failure is not None
     assert result.failure.kind is FailureKind.PROVIDER
     assert result.final_text is None
+    assert result.invocation_started is True
+    assert result.terminal_phase is TerminalPhase.GRAPH_EXCEPTION
+    assert result.completion_provenance is CompletionProvenance.NONE
+    assert result.exception_trace is not None
 
 
 @pytest.mark.asyncio
@@ -312,6 +335,10 @@ async def test_tool_error_is_apparatus_failure_with_trace_and_message_metrics():
     assert result.failure.kind is FailureKind.TOOL
     assert result.final_text is None
     assert result.structured_response is None
+    assert result.raw_final_assistant_content == "I found Ada."
+    assert result.completion_provenance is CompletionProvenance.ASSISTANT_MESSAGE
+    assert result.provider_structured_response_present is True
+    assert result.terminal_phase is TerminalPhase.CONTRACT_REJECTED
     assert [event.type for event in result.trace] == [
         TraceEventType.TOOL_CALL,
         TraceEventType.TOOL_RESULT,
@@ -339,6 +366,9 @@ async def test_missing_required_structured_response_is_contract_failure():
     assert result.failure.kind is FailureKind.CONTRACT
     assert result.structured_response is None
     assert result.trace[-1].type is TraceEventType.FINAL_RESPONSE
+    assert result.raw_final_assistant_content == "unstructured"
+    assert result.completion_provenance is CompletionProvenance.ASSISTANT_MESSAGE
+    assert result.terminal_phase is TerminalPhase.CONTRACT_REJECTED
 
 
 @pytest.mark.asyncio
@@ -506,6 +536,121 @@ async def test_callback_aggregates_usage_from_nested_model_calls():
     assert result.metrics.input_tokens == 8
     assert result.metrics.output_tokens == 3
     assert result.metrics.total_tokens == 11
+    assert result.accounting_available is True
+
+
+@pytest.mark.asyncio
+async def test_callback_falls_back_to_llm_output_when_message_usage_is_missing():
+    graph = LlmOutputAccountingGraph({"messages": [{"type": "ai", "content": "done"}]})
+    runtime = LangGraphResearchRuntime(
+        _config(RuntimeArm.BARE),
+        tools=[],
+        bare_builder=lambda **_: graph,
+    )
+
+    result = await runtime.run(ResearchRequest(prompt="Research", thread_id="llm-output"))
+
+    assert result.status is RunStatus.COMPLETED
+    assert result.accounting_available is True
+    assert result.metrics.input_tokens == 7
+    assert result.metrics.output_tokens == 3
+
+
+@pytest.mark.asyncio
+async def test_empty_final_assistant_message_is_still_a_recoverable_completion():
+    graph = FakeGraph(
+        {
+            "messages": [
+                {
+                    "type": "ai",
+                    "content": "",
+                    "usage_metadata": {"input_tokens": 2, "output_tokens": 0},
+                }
+            ]
+        }
+    )
+    runtime = LangGraphResearchRuntime(
+        _config(RuntimeArm.BARE),
+        tools=[],
+        bare_builder=lambda **_: graph,
+    )
+
+    result = await runtime.run(ResearchRequest(prompt="Research", thread_id="empty-final"))
+
+    assert result.status is RunStatus.COMPLETED
+    assert result.raw_final_assistant_content == ""
+    assert result.final_text == ""
+    assert result.completion_provenance is CompletionProvenance.ASSISTANT_MESSAGE
+
+
+@pytest.mark.asyncio
+async def test_total_token_budget_stops_before_a_subsequent_model_call():
+    graph = CallbackDrivenGraph(
+        [
+            {"input_tokens": 3, "output_tokens": 1, "total_tokens": 4},
+            {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+        ]
+    )
+    config = _config(RuntimeArm.BARE).model_copy(update={"max_total_tokens": 4})
+    runtime = LangGraphResearchRuntime(
+        config,
+        tools=[],
+        bare_builder=lambda **_: graph,
+    )
+
+    result = await runtime.run(ResearchRequest(prompt="Research", thread_id="token-budget"))
+
+    assert result.status is RunStatus.APPARATUS_FAILURE
+    assert result.failure is not None
+    assert result.failure.exception_type == "TotalTokenBudgetExceededError"
+    assert result.metrics.model_calls == 1
+    assert result.metrics.total_tokens == 4
+
+
+def test_default_local_runtime_constructs_exact_openai_compatible_model(monkeypatch):
+    calls = []
+    sentinel_model = object()
+
+    def init_chat_model(model, **kwargs):
+        calls.append((model, kwargs))
+        return sentinel_model
+
+    builder_calls = []
+    graph = FakeGraph()
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", init_chat_model)
+    monkeypatch.setattr(
+        runtime_module,
+        "_default_bare_builder",
+        lambda **kwargs: builder_calls.append(kwargs) or graph,
+    )
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="legislative-qwen3.5:27b-q3-text-16k",
+        provider="local_openai_compatible",
+        endpoint="http://127.0.0.1:11434/v1",
+        model_digest="5" * 64,
+        tool_names=(),
+        system_prompt="Use evidence.",
+        decoding={"temperature": 0.0, "top_p": 1.0, "top_k": None, "seed": 42},
+    )
+
+    LangGraphResearchRuntime(config, tools=[])
+
+    assert calls == [
+        (
+            "legislative-qwen3.5:27b-q3-text-16k",
+            {
+                "model_provider": "openai",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "api_key": "ollama",
+                "max_retries": 0,
+                "temperature": 0.0,
+                "top_p": 1.0,
+                "seed": 42,
+            },
+        )
+    ]
+    assert builder_calls[0]["model"] is sentinel_model
 
 
 @pytest.mark.asyncio
@@ -527,6 +672,9 @@ async def test_callback_enforces_run_wide_model_call_limit():
     assert result.metrics.model_calls == 3
     assert result.metrics.total_tokens == 2
     assert result.final_text is None
+    assert result.invocation_started is True
+    assert result.terminal_phase is TerminalPhase.GRAPH_EXCEPTION
+    assert result.accounting_available is True
 
 
 @pytest.mark.asyncio
@@ -550,5 +698,9 @@ async def test_real_langgraph_builders_share_the_runtime_contract(arm):
 
     assert result.status is RunStatus.COMPLETED
     assert result.final_text == "finished"
+    assert result.raw_final_assistant_content == "finished"
+    assert result.completion_provenance is CompletionProvenance.ASSISTANT_MESSAGE
+    assert result.terminal_phase is TerminalPhase.COMPLETED
+    assert result.accounting_available is True
     assert result.metrics.total_tokens == 4
     assert result.failure is None

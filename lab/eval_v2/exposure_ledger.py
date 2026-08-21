@@ -20,6 +20,8 @@ _CLAIMS_ROOT = Path("lab/eval_v2/exposure_claims")
 _HEAD_REGISTRY_SCHEMA = "heldout-exposure-heads/v1"
 _CLAIM_SCHEMA = "heldout-exposure-claim/v1"
 _CLAIM_JOURNAL_SCHEMA = "heldout-exposure-claim-journal/v1"
+_PAIRWISE_CLAIM_ADAPTER = "pairwise-successor/v1"
+_CASE_BRIEF_CLAIM_ADAPTER = "bill-case-brief/v1"
 
 
 class _StaleHeadError(ValueError):
@@ -601,6 +603,7 @@ def _load_claims(
     *,
     repo_root: Path,
     claim_head: object,
+    allow_orphans: bool = False,
 ) -> tuple[dict[str, dict[str, Any]], tuple[dict[str, str], ...]]:
     claims_dir = _claims_directory(repo_root, ledger.family_id)
     if claims_dir.exists() and not claims_dir.is_dir():
@@ -702,14 +705,14 @@ def _load_claims(
     actual_paths = (
         {path.resolve() for path in claims_dir.glob("*.json")} if claims_dir.exists() else set()
     )
-    if actual_paths != expected_paths:
+    if not allow_orphans and actual_paths != expected_paths:
         raise ValueError("exposure claim directory differs from the pinned journal")
     journal_dir = claims_dir / "journal"
     expected_journal_paths = {path.resolve() for path, _, _ in journal}
     actual_journal_paths = (
         {path.resolve() for path in journal_dir.glob("*.json")} if journal_dir.exists() else set()
     )
-    if actual_journal_paths != expected_journal_paths:
+    if not allow_orphans and actual_journal_paths != expected_journal_paths:
         raise ValueError("exposure claim journal differs from its canonical head")
     return claims, tuple(artifacts)
 
@@ -722,6 +725,18 @@ def _validate_claim_spec(
     ledger_head: Mapping[str, Any],
     run_id: str,
 ) -> None:
+    adapter = spec.get("claim_adapter", _PAIRWISE_CLAIM_ADAPTER)
+    if adapter == _CASE_BRIEF_CLAIM_ADAPTER:
+        _validate_case_brief_claim_spec(
+            spec,
+            candidate_id=candidate_id,
+            family_id=family_id,
+            ledger_head=ledger_head,
+            run_id=run_id,
+        )
+        return
+    if adapter != _PAIRWISE_CLAIM_ADAPTER:
+        raise ValueError("exposure claim spec uses an unknown closed adapter")
     if spec.get("schema_version") != "successor-runtime-spike/v2":
         raise ValueError("exposure claim spec must use successor-runtime-spike/v2")
     decision_rule = spec.get("decision_rule")
@@ -747,6 +762,37 @@ def _validate_claim_spec(
         for sample in raw_samples
     ):
         raise ValueError("exposure claim candidate is absent from its pinned spec")
+
+
+def _validate_case_brief_claim_spec(
+    spec: Mapping[str, Any],
+    *,
+    candidate_id: str,
+    family_id: str,
+    ledger_head: Mapping[str, Any],
+    run_id: str,
+) -> None:
+    if spec.get("schema_version") != "bill-case-brief-run-spec/v1":
+        raise ValueError("case-brief exposure claim spec has an unsupported schema")
+    if not _valid_sha256(spec.get("scientific_manifest_sha256")):
+        raise ValueError("case-brief claim spec lacks a scientific manifest digest")
+    spec_reference = spec.get("exposure_ledger")
+    if not isinstance(spec_reference, Mapping) or any(
+        spec_reference.get(field) != expected
+        for field, expected in {
+            "family_id": family_id,
+            "path": ledger_head.get("path"),
+            "sha256": ledger_head.get("sha256"),
+        }.items()
+    ):
+        raise ValueError("case-brief claim spec is not bound to its ledger head")
+    if spec.get("run_id") != run_id:
+        raise ValueError("case-brief exposure claim run_id differs from its pinned spec")
+    raw_cases = spec.get("cases")
+    if not isinstance(raw_cases, list) or not any(
+        isinstance(case, Mapping) and case.get("case_id") == candidate_id for case in raw_cases
+    ):
+        raise ValueError("case-brief claim candidate is absent from its pinned spec")
 
 
 def _write_exclusive(path: Path, raw: bytes, *, label: str) -> None:
@@ -828,6 +874,206 @@ def _update_claim_head(
     _write_exclusive(temporary, updated, label="temporary exposure head registry")
     os.replace(temporary, registry_path)
     return hashlib.sha256(updated).hexdigest()
+
+
+def create_exposure_genesis(
+    *,
+    family_id: str,
+    candidate_ids: Sequence[str],
+    scientific_manifest_sha256: str,
+    output_path: Path,
+    repo_root: Path,
+    claim_adapter: str = _CASE_BRIEF_CLAIM_ADAPTER,
+) -> dict[str, str]:
+    """Publish an immutable open-family root; registration is a separate CAS step."""
+
+    if not family_id or not _valid_sha256(scientific_manifest_sha256):
+        raise ValueError("exposure genesis requires family and scientific identities")
+    if claim_adapter not in {_PAIRWISE_CLAIM_ADAPTER, _CASE_BRIEF_CLAIM_ADAPTER}:
+        raise ValueError("exposure genesis uses an unknown claim adapter")
+    universe = _candidate_ids(list(candidate_ids), label="candidate_universe_ids")
+    fixtures_root = _repo_path(repo_root, "lab/eval_v2/fixtures", label="fixtures")
+    path = output_path.resolve()
+    if path.parent != fixtures_root or path.suffix != ".json":
+        raise ValueError("exposure genesis must be a top-level JSON fixture")
+    payload = {
+        "schema_version": _SCHEMA_VERSION,
+        "family_id": family_id,
+        "status": "open",
+        "exposure_boundary": _EXPOSURE_BOUNDARY,
+        "digest_encoding": _DIGEST_ENCODING,
+        "claim_adapter": claim_adapter,
+        "scientific_manifest_sha256": scientific_manifest_sha256,
+        "predecessor": None,
+        "candidate_universe_ids": list(universe),
+        "candidate_universe_sha256": _ordered_ids_digest(universe),
+        "entries": [],
+        "cumulative_exposed_candidate_ids": [],
+        "cumulative_exposed_candidate_ids_sha256": _ordered_ids_digest(()),
+        "remaining_candidate_ids": list(universe),
+        "remaining_candidate_ids_sha256": _ordered_ids_digest(universe),
+    }
+    raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    if path.exists():
+        if path.read_bytes() != raw:
+            raise ValueError("existing exposure genesis differs")
+    else:
+        _write_exclusive(path, raw, label="exposure genesis")
+    return {
+        "path": path.relative_to(repo_root.resolve()).as_posix(),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "family_id": family_id,
+        "cohort_policy": "exact_remaining",
+    }
+
+
+def register_exposure_genesis(
+    reference: Mapping[str, Any],
+    *,
+    repo_root: Path,
+) -> str:
+    """Register one already-durable genesis idempotently under the shared lock."""
+
+    ledger = load_exposure_ledger(reference, repo_root=repo_root)
+    if len(ledger.chain) != 1 or ledger.entries:
+        raise ValueError("only an entry-free root may be registered as exposure genesis")
+    registry_path = _repo_path(
+        repo_root,
+        _HEAD_REGISTRY.as_posix(),
+        label="exposure head registry",
+    )
+    registry_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = registry_path.with_name(".heldout-exposure-heads.lock")
+    with _exclusive_registry_lock(lock_path):
+        if registry_path.exists():
+            registry = json.loads(registry_path.read_bytes())
+        else:
+            registry = {"schema_version": _HEAD_REGISTRY_SCHEMA, "families": {}}
+        if (
+            not isinstance(registry, dict)
+            or registry.get("schema_version") != _HEAD_REGISTRY_SCHEMA
+            or not isinstance(registry.get("families"), dict)
+        ):
+            raise ValueError("exposure head registry is malformed")
+        expected = {
+            "path": str(reference["path"]),
+            "sha256": str(reference["sha256"]),
+            "claim_head": None,
+        }
+        existing = registry["families"].get(ledger.family_id)
+        if existing is not None and existing != expected:
+            raise ValueError("exposure family is already registered with another genesis")
+        registry["families"][ledger.family_id] = expected
+        updated = (json.dumps(registry, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        if registry_path.exists() and registry_path.read_bytes() == updated:
+            return hashlib.sha256(updated).hexdigest()
+        temporary = registry_path.with_name(
+            f".{registry_path.name}.{os.getpid()}.{hashlib.sha256(updated).hexdigest()[:12]}.tmp"
+        )
+        _write_exclusive(temporary, updated, label="temporary exposure head registry")
+        os.replace(temporary, registry_path)
+        return hashlib.sha256(updated).hexdigest()
+
+
+def reconcile_exposure_claims(
+    reference: Mapping[str, Any],
+    *,
+    repo_root: Path,
+) -> dict[str, Any]:
+    """Adopt one valid crash-orphan claim/journal without ever resealing it."""
+
+    validate_exposure_ledger_reference(reference)
+    family_id = str(reference["family_id"])
+    registry_path = _repo_path(
+        repo_root,
+        _HEAD_REGISTRY.as_posix(),
+        label="exposure head registry",
+    )
+    lock_path = registry_path.with_name(".heldout-exposure-heads.lock")
+    with _exclusive_registry_lock(lock_path):
+        _, current, registry_sha256 = _require_current_head(reference, repo_root=repo_root)
+        ledger = load_exposure_ledger(reference, repo_root=repo_root)
+        committed, _ = _load_claims(
+            ledger,
+            repo_root=repo_root,
+            claim_head=current.get("claim_head"),
+            allow_orphans=True,
+        )
+        claims_dir = _claims_directory(repo_root, family_id)
+        committed_paths = {_claim_filename(candidate_id) for candidate_id in committed}
+        orphan_claims = sorted(
+            path for path in claims_dir.glob("*.json") if path.name not in committed_paths
+        )
+        journal_dir = claims_dir / "journal"
+        committed_journals: set[Path] = set()
+        cursor = current.get("claim_head")
+        while isinstance(cursor, Mapping):
+            journal_path, _, payload = _artifact_reference(
+                cursor,
+                repo_root=repo_root,
+                label="exposure claim journal",
+            )
+            committed_journals.add(journal_path.resolve())
+            cursor = payload.get("predecessor")
+        orphan_journals = sorted(
+            path for path in journal_dir.glob("*.json") if path.resolve() not in committed_journals
+        )
+        if not orphan_claims and not orphan_journals:
+            return {"adopted": False, "claim_count": len(committed)}
+        if len(orphan_claims) != 1 or len(orphan_journals) > 1:
+            raise ValueError("conflicting exposure claim orphans require operator intervention")
+
+        claim_path = orphan_claims[0]
+        claim_raw = claim_path.read_bytes()
+        claim_reference = {
+            "path": claim_path.relative_to(repo_root.resolve()).as_posix(),
+            "sha256": hashlib.sha256(claim_raw).hexdigest(),
+        }
+        if orphan_journals:
+            journal_path = orphan_journals[0]
+            journal_raw = journal_path.read_bytes()
+            journal_payload = json.loads(journal_raw)
+            if journal_payload.get("predecessor") != current.get("claim_head") or (
+                journal_payload.get("claim") != claim_reference
+            ):
+                raise ValueError("orphan exposure journal does not extend the canonical head")
+        else:
+            journal_payload = {
+                "schema_version": _CLAIM_JOURNAL_SCHEMA,
+                "family_id": family_id,
+                "sequence": len(committed) + 1,
+                "predecessor": current.get("claim_head"),
+                "claim": claim_reference,
+            }
+            journal_raw = (json.dumps(journal_payload, indent=2, sort_keys=True) + "\n").encode(
+                "utf-8"
+            )
+            journal_dir.mkdir(parents=True, exist_ok=True)
+            journal_path = journal_dir / (
+                f"{len(committed) + 1:08d}_{claim_reference['sha256'][:12]}.json"
+            )
+            _write_exclusive(journal_path, journal_raw, label="recovered claim journal")
+        journal_reference = {
+            "path": journal_path.relative_to(repo_root.resolve()).as_posix(),
+            "sha256": hashlib.sha256(journal_raw).hexdigest(),
+        }
+        _load_claims(
+            ledger,
+            repo_root=repo_root,
+            claim_head=journal_reference,
+        )
+        updated_registry_sha256 = _update_claim_head(
+            repo_root=repo_root,
+            family_id=family_id,
+            expected_registry_sha256=registry_sha256,
+            claim_head=journal_reference,
+        )
+        return {
+            "adopted": True,
+            "claim": claim_reference,
+            "journal": journal_reference,
+            "head_registry_sha256": updated_registry_sha256,
+        }
 
 
 def claim_exposure_candidate(
@@ -1091,7 +1337,10 @@ __all__ = [
     "ExposureLedger",
     "audit_exposure_cohort",
     "claim_exposure_candidate",
+    "create_exposure_genesis",
     "load_exposure_ledger",
+    "reconcile_exposure_claims",
+    "register_exposure_genesis",
     "registered_exposure_families",
     "validate_exposure_ledger_reference",
 ]

@@ -448,13 +448,17 @@ async def seed() -> None:
 
         # Create revisions
         def_rev1 = PolicySectionRevision(
-            id=def_rev1_id, section_id=def_section.id,
-            generation_id=def_gen1_id, change_source="ai_generation",
+            id=def_rev1_id,
+            section_id=def_section.id,
+            generation_id=def_gen1_id,
+            change_source="ai_generation",
             content_markdown=DEFINITIONS_V1,
         )
         def_rev2 = PolicySectionRevision(
-            id=def_rev2_id, section_id=def_section.id,
-            generation_id=def_gen2_id, change_source="ai_generation",
+            id=def_rev2_id,
+            section_id=def_section.id,
+            generation_id=def_gen2_id,
+            change_source="ai_generation",
             content_markdown=DEFINITIONS_V2,
         )
         session.add_all([def_rev1, def_rev2])
@@ -506,13 +510,17 @@ async def seed() -> None:
         await session.flush()
 
         cr_rev1 = PolicySectionRevision(
-            id=cr_rev1_id, section_id=cr_section.id,
-            generation_id=cr_gen1_id, change_source="ai_generation",
+            id=cr_rev1_id,
+            section_id=cr_section.id,
+            generation_id=cr_gen1_id,
+            change_source="ai_generation",
             content_markdown=CONSUMER_RIGHTS_V1,
         )
         cr_rev2 = PolicySectionRevision(
-            id=cr_rev2_id, section_id=cr_section.id,
-            generation_id=cr_gen2_id, change_source="ai_generation",
+            id=cr_rev2_id,
+            section_id=cr_section.id,
+            generation_id=cr_gen2_id,
+            change_source="ai_generation",
             content_markdown=CONSUMER_RIGHTS_V2,
         )
         session.add_all([cr_rev1, cr_rev2])

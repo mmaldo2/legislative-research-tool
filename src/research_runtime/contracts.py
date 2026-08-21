@@ -44,6 +44,24 @@ class TraceEventType(StrEnum):
     FINAL_RESPONSE = "final_response"
 
 
+class TerminalPhase(StrEnum):
+    """Framework-neutral point at which a research invocation terminated."""
+
+    NOT_STARTED = "not_started"
+    GRAPH_EXCEPTION = "graph_exception"
+    CONTRACT_REJECTED = "contract_rejected"
+    COMPLETED = "completed"
+
+
+class CompletionProvenance(StrEnum):
+    """Where recoverable assistant completion content was observed."""
+
+    NONE = "none"
+    ASSISTANT_MESSAGE = "assistant_message"
+    CALLBACK_GENERATION = "callback_generation"
+    PROVIDER_STRUCTURED_RESPONSE = "provider_structured_response"
+
+
 class DecodingConfig(BaseModel):
     """Serializable request-time decoding identity.
 
@@ -77,12 +95,19 @@ class RuntimeConfig(BaseModel):
         exclude_if=lambda value: value is RefusalEvidencePolicy.NONE,
     )
     max_model_calls: int = Field(default=6, ge=1, le=50)
+    max_total_tokens: int | None = Field(
+        default=None,
+        ge=1,
+        exclude_if=lambda value: value is None,
+    )
     timeout_seconds: float = Field(default=600.0, gt=0)
 
     @model_validator(mode="after")
     def _unique_tools(self) -> RuntimeConfig:
         if len(set(self.tool_names)) != len(self.tool_names):
             raise ValueError("tool_names must be unique")
+        if self.provider == "local_openai_compatible" and not self.endpoint:
+            raise ValueError("local_openai_compatible requires an endpoint")
         return self
 
     @property
@@ -148,6 +173,13 @@ class ResearchRunResult(BaseModel):
     trace: tuple[TraceEvent, ...] = ()
     metrics: RunMetrics = Field(default_factory=RunMetrics)
     failure: ApparatusFailure | None = None
+    invocation_started: bool = False
+    terminal_phase: TerminalPhase = TerminalPhase.NOT_STARTED
+    raw_final_assistant_content: str | None = None
+    completion_provenance: CompletionProvenance = CompletionProvenance.NONE
+    provider_structured_response_present: bool = False
+    accounting_available: bool = False
+    exception_trace: str | None = None
 
     @model_validator(mode="after")
     def _failure_matches_status(self) -> ResearchRunResult:
@@ -155,4 +187,11 @@ class ResearchRunResult(BaseModel):
             raise ValueError("apparatus_failure status requires failure")
         if self.status is not RunStatus.APPARATUS_FAILURE and self.failure is not None:
             raise ValueError("failure is only valid for apparatus_failure status")
+        if not self.invocation_started and self.terminal_phase is not TerminalPhase.NOT_STARTED:
+            raise ValueError("a terminal phase requires an invocation")
+        if self.raw_final_assistant_content is None and self.completion_provenance in {
+            CompletionProvenance.ASSISTANT_MESSAGE,
+            CompletionProvenance.CALLBACK_GENERATION,
+        }:
+            raise ValueError("assistant completion provenance requires captured content")
         return self

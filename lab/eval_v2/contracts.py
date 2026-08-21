@@ -47,8 +47,7 @@ class SubmissionMappingError(ValueError):
         self.field = field
         self.raw_type = type(raw_value).__name__
         super().__init__(
-            f"{field}: expected a JSON boolean or normalized 'true'/'false'; "
-            f"got {self.raw_type}"
+            f"{field}: expected a JSON boolean or normalized 'true'/'false'; got {self.raw_type}"
         )
 
 

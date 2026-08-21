@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
@@ -63,9 +65,45 @@ def build_langchain_tools_from_definitions(
     return tuple(tools)
 
 
+def effective_tool_registry(tools: Sequence[Any]) -> dict[str, Any]:
+    """Describe the schemas actually bound to a runtime, not caller-supplied names."""
+
+    definitions = []
+    for tool in tools:
+        name = str(getattr(tool, "name", ""))
+        description = str(getattr(tool, "description", ""))
+        args_schema = getattr(tool, "args_schema", None)
+        if hasattr(args_schema, "model_json_schema"):
+            schema = args_schema.model_json_schema()
+        elif isinstance(args_schema, dict):
+            schema = args_schema
+        else:
+            raise ValueError(f"tool {name or '<unnamed>'} has no inspectable argument schema")
+        if not name or not description:
+            raise ValueError("effective tools require non-empty names and descriptions")
+        definitions.append(
+            {
+                "name": name,
+                "description": description,
+                "input_schema": schema,
+            }
+        )
+    names = [definition["name"] for definition in definitions]
+    if len(set(names)) != len(names):
+        raise ValueError("effective tool registry contains duplicate names")
+    payload = {
+        "schema_version": "effective-research-tool-registry/v1",
+        "tools": definitions,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    payload["registry_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
+    return payload
+
+
 __all__ = [
     "ToolExecutor",
     "build_langchain_tools",
     "build_langchain_tools_from_definitions",
+    "effective_tool_registry",
     "select_research_tool_definitions",
 ]

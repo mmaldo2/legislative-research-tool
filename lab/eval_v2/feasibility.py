@@ -119,26 +119,20 @@ def assess_feasibility(
         task_pass = not row.reasons
         task_passes += int(task_pass)
         answer_passes += int(evaluation.answer_verdict is AnswerVerdict.PASS)
-        evidence_passes += int(
-            evaluation.evidence_qualification is QualificationVerdict.PASS
-        )
+        evidence_passes += int(evaluation.evidence_qualification is QualificationVerdict.PASS)
         admissions += int(evaluation.corpus_admission is AdmissionVerdict.ADMIT)
         reasons = list(row.reasons)
         if evaluation.answer_verdict is not AnswerVerdict.PASS:
             reasons.append(f"witness_answer:{evaluation.answer_verdict.value}")
         if evaluation.evidence_qualification is not QualificationVerdict.PASS:
-            reasons.append(
-                f"witness_evidence:{evaluation.evidence_qualification.value}"
-            )
+            reasons.append(f"witness_evidence:{evaluation.evidence_qualification.value}")
         if evaluation.corpus_admission is not AdmissionVerdict.ADMIT:
             reasons.append(f"witness_admission:{evaluation.corpus_admission.value}")
         report_rows.append(
             FeasibilityRow(
                 position=row.candidate.position,
                 candidate_id=row.candidate.candidate_id,
-                expected_behavior=(
-                    "refusal" if row.candidate.is_refusal else "answerable"
-                ),
+                expected_behavior=("refusal" if row.candidate.is_refusal else "answerable"),
                 task_quality_pass=task_pass,
                 stored_gold_matches=row.stored_gold_matches,
                 answer_verdict=evaluation.answer_verdict.value,

@@ -105,13 +105,9 @@ def _text_content(content: object) -> str:
 
 
 def _initial_prompt(messages: list[object]) -> tuple[str, str | None]:
-    user_messages = [
-        message for message in messages if isinstance(message, ChatMessageUser)
-    ]
+    user_messages = [message for message in messages if isinstance(message, ChatMessageUser)]
     if len(user_messages) != 1 or messages[-1] is not user_messages[0]:
-        raise ClaudeAdapterError(
-            "Claude Agent SDK route requires exactly one initial user message"
-        )
+        raise ClaudeAdapterError("Claude Agent SDK route requires exactly one initial user message")
     if any(isinstance(message, (ChatMessageAssistant, ChatMessageTool)) for message in messages):
         raise ClaudeAdapterError("Claude Agent SDK route cannot resume an Inspect tool loop")
     unsupported = [
@@ -282,9 +278,7 @@ class ClaudeAgentSDKAdapter:
                                     "Claude SDK invoked a tool outside the authorized surface"
                                 )
                             if block.id in pending_tools:
-                                raise ClaudeAdapterError(
-                                    "Claude SDK reused a pending tool-call ID"
-                                )
+                                raise ClaudeAdapterError("Claude SDK reused a pending tool-call ID")
                             function = block.name.removeprefix(_MCP_PREFIX)
                             pending_tools[block.id] = function
                             tool_calls.append(
@@ -361,9 +355,7 @@ class ClaudeAgentSDKAdapter:
         if not result_seen:
             raise ClaudeAdapterError("Claude Agent SDK ended without a terminal result")
         if pending_tools:
-            raise ClaudeAdapterError(
-                "Claude Agent SDK ended with unresolved tool calls"
-            )
+            raise ClaudeAdapterError("Claude Agent SDK ended with unresolved tool calls")
         last_assistant = last_assistant or ChatMessageAssistant(
             content="", model=self.model_name, source="generate"
         )

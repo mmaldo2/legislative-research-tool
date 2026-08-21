@@ -52,6 +52,7 @@ legis-qa-agent = "src.agents.cli:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = ["--import-mode=importlib"]
 markers = [
     "requires_pg: test needs a live Postgres (skipped when unreachable)",
     "requires_docker: test needs a working Docker daemon (skipped when unavailable)",

@@ -61,29 +61,20 @@ class HistoricalComparison:
     def counts(self) -> dict[str, int]:
         return {
             "population": len(self.rows),
-            "answer_pass": sum(
-                row.answer_verdict == AnswerVerdict.PASS.value for row in self.rows
-            ),
+            "answer_pass": sum(row.answer_verdict == AnswerVerdict.PASS.value for row in self.rows),
             "evidence_pass": sum(
-                row.evidence_qualification == QualificationVerdict.PASS.value
-                for row in self.rows
+                row.evidence_qualification == QualificationVerdict.PASS.value for row in self.rows
             ),
             "corpus_admit": sum(
-                row.corpus_admission == AdmissionVerdict.ADMIT.value
-                for row in self.rows
+                row.corpus_admission == AdmissionVerdict.ADMIT.value for row in self.rows
             ),
-            "legacy_collapsed_correct": sum(
-                row.legacy_collapsed_correct for row in self.rows
-            ),
+            "legacy_collapsed_correct": sum(row.legacy_collapsed_correct for row in self.rows),
             "answer_vs_legacy_disagreements": sum(
                 (
                     row.answer_verdict == AnswerVerdict.PASS.value
                     and not row.legacy_collapsed_correct
                 )
-                or (
-                    row.answer_verdict != AnswerVerdict.PASS.value
-                    and row.legacy_collapsed_correct
-                )
+                or (row.answer_verdict != AnswerVerdict.PASS.value and row.legacy_collapsed_correct)
                 for row in self.rows
             ),
             "admission_vs_legacy_disagreements": sum(
@@ -97,9 +88,7 @@ class HistoricalComparison:
                 )
                 for row in self.rows
             ),
-            "alias_resolution_used": sum(
-                row.alias_resolution_used for row in self.rows
-            ),
+            "alias_resolution_used": sum(row.alias_resolution_used for row in self.rows),
             "prospective_differences": sum(
                 row.prospective_difference is not None for row in self.rows
             ),
@@ -273,8 +262,7 @@ def _historical_evidence(
             if (
                 call is not None
                 and call.get("name") == "get_member_vote_positions"
-                and str(call.get("arguments", {}).get("person_id", ""))
-                == row.candidate.person_a
+                and str(call.get("arguments", {}).get("person_id", "")) == row.candidate.person_a
                 and "not found" in str(observation.get("content", "")).casefold()
                 and row.candidate.person_a in row.candidate.fictional_components
             ):
@@ -315,9 +303,7 @@ def _historical_evidence(
             MemberEvidence(
                 person_id=person_id,
                 queried_as=str(call.get("arguments", {}).get("person_id", "")),
-                state=(
-                    EvidenceState.OBSERVED if complete else EvidenceState.TRUNCATED
-                ),
+                state=(EvidenceState.OBSERVED if complete else EvidenceState.TRUNCATED),
                 complete=complete,
                 records=records or (),
             )
@@ -336,9 +322,7 @@ def _historical_submission(row: PairwiseAuditRow, answer: object) -> PairwiseSub
             int(answer["agreements"]) if isinstance(answer.get("agreements"), int) else None
         ),
         shared_events=(
-            int(answer["shared_events"])
-            if isinstance(answer.get("shared_events"), int)
-            else None
+            int(answer["shared_events"]) if isinstance(answer.get("shared_events"), int) else None
         ),
     )
 

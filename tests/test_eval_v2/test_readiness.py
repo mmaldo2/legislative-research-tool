@@ -146,9 +146,7 @@ class _NoToolTinkerRuntime:
 
     def parse(self, tokens) -> TinkerTurn:
         del tokens
-        return TinkerTurn(
-            text='{"refused":false,"agreements":366,"shared_events":1125}'
-        )
+        return TinkerTurn(text='{"refused":false,"agreements":366,"shared_events":1125}')
 
 
 def test_full_smoke_composition_accepts_scored_zero_tool_model_outcomes(

@@ -110,9 +110,10 @@ def probe_tinker_sdk(model_name: str) -> TinkerSDKProbe:
         from tinker_cookbook.renderers import ToolCall, ToolSpec  # noqa: PLC0415
         from transformers import AutoTokenizer  # noqa: PLC0415
 
-        if "retry_config" not in inspect.signature(
-            tinker.ServiceClient.create_sampling_client
-        ).parameters:
+        if (
+            "retry_config"
+            not in inspect.signature(tinker.ServiceClient.create_sampling_client).parameters
+        ):
             raise RuntimeError("sampling client cannot receive a retry policy")
         if not {"prompt", "num_samples", "sampling_params"}.issubset(
             inspect.signature(SamplingClient.sample_async).parameters
@@ -180,10 +181,9 @@ def probe_tinker_sdk(model_name: str) -> TinkerSDKProbe:
         if len(parsed_calls) != 1:
             raise RuntimeError("renderer did not round-trip one tool call")
         parsed_function = parsed_calls[0].function
-        if (
-            parsed_function.name != "find_people"
-            or json.loads(parsed_function.arguments) != {"name": "Y000067"}
-        ):
+        if parsed_function.name != "find_people" or json.loads(parsed_function.arguments) != {
+            "name": "Y000067"
+        }:
             raise RuntimeError("renderer tool-call round trip changed")
     except Exception as exc:
         return TinkerSDKProbe(
@@ -239,9 +239,7 @@ class NativeTinkerRuntime:
         try:
             service.holder.execute_with_retries = execute_once
         except (AttributeError, TypeError) as exc:
-            raise TinkerAdapterError(
-                "Tinker SDK retry authority cannot be disabled"
-            ) from exc
+            raise TinkerAdapterError("Tinker SDK retry authority cannot be disabled") from exc
         retry_config = RetryConfig(enable_retry_logic=False)
         self._sampling = service.create_sampling_client(
             model_path=adapter_path,
@@ -252,22 +250,16 @@ class NativeTinkerRuntime:
                 raise TinkerAdapterError("Tinker sampling retries remain enabled")
             send_once = self._sampling._send_asample_request
         except AttributeError as exc:
-            raise TinkerAdapterError(
-                "Tinker sampling send boundary is unavailable"
-            ) from exc
+            raise TinkerAdapterError("Tinker sampling send boundary is unavailable") from exc
         send_state = {"active": False, "count": 0}
 
         async def guarded_send(*args, **kwargs):
             if not send_state["active"] or send_state["count"]:
-                raise TinkerAdapterError(
-                    "Tinker attempted more than one provider send"
-                )
+                raise TinkerAdapterError("Tinker attempted more than one provider send")
             send_state["count"] = 1
             response = await send_once(*args, **kwargs)
             if response is None:
-                raise TinkerAdapterError(
-                    "Tinker returned retry/backpressure instead of a response"
-                )
+                raise TinkerAdapterError("Tinker returned retry/backpressure instead of a response")
             return response
 
         self._sampling._send_asample_request = guarded_send
@@ -281,9 +273,7 @@ class NativeTinkerRuntime:
         from tinker_cookbook.renderers import ToolCall, ToolSpec  # noqa: PLC0415
 
         system = "\n\n".join(
-            str(message["content"])
-            for message in messages
-            if message["role"] == "system"
+            str(message["content"]) for message in messages if message["role"] == "system"
         )
         tool_specs = [
             ToolSpec(
@@ -354,9 +344,7 @@ class NativeTinkerRuntime:
                 sampling_params=params,
             )
             if self._send_state["count"] != 1:
-                raise TinkerAdapterError(
-                    "Tinker response did not follow exactly one provider send"
-                )
+                raise TinkerAdapterError("Tinker response did not follow exactly one provider send")
         finally:
             self._send_state["active"] = False
         sequences = getattr(response, "sequences", None)
@@ -368,9 +356,7 @@ class NativeTinkerRuntime:
             raise TinkerAdapterError("Tinker returned invalid token IDs")
         raw_stop = getattr(sequence, "stop_reason", "unknown")
         stop_reason = (
-            raw_stop
-            if isinstance(raw_stop, str)
-            else getattr(raw_stop, "value", str(raw_stop))
+            raw_stop if isinstance(raw_stop, str) else getattr(raw_stop, "value", str(raw_stop))
         )
         if stop_reason not in {"stop", "length"}:
             raise TinkerAdapterError("Tinker returned an unsupported stop reason")
@@ -378,13 +364,9 @@ class NativeTinkerRuntime:
             index for index, token in enumerate(tokens) if token in self._stop_sequences
         ]
         if stop_reason == "stop" and stop_positions != [len(tokens) - 1]:
-            raise TinkerAdapterError(
-                "stopped Tinker sequence must end with one stop token"
-            )
+            raise TinkerAdapterError("stopped Tinker sequence must end with one stop token")
         if stop_reason == "length" and stop_positions:
-            raise TinkerAdapterError(
-                "length-limited Tinker sequence contains a stop token"
-            )
+            raise TinkerAdapterError("length-limited Tinker sequence contains a stop token")
         return TinkerSample(
             tokens=tokens,
             stop_reason=stop_reason,
@@ -403,9 +385,7 @@ class NativeTinkerRuntime:
         for index, call in enumerate(message.get("tool_calls") or ()):
             function = call["function"] if isinstance(call, dict) else call.function
             name = function["name"] if isinstance(function, dict) else function.name
-            arguments = (
-                function["arguments"] if isinstance(function, dict) else function.arguments
-            )
+            arguments = function["arguments"] if isinstance(function, dict) else function.arguments
             try:
                 parsed = json.loads(arguments) if isinstance(arguments, str) else dict(arguments)
             except (TypeError, ValueError):
@@ -414,11 +394,7 @@ class NativeTinkerRuntime:
             if not isinstance(parsed, dict):
                 malformed = True
                 continue
-            call_id = (
-                call.get("id")
-                if isinstance(call, dict)
-                else getattr(call, "id", None)
-            )
+            call_id = call.get("id") if isinstance(call, dict) else getattr(call, "id", None)
             calls.append(
                 ToolCall(
                     id=str(call_id or f"tinker-call-{index}"),
@@ -476,9 +452,7 @@ def _messages_payload(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]:
             payload.append(row)
         elif isinstance(message, ChatMessageTool):
             if not message.tool_call_id or not message.function:
-                raise TinkerAdapterError(
-                    "Tinker route requires correlated tool-result metadata"
-                )
+                raise TinkerAdapterError("Tinker route requires correlated tool-result metadata")
             payload.append(
                 {
                     "role": "tool",
@@ -489,9 +463,7 @@ def _messages_payload(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]:
                 }
             )
         else:
-            raise TinkerAdapterError(
-                f"Tinker route does not support {type(message).__name__}"
-            )
+            raise TinkerAdapterError(f"Tinker route does not support {type(message).__name__}")
     return payload
 
 
@@ -544,9 +516,7 @@ class TinkerModelAPI(ModelAPI):
         config: GenerateConfig,
     ) -> ModelOutput:
         if tool_choice not in (None, "auto"):
-            raise TinkerAdapterError(
-                "Tinker route currently supports only automatic tool choice"
-            )
+            raise TinkerAdapterError("Tinker route currently supports only automatic tool choice")
         try:
             messages_payload = _messages_payload(input)
             tools_payload = _tools_payload(tools)
@@ -560,9 +530,7 @@ class TinkerModelAPI(ModelAPI):
         except TinkerAdapterError:
             raise
         except Exception as exc:
-            raise TinkerAdapterError(
-                f"Tinker sampling failed: {type(exc).__name__}"
-            ) from None
+            raise TinkerAdapterError(f"Tinker sampling failed: {type(exc).__name__}") from None
 
         if turn.malformed:
             raise TinkerAdapterError("Tinker returned a malformed tool-call payload")

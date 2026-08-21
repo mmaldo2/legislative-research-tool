@@ -10,7 +10,10 @@ import pytest
 from lab.eval_v2.exposure_ledger import (
     audit_exposure_cohort,
     claim_exposure_candidate,
+    create_exposure_genesis,
     load_exposure_ledger,
+    reconcile_exposure_claims,
+    register_exposure_genesis,
     registered_exposure_families,
 )
 
@@ -134,6 +137,55 @@ def _write_open_family(
         encoding="utf-8",
     )
     return reference, spec_reference
+
+
+def _write_case_brief_family(
+    tmp_path: Path,
+    candidate_ids: tuple[str, ...] = ("case-a", "case-b"),
+) -> tuple[dict[str, str], dict[str, str]]:
+    output = tmp_path / "lab/eval_v2/fixtures/case-brief-test-exposure-ledger-v1.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    reference = create_exposure_genesis(
+        family_id="case-brief-test-family",
+        candidate_ids=candidate_ids,
+        scientific_manifest_sha256="a" * 64,
+        output_path=output,
+        repo_root=tmp_path,
+    )
+    register_exposure_genesis(reference, repo_root=tmp_path)
+    spec_path = tmp_path / "lab/eval_v2/runs/case-brief-test/spec.snapshot.json"
+    spec_path.parent.mkdir(parents=True, exist_ok=True)
+    spec = {
+        "schema_version": "bill-case-brief-run-spec/v1",
+        "claim_adapter": "bill-case-brief/v1",
+        "run_id": "case-brief-test",
+        "scientific_manifest_sha256": "a" * 64,
+        "exposure_ledger": reference,
+        "cases": [{"case_id": candidate_id} for candidate_id in candidate_ids],
+    }
+    spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    spec_reference = {
+        "path": spec_path.relative_to(tmp_path).as_posix(),
+        "sha256": hashlib.sha256(spec_path.read_bytes()).hexdigest(),
+    }
+    return reference, spec_reference
+
+
+def test_identical_exposure_genesis_publication_is_idempotent(tmp_path: Path) -> None:
+    output = tmp_path / "lab/eval_v2/fixtures/idempotent-exposure.json"
+    output.parent.mkdir(parents=True)
+    kwargs = {
+        "family_id": "idempotent-family",
+        "candidate_ids": ("case-a",),
+        "scientific_manifest_sha256": "a" * 64,
+        "output_path": output,
+        "repo_root": tmp_path,
+    }
+
+    first = create_exposure_genesis(**kwargs)
+    second = create_exposure_genesis(**kwargs)
+
+    assert second == first
 
 
 def test_real_exposure_chain_is_digest_pinned_and_exhausts_the_cohort() -> None:
@@ -572,3 +624,59 @@ def test_v2_result_requires_explicit_reconciled_trajectory_counts(tmp_path: Path
 
     with pytest.raises(ValueError, match="submitted trajectory count must be an integer"):
         load_exposure_ledger(reference, repo_root=tmp_path)
+
+
+def test_case_brief_genesis_registration_and_closed_claim_adapter(tmp_path: Path) -> None:
+    reference, spec_reference = _write_case_brief_family(tmp_path)
+
+    ledger = load_exposure_ledger(reference, repo_root=tmp_path)
+    claim = claim_exposure_candidate(
+        reference,
+        "case-a",
+        spec_snapshot=spec_reference,
+        run_id="case-brief-test",
+        repo_root=tmp_path,
+    )
+    audit = audit_exposure_cohort(reference, ("case-b",), repo_root=tmp_path)
+
+    assert ledger.candidate_universe_ids == ("case-a", "case-b")
+    assert claim["path"].endswith(".json")
+    assert audit["valid"] is True
+    assert audit["prior_exposed_count"] == 1
+
+
+def test_case_brief_genesis_registration_is_idempotent_but_not_retargetable(
+    tmp_path: Path,
+) -> None:
+    reference, _ = _write_case_brief_family(tmp_path)
+
+    first = register_exposure_genesis(reference, repo_root=tmp_path)
+    second = register_exposure_genesis(reference, repo_root=tmp_path)
+
+    assert first == second
+    divergent = {**reference, "sha256": "b" * 64}
+    with pytest.raises(ValueError, match="digest mismatch"):
+        register_exposure_genesis(divergent, repo_root=tmp_path)
+
+
+def test_reconciliation_adopts_a_valid_orphan_journal_without_reinvocation(
+    tmp_path: Path,
+) -> None:
+    reference, spec_reference = _write_case_brief_family(tmp_path)
+    registry_path = tmp_path / "lab/eval_v2/fixtures/heldout_exposure_heads_v1.json"
+    before_claim = registry_path.read_bytes()
+    claim_exposure_candidate(
+        reference,
+        "case-a",
+        spec_snapshot=spec_reference,
+        run_id="case-brief-test",
+        repo_root=tmp_path,
+    )
+    registry_path.write_bytes(before_claim)
+
+    recovered = reconcile_exposure_claims(reference, repo_root=tmp_path)
+    audit = audit_exposure_cohort(reference, ("case-b",), repo_root=tmp_path)
+
+    assert recovered["adopted"] is True
+    assert audit["valid"] is True
+    assert audit["prior_exposed_count"] == 1

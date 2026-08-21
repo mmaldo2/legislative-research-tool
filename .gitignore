@@ -31,3 +31,6 @@ lab/qualification/artifacts/*/
 lab/adapters/
 lab/runs/clerk_xml_cache/
 lab/runs/regrade_v1_evidence_*.zip
+
+# Cross-process heldout registry coordination is runtime state, not a fixture.
+lab/eval_v2/fixtures/.heldout-exposure-heads.lock

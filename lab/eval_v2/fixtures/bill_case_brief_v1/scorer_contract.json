@@ -1,0 +1,12 @@
+{
+  "cross_dimension_rescue": false,
+  "dimensions": [
+    "factual",
+    "evidence",
+    "judgment",
+    "harness",
+    "resources"
+  ],
+  "schema_version": "bill-case-brief-scorer-contract/v1",
+  "scorer_version": "bill-case-brief-scorer/v1"
+}

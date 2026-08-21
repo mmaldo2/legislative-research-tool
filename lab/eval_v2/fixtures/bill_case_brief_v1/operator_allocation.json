@@ -1,0 +1,871 @@
+{
+  "allocation_sha256": "0a8703b91f6e3929a7d7c4272d390e43ec8600cfa3df9f1e85b38dd0a614babc",
+  "construction_pool_sha256": "9e4b07150149aacdc25556d32d83b15cb09e3e8eab158f1f3e4a2f917b8c840a",
+  "rosters": [
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_aeb37618c79e2914d4fed7c8",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2023-10-11",
+        "evidence_count": 3,
+        "evidence_density": "sparse",
+        "historical_stage": "introduced"
+      },
+      "rank": 1,
+      "selected_bill_id": "b1b5ecc32172465e",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_2b763c0693738a39d49914cb",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 9,
+        "cutoff": "2024-04-12",
+        "evidence_count": 9,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 1,
+      "selected_bill_id": "23df49173448814c",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_60974851c53e223eb632e019",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 8,
+        "cutoff": "2023-11-01",
+        "evidence_count": 8,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 1,
+      "selected_bill_id": "9481b93606e713eb",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_504cff0fe30e60304279f1b7",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 3,
+        "cutoff": "2023-06-21",
+        "evidence_count": 9,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 1,
+      "selected_bill_id": "3372da16f725fbad",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_cc69a4b14cce62419a3fdf51",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 4,
+        "cutoff": "2024-06-27",
+        "evidence_count": 118,
+        "evidence_density": "dense",
+        "historical_stage": "in_committee"
+      },
+      "rank": 1,
+      "selected_bill_id": "a53a42c868aa6154",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 4,
+        "cutoff": "2023-07-18",
+        "evidence_count": 15,
+        "evidence_density": "dense",
+        "historical_stage": "failed"
+      },
+      "rank": 1,
+      "selected_bill_id": "620e5dd4cb55a4e9",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    },
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_15282e608d779cf1b1b8bee0",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2023-04-26",
+        "evidence_count": 4,
+        "evidence_density": "moderate",
+        "historical_stage": "passed_origin"
+      },
+      "rank": 2,
+      "selected_bill_id": "1004abab640c15bd",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_f85f97c787159285dfc0fee1",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 9,
+        "cutoff": "2024-11-21",
+        "evidence_count": 8,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 2,
+      "selected_bill_id": "067b49b87bcb116d",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_b36e5aa71ec0a7cae3413830",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 7,
+        "cutoff": "2024-05-21",
+        "evidence_count": 6,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 2,
+      "selected_bill_id": "5af9f516e0ea86d4",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_40a77428562832268c79a119",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 3,
+        "cutoff": "2023-07-20",
+        "evidence_count": 5,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 2,
+      "selected_bill_id": "3f4bb24634f9c65a",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_7f7c5e0a12ae976327fcea5c",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 4,
+        "cutoff": "2024-01-16",
+        "evidence_count": 6,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 2,
+      "selected_bill_id": "0e5694dd943654b5",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_acd3b92283aabfdee2a4af6b",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 3,
+        "cutoff": "2024-07-22",
+        "evidence_count": 16,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 2,
+      "selected_bill_id": "552bca163e47feda",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    },
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_17176af3cc5713918a641c55",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2023-08-18",
+        "evidence_count": 4,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 3,
+      "selected_bill_id": "506a6f4429c7d1cb",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_5529f8b43243e51612b8b032",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 9,
+        "cutoff": "2023-08-01",
+        "evidence_count": 13,
+        "evidence_density": "dense",
+        "historical_stage": "in_committee"
+      },
+      "rank": 3,
+      "selected_bill_id": "0b335288d46de0e5",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_706ff174e089afc361fdc196",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 10,
+        "cutoff": "2023-05-18",
+        "evidence_count": 10,
+        "evidence_density": "dense",
+        "historical_stage": "in_committee"
+      },
+      "rank": 3,
+      "selected_bill_id": "961c496ffc447d24",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_5dccbd5bb3499fae8f4445b6",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 3,
+        "cutoff": "2024-08-16",
+        "evidence_count": 11,
+        "evidence_density": "dense",
+        "historical_stage": "passed_origin"
+      },
+      "rank": 3,
+      "selected_bill_id": "228584545e7499fb",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_9c03a6eef20f0eeff6df362d",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 4,
+        "cutoff": "2023-03-08",
+        "evidence_count": 14,
+        "evidence_density": "dense",
+        "historical_stage": "passed_origin"
+      },
+      "rank": 3,
+      "selected_bill_id": "93896fd1693b9683",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_e5a1468b97fe5b55ab0523f1",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 3,
+        "cutoff": "2023-02-02",
+        "evidence_count": 11,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 3,
+      "selected_bill_id": "f23e1f5fd1f65c8c",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    },
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_d6eebc7f5a270711f9a92f03",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2023-05-10",
+        "evidence_count": 3,
+        "evidence_density": "sparse",
+        "historical_stage": "in_committee"
+      },
+      "rank": 4,
+      "selected_bill_id": "b3451ef7ad23a3df",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_78abafa17af89396fec3411a",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 9,
+        "cutoff": "2023-04-19",
+        "evidence_count": 8,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 4,
+      "selected_bill_id": "538ff0450b13b317",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_a2163a446b5dfe751f08cb6b",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 8,
+        "cutoff": "2023-12-18",
+        "evidence_count": 7,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 4,
+      "selected_bill_id": "410b8d1ea21e685d",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_7535d314ac2e63db46d78f6a",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 3,
+        "cutoff": "2024-12-19",
+        "evidence_count": 7,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 4,
+      "selected_bill_id": "471bf08cac630b9c",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_e0f5440413a076d8185bf2b5",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 4,
+        "cutoff": "2024-09-25",
+        "evidence_count": 9,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 4,
+      "selected_bill_id": "c6096440c7571643",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_ab9ea644f10a32147bb98427",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 5,
+        "cutoff": "2024-12-16",
+        "evidence_count": 19,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 4,
+      "selected_bill_id": "9625843967916d77",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    },
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_3752493ffc0acb6a97b4a141",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2023-07-18",
+        "evidence_count": 4,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 5,
+      "selected_bill_id": "30c7922cda0a85fd",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_6438dfc212603ed79ea033c6",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 9,
+        "cutoff": "2024-06-18",
+        "evidence_count": 9,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 5,
+      "selected_bill_id": "c991ddbc5324cd94",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_5666bba16913a8e1a8467745",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 10,
+        "cutoff": "2023-05-18",
+        "evidence_count": 10,
+        "evidence_density": "dense",
+        "historical_stage": "in_committee"
+      },
+      "rank": 5,
+      "selected_bill_id": "9957223d34c24dbc",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_13c068d5bf9b3b60a8d08243",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 3,
+        "cutoff": "2023-03-30",
+        "evidence_count": 5,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 5,
+      "selected_bill_id": "9563a6dc09351a72",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 4,
+        "cutoff": "2024-09-18",
+        "evidence_count": 20,
+        "evidence_density": "dense",
+        "historical_stage": "passed_origin"
+      },
+      "rank": 5,
+      "selected_bill_id": "c57f8ae179c25113",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_fab6f6dd1c3e95b18b7dac11",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 3,
+        "cutoff": "2024-12-17",
+        "evidence_count": 21,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 5,
+      "selected_bill_id": "e61bb40da4ad93a6",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    },
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_eb40f9b495bdd3464963f5b3",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2024-07-11",
+        "evidence_count": 3,
+        "evidence_density": "sparse",
+        "historical_stage": "in_committee"
+      },
+      "rank": 6,
+      "selected_bill_id": "ad312fadb712639a",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_e3b2b95261bed7bec3e8ebbb",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 10,
+        "cutoff": "2023-05-17",
+        "evidence_count": 13,
+        "evidence_density": "dense",
+        "historical_stage": "in_committee"
+      },
+      "rank": 6,
+      "selected_bill_id": "82a1912852ea49da",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_2d334c87471c8b8d928e7b8c",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 12,
+        "cutoff": "2024-07-24",
+        "evidence_count": 26,
+        "evidence_density": "dense",
+        "historical_stage": "in_committee"
+      },
+      "rank": 6,
+      "selected_bill_id": "226d8eb33f6a35d8",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_0cd665db084e938555871735",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 7,
+        "cutoff": "2023-12-13",
+        "evidence_count": 10,
+        "evidence_density": "dense",
+        "historical_stage": "in_committee"
+      },
+      "rank": 6,
+      "selected_bill_id": "a0b03e5d2b52108d",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_384edf7f4458778f6cc281fa",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 6,
+        "cutoff": "2024-01-18",
+        "evidence_count": 21,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 6,
+      "selected_bill_id": "25a52f86e9a6ecd9",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_c2bf05f852c61e484e01ab80",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 5,
+        "cutoff": "2024-09-23",
+        "evidence_count": 19,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 6,
+      "selected_bill_id": "fd129fc7ce7703ae",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    },
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_67810a91b02a80f373389d35",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2023-10-11",
+        "evidence_count": 3,
+        "evidence_density": "sparse",
+        "historical_stage": "introduced"
+      },
+      "rank": 7,
+      "selected_bill_id": "94da641dbd00fa37",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_aff1e8d8b43ec1422b4960d7",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 9,
+        "cutoff": "2023-03-28",
+        "evidence_count": 9,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 7,
+      "selected_bill_id": "26c093be4faccd9b",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_75807a188df7e667fe1d1c29",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 9,
+        "cutoff": "2023-09-14",
+        "evidence_count": 9,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 7,
+      "selected_bill_id": "7fc154a9b99469e0",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_f6dd8f3fe4f06f2305dbd767",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 3,
+        "cutoff": "2023-06-15",
+        "evidence_count": 5,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 7,
+      "selected_bill_id": "b1108bdb42d7ea69",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_a1447d2ba76a765deee212cc",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 4,
+        "cutoff": "2023-05-30",
+        "evidence_count": 18,
+        "evidence_density": "dense",
+        "historical_stage": "passed_origin"
+      },
+      "rank": 7,
+      "selected_bill_id": "dd7301f2e70f8252",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_9e9257c833ce12777e53809d",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 3,
+        "cutoff": "2024-03-08",
+        "evidence_count": 12,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 7,
+      "selected_bill_id": "e5572b8e20ebfd19",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    },
+    {
+      "archetype": "early_sparse_record",
+      "case_id": "bcb_case_e1114296601b1ef926ecde62",
+      "qualification": {
+        "archetype": "early_sparse_record",
+        "complexity": 3,
+        "cutoff": "2023-11-02",
+        "evidence_count": 4,
+        "evidence_density": "moderate",
+        "historical_stage": "passed_origin"
+      },
+      "rank": 8,
+      "selected_bill_id": "c7c5b13d10fc4aa8",
+      "substitute_bill_ids": [
+        "1392b5dc47ba479e",
+        "9c2f1e5c2172f8e0"
+      ]
+    },
+    {
+      "archetype": "coalition_growth",
+      "case_id": "bcb_case_be7b374e0c60fbadb7ad76c8",
+      "qualification": {
+        "archetype": "coalition_growth",
+        "complexity": 9,
+        "cutoff": "2023-02-16",
+        "evidence_count": 8,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 8,
+      "selected_bill_id": "7a615e28f7cdce2a",
+      "substitute_bill_ids": [
+        "bc3d2dc2de58989e",
+        "a8146f92224247e6"
+      ]
+    },
+    {
+      "archetype": "withdrawal_or_responsorship",
+      "case_id": "bcb_case_3fdeb81d9c77858d7afc6809",
+      "qualification": {
+        "archetype": "withdrawal_or_responsorship",
+        "complexity": 7,
+        "cutoff": "2024-12-03",
+        "evidence_count": 6,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 8,
+      "selected_bill_id": "fa527fafbddb801c",
+      "substitute_bill_ids": [
+        "c498309b7b91ae6e",
+        "475ff690a2116a9d"
+      ]
+    },
+    {
+      "archetype": "multi_step_without_rollcall",
+      "case_id": "bcb_case_0aaba17006cf0d07eb75763d",
+      "qualification": {
+        "archetype": "multi_step_without_rollcall",
+        "complexity": 3,
+        "cutoff": "2024-07-25",
+        "evidence_count": 5,
+        "evidence_density": "moderate",
+        "historical_stage": "in_committee"
+      },
+      "rank": 8,
+      "selected_bill_id": "0b31b001c7150656",
+      "substitute_bill_ids": [
+        "c441e1c91711e569",
+        "4660eff7c1713b4a"
+      ]
+    },
+    {
+      "archetype": "bill_linked_rollcall",
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "qualification": {
+        "archetype": "bill_linked_rollcall",
+        "complexity": 4,
+        "cutoff": "2024-11-20",
+        "evidence_count": 6,
+        "evidence_density": "moderate",
+        "historical_stage": "introduced"
+      },
+      "rank": 8,
+      "selected_bill_id": "569a650d372713ca",
+      "substitute_bill_ids": [
+        "1f8557cd44dacf8e",
+        "0aaf1618d0a92a3d"
+      ]
+    },
+    {
+      "archetype": "late_or_terminal_state",
+      "case_id": "bcb_case_06f626e1fb6276f32bb3d714",
+      "qualification": {
+        "archetype": "late_or_terminal_state",
+        "complexity": 5,
+        "cutoff": "2024-09-23",
+        "evidence_count": 19,
+        "evidence_density": "dense",
+        "historical_stage": "passed_second"
+      },
+      "rank": 8,
+      "selected_bill_id": "184d74ecd032389e",
+      "substitute_bill_ids": [
+        "3f41385f1d738a0d",
+        "6b7eb55a6f152074"
+      ]
+    }
+  ],
+  "schema_version": "bill-case-brief-operator-allocation/v1"
+}

@@ -1,0 +1,432 @@
+{
+  "json_schema": {
+    "$defs": {
+      "Citation": {
+        "additionalProperties": false,
+        "properties": {
+          "observation_id": {
+            "minLength": 1,
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "record_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Record Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "observation_id",
+          "record_ids"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
+      "EvidenceIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/$defs/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "description": {
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "field": {
+            "minLength": 1,
+            "title": "Field",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/$defs/FindingState"
+          }
+        },
+        "required": [
+          "field",
+          "state",
+          "description",
+          "citations"
+        ],
+        "title": "EvidenceIssue",
+        "type": "object"
+      },
+      "FindingState": {
+        "enum": [
+          "supported",
+          "unavailable",
+          "contradictory"
+        ],
+        "title": "FindingState",
+        "type": "string"
+      },
+      "HistoricalStage": {
+        "enum": [
+          "introduced",
+          "in_committee",
+          "passed_origin",
+          "passed_second",
+          "resolving_differences",
+          "enrolled",
+          "enacted",
+          "vetoed",
+          "failed",
+          "withdrawn"
+        ],
+        "title": "HistoricalStage",
+        "type": "string"
+      },
+      "ProceduralAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "basis_record_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Basis Record Ids",
+            "type": "array"
+          },
+          "confidence": {
+            "pattern": "^(low|medium|high)$",
+            "title": "Confidence",
+            "type": "string"
+          },
+          "next_step": {
+            "minLength": 1,
+            "title": "Next Step",
+            "type": "string"
+          },
+          "uncertainties": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uncertainties",
+            "type": "array"
+          }
+        },
+        "required": [
+          "next_step",
+          "confidence",
+          "basis_record_ids",
+          "uncertainties"
+        ],
+        "title": "ProceduralAssessment",
+        "type": "object"
+      },
+      "ScopeFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "bill_id": {
+            "minLength": 1,
+            "title": "Bill Id",
+            "type": "string"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/$defs/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "cutoff": {
+            "format": "date",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "identifier": {
+            "minLength": 1,
+            "title": "Identifier",
+            "type": "string"
+          },
+          "jurisdiction_id": {
+            "minLength": 1,
+            "title": "Jurisdiction Id",
+            "type": "string"
+          },
+          "session_id": {
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jurisdiction_id",
+          "session_id",
+          "bill_id",
+          "identifier",
+          "cutoff",
+          "citations"
+        ],
+        "title": "ScopeFinding",
+        "type": "object"
+      },
+      "SponsorshipFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "active_cosponsor_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Cosponsor Ids",
+            "type": "array"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/$defs/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "primary_sponsor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Sponsor Id"
+          },
+          "state": {
+            "$ref": "#/$defs/FindingState"
+          }
+        },
+        "required": [
+          "state",
+          "primary_sponsor_id",
+          "active_cosponsor_ids",
+          "citations"
+        ],
+        "title": "SponsorshipFinding",
+        "type": "object"
+      },
+      "StatusFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/$defs/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/HistoricalStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/$defs/FindingState"
+          }
+        },
+        "required": [
+          "state",
+          "stage",
+          "citations"
+        ],
+        "title": "StatusFinding",
+        "type": "object"
+      },
+      "TimelineFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/$defs/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "description": {
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "effective_date": {
+            "format": "date",
+            "title": "Effective Date",
+            "type": "string"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "effective_date",
+          "description",
+          "citations"
+        ],
+        "title": "TimelineFinding",
+        "type": "object"
+      },
+      "VoteFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "chamber": {
+            "pattern": "^(house|senate)$",
+            "title": "Chamber",
+            "type": "string"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/$defs/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "event_id": {
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
+          },
+          "motion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motion"
+          },
+          "no_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Count"
+          },
+          "other_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Count"
+          },
+          "record_id": {
+            "minLength": 1,
+            "title": "Record Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "vote_date": {
+            "format": "date",
+            "title": "Vote Date",
+            "type": "string"
+          },
+          "yes_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yes Count"
+          }
+        },
+        "required": [
+          "record_id",
+          "event_id",
+          "vote_date",
+          "chamber",
+          "motion",
+          "result",
+          "yes_count",
+          "no_count",
+          "other_count",
+          "citations"
+        ],
+        "title": "VoteFinding",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Strict task-level response parsed after a raw provider completion.",
+    "properties": {
+      "assessment": {
+        "$ref": "#/$defs/ProceduralAssessment"
+      },
+      "evidence_issues": {
+        "items": {
+          "$ref": "#/$defs/EvidenceIssue"
+        },
+        "title": "Evidence Issues",
+        "type": "array"
+      },
+      "roll_calls": {
+        "items": {
+          "$ref": "#/$defs/VoteFinding"
+        },
+        "title": "Roll Calls",
+        "type": "array"
+      },
+      "scope": {
+        "$ref": "#/$defs/ScopeFinding"
+      },
+      "sponsorship": {
+        "$ref": "#/$defs/SponsorshipFinding"
+      },
+      "status": {
+        "$ref": "#/$defs/StatusFinding"
+      },
+      "timeline": {
+        "items": {
+          "$ref": "#/$defs/TimelineFinding"
+        },
+        "title": "Timeline",
+        "type": "array"
+      }
+    },
+    "required": [
+      "scope",
+      "status",
+      "timeline",
+      "sponsorship",
+      "roll_calls",
+      "evidence_issues",
+      "assessment"
+    ],
+    "title": "LegislativeCaseBrief",
+    "type": "object"
+  },
+  "schema_version": "bill-case-brief-response-contract/v1"
+}

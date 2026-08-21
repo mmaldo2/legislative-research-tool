@@ -13,6 +13,7 @@ from src.research_runtime.contracts import (
     RunStatus,
     RuntimeArm,
     RuntimeConfig,
+    TerminalPhase,
 )
 
 
@@ -70,6 +71,7 @@ def test_decoding_config_is_typed_serializable_and_part_of_runtime_identity():
     }
     assert RuntimeConfig.model_validate(config.model_dump()) == config
     assert config.fingerprint != config.model_copy(update={"decoding": None}).fingerprint
+    assert config.fingerprint != config.model_copy(update={"max_total_tokens": 4096}).fingerprint
 
 
 @pytest.mark.parametrize(
@@ -100,6 +102,7 @@ def test_legacy_runtime_config_omits_opt_in_contracts_from_serialization():
     payload = config.model_dump(mode="json")
     assert "decoding" not in payload
     assert "refusal_evidence_policy" not in payload
+    assert "max_total_tokens" not in payload
     expected_fingerprint = hashlib.sha256(
         json.dumps(
             payload,
@@ -136,3 +139,21 @@ def test_failed_result_requires_typed_apparatus_failure():
 
     assert result.failure is not None
     assert result.failure.kind is FailureKind.PROVIDER
+
+
+def test_result_rejects_terminal_phase_without_invocation():
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="openai:gpt-5.4",
+        tool_names=(),
+        system_prompt="Answer carefully.",
+    )
+    request = ResearchRequest(prompt="What happened?", thread_id="test-thread")
+
+    with pytest.raises(ValueError, match="terminal phase"):
+        ResearchRunResult(
+            status=RunStatus.COMPLETED,
+            config=config,
+            request=request,
+            terminal_phase=TerminalPhase.COMPLETED,
+        )

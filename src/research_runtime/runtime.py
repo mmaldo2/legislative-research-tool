@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import traceback
 from collections.abc import Callable, Sequence
 from threading import Lock
 from time import perf_counter
@@ -14,6 +15,7 @@ from langchain_core.outputs import LLMResult
 
 from src.research_runtime.contracts import (
     ApparatusFailure,
+    CompletionProvenance,
     FailureKind,
     RefusalEvidencePolicy,
     ResearchRequest,
@@ -22,6 +24,7 @@ from src.research_runtime.contracts import (
     RunStatus,
     RuntimeArm,
     RuntimeConfig,
+    TerminalPhase,
     TraceEvent,
     TraceEventType,
 )
@@ -40,18 +43,25 @@ class ModelCallBudgetExceededError(RuntimeError):
     """Raised before a run starts more model calls than its contract allows."""
 
 
+class TotalTokenBudgetExceededError(RuntimeError):
+    """Raised before another call, or after one unavoidable over-budget response."""
+
+
 class _RunAccountingCallback(BaseCallbackHandler):
     """Aggregate model calls and usage across the whole graph, including subagents."""
 
     raise_error = True
     run_inline = True
 
-    def __init__(self, max_model_calls: int) -> None:
+    def __init__(self, max_model_calls: int, max_total_tokens: int | None) -> None:
         self._max_model_calls = max_model_calls
+        self._max_total_tokens = max_total_tokens
         self._lock = Lock()
         self.model_calls = 0
         self.input_tokens = 0
         self.output_tokens = 0
+        self.accounting_available = False
+        self.last_assistant_content: str | None = None
 
     def on_chat_model_start(
         self,
@@ -61,6 +71,14 @@ class _RunAccountingCallback(BaseCallbackHandler):
     ) -> None:
         del serialized, messages, kwargs
         with self._lock:
+            if (
+                self._max_total_tokens is not None
+                and self.input_tokens + self.output_tokens >= self._max_total_tokens
+            ):
+                raise TotalTokenBudgetExceededError(
+                    "total-token limit reached before another model call: "
+                    f"{self.input_tokens + self.output_tokens} >= {self._max_total_tokens}"
+                )
             self.model_calls += 1
             if self.model_calls > self._max_model_calls:
                 raise ModelCallBudgetExceededError(
@@ -75,16 +93,23 @@ class _RunAccountingCallback(BaseCallbackHandler):
             if not candidates:
                 continue
             message = getattr(candidates[0], "message", None)
-            usage = getattr(message, "usage_metadata", None) or {}
-            if not isinstance(usage, dict):
+            content = _text_content(getattr(message, "content", None))
+            if content is not None and not (getattr(message, "tool_calls", None) or ()):
+                self.last_assistant_content = content
+            usage = getattr(message, "usage_metadata", None)
+            if not isinstance(usage, dict) or not any(
+                key in usage for key in ("input_tokens", "output_tokens", "total_tokens")
+            ):
                 continue
             found_message_usage = True
+            self.accounting_available = True
             input_tokens += int(usage.get("input_tokens", 0) or 0)
             output_tokens += int(usage.get("output_tokens", 0) or 0)
 
         if not found_message_usage:
             token_usage = (response.llm_output or {}).get("token_usage", {})
             if isinstance(token_usage, dict):
+                self.accounting_available = bool(token_usage)
                 input_tokens = int(
                     token_usage.get("input_tokens", token_usage.get("prompt_tokens", 0)) or 0
                 )
@@ -95,6 +120,11 @@ class _RunAccountingCallback(BaseCallbackHandler):
         with self._lock:
             self.input_tokens += input_tokens
             self.output_tokens += output_tokens
+            total_tokens = self.input_tokens + self.output_tokens
+        if self._max_total_tokens is not None and total_tokens > self._max_total_tokens:
+            raise TotalTokenBudgetExceededError(
+                f"total-token limit exceeded: {total_tokens} > {self._max_total_tokens}"
+            )
 
     def metrics(self, latency_ms: float) -> RunMetrics:
         with self._lock:
@@ -119,6 +149,41 @@ def _default_deep_builder(**kwargs: Any) -> Any:
     return create_deep_agent(**kwargs)
 
 
+def _provider_model(config: RuntimeConfig) -> Any:
+    from langchain.chat_models import init_chat_model
+
+    decoding = config.decoding
+    if decoding is not None and decoding.top_k is not None:
+        raise ValueError("runtime requests cannot apply decoding.top_k")
+    decoding_kwargs = (
+        {
+            "temperature": decoding.temperature,
+            "top_p": decoding.top_p,
+            "seed": decoding.seed,
+        }
+        if decoding is not None
+        else {}
+    )
+    if config.provider == "local_openai_compatible":
+        return init_chat_model(
+            config.model,
+            model_provider="openai",
+            base_url=config.endpoint,
+            api_key="ollama",
+            max_retries=0,
+            **decoding_kwargs,
+        )
+    provider_kwargs = (
+        {} if config.provider in {"auto", "hosted"} else {"model_provider": config.provider}
+    )
+    return init_chat_model(
+        config.model,
+        max_retries=0,
+        **provider_kwargs,
+        **decoding_kwargs,
+    )
+
+
 def _value(message: Any, key: str, default: Any = None) -> Any:
     if isinstance(message, dict):
         return message.get(key, default)
@@ -132,16 +197,18 @@ def _message_type(message: Any) -> str:
 
 def _text_content(content: Any) -> str | None:
     if isinstance(content, str):
-        return content or None
+        return content
     if isinstance(content, list):
         parts = []
+        saw_text = False
         for block in content:
             if isinstance(block, str):
                 parts.append(block)
+                saw_text = True
             elif isinstance(block, dict) and block.get("type") in {"text", "output_text"}:
                 parts.append(str(block.get("text", "")))
-        text = "".join(parts)
-        return text or None
+                saw_text = True
+        return "".join(parts) if saw_text else None
     return None
 
 
@@ -158,7 +225,7 @@ def _jsonable(value: Any) -> Any:
 
 
 def _failure_kind(exc: Exception) -> FailureKind:
-    if isinstance(exc, ModelCallBudgetExceededError):
+    if isinstance(exc, (ModelCallBudgetExceededError, TotalTokenBudgetExceededError)):
         return FailureKind.CONTRACT
     name = type(exc).__name__.casefold()
     if isinstance(exc, (TimeoutError, ConnectionError)) or any(
@@ -183,10 +250,18 @@ class LangGraphResearchRuntime:
     ) -> None:
         self.config = config
         self._expects_structured_response = response_format is not None
+        default_builder_selected = (config.arm is RuntimeArm.BARE and bare_builder is None) or (
+            config.arm is not RuntimeArm.BARE and deep_builder is None
+        )
+        effective_model = (
+            _provider_model(config)
+            if model is None and default_builder_selected
+            else (model if model is not None else config.model)
+        )
         self._graph = self._build_graph(
             tools=tools,
             response_format=response_format,
-            model=model if model is not None else config.model,
+            model=effective_model,
             bare_builder=bare_builder or _default_bare_builder,
             deep_builder=deep_builder or _default_deep_builder,
         )
@@ -224,7 +299,10 @@ class LangGraphResearchRuntime:
 
     async def run(self, request: ResearchRequest) -> ResearchRunResult:
         started = perf_counter()
-        accounting = _RunAccountingCallback(self.config.max_model_calls)
+        accounting = _RunAccountingCallback(
+            self.config.max_model_calls,
+            self.config.max_total_tokens,
+        )
         try:
             state = await asyncio.wait_for(
                 self._graph.ainvoke(
@@ -239,6 +317,7 @@ class LangGraphResearchRuntime:
             return self._result_from_state(request, state, started, accounting)
         except Exception as exc:  # the total outcome contract records, rather than hides, failure
             latency_ms = (perf_counter() - started) * 1000
+            raw_content = accounting.last_assistant_content
             return ResearchRunResult(
                 status=RunStatus.APPARATUS_FAILURE,
                 config=self.config,
@@ -249,6 +328,16 @@ class LangGraphResearchRuntime:
                     message=str(exc),
                     exception_type=type(exc).__name__,
                 ),
+                invocation_started=True,
+                terminal_phase=TerminalPhase.GRAPH_EXCEPTION,
+                raw_final_assistant_content=raw_content,
+                completion_provenance=(
+                    CompletionProvenance.CALLBACK_GENERATION
+                    if raw_content is not None
+                    else CompletionProvenance.NONE
+                ),
+                accounting_available=accounting.accounting_available,
+                exception_trace=traceback.format_exc(),
             )
 
     def _result_from_state(
@@ -262,11 +351,16 @@ class LangGraphResearchRuntime:
         trace: list[TraceEvent] = []
         final_text: str | None = None
         input_tokens = output_tokens = model_calls = 0
+        message_accounting_available = False
 
         for message in messages:
             message_type = _message_type(message)
-            usage = _value(message, "usage_metadata", {}) or {}
-            if isinstance(usage, dict):
+            raw_usage = _value(message, "usage_metadata")
+            usage = raw_usage or {}
+            if isinstance(usage, dict) and any(
+                key in usage for key in ("input_tokens", "output_tokens", "total_tokens")
+            ):
+                message_accounting_available = True
                 input_tokens += int(usage.get("input_tokens", 0) or 0)
                 output_tokens += int(usage.get("output_tokens", 0) or 0)
 
@@ -287,7 +381,7 @@ class LangGraphResearchRuntime:
                         )
                     )
                 text = _text_content(_value(message, "content"))
-                if text:
+                if text is not None and not tool_calls:
                     final_text = text
             elif message_type == "tool":
                 status = _value(message, "status")
@@ -322,6 +416,25 @@ class LangGraphResearchRuntime:
         callback_metrics = accounting.metrics(latency_ms)
         metrics = callback_metrics if callback_metrics.model_calls else message_metrics
         structured = _jsonable(state.get("structured_response"))
+        structured_present = structured is not None
+        completion_provenance = (
+            CompletionProvenance.ASSISTANT_MESSAGE
+            if final_text is not None
+            else (
+                CompletionProvenance.PROVIDER_STRUCTURED_RESPONSE
+                if structured_present
+                else CompletionProvenance.NONE
+            )
+        )
+        observables = {
+            "invocation_started": True,
+            "raw_final_assistant_content": final_text,
+            "completion_provenance": completion_provenance,
+            "provider_structured_response_present": structured_present,
+            "accounting_available": (
+                accounting.accounting_available or message_accounting_available
+            ),
+        }
         tool_error = next((event for event in trace if event.error is not None), None)
         if tool_error is not None:
             tool_identity = tool_error.name or tool_error.call_id or "unknown tool"
@@ -335,6 +448,8 @@ class LangGraphResearchRuntime:
                     kind=FailureKind.TOOL,
                     message=f"{tool_identity} returned an error result",
                 ),
+                terminal_phase=TerminalPhase.CONTRACT_REJECTED,
+                **observables,
             )
         if (
             _is_refusal(structured)
@@ -352,6 +467,8 @@ class LangGraphResearchRuntime:
                         kind=FailureKind.CONTRACT,
                         message=refusal_error,
                     ),
+                    terminal_phase=TerminalPhase.CONTRACT_REJECTED,
+                    **observables,
                 )
         if self._expects_structured_response and structured is None:
             return ResearchRunResult(
@@ -364,6 +481,8 @@ class LangGraphResearchRuntime:
                     kind=FailureKind.CONTRACT,
                     message="runtime did not produce the required structured response",
                 ),
+                terminal_phase=TerminalPhase.CONTRACT_REJECTED,
+                **observables,
             )
         status = RunStatus.REFUSED if _is_refusal(structured) else RunStatus.COMPLETED
         return ResearchRunResult(
@@ -374,6 +493,8 @@ class LangGraphResearchRuntime:
             structured_response=structured,
             trace=tuple(trace),
             metrics=metrics,
+            terminal_phase=TerminalPhase.COMPLETED,
+            **observables,
         )
 
 
@@ -455,4 +576,5 @@ __all__ = [
     "LEGISLATIVE_RESEARCH_POLICY",
     "LangGraphResearchRuntime",
     "ModelCallBudgetExceededError",
+    "TotalTokenBudgetExceededError",
 ]

@@ -5,6 +5,7 @@ import pytest
 from src.research_runtime.tools import (
     build_langchain_tools,
     build_langchain_tools_from_definitions,
+    effective_tool_registry,
     select_research_tool_definitions,
 )
 
@@ -79,3 +80,29 @@ async def test_langchain_tool_adapter_accepts_scoped_experiment_definitions() ->
 
     assert json.loads(await tool.ainvoke({"value": "proof"})) == {"value": "proof"}
     assert calls == [("experiment_tool", {"value": "proof"})]
+
+
+def test_effective_registry_attests_actual_bound_schemas():
+    async def execute(name: str, arguments: dict) -> str:
+        return json.dumps({"name": name, "arguments": arguments})
+
+    tools = build_langchain_tools_from_definitions(
+        (
+            {
+                "name": "one_tool",
+                "description": "One bound tool.",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {"value": {"type": "string"}},
+                    "required": ["value"],
+                },
+            },
+        ),
+        execute,
+    )
+
+    registry = effective_tool_registry(tools)
+
+    assert registry["tools"][0]["name"] == "one_tool"
+    assert registry["tools"][0]["input_schema"]["required"] == ["value"]
+    assert len(registry["registry_sha256"]) == 64

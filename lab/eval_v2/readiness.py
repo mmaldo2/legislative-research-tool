@@ -37,8 +37,7 @@ def assess_readiness(gates: Mapping[str, bool]) -> ReadinessDecision:
     extra = set(gates) - set(REQUIRED_GATES)
     if missing or extra:
         raise ValueError(
-            f"readiness gate population differs: missing={sorted(missing)}, "
-            f"extra={sorted(extra)}"
+            f"readiness gate population differs: missing={sorted(missing)}, extra={sorted(extra)}"
         )
     failed = tuple(name for name in REQUIRED_GATES if not gates[name])
     return ReadinessDecision(
