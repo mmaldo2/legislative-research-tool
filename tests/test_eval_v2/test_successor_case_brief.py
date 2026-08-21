@@ -49,6 +49,10 @@ from lab.eval_v2.exposure_ledger import (
 from lab.eval_v2.successor_case_brief import (
     RESPONSE_MODE,
     PreparedRun,
+    _append_resumption,
+    _assert_provider_execution_matches,
+    _context_capacity_attestation,
+    _provider_execution_attestation,
     execute_run,
     main,
     preflight_run_spec,
@@ -703,6 +707,154 @@ async def test_authorized_resume_is_append_only_and_runs_only_remaining_cases(
     assert resumption["resume_from_case_id"] == cases[1]["case_id"]
     assert resumption["capacity_attestation"]["context_window_tokens"] == 16384
     assert resumption["capacity_attestation"]["case_ids"] == [cases[1]["case_id"]]
+    provider_attestation = resumption["provider_execution_attestation"]
+    assert provider_attestation["schema_version"] == "provider-execution-attestation/v1"
+    assert provider_attestation["provider"] == "synthetic"
+    assert provider_attestation["settings"] == {}
+
+    provider_attestation["settings"]["tampered"] = "true"
+    resumption_path = next(
+        (tmp_path / "lab/eval_v2/runs/synthetic-case-brief-run/outcomes/resumptions").glob("*.json")
+    )
+    resumption_path.write_text(json.dumps(resumption), encoding="utf-8")
+    with pytest.raises(ValueError, match="provider execution attestation"):
+        reconcile_run(preflight_run_spec(spec_path, repo_root=tmp_path, require_all_sealed=False))
+
+
+def test_local_provider_execution_attestation_pins_ollama_process_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "lab.eval_v2.successor_case_brief._ollama_version",
+        lambda: "0.32.15",
+    )
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="local-model",
+        provider="local_openai_compatible",
+        provider_implementation="ollama",
+        endpoint="http://127.0.0.1:11434/v1",
+        model_digest="d" * 64,
+        tool_names=CASE_BRIEF_TOOL_NAMES,
+        system_prompt="system",
+        decoding=DecodingConfig(temperature=0.0, top_p=1.0, top_k=None, seed=42),
+        max_model_calls=4,
+        max_total_tokens=4096,
+        context_window_tokens=16384,
+        timeout_seconds=30.0,
+    )
+    settings = {
+        "LLAMA_ARG_CACHE_RAM": "0",
+        "LLAMA_ARG_CTX_CHECKPOINTS": "0",
+        "OLLAMA_CONTEXT_LENGTH": "16384",
+        "OLLAMA_FLASH_ATTENTION": "false",
+        "OLLAMA_GO_TEMPLATE": "true",
+        "OLLAMA_GPU_OVERHEAD": "0",
+        "OLLAMA_KEEP_ALIVE": "5m",
+        "OLLAMA_KV_CACHE_TYPE": "f16",
+        "OLLAMA_LLM_LIBRARY": "vulkan",
+        "OLLAMA_MAX_LOADED_MODELS": "1",
+        "OLLAMA_NUM_PARALLEL": "1",
+        "OLLAMA_SCHED_SPREAD": "false",
+        "OLLAMA_VULKAN": "true",
+    }
+    for key, value in settings.items():
+        monkeypatch.setenv(key, value)
+
+    attestation = _provider_execution_attestation(config)
+
+    assert attestation["provider"] == "local_openai_compatible"
+    assert attestation["endpoint"] == "http://127.0.0.1:11434/v1"
+    assert attestation["model_digest"] == "d" * 64
+    assert attestation["context_window_tokens"] == 16384
+    assert attestation["implementation"] == {"name": "ollama", "version": "0.32.15"}
+    assert attestation["settings"] == settings
+    digest = attestation.pop("attestation_sha256")
+    assert (
+        digest
+        == hashlib.sha256(
+            json.dumps(attestation, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+    )
+
+    monkeypatch.setenv("LLAMA_ARG_CTX_CHECKPOINTS", "32")
+    with pytest.raises(ValueError, match="active provider execution settings changed"):
+        _assert_provider_execution_matches(config, attestation | {"attestation_sha256": digest})
+
+
+def test_local_provider_execution_attestation_requires_implementation_identity() -> None:
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="local-model",
+        provider="local_openai_compatible",
+        endpoint="http://127.0.0.1:9000/v1",
+        model_digest="e" * 64,
+        tool_names=CASE_BRIEF_TOOL_NAMES,
+        system_prompt="system",
+        decoding=DecodingConfig(temperature=0.0, top_p=1.0, top_k=None, seed=42),
+        max_model_calls=4,
+        max_total_tokens=4096,
+        context_window_tokens=16384,
+        timeout_seconds=30.0,
+    )
+
+    with pytest.raises(ValueError, match="pin provider_implementation"):
+        _provider_execution_attestation(config)
+
+
+@pytest.mark.asyncio
+async def test_resumed_run_rejects_provider_drift_before_next_claim(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spec_path, cases = _build_family(
+        tmp_path,
+        model="synthetic-model-16k",
+        context_window_tokens=16384,
+    )
+
+    def failure(carrier: Any) -> ResearchRunResult:
+        return ResearchRunResult(
+            status=RunStatus.APPARATUS_FAILURE,
+            config=carrier.runtime_config,
+            request=carrier.request,
+            metrics=RunMetrics(model_calls=1),
+            failure=ApparatusFailure(kind=FailureKind.PROVIDER, message="offline"),
+            invocation_started=True,
+            terminal_phase=TerminalPhase.GRAPH_EXCEPTION,
+            accounting_available=True,
+        )
+
+    await execute_run(
+        spec_path,
+        repo_root=tmp_path,
+        runtime_factory=lambda **kwargs: _Runtime(failure, **kwargs),
+    )
+    prepared = preflight_run_spec(spec_path, repo_root=tmp_path, require_all_sealed=False)
+    stopped = reconcile_run(prepared)
+    capacity = _context_capacity_attestation((prepared.cases[1],), prepared.runtime_config)
+    assert capacity is not None
+    _append_resumption(prepared, stopped, capacity)
+    expected = _provider_execution_attestation(prepared.runtime_config)
+    drifted = dict(expected)
+    drifted["attestation_sha256"] = "0" * 64
+    monkeypatch.setattr(
+        "lab.eval_v2.successor_case_brief._provider_execution_attestation",
+        lambda config: drifted,
+    )
+
+    with pytest.raises(ValueError, match="active provider execution settings changed"):
+        await execute_run(
+            spec_path,
+            repo_root=tmp_path,
+            runtime_factory=lambda **kwargs: _Runtime(
+                lambda carrier: _result(carrier, raw="not-json"), **kwargs
+            ),
+        )
+
+    state = reconcile_run(prepared)
+    assert state["submitted"] == [cases[0]["case_id"]]
+    assert state["still_sealed"] == [cases[1]["case_id"]]
 
 
 @pytest.mark.asyncio

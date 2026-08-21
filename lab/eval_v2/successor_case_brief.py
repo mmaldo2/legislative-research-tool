@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 import os
+import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -67,13 +68,33 @@ OUTCOME_SCHEMA = "bill-case-brief-outcome/v1"
 OUTCOME_JOURNAL_SCHEMA = "bill-case-brief-outcome-journal/v1"
 CLAIM_ADAPTER = "bill-case-brief/v1"
 RESPONSE_MODE = "raw-task-json/v1"
-RESUMPTION_SCHEMA = "bill-case-brief-resumption/v1"
+RESUMPTION_SCHEMA = "bill-case-brief-resumption/v2"
+LEGACY_RESUMPTION_SCHEMA = "bill-case-brief-resumption/v1"
 CONTEXT_CAPACITY_SCHEMA = "bill-case-brief-context-capacity/v1"
 CONTEXT_CAPACITY_ESTIMATOR = "utf8-bytes-half-plus-2048/v1"
+PROVIDER_EXECUTION_SCHEMA = "provider-execution-attestation/v1"
+_PROVIDER_EXECUTION_ENV_KEYS = (
+    "LLAMA_ARG_CACHE_RAM",
+    "LLAMA_ARG_CTX_CHECKPOINTS",
+    "OLLAMA_CONTEXT_LENGTH",
+    "OLLAMA_FLASH_ATTENTION",
+    "OLLAMA_GO_TEMPLATE",
+    "OLLAMA_GPU_OVERHEAD",
+    "OLLAMA_KEEP_ALIVE",
+    "OLLAMA_KV_CACHE_TYPE",
+    "OLLAMA_LLM_LIBRARY",
+    "OLLAMA_MAX_LOADED_MODELS",
+    "OLLAMA_NUM_PARALLEL",
+    "OLLAMA_SCHED_SPREAD",
+    "OLLAMA_VULKAN",
+)
 _CONTEXT_BYTES_PER_TOKEN = 2
 _CONTEXT_FIXED_TOKEN_RESERVE = 2048
 _LEGACY_CONTEXT_WINDOWS_BY_MODEL_DIGEST = {
     "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e": 16384,
+}
+_LEGACY_PROVIDER_IMPLEMENTATIONS_BY_MODEL_DIGEST = {
+    "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e": "ollama",
 }
 
 _REQUIRED_ARTIFACT_ROLES = frozenset(
@@ -137,6 +158,19 @@ def _context_window_tokens(config: RuntimeConfig) -> int | None:
     if config.provider == "local_openai_compatible":
         raise ValueError("local runtime must pin context_window_tokens")
     return None
+
+
+def _provider_implementation(config: RuntimeConfig) -> str:
+    if config.provider_implementation is not None:
+        return config.provider_implementation
+    legacy_implementation = _LEGACY_PROVIDER_IMPLEMENTATIONS_BY_MODEL_DIGEST.get(
+        config.model_digest or ""
+    )
+    if legacy_implementation is not None:
+        return legacy_implementation
+    if config.provider == "local_openai_compatible":
+        raise ValueError("local runtime must pin provider_implementation")
+    return config.provider
 
 
 def _case_context_capacity_tokens(
@@ -214,6 +248,47 @@ def _context_capacity_attestation(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     )
     return payload
+
+
+def _provider_execution_attestation(config: RuntimeConfig) -> dict[str, Any]:
+    implementation_name = _provider_implementation(config)
+    settings: dict[str, str | None] = {}
+    implementation = {"name": implementation_name, "version": None}
+    if implementation_name == "ollama":
+        settings = {key: os.environ.get(key) for key in _PROVIDER_EXECUTION_ENV_KEYS}
+        implementation = {"name": "ollama", "version": _ollama_version()}
+    payload: dict[str, Any] = {
+        "schema_version": PROVIDER_EXECUTION_SCHEMA,
+        "provider": config.provider,
+        "endpoint": config.endpoint,
+        "model": config.model,
+        "model_digest": config.model_digest,
+        "context_window_tokens": _context_window_tokens(config),
+        "implementation": implementation,
+        "settings": settings,
+    }
+    payload["attestation_sha256"] = _sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    )
+    return payload
+
+
+def _ollama_version() -> str:
+    completed = subprocess.run(
+        ["ollama", "--version"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    prefix = "ollama version is "
+    output = completed.stdout.strip()
+    if completed.returncode != 0 or not output.startswith(prefix):
+        raise ValueError("unable to attest the local Ollama provider version")
+    version = output.removeprefix(prefix).strip()
+    if not version:
+        raise ValueError("unable to attest the local Ollama provider version")
+    return version
 
 
 def _sha256(raw: bytes) -> str:
@@ -381,6 +456,7 @@ def _runtime_config(
         arm=RuntimeArm(str(raw_runtime.get("arm"))),
         model=str(raw_runtime["model"]),
         provider=str(raw_runtime["provider"]),
+        provider_implementation=raw_runtime.get("provider_implementation"),
         endpoint=(str(raw_runtime["endpoint"]) if raw_runtime.get("endpoint") else None),
         model_digest=raw_runtime.get("model_digest"),
         tool_names=tuple(str(name) for name in raw_runtime.get("tool_names", ())),
@@ -735,6 +811,57 @@ def _validate_capacity_attestation(
         raise ValueError("resumption context capacity attestation differs from the run")
 
 
+def _validate_provider_execution_attestation(
+    prepared: PreparedRun,
+    payload: object,
+) -> None:
+    if not isinstance(payload, Mapping):
+        raise ValueError("resumption lacks a provider execution attestation")
+    settings = payload.get("settings")
+    implementation = payload.get("implementation")
+    if not isinstance(settings, Mapping) or not isinstance(implementation, Mapping):
+        raise ValueError("resumption provider execution attestation is invalid")
+    implementation_name = _provider_implementation(prepared.runtime_config)
+    expected_setting_keys = (
+        set(_PROVIDER_EXECUTION_ENV_KEYS) if implementation_name == "ollama" else set()
+    )
+    if set(settings) != expected_setting_keys or any(
+        value is not None and not isinstance(value, str) for value in settings.values()
+    ):
+        raise ValueError("resumption provider execution attestation is invalid")
+    version = implementation.get("version")
+    if (
+        set(implementation) != {"name", "version"}
+        or implementation.get("name") != implementation_name
+        or (implementation_name == "ollama" and (not isinstance(version, str) or not version))
+        or (implementation_name != "ollama" and version is not None)
+    ):
+        raise ValueError("resumption provider execution attestation is invalid")
+    unsigned = dict(payload)
+    digest = unsigned.pop("attestation_sha256", None)
+    expected_digest = _sha256(
+        json.dumps(unsigned, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    )
+    if (
+        payload.get("schema_version") != PROVIDER_EXECUTION_SCHEMA
+        or payload.get("provider") != prepared.runtime_config.provider
+        or payload.get("endpoint") != prepared.runtime_config.endpoint
+        or payload.get("model") != prepared.runtime_config.model
+        or payload.get("model_digest") != prepared.runtime_config.model_digest
+        or payload.get("context_window_tokens") != _context_window_tokens(prepared.runtime_config)
+        or digest != expected_digest
+    ):
+        raise ValueError("resumption provider execution attestation differs from the run")
+
+
+def _assert_provider_execution_matches(
+    config: RuntimeConfig,
+    expected: Mapping[str, Any],
+) -> None:
+    if _provider_execution_attestation(config) != dict(expected):
+        raise ValueError("active provider execution settings changed after resumption")
+
+
 def _load_resumptions(
     prepared: PreparedRun,
     outcomes: Mapping[str, Mapping[str, Any]],
@@ -754,9 +881,10 @@ def _load_resumptions(
     for sequence, path in enumerate(paths, start=1):
         raw = path.read_bytes()
         payload = json.loads(raw)
+        schema_version = payload.get("schema_version") if isinstance(payload, dict) else None
         if (
             not isinstance(payload, dict)
-            or payload.get("schema_version") != RESUMPTION_SCHEMA
+            or schema_version not in {LEGACY_RESUMPTION_SCHEMA, RESUMPTION_SCHEMA}
             or payload.get("sequence") != sequence
             or payload.get("predecessor") != predecessor
             or payload.get("run_id") != prepared.spec["run_id"]
@@ -795,6 +923,11 @@ def _load_resumptions(
             payload.get("capacity_attestation"),
             expected_case_ids=remaining_case_ids,
         )
+        if schema_version == RESUMPTION_SCHEMA:
+            _validate_provider_execution_attestation(
+                prepared,
+                payload.get("provider_execution_attestation"),
+            )
         seen_apparatus_cases.add(apparatus_case_id)
         resumptions.append(payload)
         predecessor = {
@@ -815,6 +948,7 @@ def _append_resumption(
         raise ValueError("run does not have an apparatus-owned stop to resume")
     if not isinstance(still_sealed, list) or not still_sealed:
         raise ValueError("run has no sealed case after its apparatus-owned stop")
+    provider_execution_attestation = _provider_execution_attestation(prepared.runtime_config)
     with _outcome_lock(prepared.outcome_root / ".outcome.lock"):
         _claim_map(prepared)
         outcomes, journal = _load_outcomes(prepared)
@@ -842,6 +976,7 @@ def _append_resumption(
             ),
             "resume_from_case_id": still_sealed[0],
             "capacity_attestation": dict(capacity_attestation),
+            "provider_execution_attestation": provider_execution_attestation,
             "reason": "operator-confirmed isolated apparatus failure after capacity revalidation",
         }
         path = (
@@ -854,6 +989,19 @@ def _append_resumption(
             "path": path.relative_to(prepared.repo_root).as_posix(),
             "sha256": absolute["sha256"],
         }
+
+
+def _assert_active_provider_execution(prepared: PreparedRun) -> None:
+    with _outcome_lock(prepared.outcome_root / ".outcome.lock"):
+        outcomes, journal = _load_outcomes(prepared)
+        resumptions = _load_resumptions(prepared, outcomes, journal)
+        latest = resumptions[-1] if resumptions else None
+    if latest is None or latest.get("schema_version") != RESUMPTION_SCHEMA:
+        return
+    expected = latest.get("provider_execution_attestation")
+    if not isinstance(expected, Mapping):
+        raise ValueError("active resumption lacks a provider execution attestation")
+    _assert_provider_execution_matches(prepared.runtime_config, expected)
 
 
 def _validate_outcome(
@@ -1125,6 +1273,8 @@ async def execute_run(
             )
         _append_resumption(prepared, state, capacity_attestation)
         state = reconcile_run(prepared)
+    elif state["still_sealed"] and state["resumption_count"]:
+        _assert_active_provider_execution(prepared)
     factory = runtime_factory or _default_runtime_factory
     submitted = set(state["submitted"])
     for case in prepared.cases:

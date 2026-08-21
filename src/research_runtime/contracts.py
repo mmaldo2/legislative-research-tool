@@ -85,6 +85,11 @@ class RuntimeConfig(BaseModel):
     arm: RuntimeArm
     model: str = Field(min_length=1)
     provider: str = Field(default="auto", min_length=1)
+    provider_implementation: str | None = Field(
+        default=None,
+        min_length=1,
+        exclude_if=lambda value: value is None,
+    )
     endpoint: str | None = None
     model_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     tool_names: tuple[str, ...]
