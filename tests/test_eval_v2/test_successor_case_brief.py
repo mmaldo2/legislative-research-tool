@@ -4,6 +4,7 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -59,6 +60,7 @@ from src.research_runtime.contracts import (
     CompletionProvenance,
     DecodingConfig,
     FailureKind,
+    ResearchRequest,
     ResearchRunResult,
     RunMetrics,
     RunStatus,
@@ -78,7 +80,12 @@ def _write_json(root: Path, relative: str, payload: object) -> dict[str, str]:
     return {"path": relative, "sha256": hashlib.sha256(raw).hexdigest()}
 
 
-def _case_material(case_id: str, number: int) -> tuple[dict[str, Any], dict[str, Any]]:
+def _case_material(
+    case_id: str,
+    number: int,
+    *,
+    action_description: str = "Introduced in House",
+) -> tuple[dict[str, Any], dict[str, Any]]:
     bill_id = f"us:118:hr{number}"
     cutoff = date(2023, 1, number + 2)
     source = SourceBinding(
@@ -93,7 +100,7 @@ def _case_material(case_id: str, number: int) -> tuple[dict[str, Any], dict[str,
         bill_id=bill_id,
         effective_date=cutoff,
         action_order=0,
-        payload={"description": "Introduced in House"},
+        payload={"description": action_description},
         source=source,
     )
     sponsor = EvidenceRecord.create(
@@ -119,7 +126,7 @@ def _case_material(case_id: str, number: int) -> tuple[dict[str, Any], dict[str,
                 record_id=action.record_id,
                 effective_date=cutoff,
                 action_order=0,
-                description="Introduced in House",
+                description=action_description,
             ),
         ),
         sponsorships=(
@@ -154,11 +161,26 @@ def _case_material(case_id: str, number: int) -> tuple[dict[str, Any], dict[str,
     return case, {"source": source_case, "gold": gold.model_dump(mode="json")}
 
 
-def _build_family(tmp_path: Path, count: int = 2) -> tuple[Path, list[dict[str, Any]]]:
+def _build_family(
+    tmp_path: Path,
+    count: int = 2,
+    *,
+    model: str = "synthetic-model",
+    context_window_tokens: int | None = None,
+    oversized_case: int | None = None,
+) -> tuple[Path, list[dict[str, Any]]]:
     cases = []
     material = []
     for number in range(1, count + 1):
-        case, case_material = _case_material(f"case-{number}", number)
+        case, case_material = _case_material(
+            f"case-{number}",
+            number,
+            action_description=(
+                "Introduced in House " + "synthetic oversized evidence " * 4000
+                if number == oversized_case
+                else "Introduced in House"
+            ),
+        )
         cases.append(case)
         material.append(case_material)
     context = CaseToolContext(
@@ -261,7 +283,7 @@ def _build_family(tmp_path: Path, count: int = 2) -> tuple[Path, list[dict[str, 
     decoding = DecodingConfig(temperature=0.0, top_p=1.0, top_k=20, seed=7)
     config = RuntimeConfig(
         arm=RuntimeArm.BARE,
-        model="synthetic-model",
+        model=model,
         provider="synthetic",
         model_digest="c" * 64,
         tool_names=CASE_BRIEF_TOOL_NAMES,
@@ -269,6 +291,7 @@ def _build_family(tmp_path: Path, count: int = 2) -> tuple[Path, list[dict[str, 
         decoding=decoding,
         max_model_calls=4,
         max_total_tokens=4096,
+        context_window_tokens=context_window_tokens,
         timeout_seconds=30.0,
     )
     spec = {
@@ -282,13 +305,18 @@ def _build_family(tmp_path: Path, count: int = 2) -> tuple[Path, list[dict[str, 
         "exposure_ledger": exposure,
         "runtime": {
             "arm": "bare",
-            "model": "synthetic-model",
+            "model": model,
             "provider": "synthetic",
             "model_digest": "c" * 64,
             "tool_names": list(CASE_BRIEF_TOOL_NAMES),
             "decoding": decoding.model_dump(mode="json"),
             "max_model_calls": 4,
             "max_total_tokens": 4096,
+            **(
+                {"context_window_tokens": context_window_tokens}
+                if context_window_tokens is not None
+                else {}
+            ),
             "timeout_seconds": 30.0,
             "fingerprint": config.fingerprint,
         },
@@ -455,6 +483,27 @@ def test_provider_free_preflight_is_a_sealed_canonical_witness(
     assert (tmp_path / "lab/eval_v2/fixtures/heldout_exposure_heads_v1.json").read_bytes() == before
 
 
+def test_provider_free_preflight_rejects_context_overflow_before_claim(tmp_path: Path) -> None:
+    spec_path, cases = _build_family(
+        tmp_path,
+        model="synthetic-model-16k",
+        context_window_tokens=16384,
+        oversized_case=2,
+    )
+
+    with pytest.raises(ValueError, match="context capacity preflight rejected case-2"):
+        preflight_run_spec(spec_path, repo_root=tmp_path)
+
+    spec = json.loads(spec_path.read_bytes())
+    audit = audit_exposure_cohort(
+        spec["exposure_ledger"],
+        [case["case_id"] for case in cases],
+        repo_root=tmp_path,
+        require_current_head=True,
+    )
+    assert audit["write_ahead_claim_count"] == 0
+
+
 def test_live_run_cli_requires_explicit_confirmation_and_executes_pinned_spec(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -462,10 +511,15 @@ def test_live_run_cli_requires_explicit_confirmation_and_executes_pinned_spec(
 ) -> None:
     spec_path = tmp_path / "run-spec.json"
     spec_path.write_text("{}", encoding="utf-8")
-    calls: list[tuple[Path, Path]] = []
+    calls: list[tuple[Path, Path, bool]] = []
 
-    async def fake_execute(path: Path, *, repo_root: Path) -> dict[str, Any]:
-        calls.append((path, repo_root))
+    async def fake_execute(
+        path: Path,
+        *,
+        repo_root: Path,
+        resume_after_apparatus: bool,
+    ) -> dict[str, Any]:
+        calls.append((path, repo_root, resume_after_apparatus))
         return {"stopped": False, "submitted": ["case-1"]}
 
     monkeypatch.setattr("lab.eval_v2.successor_case_brief.execute_run", fake_execute)
@@ -486,7 +540,7 @@ def test_live_run_cli_requires_explicit_confirmation_and_executes_pinned_spec(
         )
         == 0
     )
-    assert calls == [(spec_path, tmp_path.resolve())]
+    assert calls == [(spec_path, tmp_path.resolve(), False)]
     assert json.loads(capsys.readouterr().out) == {
         "stopped": False,
         "submitted": ["case-1"],
@@ -586,6 +640,135 @@ async def test_apparatus_failure_stops_before_next_claim(tmp_path: Path) -> None
     assert state["submitted"] == [cases[0]["case_id"]]
     assert state["still_sealed"] == [cases[1]["case_id"]]
     assert state["stopped"] is True
+
+
+@pytest.mark.asyncio
+async def test_authorized_resume_is_append_only_and_runs_only_remaining_cases(
+    tmp_path: Path,
+) -> None:
+    spec_path, cases = _build_family(
+        tmp_path,
+        model="synthetic-model-16k",
+        context_window_tokens=16384,
+    )
+
+    def failure(carrier: Any) -> ResearchRunResult:
+        return ResearchRunResult(
+            status=RunStatus.APPARATUS_FAILURE,
+            config=carrier.runtime_config,
+            request=carrier.request,
+            metrics=RunMetrics(model_calls=1),
+            failure=ApparatusFailure(kind=FailureKind.PROVIDER, message="offline"),
+            invocation_started=True,
+            terminal_phase=TerminalPhase.GRAPH_EXCEPTION,
+            accounting_available=True,
+        )
+
+    stopped = await execute_run(
+        spec_path,
+        repo_root=tmp_path,
+        runtime_factory=lambda **kwargs: _Runtime(failure, **kwargs),
+    )
+    first_outcome = next(
+        (tmp_path / "lab/eval_v2/runs/synthetic-case-brief-run/outcomes/cases").glob("*.json")
+    )
+    first_outcome_bytes = first_outcome.read_bytes()
+    invoked: list[str] = []
+
+    def resumed_factory(**kwargs: Any) -> _Runtime:
+        invoked.append(kwargs["case"].case_id)
+        return _Runtime(lambda carrier: _result(carrier, raw="not-json"), **kwargs)
+
+    resumed = await execute_run(
+        spec_path,
+        repo_root=tmp_path,
+        runtime_factory=resumed_factory,
+        resume_after_apparatus=True,
+    )
+
+    assert stopped["blocking_apparatus_case_id"] == cases[0]["case_id"]
+    assert invoked == [cases[1]["case_id"]]
+    assert resumed["submitted"] == [case["case_id"] for case in cases]
+    assert resumed["stopped"] is False
+    assert resumed["resumption_count"] == 1
+    assert first_outcome.read_bytes() == first_outcome_bytes
+    resumption = json.loads(
+        next(
+            (tmp_path / "lab/eval_v2/runs/synthetic-case-brief-run/outcomes/resumptions").glob(
+                "*.json"
+            )
+        ).read_bytes()
+    )
+    assert resumption["apparatus_case_id"] == cases[0]["case_id"]
+    assert resumption["resume_from_case_id"] == cases[1]["case_id"]
+    assert resumption["capacity_attestation"]["context_window_tokens"] == 16384
+    assert resumption["capacity_attestation"]["case_ids"] == [cases[1]["case_id"]]
+
+
+@pytest.mark.asyncio
+async def test_resume_rejects_oversized_remaining_context_before_claim(tmp_path: Path) -> None:
+    spec_path, cases = _build_family(
+        tmp_path,
+        model="synthetic-model-16k",
+        context_window_tokens=16384,
+        oversized_case=2,
+    )
+
+    def failure(carrier: Any) -> ResearchRunResult:
+        return ResearchRunResult(
+            status=RunStatus.APPARATUS_FAILURE,
+            config=carrier.runtime_config,
+            request=carrier.request,
+            metrics=RunMetrics(model_calls=1),
+            failure=ApparatusFailure(kind=FailureKind.PROVIDER, message="offline"),
+            invocation_started=True,
+            terminal_phase=TerminalPhase.GRAPH_EXCEPTION,
+            accounting_available=True,
+        )
+
+    prepared = preflight_run_spec(spec_path, repo_root=tmp_path, require_all_sealed=False)
+    first_case = prepared.cases[0]
+    claim = claim_exposure_candidate(
+        prepared.spec["exposure_ledger"],
+        first_case.case_id,
+        spec_snapshot=prepared.spec_reference,
+        run_id=str(prepared.spec["run_id"]),
+        repo_root=tmp_path,
+    )
+    request = ResearchRequest(
+        prompt=first_case.prompt,
+        thread_id="synthetic-stop",
+    )
+    carrier = SimpleNamespace(
+        runtime_config=prepared.runtime_config,
+        request=request,
+    )
+    write_outcome(
+        prepared,
+        case=first_case,
+        claim=claim,
+        ownership="apparatus",
+        outcome_kind="runtime_or_provider_without_completion",
+        completion_recovered=False,
+        raw_completion=None,
+        runtime_result=failure(carrier),
+        error="offline",
+    )
+
+    with pytest.raises(ValueError, match="context capacity"):
+        await execute_run(
+            spec_path,
+            repo_root=tmp_path,
+            runtime_factory=lambda **kwargs: _Runtime(
+                lambda carrier: _result(carrier, raw="not-json"), **kwargs
+            ),
+            resume_after_apparatus=True,
+        )
+
+    state = reconcile_run(prepared)
+    assert state["submitted"] == [cases[0]["case_id"]]
+    assert state["still_sealed"] == [cases[1]["case_id"]]
+    assert state["resumption_count"] == 0
 
 
 @pytest.mark.asyncio

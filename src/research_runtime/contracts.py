@@ -100,6 +100,11 @@ class RuntimeConfig(BaseModel):
         ge=1,
         exclude_if=lambda value: value is None,
     )
+    context_window_tokens: int | None = Field(
+        default=None,
+        ge=1,
+        exclude_if=lambda value: value is None,
+    )
     timeout_seconds: float = Field(default=600.0, gt=0)
 
     @model_validator(mode="after")

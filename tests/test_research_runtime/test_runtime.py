@@ -81,6 +81,38 @@ class LlmOutputAccountingGraph(FakeGraph):
         return self.result
 
 
+class InternalServerError(Exception):
+    status_code = 500
+
+
+class ProviderMessageShapeFailureGraph(FakeGraph):
+    async def ainvoke(self, payload, config):
+        self.calls.append((payload, config))
+        callback = config["callbacks"][0]
+        callback.on_chat_model_start(
+            {},
+            [
+                [
+                    {"role": "system", "content": "system instructions"},
+                    {"role": "user", "content": "private synthetic prompt"},
+                ]
+            ],
+            run_id=uuid4(),
+        )
+        callback.on_chat_model_start(
+            {},
+            [
+                [
+                    {"role": "system", "content": "system instructions"},
+                    {"role": "assistant", "content": "", "tool_calls": [{"id": "1"}]},
+                    {"role": "tool", "content": "private synthetic tool result"},
+                ]
+            ],
+            run_id=uuid4(),
+        )
+        raise InternalServerError("No user query found in messages.")
+
+
 def _config(arm: RuntimeArm) -> RuntimeConfig:
     return RuntimeConfig(
         arm=arm,
@@ -288,6 +320,31 @@ async def test_runtime_classifies_provider_failures_without_claiming_model_outco
     assert result.terminal_phase is TerminalPhase.GRAPH_EXCEPTION
     assert result.completion_provenance is CompletionProvenance.NONE
     assert result.exception_trace is not None
+
+
+@pytest.mark.asyncio
+async def test_http_status_failure_is_provider_owned_and_records_only_message_shapes():
+    graph = ProviderMessageShapeFailureGraph()
+    runtime = LangGraphResearchRuntime(
+        _config(RuntimeArm.BARE),
+        tools=[],
+        bare_builder=lambda **_: graph,
+    )
+
+    result = await runtime.run(
+        ResearchRequest(prompt="Research", thread_id="provider-message-shapes")
+    )
+
+    assert result.status is RunStatus.APPARATUS_FAILURE
+    assert result.failure is not None
+    assert result.failure.kind is FailureKind.PROVIDER
+    assert result.exception_trace is not None
+    assert '"role": "system"' in result.exception_trace
+    assert '"role": "assistant"' in result.exception_trace
+    assert '"role": "tool"' in result.exception_trace
+    assert '"content_bytes": 29' in result.exception_trace
+    assert "private synthetic prompt" not in result.exception_trace
+    assert "private synthetic tool result" not in result.exception_trace
 
 
 @pytest.mark.asyncio

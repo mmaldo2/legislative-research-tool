@@ -10,6 +10,8 @@ from threading import Lock
 from time import perf_counter
 from typing import Any
 
+import httpx
+import openai
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
@@ -62,6 +64,7 @@ class _RunAccountingCallback(BaseCallbackHandler):
         self.output_tokens = 0
         self.accounting_available = False
         self.last_assistant_content: str | None = None
+        self.last_request_message_shapes: tuple[dict[str, Any], ...] = ()
 
     def on_chat_model_start(
         self,
@@ -69,8 +72,11 @@ class _RunAccountingCallback(BaseCallbackHandler):
         messages: list[list[Any]],
         **kwargs: Any,
     ) -> None:
-        del serialized, messages, kwargs
+        del serialized, kwargs
+        batch = messages[-1] if messages else ()
+        shapes = tuple(_request_message_shape(message) for message in batch)
         with self._lock:
+            self.last_request_message_shapes = shapes
             if (
                 self._max_total_tokens is not None
                 and self.input_tokens + self.output_tokens >= self._max_total_tokens
@@ -195,6 +201,20 @@ def _message_type(message: Any) -> str:
     return str(value).casefold()
 
 
+def _request_message_shape(message: Any) -> dict[str, Any]:
+    message_type = _message_type(message)
+    role = str(_value(message, "role", "") or message_type).casefold()
+    role = {"human": "user", "ai": "assistant"}.get(role, role or "unknown")
+    content = _text_content(_value(message, "content"))
+    tool_calls = _value(message, "tool_calls", ()) or ()
+    return {
+        "role": role,
+        "content_bytes": len(content.encode("utf-8")) if content is not None else 0,
+        "tool_call_count": len(tool_calls),
+        "tool_call_id_present": bool(_value(message, "tool_call_id")),
+    }
+
+
 def _text_content(content: Any) -> str | None:
     if isinstance(content, str):
         return content
@@ -228,8 +248,11 @@ def _failure_kind(exc: Exception) -> FailureKind:
     if isinstance(exc, (ModelCallBudgetExceededError, TotalTokenBudgetExceededError)):
         return FailureKind.CONTRACT
     name = type(exc).__name__.casefold()
-    if isinstance(exc, (TimeoutError, ConnectionError)) or any(
-        token in name for token in ("api", "auth", "ratelimit", "http", "provider")
+    if (
+        isinstance(exc, (TimeoutError, ConnectionError))
+        or isinstance(exc, (openai.OpenAIError, httpx.HTTPError))
+        or isinstance(getattr(exc, "status_code", None), int)
+        or any(token in name for token in ("api", "auth", "ratelimit", "http", "provider"))
     ):
         return FailureKind.PROVIDER
     return FailureKind.RUNTIME
@@ -318,6 +341,13 @@ class LangGraphResearchRuntime:
         except Exception as exc:  # the total outcome contract records, rather than hides, failure
             latency_ms = (perf_counter() - started) * 1000
             raw_content = accounting.last_assistant_content
+            exception_trace = traceback.format_exc()
+            if accounting.last_request_message_shapes:
+                exception_trace += "\nProvider request message shapes:\n" + json.dumps(
+                    accounting.last_request_message_shapes,
+                    indent=2,
+                    sort_keys=True,
+                )
             return ResearchRunResult(
                 status=RunStatus.APPARATUS_FAILURE,
                 config=self.config,
@@ -337,7 +367,7 @@ class LangGraphResearchRuntime:
                     else CompletionProvenance.NONE
                 ),
                 accounting_available=accounting.accounting_available,
-                exception_trace=traceback.format_exc(),
+                exception_trace=exception_trace,
             )
 
     def _result_from_state(

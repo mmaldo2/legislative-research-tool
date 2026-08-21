@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import math
 import os
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
@@ -27,6 +28,7 @@ from lab.eval_v2.bill_case_brief import (
     LegislativeCaseBrief,
     bind_response_schema_to_system_prompt,
     legislative_case_brief_schema_json,
+    sha256_file,
 )
 from lab.eval_v2.bill_case_brief_gold import (
     SCORER_VERSION,
@@ -38,6 +40,7 @@ from lab.eval_v2.bill_case_brief_tools import (
     CaseToolContext,
     build_case_tools,
     case_tool_registry_attestation,
+    execute_case_tool,
     validate_raw_tool_results,
 )
 from lab.eval_v2.exposure_ledger import (
@@ -64,6 +67,14 @@ OUTCOME_SCHEMA = "bill-case-brief-outcome/v1"
 OUTCOME_JOURNAL_SCHEMA = "bill-case-brief-outcome-journal/v1"
 CLAIM_ADAPTER = "bill-case-brief/v1"
 RESPONSE_MODE = "raw-task-json/v1"
+RESUMPTION_SCHEMA = "bill-case-brief-resumption/v1"
+CONTEXT_CAPACITY_SCHEMA = "bill-case-brief-context-capacity/v1"
+CONTEXT_CAPACITY_ESTIMATOR = "utf8-bytes-half-plus-2048/v1"
+_CONTEXT_BYTES_PER_TOKEN = 2
+_CONTEXT_FIXED_TOKEN_RESERVE = 2048
+_LEGACY_CONTEXT_WINDOWS_BY_MODEL_DIGEST = {
+    "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e": 16384,
+}
 
 _REQUIRED_ARTIFACT_ROLES = frozenset(
     {
@@ -115,6 +126,94 @@ class PreparedRun:
             "path": self.spec_path.relative_to(self.repo_root).as_posix(),
             "sha256": self.spec_sha256,
         }
+
+
+def _context_window_tokens(config: RuntimeConfig) -> int | None:
+    if config.context_window_tokens is not None:
+        return config.context_window_tokens
+    legacy_context_window = _LEGACY_CONTEXT_WINDOWS_BY_MODEL_DIGEST.get(config.model_digest or "")
+    if legacy_context_window is not None:
+        return legacy_context_window
+    if config.provider == "local_openai_compatible":
+        raise ValueError("local runtime must pin context_window_tokens")
+    return None
+
+
+def _case_context_capacity_tokens(
+    case: PreparedCase,
+    config: RuntimeConfig,
+    *,
+    registry_bytes: int,
+) -> int:
+    payload_bytes = len(config.system_prompt.encode("utf-8"))
+    payload_bytes += len(case.prompt.encode("utf-8"))
+    payload_bytes += registry_bytes
+    arguments = {
+        "bill_id": case.context.bill_id,
+        "cutoff": case.context.cutoff.isoformat(),
+    }
+    for tool_name in CASE_BRIEF_TOOL_NAMES:
+        observation = execute_case_tool(case.context, tool_name, arguments)
+        payload_bytes += len(observation.model_dump_json().encode("utf-8"))
+    return math.ceil(payload_bytes / _CONTEXT_BYTES_PER_TOKEN) + _CONTEXT_FIXED_TOKEN_RESERVE
+
+
+def _context_capacity_attestation(
+    cases: Sequence[PreparedCase],
+    config: RuntimeConfig,
+) -> dict[str, Any] | None:
+    context_window_tokens = _context_window_tokens(config)
+    if context_window_tokens is None:
+        return None
+    registry_bytes = 0
+    if cases:
+        registry = case_tool_registry_attestation(cases[0].context)
+        registry_bytes = len(
+            json.dumps(
+                registry["tools"],
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=True,
+            ).encode("utf-8")
+        )
+    estimates = [
+        {
+            "case_id": case.case_id,
+            "estimated_context_tokens": _case_context_capacity_tokens(
+                case,
+                config,
+                registry_bytes=registry_bytes,
+            ),
+        }
+        for case in cases
+    ]
+    oversized = [
+        row for row in estimates if row["estimated_context_tokens"] > context_window_tokens
+    ]
+    if oversized:
+        first = oversized[0]
+        raise ValueError(
+            "context capacity preflight rejected "
+            f"{first['case_id']}: estimated {first['estimated_context_tokens']} tokens "
+            f"> pinned {context_window_tokens}"
+        )
+    payload: dict[str, Any] = {
+        "schema_version": CONTEXT_CAPACITY_SCHEMA,
+        "estimator": CONTEXT_CAPACITY_ESTIMATOR,
+        "model": config.model,
+        "model_digest": config.model_digest,
+        "context_window_tokens": context_window_tokens,
+        "case_ids": [case.case_id for case in cases],
+        "estimates": estimates,
+        "max_estimated_context_tokens": max(
+            (row["estimated_context_tokens"] for row in estimates),
+            default=0,
+        ),
+    }
+    payload["attestation_sha256"] = _sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    )
+    return payload
 
 
 def _sha256(raw: bytes) -> str:
@@ -289,6 +388,7 @@ def _runtime_config(
         decoding=decoding,
         max_model_calls=max_model_calls,
         max_total_tokens=max_total_tokens,
+        context_window_tokens=raw_runtime.get("context_window_tokens"),
         timeout_seconds=float(timeout_seconds),
     )
     if config.arm is not RuntimeArm.BARE or config.tool_names != CASE_BRIEF_TOOL_NAMES:
@@ -477,7 +577,7 @@ def preflight_run_spec(
         require_all_sealed=require_all_sealed,
     )
     outcome_root = _repo_path(root, spec.get("outcome_root"), label="outcome_root")
-    return PreparedRun(
+    prepared = PreparedRun(
         repo_root=root,
         spec_path=path,
         spec_sha256=spec_sha256,
@@ -487,6 +587,9 @@ def preflight_run_spec(
         max_total_tokens=max_total_tokens,
         outcome_root=outcome_root,
     )
+    if require_all_sealed:
+        _context_capacity_attestation(prepared.cases, prepared.runtime_config)
+    return prepared
 
 
 def _write_exclusive(path: Path, payload: Mapping[str, Any], *, label: str) -> dict[str, str]:
@@ -607,6 +710,152 @@ def _load_outcomes(prepared: PreparedRun) -> tuple[dict[str, dict[str, Any]], li
     return outcomes, journal
 
 
+def _artifact_reference(prepared: PreparedRun, path: Path) -> dict[str, str]:
+    return {
+        "path": path.relative_to(prepared.repo_root).as_posix(),
+        "sha256": sha256_file(path),
+    }
+
+
+def _validate_capacity_attestation(
+    prepared: PreparedRun,
+    payload: object,
+    *,
+    expected_case_ids: Sequence[str],
+) -> None:
+    if not isinstance(payload, Mapping):
+        raise ValueError("resumption lacks a context capacity attestation")
+    by_case_id = {case.case_id: case for case in prepared.cases}
+    expected_cases = tuple(by_case_id[case_id] for case_id in expected_case_ids)
+    expected = _context_capacity_attestation(
+        expected_cases,
+        prepared.runtime_config,
+    )
+    if expected is None or dict(payload) != expected:
+        raise ValueError("resumption context capacity attestation differs from the run")
+
+
+def _load_resumptions(
+    prepared: PreparedRun,
+    outcomes: Mapping[str, Mapping[str, Any]],
+    journal: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    paths = sorted((prepared.outcome_root / "resumptions").glob("*.json"))
+    if not paths:
+        return []
+    case_ids = [case.case_id for case in prepared.cases]
+    journal_paths = sorted((prepared.outcome_root / "journal").glob("*.json"))
+    if len(journal_paths) != len(journal):
+        raise ValueError("outcome journal file population changed during reconciliation")
+    journal_refs = [_artifact_reference(prepared, path) for path in journal_paths]
+    resumptions: list[dict[str, Any]] = []
+    predecessor: Mapping[str, Any] | None = None
+    seen_apparatus_cases: set[str] = set()
+    for sequence, path in enumerate(paths, start=1):
+        raw = path.read_bytes()
+        payload = json.loads(raw)
+        if (
+            not isinstance(payload, dict)
+            or payload.get("schema_version") != RESUMPTION_SCHEMA
+            or payload.get("sequence") != sequence
+            or payload.get("predecessor") != predecessor
+            or payload.get("run_id") != prepared.spec["run_id"]
+            or payload.get("spec_snapshot") != prepared.spec_reference
+        ):
+            raise ValueError("resumption journal is invalid")
+        apparatus_case_id = payload.get("apparatus_case_id")
+        if (
+            not isinstance(apparatus_case_id, str)
+            or apparatus_case_id in seen_apparatus_cases
+            or apparatus_case_id not in outcomes
+            or outcomes[apparatus_case_id].get("ownership") != "apparatus"
+        ):
+            raise ValueError("resumption does not identify one unresumed apparatus outcome")
+        position = case_ids.index(apparatus_case_id)
+        if position + 1 >= len(case_ids):
+            raise ValueError("resumption cannot follow the final case")
+        outcome_journal_position = next(
+            (
+                index
+                for index, item in enumerate(journal)
+                if item.get("case_id") == apparatus_case_id
+            ),
+            None,
+        )
+        if (
+            outcome_journal_position is None
+            or payload.get("outcome_journal_head") != journal_refs[outcome_journal_position]
+        ):
+            raise ValueError("resumption is not bound to its apparatus outcome journal head")
+        remaining_case_ids = case_ids[position + 1 :]
+        if payload.get("resume_from_case_id") != remaining_case_ids[0]:
+            raise ValueError("resumption does not begin at the next canonical case")
+        _validate_capacity_attestation(
+            prepared,
+            payload.get("capacity_attestation"),
+            expected_case_ids=remaining_case_ids,
+        )
+        seen_apparatus_cases.add(apparatus_case_id)
+        resumptions.append(payload)
+        predecessor = {
+            "path": path.relative_to(prepared.repo_root).as_posix(),
+            "sha256": _sha256(raw),
+        }
+    return resumptions
+
+
+def _append_resumption(
+    prepared: PreparedRun,
+    state: Mapping[str, Any],
+    capacity_attestation: Mapping[str, Any],
+) -> dict[str, str]:
+    apparatus_case_id = state.get("blocking_apparatus_case_id")
+    still_sealed = state.get("still_sealed")
+    if not state.get("stopped") or not isinstance(apparatus_case_id, str):
+        raise ValueError("run does not have an apparatus-owned stop to resume")
+    if not isinstance(still_sealed, list) or not still_sealed:
+        raise ValueError("run has no sealed case after its apparatus-owned stop")
+    with _outcome_lock(prepared.outcome_root / ".outcome.lock"):
+        _claim_map(prepared)
+        outcomes, journal = _load_outcomes(prepared)
+        resumptions = _load_resumptions(prepared, outcomes, journal)
+        if any(item["apparatus_case_id"] == apparatus_case_id for item in resumptions):
+            raise ValueError("apparatus outcome already has a resumption authorization")
+        journal_paths = sorted((prepared.outcome_root / "journal").glob("*.json"))
+        apparatus_journal_position = next(
+            index for index, item in enumerate(journal) if item.get("case_id") == apparatus_case_id
+        )
+        predecessor = None
+        if resumptions:
+            previous_path = sorted((prepared.outcome_root / "resumptions").glob("*.json"))[-1]
+            predecessor = _artifact_reference(prepared, previous_path)
+        payload = {
+            "schema_version": RESUMPTION_SCHEMA,
+            "run_id": prepared.spec["run_id"],
+            "spec_snapshot": prepared.spec_reference,
+            "sequence": len(resumptions) + 1,
+            "predecessor": predecessor,
+            "apparatus_case_id": apparatus_case_id,
+            "outcome_journal_head": _artifact_reference(
+                prepared,
+                journal_paths[apparatus_journal_position],
+            ),
+            "resume_from_case_id": still_sealed[0],
+            "capacity_attestation": dict(capacity_attestation),
+            "reason": "operator-confirmed isolated apparatus failure after capacity revalidation",
+        }
+        path = (
+            prepared.outcome_root
+            / "resumptions"
+            / (f"{len(resumptions) + 1:08d}_{_sha256(apparatus_case_id.encode())[:12]}.json")
+        )
+        absolute = _write_exclusive(path, payload, label="resumption authorization")
+        return {
+            "path": path.relative_to(prepared.repo_root).as_posix(),
+            "sha256": absolute["sha256"],
+        }
+
+
 def _validate_outcome(
     prepared: PreparedRun,
     payload: Mapping[str, Any],
@@ -700,13 +949,20 @@ def reconcile_run(prepared: PreparedRun) -> dict[str, Any]:
         outcome_order = [str(item["case_id"]) for item in journal]
         if outcome_order != sorted(outcome_order, key=case_ids.index):
             raise ValueError("outcomes are not in canonical case order")
-        apparatus_positions = [
+        resumptions = _load_resumptions(prepared, outcomes, journal)
+        resumed_apparatus_cases = {str(item["apparatus_case_id"]) for item in resumptions}
+        apparatus_positions = sorted(
             case_ids.index(case_id)
             for case_id, outcome in outcomes.items()
             if outcome.get("ownership") == "apparatus"
-        ]
-        if apparatus_positions and len(submitted) > min(apparatus_positions) + 1:
-            raise ValueError("a case was claimed after an apparatus-owned stop")
+        )
+        for apparatus_position in apparatus_positions:
+            apparatus_case_id = case_ids[apparatus_position]
+            if (
+                len(submitted) > apparatus_position + 1
+                and apparatus_case_id not in resumed_apparatus_cases
+            ):
+                raise ValueError("a case was claimed after an unauthorized apparatus-owned stop")
         completed = [
             case_id
             for case_id in submitted
@@ -718,6 +974,15 @@ def reconcile_run(prepared: PreparedRun) -> dict[str, Any]:
             if case_id in outcomes and outcomes[case_id].get("scores") is not None
         ]
         sealed = case_ids[len(submitted) :]
+        blocking_apparatus_case_id = next(
+            (
+                case_ids[position]
+                for position in reversed(apparatus_positions)
+                if case_ids[position] not in resumed_apparatus_cases
+                and position + 1 < len(case_ids)
+            ),
+            None,
+        )
         return {
             "schema_version": "bill-case-brief-run-state/v1",
             "run_id": prepared.spec["run_id"],
@@ -729,7 +994,10 @@ def reconcile_run(prepared: PreparedRun) -> dict[str, Any]:
             "still_sealed": sealed,
             "outcome_count": len(outcomes),
             "journal_count": len(journal),
-            "stopped": bool(apparatus_positions),
+            "apparatus_outcomes": [case_ids[position] for position in apparatus_positions],
+            "resumption_count": len(resumptions),
+            "blocking_apparatus_case_id": blocking_apparatus_case_id,
+            "stopped": blocking_apparatus_case_id is not None,
         }
 
 
@@ -834,13 +1102,29 @@ async def execute_run(
     *,
     repo_root: Path,
     runtime_factory: RuntimeFactory | None = None,
+    resume_after_apparatus: bool = False,
 ) -> dict[str, Any]:
     """Execute only sealed cases; model misses continue and apparatus failures stop."""
 
     prepared = preflight_run_spec(spec_path, repo_root=repo_root, require_all_sealed=False)
     state = reconcile_run(prepared)
-    if state["stopped"]:
+    if state["stopped"] and not resume_after_apparatus:
         return state
+    if not state["stopped"] and resume_after_apparatus:
+        raise ValueError("run has no apparatus-owned stop to resume")
+    sealed = set(state["still_sealed"])
+    remaining_cases = tuple(case for case in prepared.cases if case.case_id in sealed)
+    capacity_attestation = _context_capacity_attestation(
+        remaining_cases,
+        prepared.runtime_config,
+    )
+    if state["stopped"]:
+        if capacity_attestation is None:
+            raise ValueError(
+                "apparatus resume requires a model-pinned context capacity attestation"
+            )
+        _append_resumption(prepared, state, capacity_attestation)
+        state = reconcile_run(prepared)
     factory = runtime_factory or _default_runtime_factory
     submitted = set(state["submitted"])
     for case in prepared.cases:
@@ -1025,6 +1309,11 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="acknowledge that cases will be claimed before live provider invocation",
     )
+    live_run.add_argument(
+        "--resume-after-apparatus",
+        action="store_true",
+        help="append an audited authorization and resume only capacity-safe sealed cases",
+    )
     return parser
 
 
@@ -1060,7 +1349,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "run":
         if not args.confirm_live_provider:
             raise SystemExit("run requires --confirm-live-provider")
-        state = asyncio.run(execute_run(args.spec, repo_root=repo_root))
+        state = asyncio.run(
+            execute_run(
+                args.spec,
+                repo_root=repo_root,
+                resume_after_apparatus=args.resume_after_apparatus,
+            )
+        )
         print(json.dumps(state, indent=2, sort_keys=True))
         return 1 if state.get("stopped") else 0
     raise AssertionError("unreachable command")
