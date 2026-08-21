@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 from src.api.deps import escape_like, get_session, limiter
 from src.models.bill import Bill
 from src.models.bill_text import texts_without_markup
-from src.models.sponsorship import Sponsorship
+from src.models.sponsorship import Sponsorship, latest_sponsorship_episodes
 from src.utils.csv import sanitize_csv
 
 router = APIRouter()
@@ -169,7 +169,7 @@ async def export_bill_brief(
     if bill.sponsorships:
         lines.append("## Sponsors")
         lines.append("")
-        for s in bill.sponsorships:
+        for s in latest_sponsorship_episodes(bill.sponsorships):
             name = s.person.name if s.person else s.person_id
             party = f" ({s.person.party})" if s.person and s.person.party else ""
             lines.append(f"- {name}{party} — {s.classification}")

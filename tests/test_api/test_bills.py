@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import app
+from src.api.bills import get_bill_endpoint
 
 
 @pytest.fixture
@@ -113,7 +114,68 @@ class TestListBills:
         assert detail.texts == []
         assert detail.actions == []
         assert detail.sponsors == []
+        assert detail.sponsorship_history == []
         assert detail.ai_summary is None
+
+    def test_sponsor_response_exposes_authoritative_temporal_provenance(self):
+        from src.schemas.bill import SponsorResponse
+
+        sponsor = SponsorResponse(
+            person_id="L000596",
+            name="Rep. Luna, Anna Paulina [R-FL-13]",
+            party="R",
+            classification="cosponsor",
+            episode=1,
+            sponsorship_date=date(2024, 4, 16),
+            sponsorship_withdrawn_date=None,
+            is_original_cosponsor=False,
+            source_name="govinfo-billstatus",
+            source_url="https://www.govinfo.gov/example.xml",
+            source_retrieved_at=datetime(2026, 8, 20),
+        )
+
+        assert sponsor.episode == 1
+        assert sponsor.sponsorship_date == date(2024, 4, 16)
+        assert sponsor.source_name == "govinfo-billstatus"
+
+    async def test_bill_detail_preserves_history_without_duplicating_legacy_sponsors(self):
+        person = MagicMock(name="person")
+        person.name = "Rep. Example"
+        person.party = "I"
+        first = MagicMock(
+            person_id="E000001",
+            person=person,
+            classification="cosponsor",
+            episode=0,
+            sponsorship_date=date(2023, 1, 1),
+            sponsorship_withdrawn_date=date(2023, 2, 1),
+            is_original_cosponsor=False,
+            source_name="govinfo-billstatus",
+            source_url="https://example.test/first",
+            source_retrieved_at=datetime(2026, 8, 20),
+        )
+        second = MagicMock(
+            person_id="E000001",
+            person=person,
+            classification="cosponsor",
+            episode=1,
+            sponsorship_date=date(2023, 3, 1),
+            sponsorship_withdrawn_date=None,
+            is_original_cosponsor=False,
+            source_name="govinfo-billstatus",
+            source_url="https://example.test/second",
+            source_retrieved_at=datetime(2026, 8, 20),
+        )
+        bill = _mock_bill(sponsorships=[first, second])
+
+        with patch("src.api.bills.get_bill_detail", AsyncMock(return_value=bill)):
+            response = await get_bill_endpoint("abc123", AsyncMock())
+
+        assert [(row.person_id, row.episode) for row in response.sponsors] == [("E000001", 1)]
+        assert [(row.person_id, row.episode) for row in response.sponsorship_history] == [
+            ("E000001", 0),
+            ("E000001", 1),
+        ]
 
 
 class TestBillFilters:

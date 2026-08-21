@@ -30,7 +30,7 @@ from src.models.jurisdiction import Jurisdiction
 from src.models.person import Person
 from src.models.person_party_span import PersonPartySpan
 from src.models.session import LegislativeSession
-from src.models.sponsorship import Sponsorship
+from src.models.sponsorship import Sponsorship, latest_sponsorship_episodes
 from src.models.vote import VoteEvent, VoteRecord
 from src.schemas.chat import (
     ChatMessageResponse,
@@ -175,7 +175,7 @@ async def _tool_get_bill_detail(
             "party": s.person.party,
             "classification": s.classification,
         }
-        for s in bill.sponsorships
+        for s in latest_sponsorship_episodes(bill.sponsorships)
     ]
 
     detail = {

@@ -91,14 +91,14 @@ async def get_person_stats(
 ) -> dict:
     """Compute aggregate stats for a person."""
     # Count primary sponsorships
-    sponsored_stmt = select(func.count()).where(
+    sponsored_stmt = select(func.count(func.distinct(Sponsorship.bill_id))).where(
         Sponsorship.person_id == person_id,
         Sponsorship.classification == "primary",
     )
     bills_sponsored = (await session.execute(sponsored_stmt)).scalar_one()
 
     # Count cosponsorships
-    cosponsored_stmt = select(func.count()).where(
+    cosponsored_stmt = select(func.count(func.distinct(Sponsorship.bill_id))).where(
         Sponsorship.person_id == person_id,
         Sponsorship.classification != "primary",
     )

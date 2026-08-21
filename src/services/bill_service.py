@@ -36,7 +36,7 @@ async def list_bills(
     if subject:
         stmt = stmt.where(Bill.subject.any(subject))
     if sponsor:
-        stmt = stmt.join(Sponsorship).where(Sponsorship.person_id == sponsor)
+        stmt = stmt.where(Bill.sponsorships.any(Sponsorship.person_id == sponsor))
 
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await session.execute(count_stmt)).scalar_one()

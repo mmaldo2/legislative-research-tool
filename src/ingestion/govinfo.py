@@ -7,16 +7,20 @@ Primary source for federal legislation.
 import asyncio
 import hashlib
 import io
+import json
 import logging
 import random
 import re
 import zipfile
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from xml.etree.ElementTree import Element
 
 import defusedxml.ElementTree as SafeET
 import httpx
+from sqlalchemy import and_, case, func, select
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import func, select
 from sqlalchemy import update as sa_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,6 +59,11 @@ GOVINFO_BULK_ZIP_URL = (
 
 # All federal bill types for bulk ingestion
 BILL_TYPES = ["hr", "s", "hres", "sres", "hjres", "sjres", "hconres", "sconres"]
+
+_COSPONSOR_PAGE_LIMIT = 250
+_MAX_COSPONSOR_RECORDS = 5_000
+_AUTHORITATIVE_SPONSORSHIP_SOURCE = "govinfo-billstatus"
+_SPONSORSHIP_BACKFILL_BATCH_SIZE = 250
 
 # GovInfo BILLS (bill-text) bulkdata. A JSON listing of the congress's sessions, and one
 # ZIP per (congress, session, bill type) holding USLM XML for every published bill version.
@@ -111,6 +120,127 @@ def _parse_bill_type_number(congress_bill_id: str) -> tuple[str, str]:
     return stem, ""
 
 
+def _parse_optional_date(value: object) -> date | None:
+    """Parse an upstream ISO date without deriving or repairing unsupported values."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value.strip()[:10])
+    except ValueError:
+        return None
+
+
+def _parse_optional_bool(value: object) -> bool | None:
+    """Normalize Congress.gov boolean spellings while preserving absence as null."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().casefold()
+        if normalized in {"true", "y", "yes"}:
+            return True
+        if normalized in {"false", "n", "no"}:
+            return False
+    return None
+
+
+@dataclass(frozen=True)
+class SponsorshipProvenance:
+    source_name: str
+    source_url: str
+    retrieved_at: datetime
+
+
+def _extract_json_cosponsor_values(
+    cosponsor: dict,
+    bill_id: str,
+    *,
+    provenance: SponsorshipProvenance,
+) -> tuple[dict | None, dict | None]:
+    """Normalize one Congress.gov cosponsor object into Person and Sponsorship values."""
+    bioguide = cosponsor.get("bioguideId", "")
+    first_name = cosponsor.get("firstName", "")
+    last_name = cosponsor.get("lastName", "")
+    full_name = cosponsor.get("fullName", "") or f"{first_name} {last_name}".strip()
+    if not full_name:
+        return None, None
+
+    person_id = bioguide or content_hash(full_name)[:16]
+    person = {
+        "id": person_id,
+        "name": full_name,
+        "sort_name": last_name or full_name,
+        "party": cosponsor.get("party"),
+        "bioguide_id": bioguide or None,
+    }
+    sponsorship = {
+        "bill_id": bill_id,
+        "person_id": person_id,
+        "classification": "cosponsor",
+        "sponsorship_date": _parse_optional_date(cosponsor.get("sponsorshipDate")),
+        "sponsorship_withdrawn_date": _parse_optional_date(
+            cosponsor.get("sponsorshipWithdrawnDate")
+        ),
+        "is_original_cosponsor": _parse_optional_bool(cosponsor.get("isOriginalCosponsor")),
+        "source_name": provenance.source_name,
+        "source_url": provenance.source_url,
+        "source_retrieved_at": provenance.retrieved_at,
+    }
+    return person, sponsorship
+
+
+def _dedupe_sponsorship_values(values: list[dict]) -> list[dict]:
+    """Collapse duplicates and number distinct withdrawal/re-sponsorship episodes."""
+    merged: dict[tuple[str, str, str, date | None], dict] = {}
+    for value in values:
+        key = (
+            value["bill_id"],
+            value["person_id"],
+            value["classification"],
+            value.get("sponsorship_date"),
+        )
+        current = merged.get(key)
+        if current is None:
+            merged[key] = value.copy()
+            continue
+        for field in ("sponsorship_withdrawn_date", "is_original_cosponsor"):
+            existing = current.get(field)
+            incoming = value.get(field)
+            if existing is not None and incoming is not None and existing != incoming:
+                raise ValueError(f"conflicting {field} values for sponsorship key {key}")
+            if existing is None and incoming is not None:
+                current[field] = incoming
+        for field in ("source_name", "source_url", "source_retrieved_at"):
+            if value.get(field) is not None:
+                current[field] = value[field]
+
+    grouped: dict[tuple[str, str, str], list[dict]] = {}
+    for value in merged.values():
+        base_key = (value["bill_id"], value["person_id"], value["classification"])
+        grouped.setdefault(base_key, []).append(value)
+    result: list[dict] = []
+    for base_key in sorted(grouped):
+        episodes = sorted(
+            grouped[base_key],
+            key=lambda value: (
+                value.get("sponsorship_date") or date.min,
+                value.get("sponsorship_withdrawn_date") or date.max,
+            ),
+        )
+        for episode, value in enumerate(episodes):
+            value["episode"] = episode
+            result.append(value)
+    return result
+
+
+def _bill_sponsor_elements(bill_element: Element, classification: str) -> list[Element]:
+    """Return only sponsorships owned by this bill, never nested related-bill records."""
+    if classification == "primary":
+        return bill_element.findall("./sponsors/item")
+    if classification == "cosponsor":
+        return bill_element.findall("./cosponsors/item")
+    raise ValueError(f"unsupported sponsorship classification: {classification}")
+
+
 _BILLS_FILENAME_RE = re.compile(r"^bills-(\d+)([a-z]+)(\d+)([a-z]+)(?:\.xml)?$")
 
 
@@ -145,6 +275,49 @@ def _resolve_bill_id(congress: int, doc_class: str, number: str) -> str:
     """
     identifier = normalize_identifier(f"{doc_class}{number}")
     return generate_bill_id("us", f"us-{congress}", identifier)
+
+
+@dataclass(frozen=True)
+class BulkBillStatusRecord:
+    bill_id: str
+    source_url: str
+    bill_element: Element
+
+
+def _iter_billstatus_zip_records(
+    content: bytes, *, congress: int, bill_type: str
+) -> Iterator[BulkBillStatusRecord]:
+    """Parse one authoritative BILLSTATUS ZIP and reject records outside its declared scope."""
+    url = GOVINFO_BULK_ZIP_URL.format(congress=congress, type=bill_type)
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"invalid BILLSTATUS ZIP for {congress}/{bill_type}") from exc
+
+    for name in sorted(item for item in archive.namelist() if item.lower().endswith(".xml")):
+        try:
+            root = SafeET.fromstring(archive.read(name))
+        except (SafeET.ParseError, UnicodeError) as exc:
+            raise ValueError(f"invalid BILLSTATUS XML: {name}") from exc
+        bill_element = root.find(".//bill")
+        if bill_element is None:
+            raise ValueError(f"BILLSTATUS XML has no bill element: {name}")
+        raw_congress = bill_element.findtext("congress")
+        if raw_congress and raw_congress.strip() != str(congress):
+            raise ValueError(f"cross-congress BILLSTATUS XML: {name}")
+        record_type = (
+            bill_element.findtext("type") or bill_element.findtext("billType") or ""
+        ).lower()
+        if record_type != bill_type.lower():
+            raise ValueError(f"cross-type BILLSTATUS XML: {name}")
+        number = bill_element.findtext("number") or bill_element.findtext("billNumber") or ""
+        if not number:
+            raise ValueError(f"BILLSTATUS XML has no bill number: {name}")
+        yield BulkBillStatusRecord(
+            bill_id=_resolve_bill_id(congress, record_type, number),
+            source_url=f"{url}#{name}",
+            bill_element=bill_element,
+        )
 
 
 def _extract_bill_text_from_uslm(raw_xml: str) -> str:
@@ -588,6 +761,119 @@ class GovInfoIngester(BaseIngester):
             await self.finish_run("failed")
             raise
 
+    async def backfill_sponsorship_temporal_from_bulk_zip(
+        self,
+        bill_types: tuple[str, ...] = tuple(BILL_TYPES),
+        *,
+        expected_archive_sha256: Mapping[str, str] | None = None,
+    ) -> dict[str, object]:
+        """Backfill authoritative sponsorship facts without re-ingesting unrelated bill data.
+
+        The operation is idempotent: each source record upserts the existing sponsorship key and
+        only source-supplied temporal values replace nulls. Any failed ZIP or malformed XML aborts
+        the run so a partial download cannot be mistaken for complete coverage.
+        """
+        invalid_types = sorted(set(bill_types) - set(BILL_TYPES))
+        if invalid_types:
+            raise ValueError(f"unsupported federal bill types: {invalid_types}")
+        if expected_archive_sha256 is not None and set(expected_archive_sha256) != set(bill_types):
+            raise ValueError("archive digest pin set differs from requested bill types")
+        session_id = f"us-{self.congress}"
+        result = await self.session.execute(select(Bill.id).where(Bill.session_id == session_id))
+        existing_bill_ids = set(result.scalars())
+        if not existing_bill_ids:
+            raise ValueError(f"no existing bills found for Congress {self.congress}")
+
+        stats: dict[str, object] = {
+            "congress": self.congress,
+            "bill_types": list(bill_types),
+            "zip_files": 0,
+            "xml_records": 0,
+            "matched_bills": 0,
+            "unmatched_bills": 0,
+            "cosponsor_source_records": 0,
+            "mutation_batches": 0,
+            "source_archives": [],
+        }
+        archives: list[tuple[str, bytes, datetime]] = []
+        try:
+            # Validate the complete source set before mutating the database. The second parse is
+            # deliberate: it gives the caller one all-or-nothing transaction without retaining
+            # tens of thousands of XML trees in memory.
+            for bill_type in bill_types:
+                url = GOVINFO_BULK_ZIP_URL.format(congress=self.congress, type=bill_type)
+                response = await self.client.get(url, follow_redirects=True, timeout=120.0)
+                response.raise_for_status()
+                content = response.content
+                archive_sha256 = hashlib.sha256(content).hexdigest()
+                if (
+                    expected_archive_sha256 is not None
+                    and archive_sha256 != expected_archive_sha256[bill_type]
+                ):
+                    raise ValueError(f"BILLSTATUS archive digest mismatch: {bill_type}")
+                retrieved_at = datetime.now(tz=UTC)
+                archives.append((bill_type, content, retrieved_at))
+                stats["zip_files"] += 1
+                stats["source_archives"].append(
+                    {
+                        "bill_type": bill_type,
+                        "url": url,
+                        "bytes": len(content),
+                        "sha256": archive_sha256,
+                    }
+                )
+                for record in _iter_billstatus_zip_records(
+                    content, congress=self.congress, bill_type=bill_type
+                ):
+                    stats["xml_records"] += 1
+                    if record.bill_id not in existing_bill_ids:
+                        stats["unmatched_bills"] += 1
+                        continue
+                    stats["matched_bills"] += 1
+                    stats["cosponsor_source_records"] += len(
+                        _bill_sponsor_elements(record.bill_element, "cosponsor")
+                    )
+
+            batch_people: list[dict] = []
+            batch_sponsorships: list[dict] = []
+            batch_bill_ids: list[str] = []
+
+            async def flush_batch() -> None:
+                if not batch_bill_ids:
+                    return
+                await self._upsert_people_and_sponsorships(
+                    batch_people,
+                    batch_sponsorships,
+                    replace_bill_ids=tuple(batch_bill_ids),
+                )
+                stats["mutation_batches"] += 1
+                batch_people.clear()
+                batch_sponsorships.clear()
+                batch_bill_ids.clear()
+
+            for bill_type, content, retrieved_at in archives:
+                for record in _iter_billstatus_zip_records(
+                    content, congress=self.congress, bill_type=bill_type
+                ):
+                    if record.bill_id not in existing_bill_ids:
+                        continue
+                    person_values, sponsorship_values = self._sponsor_values_from_xml(
+                        record.bill_element,
+                        record.bill_id,
+                        source_url=record.source_url,
+                        source_retrieved_at=retrieved_at,
+                    )
+                    batch_people.extend(person_values)
+                    batch_sponsorships.extend(sponsorship_values)
+                    batch_bill_ids.append(record.bill_id)
+                    if len(batch_bill_ids) >= _SPONSORSHIP_BACKFILL_BATCH_SIZE:
+                        await flush_batch()
+            await flush_batch()
+            return stats
+        except Exception:
+            await self.session.rollback()
+            raise
+
     async def _parse_bill_status_xml(self, xml_text: str, session_id: str, source_url: str) -> None:
         """Parse a BILLSTATUS XML document and upsert the bill."""
         try:
@@ -708,37 +994,96 @@ class GovInfoIngester(BaseIngester):
             await self.session.execute(action_stmt)
 
         # Extract and bulk upsert sponsors/cosponsors
-        await self._upsert_sponsors_from_xml(bill_el, bill_id)
+        await self._upsert_sponsors_from_xml(
+            bill_el,
+            bill_id,
+            source_url=source_url,
+            source_retrieved_at=datetime.now(tz=UTC),
+        )
 
-    async def _upsert_sponsors_from_xml(self, bill_el, bill_id: str) -> None:
+    async def _upsert_sponsors_from_xml(
+        self,
+        bill_el,
+        bill_id: str,
+        *,
+        source_url: str,
+        source_retrieved_at: datetime,
+        replace_existing: bool = False,
+    ) -> None:
         """Extract sponsors and cosponsors from BILLSTATUS XML and bulk upsert."""
+        person_values, sponsorship_values = self._sponsor_values_from_xml(
+            bill_el,
+            bill_id,
+            source_url=source_url,
+            source_retrieved_at=source_retrieved_at,
+        )
+        await self._upsert_people_and_sponsorships(
+            person_values,
+            sponsorship_values,
+            replace_bill_id=bill_id if replace_existing else None,
+        )
+
+    def _sponsor_values_from_xml(
+        self,
+        bill_el: Element,
+        bill_id: str,
+        *,
+        source_url: str,
+        source_retrieved_at: datetime,
+    ) -> tuple[list[dict], list[dict]]:
+        """Extract normalized person and sponsorship rows without database I/O."""
         person_values = []
         sponsorship_values = []
+        provenance = SponsorshipProvenance(
+            source_name=_AUTHORITATIVE_SPONSORSHIP_SOURCE,
+            source_url=source_url,
+            retrieved_at=source_retrieved_at,
+        )
 
-        for sponsor_el in bill_el.findall(".//sponsors/item"):
-            pv, sv = self._extract_sponsor_values(sponsor_el, bill_id, "primary")
+        for sponsor_el in _bill_sponsor_elements(bill_el, "primary"):
+            pv, sv = self._extract_sponsor_values(
+                sponsor_el,
+                bill_id,
+                "primary",
+                provenance=provenance,
+            )
+            if pv:
+                introduced_date = _parse_optional_date(bill_el.findtext("introducedDate"))
+                if introduced_date is None:
+                    raise ValueError("BILLSTATUS primary sponsor lacks an introduction date")
+                if sv["sponsorship_date"] not in {None, introduced_date}:
+                    raise ValueError("primary sponsorship date differs from bill introduction")
+                sv["sponsorship_date"] = introduced_date
+                person_values.append(pv)
+                sponsorship_values.append(sv)
+
+        for cosponsor_el in _bill_sponsor_elements(bill_el, "cosponsor"):
+            pv, sv = self._extract_sponsor_values(
+                cosponsor_el,
+                bill_id,
+                "cosponsor",
+                provenance=provenance,
+            )
             if pv:
                 person_values.append(pv)
                 sponsorship_values.append(sv)
 
-        for cosponsor_el in bill_el.findall(".//cosponsors/item"):
-            pv, sv = self._extract_sponsor_values(cosponsor_el, bill_id, "cosponsor")
-            if pv:
-                person_values.append(pv)
-                sponsorship_values.append(sv)
+        return person_values, sponsorship_values
 
-        # Deduplicate persons by ID (same legislator can appear as sponsor + cosponsor)
-        seen_ids: set[str] = set()
-        unique_person_values = []
-        for pv in person_values:
-            if pv["id"] not in seen_ids:
-                seen_ids.add(pv["id"])
-                unique_person_values.append(pv)
-
-        # Bulk upsert persons (1 query for all sponsors of this bill)
-        # Use COALESCE to avoid overwriting existing party with NULL
-        if unique_person_values:
-            stmt = pg_insert(Person).values(unique_person_values)
+    async def _upsert_people_and_sponsorships(
+        self,
+        person_values: list[dict],
+        sponsorship_values: list[dict],
+        *,
+        replace_bill_id: str | None = None,
+        replace_bill_ids: tuple[str, ...] = (),
+    ) -> None:
+        """Bulk upsert normalized people and sponsorship episodes."""
+        if replace_bill_id is not None and replace_bill_ids:
+            raise ValueError("replace_bill_id and replace_bill_ids are mutually exclusive")
+        unique_people = {person["id"]: person for person in person_values}
+        if unique_people:
+            stmt = pg_insert(Person).values(list(unique_people.values()))
             stmt = stmt.on_conflict_do_update(
                 index_elements=["id"],
                 set_={
@@ -748,17 +1093,71 @@ class GovInfoIngester(BaseIngester):
             )
             await self.session.execute(stmt)
 
-        # Bulk insert sponsorships (1 query for all sponsors of this bill)
-        if sponsorship_values:
-            sp_stmt = pg_insert(Sponsorship).values(sponsorship_values)
-            sp_stmt = sp_stmt.on_conflict_do_nothing(
-                index_elements=["bill_id", "person_id", "classification"],
+        replacement_ids = (
+            (replace_bill_id,) if replace_bill_id is not None else tuple(set(replace_bill_ids))
+        )
+        if replacement_ids:
+            await self.session.execute(
+                sa_delete(Sponsorship).where(
+                    Sponsorship.bill_id.in_(replacement_ids),
+                    Sponsorship.classification.in_(("primary", "cosponsor", "original-cosponsor")),
+                )
             )
-            await self.session.execute(sp_stmt)
+
+        if not sponsorship_values:
+            return
+        sponsorship_values = _dedupe_sponsorship_values(sponsorship_values)
+        sp_stmt = pg_insert(Sponsorship).values(sponsorship_values)
+        preserve_authoritative = and_(
+            Sponsorship.source_name == _AUTHORITATIVE_SPONSORSHIP_SOURCE,
+            sp_stmt.excluded.source_name.is_distinct_from(_AUTHORITATIVE_SPONSORSHIP_SOURCE),
+        )
+        sp_stmt = sp_stmt.on_conflict_do_update(
+            index_elements=["bill_id", "person_id", "classification", "episode"],
+            set_={
+                "sponsorship_date": case(
+                    (preserve_authoritative, Sponsorship.sponsorship_date),
+                    else_=func.coalesce(
+                        sp_stmt.excluded.sponsorship_date, Sponsorship.sponsorship_date
+                    ),
+                ),
+                "sponsorship_withdrawn_date": case(
+                    (preserve_authoritative, Sponsorship.sponsorship_withdrawn_date),
+                    else_=func.coalesce(
+                        sp_stmt.excluded.sponsorship_withdrawn_date,
+                        Sponsorship.sponsorship_withdrawn_date,
+                    ),
+                ),
+                "is_original_cosponsor": case(
+                    (preserve_authoritative, Sponsorship.is_original_cosponsor),
+                    else_=func.coalesce(
+                        sp_stmt.excluded.is_original_cosponsor,
+                        Sponsorship.is_original_cosponsor,
+                    ),
+                ),
+                "source_name": case(
+                    (preserve_authoritative, Sponsorship.source_name),
+                    else_=sp_stmt.excluded.source_name,
+                ),
+                "source_url": case(
+                    (preserve_authoritative, Sponsorship.source_url),
+                    else_=sp_stmt.excluded.source_url,
+                ),
+                "source_retrieved_at": case(
+                    (preserve_authoritative, Sponsorship.source_retrieved_at),
+                    else_=sp_stmt.excluded.source_retrieved_at,
+                ),
+            },
+        )
+        await self.session.execute(sp_stmt)
 
     @staticmethod
     def _extract_sponsor_values(
-        el, bill_id: str, classification: str
+        el: Element,
+        bill_id: str,
+        classification: str,
+        *,
+        provenance: SponsorshipProvenance | None = None,
     ) -> tuple[dict | None, dict | None]:
         """Extract Person + Sponsorship values from an XML element."""
         bioguide = el.findtext("bioguideId") or ""
@@ -775,7 +1174,7 @@ class GovInfoIngester(BaseIngester):
         if bioguide:
             person_id = bioguide
         else:
-            person_id = hashlib.sha256(full_name.encode()).hexdigest()[:16]
+            person_id = content_hash(full_name)[:16]
 
         person_dict = {
             "id": person_id,
@@ -788,6 +1187,14 @@ class GovInfoIngester(BaseIngester):
             "bill_id": bill_id,
             "person_id": person_id,
             "classification": classification,
+            "sponsorship_date": _parse_optional_date(el.findtext("sponsorshipDate")),
+            "sponsorship_withdrawn_date": _parse_optional_date(
+                el.findtext("sponsorshipWithdrawnDate")
+            ),
+            "is_original_cosponsor": _parse_optional_bool(el.findtext("isOriginalCosponsor")),
+            "source_name": provenance.source_name if provenance else None,
+            "source_url": provenance.source_url if provenance else None,
+            "source_retrieved_at": provenance.retrieved_at if provenance else None,
         }
         return person_dict, sponsorship_dict
 
@@ -848,6 +1255,9 @@ class GovInfoIngester(BaseIngester):
                 "bill_number": bill_number,
                 "actions": actions_data,
                 "cosponsors": cosponsors_data,
+                "cosponsors_source_url": (
+                    f"{CONGRESS_API_BASE}/bill/{self.congress}/{bill_type}/{bill_number}/cosponsors"
+                ),
             }
 
         for i in range(0, total, batch_size):
@@ -862,7 +1272,11 @@ class GovInfoIngester(BaseIngester):
                 if isinstance(res, Exception) or res is None:
                     continue
                 await self._process_actions_data(res["bill_id"], res["actions"])
-                await self._process_cosponsors_data(res["bill_id"], res["cosponsors"])
+                await self._process_cosponsors_data(
+                    res["bill_id"],
+                    res["cosponsors"],
+                    source_url=res["cosponsors_source_url"],
+                )
                 enriched += 1
 
             await self.session.commit()
@@ -887,10 +1301,51 @@ class GovInfoIngester(BaseIngester):
     async def _fetch_cosponsors_json(self, bill_type: str, bill_number: str) -> list:
         """Fetch cosponsors JSON from Congress.gov (HTTP only, no DB writes)."""
         url = f"{CONGRESS_API_BASE}/bill/{self.congress}/{bill_type}/{bill_number}/cosponsors"
-        params = {"api_key": settings.congress_api_key, "limit": 250, "format": "json"}
+        limit = _COSPONSOR_PAGE_LIMIT
+        offset = 0
+        cosponsors: list[dict] = []
+        seen_page_signatures: set[str] = set()
         try:
-            resp = await self._rate_limited_get(url, params=params)
-            return resp.json().get("cosponsors", [])
+            while True:
+                params = {
+                    "api_key": settings.congress_api_key,
+                    "limit": limit,
+                    "offset": offset,
+                    "format": "json",
+                }
+                resp = await self._rate_limited_get(url, params=params)
+                body = resp.json()
+                page = body.get("cosponsors", [])
+                if not isinstance(page, list):
+                    raise ValueError("Congress.gov cosponsors payload is not a list")
+                page_signature = content_hash(
+                    json.dumps(page, sort_keys=True, separators=(",", ":"))
+                )
+                if page and page_signature in seen_page_signatures:
+                    raise ValueError(f"repeated cosponsor page for {bill_type}/{bill_number}")
+                seen_page_signatures.add(page_signature)
+                cosponsors.extend(page)
+                pagination = body.get("pagination", {})
+                total = pagination.get("countIncludingWithdrawnCosponsors")
+                if isinstance(total, str) and total.isdigit():
+                    total = int(total)
+                if not isinstance(total, int) or isinstance(total, bool):
+                    total = pagination.get("count")
+                if isinstance(total, str) and total.isdigit():
+                    total = int(total)
+                if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+                    total = None
+                if (
+                    not page
+                    or len(page) < limit
+                    or (isinstance(total, int) and len(cosponsors) >= total)
+                ):
+                    return cosponsors
+                if len(cosponsors) >= _MAX_COSPONSOR_RECORDS:
+                    raise ValueError(
+                        f"cosponsor pagination exceeds {_MAX_COSPONSOR_RECORDS} records"
+                    )
+                offset += len(page)
         except httpx.HTTPError:
             logger.warning("Failed to fetch cosponsors for %s/%s", bill_type, bill_number)
             return []
@@ -937,7 +1392,9 @@ class GovInfoIngester(BaseIngester):
             sa_update(Bill).where(Bill.id == bill_id).values(status=best_status)
         )
 
-    async def _process_cosponsors_data(self, bill_id: str, cosponsors: list) -> None:
+    async def _process_cosponsors_data(
+        self, bill_id: str, cosponsors: list, *, source_url: str | None = None
+    ) -> None:
         """Upsert cosponsor Person + Sponsorship records from JSON data."""
         if not cosponsors:
             return
@@ -945,62 +1402,24 @@ class GovInfoIngester(BaseIngester):
         person_values = []
         sponsorship_values = []
 
+        retrieved_at = datetime.now(tz=UTC)
+        source_url = source_url or f"{CONGRESS_API_BASE}/bill/{self.congress}/cosponsors"
+        provenance = SponsorshipProvenance(
+            source_name="congress.gov-api",
+            source_url=source_url,
+            retrieved_at=retrieved_at,
+        )
         for cosponsor in cosponsors:
-            bioguide = cosponsor.get("bioguideId", "")
-            first_name = cosponsor.get("firstName", "")
-            last_name = cosponsor.get("lastName", "")
-            full_name = cosponsor.get("fullName", "") or f"{first_name} {last_name}".strip()
-            party = cosponsor.get("party")
-
-            if not full_name:
-                continue
-
-            person_id = (
-                bioguide if bioguide else hashlib.sha256(full_name.encode()).hexdigest()[:16]
+            person, sponsorship = _extract_json_cosponsor_values(
+                cosponsor,
+                bill_id,
+                provenance=provenance,
             )
+            if person is not None:
+                person_values.append(person)
+                sponsorship_values.append(sponsorship)
 
-            person_values.append(
-                {
-                    "id": person_id,
-                    "name": full_name,
-                    "sort_name": last_name or full_name,
-                    "party": party,
-                    "bioguide_id": bioguide or None,
-                }
-            )
-            sponsorship_values.append(
-                {
-                    "bill_id": bill_id,
-                    "person_id": person_id,
-                    "classification": "cosponsor",
-                }
-            )
-
-        # Deduplicate persons by ID (same legislator can appear twice in API response)
-        seen_person_ids: set[str] = set()
-        unique_person_values = []
-        for pv in person_values:
-            if pv["id"] not in seen_person_ids:
-                seen_person_ids.add(pv["id"])
-                unique_person_values.append(pv)
-
-        if unique_person_values:
-            stmt = pg_insert(Person).values(unique_person_values)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=["id"],
-                set_={
-                    "name": stmt.excluded.name,
-                    "party": func.coalesce(stmt.excluded.party, Person.party),
-                },
-            )
-            await self.session.execute(stmt)
-
-        if sponsorship_values:
-            sp_stmt = pg_insert(Sponsorship).values(sponsorship_values)
-            sp_stmt = sp_stmt.on_conflict_do_nothing(
-                index_elements=["bill_id", "person_id", "classification"],
-            )
-            await self.session.execute(sp_stmt)
+        await self._upsert_people_and_sponsorships(person_values, sponsorship_values)
 
     # ------------------------------------------------------------------
     # Bill-text corpus backfill (GovInfo BILLS bulkdata -> bill_texts)

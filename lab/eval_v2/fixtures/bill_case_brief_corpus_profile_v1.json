@@ -1,0 +1,168 @@
+{
+  "schema_version": "bill-case-brief-corpus-profile/v1",
+  "selection_rule": {
+    "minimum_core_bills": 48,
+    "minimum_vote_bills": 48,
+    "minimum_temporal_cosponsor_bills": 48,
+    "core_definition": "introduced_date present AND at least two actions AND at least one sponsorship",
+    "temporal_cosponsor_definition": "dated GovInfo BILLSTATUS cosponsorship with complete source provenance",
+    "federal_identifier_requirement": "uppercase measure type followed by a number",
+    "ordering": [
+      "core_supported_bills DESC",
+      "bills_with_votes DESC",
+      "jurisdiction_id ASC",
+      "session_id ASC"
+    ]
+  },
+  "selected_slice": {
+    "jurisdiction_id": "us",
+    "session_id": "us-118"
+  },
+  "slices": [
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-110",
+      "bills_total": 14042,
+      "bills_with_introduced_date": 14042,
+      "bills_with_actions": 14042,
+      "bills_with_two_actions": 14037,
+      "bills_with_sponsorships": 14036,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 921,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 14035
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-111",
+      "bills_total": 13683,
+      "bills_with_introduced_date": 13683,
+      "bills_with_actions": 13675,
+      "bills_with_two_actions": 13675,
+      "bills_with_sponsorships": 13675,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 1005,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 13675
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-112",
+      "bills_total": 12305,
+      "bills_with_introduced_date": 12299,
+      "bills_with_actions": 12299,
+      "bills_with_two_actions": 12299,
+      "bills_with_sponsorships": 12299,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 537,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 12299
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-113",
+      "bills_total": 10645,
+      "bills_with_introduced_date": 10637,
+      "bills_with_actions": 10637,
+      "bills_with_two_actions": 10637,
+      "bills_with_sponsorships": 10637,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 506,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 10637
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-114",
+      "bills_total": 12073,
+      "bills_with_introduced_date": 12063,
+      "bills_with_actions": 12063,
+      "bills_with_two_actions": 12063,
+      "bills_with_sponsorships": 12063,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 541,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 12063
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-115",
+      "bills_total": 13563,
+      "bills_with_introduced_date": 13556,
+      "bills_with_actions": 13556,
+      "bills_with_two_actions": 13556,
+      "bills_with_sponsorships": 13556,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 617,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 13556
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-116",
+      "bills_total": 16606,
+      "bills_with_introduced_date": 16601,
+      "bills_with_actions": 16601,
+      "bills_with_two_actions": 16601,
+      "bills_with_sponsorships": 16601,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 432,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 16601
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-117",
+      "bills_total": 17828,
+      "bills_with_introduced_date": 17828,
+      "bills_with_actions": 17828,
+      "bills_with_two_actions": 17817,
+      "bills_with_sponsorships": 17817,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 618,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 17817
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-118",
+      "bills_total": 19315,
+      "bills_with_introduced_date": 19315,
+      "bills_with_actions": 19315,
+      "bills_with_two_actions": 19312,
+      "bills_with_sponsorships": 19315,
+      "bills_with_temporal_cosponsors": 15659,
+      "bills_with_votes": 531,
+      "bills_with_texts": 0,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 19312
+    },
+    {
+      "jurisdiction_id": "us",
+      "session_id": "us-119",
+      "bills_total": 14019,
+      "bills_with_introduced_date": 71,
+      "bills_with_actions": 71,
+      "bills_with_two_actions": 71,
+      "bills_with_sponsorships": 62,
+      "bills_with_temporal_cosponsors": 0,
+      "bills_with_votes": 394,
+      "bills_with_texts": 11833,
+      "bills_with_hearings": 0,
+      "core_supported_bills": 62
+    }
+  ],
+  "selected_corpus": {
+    "bill_count": 19315,
+    "ordered_bill_ids_sha256": "5001bdb7486c997fc50806dbb775c69cc4a77dc8949b17abd2c2775bf6be67fc"
+  },
+  "profile_sha256": "d6e425fe0cc5becfc2e82245b08d321f5dbd505f05838258c808de7c82c40ffe"
+}
