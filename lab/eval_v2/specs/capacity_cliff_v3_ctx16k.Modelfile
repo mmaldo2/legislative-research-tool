@@ -1,0 +1,4 @@
+# Exact text-only GGUF exported from the attested Ollama model layer.
+# Required source file SHA-256: be00eb0ba57097de3076ca805d05fbef81d59011823b6a87dac476ce9975a867
+FROM ./sha256-be00eb0ba57097de3076ca805d05fbef81d59011823b6a87dac476ce9975a867.gguf
+PARAMETER num_ctx 16384

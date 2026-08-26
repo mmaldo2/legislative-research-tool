@@ -39,7 +39,9 @@ from src.research_runtime.contracts import (
 from src.research_runtime.provider_trace import OpenAICompatibleTraceRecorder
 from src.research_runtime.runtime import LangGraphResearchRuntime
 
-_SUPPORTED_EXPERIMENT_IDS = frozenset({"capacity-cliff-v1", "capacity-cliff-v2"})
+_SUPPORTED_EXPERIMENT_IDS = frozenset(
+    {"capacity-cliff-v1", "capacity-cliff-v2", "capacity-cliff-v3"}
+)
 _RUNTIME_CLOSE_TIMEOUT_SECONDS = 10.0
 
 

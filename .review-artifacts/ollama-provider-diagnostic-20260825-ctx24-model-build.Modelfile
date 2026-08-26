@@ -1,0 +1,4 @@
+# Local construction uses the already-imported text-only model, whose compiled model blob is
+# sha256-be00eb0ba57097de3076ca805d05fbef81d59011823b6a87dac476ce9975a867.
+FROM legislative-qwen3.5:27b-q3-text-32k
+PARAMETER num_ctx 24576
