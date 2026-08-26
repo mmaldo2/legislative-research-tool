@@ -1,0 +1,18 @@
+{
+  "coordinate": "bcb_case_b36e5aa71ec0a7cae3413830|ctx24k|0",
+  "experiment_id": "capacity-cliff-v3",
+  "predecessor": {
+    "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v3/journal/00000001_0da1260449df.json",
+    "sha256": "0da1260449dfb96acbd350c09e1b3ebc504a2902351e2a10916a4217f0381037"
+  },
+  "record": {
+    "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v3/records/00000002_8aa2f5336d1e.json",
+    "sha256": "8aa2f5336d1e45aa00ea094a0e6c3553626ba3c3ef2f7818fb8f638019d3f6f3"
+  },
+  "schema_version": "bill-case-brief-diagnostic-journal/v1",
+  "sequence": 2,
+  "spec": {
+    "path": "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v3.json",
+    "sha256": "a5cd84e080d8f5a860cfebecfd065e9d8266481fe5159679544cd804c90bfeb5"
+  }
+}
