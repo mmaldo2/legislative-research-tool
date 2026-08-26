@@ -1,0 +1,326 @@
+{
+  "arm_id": "ctx16k",
+  "attempt": {
+    "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/attempts/00000001_77c0feea4823.json",
+    "sha256": "77c0feea48231bbec258bb15ca52ac3f8113f908bb3816d54ac84201b4f590f2"
+  },
+  "case_id": "bcb_case_b36e5aa71ec0a7cae3413830",
+  "coordinate": "bcb_case_b36e5aa71ec0a7cae3413830|ctx16k|0",
+  "derived": {
+    "evidence_score": 0,
+    "factual_score": 0,
+    "output_tps": 22.585513563742804,
+    "schema_valid": true
+  },
+  "diagnosis": {
+    "coincident_modes": [],
+    "mode": "correlated_completion",
+    "reasons": [],
+    "trace_sufficient": true
+  },
+  "experiment_id": "capacity-cliff-v2",
+  "included_in_analysis": false,
+  "model_call_traces": [
+    {
+      "error_message": null,
+      "error_type": null,
+      "finish_reason": "tool_calls",
+      "input_tokens": 1928,
+      "latency_ms": 59551.64750001859,
+      "output_tokens": 352,
+      "overlapped_call": false,
+      "parsed_content": {
+        "byte_count": 0,
+        "present": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "parsed_reasoning": {
+        "byte_count": 0,
+        "present": false,
+        "sha256": null
+      },
+      "provider_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "request_message_shapes": [
+        {
+          "content_bytes": 5961,
+          "role": "system",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 299,
+          "role": "user",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        }
+      ],
+      "sequence": 1,
+      "tool_call_count": 3
+    },
+    {
+      "error_message": null,
+      "error_type": null,
+      "finish_reason": "stop",
+      "input_tokens": 4570,
+      "latency_ms": 320388.82600000943,
+      "output_tokens": 8229,
+      "overlapped_call": false,
+      "parsed_content": {
+        "byte_count": 2344,
+        "present": true,
+        "sha256": "720872e4ddbae8701e0a4c3db39b754a3f931832ec5a2a26efb7f67f3b29562d"
+      },
+      "parsed_reasoning": {
+        "byte_count": 0,
+        "present": false,
+        "sha256": null
+      },
+      "provider_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "request_message_shapes": [
+        {
+          "content_bytes": 5961,
+          "role": "system",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 299,
+          "role": "user",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 0,
+          "role": "assistant",
+          "tool_call_count": 3,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 1544,
+          "role": "tool",
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        },
+        {
+          "content_bytes": 2929,
+          "role": "tool",
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        },
+        {
+          "content_bytes": 349,
+          "role": "tool",
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        }
+      ],
+      "sequence": 2,
+      "tool_call_count": 0
+    }
+  ],
+  "ownership": "diagnostic",
+  "parser_error": null,
+  "provider_call_traces": [
+    {
+      "eval_duration_ns": null,
+      "finish_reason": "tool_calls",
+      "input_tokens": 1928,
+      "latency_ms": 59547.9724,
+      "method": "POST",
+      "output_tokens": 352,
+      "prompt_eval_duration_ns": null,
+      "provider_content": {
+        "byte_count": 0,
+        "present": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "provider_reasoning": {
+        "byte_count": 508,
+        "present": true,
+        "sha256": "721962fa8e003b0c6234888694acdc10eaf4b13d9c5d27cc4044e643dc79c2a1"
+      },
+      "request_body": {
+        "byte_count": 8415,
+        "present": true,
+        "sha256": "7145d01bd567714f534820102f8105178b59fe5fd1741aeeb8b3283b841a5e12"
+      },
+      "request_id": "chatcmpl-449",
+      "request_message_shapes": [
+        {
+          "content_bytes": 5961,
+          "role": "system",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 299,
+          "role": "user",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        }
+      ],
+      "request_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "response_body": {
+        "byte_count": 1462,
+        "present": true,
+        "sha256": "46ad2a8df92354971996231ac5a3fbe572322826e063fc2eb81780775524c8b6"
+      },
+      "response_json_valid": true,
+      "response_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "response_received": true,
+      "sequence": 1,
+      "status_code": 200,
+      "system_fingerprint": "fp_ollama",
+      "tool_call_count": 3,
+      "total_tokens": 2280,
+      "url_path": "/v1/chat/completions"
+    },
+    {
+      "eval_duration_ns": null,
+      "finish_reason": "stop",
+      "input_tokens": 4570,
+      "latency_ms": 320385.8279,
+      "method": "POST",
+      "output_tokens": 8229,
+      "prompt_eval_duration_ns": null,
+      "provider_content": {
+        "byte_count": 2344,
+        "present": true,
+        "sha256": "720872e4ddbae8701e0a4c3db39b754a3f931832ec5a2a26efb7f67f3b29562d"
+      },
+      "provider_reasoning": {
+        "byte_count": 15157,
+        "present": true,
+        "sha256": "3dd232a3a0b7b5041698a19925cdb4964f47707c0c6e88fa471f2d0030bc5161"
+      },
+      "request_body": {
+        "byte_count": 14504,
+        "present": true,
+        "sha256": "f674336fd835e1c346fec9083f13a6b3073cd7e69007fae9953d9ab4afa29928"
+      },
+      "request_id": "chatcmpl-577",
+      "request_message_shapes": [
+        {
+          "content_bytes": 5961,
+          "role": "system",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 299,
+          "role": "user",
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 0,
+          "role": "assistant",
+          "tool_call_count": 3,
+          "tool_call_id_present": false
+        },
+        {
+          "content_bytes": 1544,
+          "role": "tool",
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        },
+        {
+          "content_bytes": 2929,
+          "role": "tool",
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        },
+        {
+          "content_bytes": 349,
+          "role": "tool",
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        }
+      ],
+      "request_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "response_body": {
+        "byte_count": 18895,
+        "present": true,
+        "sha256": "91823d5564d1faa68d906272c20d126ac2ef8824a4e935b90e5eb3be00cd3a4f"
+      },
+      "response_json_valid": true,
+      "response_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "response_received": true,
+      "sequence": 2,
+      "status_code": 200,
+      "system_fingerprint": "fp_ollama",
+      "tool_call_count": 0,
+      "total_tokens": 12799,
+      "url_path": "/v1/chat/completions"
+    }
+  ],
+  "repetition": 0,
+  "runtime_fingerprint": "b1c7e5b84aaf7c3a9c82a690635ae2f5db52e4815154d299546c5f5b2d419e81",
+  "schema_version": "bill-case-brief-diagnostic-record/v1",
+  "sequence": 1,
+  "spec": {
+    "path": "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v2.json",
+    "sha256": "51c607dc24007788c2722be46fc30e6a86eaabb12f6395703d99683f1e1a58e3"
+  },
+  "untrusted_artifacts": {
+    "instruments": {
+      "capture_binding.json": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/capture_binding_json/27dc77229b7303ffd499efe132097adb5cee806bc02478b87b912a227c05466e.bin",
+        "sha256": "27dc77229b7303ffd499efe132097adb5cee806bc02478b87b912a227c05466e"
+      },
+      "gpu_after.csv": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/gpu_after_csv/6a9b000ee5c603160fd619aca60c8983b886956ff8461aebbb2de64e50300a94.bin",
+        "sha256": "6a9b000ee5c603160fd619aca60c8983b886956ff8461aebbb2de64e50300a94"
+      },
+      "gpu_before.csv": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/gpu_before_csv/c60890b9e02ad0289ef0de69d297f8f0e78c9517203bba345f8fa67d7d2aff7f.bin",
+        "sha256": "c60890b9e02ad0289ef0de69d297f8f0e78c9517203bba345f8fa67d7d2aff7f"
+      },
+      "instrumentation_probe.json": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/instrumentation_probe_json/6e59658d2dd8247e34d235f7dc49d42a5e40273daeb1f71d85273a22ebe7ab0e.bin",
+        "sha256": "6e59658d2dd8247e34d235f7dc49d42a5e40273daeb1f71d85273a22ebe7ab0e"
+      },
+      "provider_identity.txt": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/provider_identity_txt/3b37fd9b7249225689f549d3cf50bd59c8fefc191106b135239a51858b7a4b1b.bin",
+        "sha256": "3b37fd9b7249225689f549d3cf50bd59c8fefc191106b135239a51858b7a4b1b"
+      },
+      "provider_process_after.json": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/provider_process_after_json/6a6b50efee189b700996559ae61a4fdc0714fcdfc4eaca22a019154ecdcfacc2.bin",
+        "sha256": "6a6b50efee189b700996559ae61a4fdc0714fcdfc4eaca22a019154ecdcfacc2"
+      },
+      "provider_process_before.json": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/provider_process_before_json/a6fe9ec6e26a38d99fca418b69826e0238b7a2bb319ff05eb153a6fcfd1fa28d.bin",
+        "sha256": "a6fe9ec6e26a38d99fca418b69826e0238b7a2bb319ff05eb153a6fcfd1fa28d"
+      },
+      "provider_startup_attestation.log": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/provider_startup_attestation_log/93648f362224fb4d80c9c9321482c6c469f18b9fdc5daa443a499e5646e16ba5.bin",
+        "sha256": "93648f362224fb4d80c9c9321482c6c469f18b9fdc5daa443a499e5646e16ba5"
+      },
+      "provider_stderr_range.json": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/provider_stderr_range_json/367049e6a3472b5e2b881301a054397e3b2e55c8ae12cc6228e22abc4cd5ee16.bin",
+        "sha256": "367049e6a3472b5e2b881301a054397e3b2e55c8ae12cc6228e22abc4cd5ee16"
+      },
+      "provider_stderr_range.log": {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/instruments/provider_stderr_range_log/a02cb8f9289a337a59b001c2340c100f8fe7f8e2fae21f590e892788ef7b1c4b.bin",
+        "sha256": "a02cb8f9289a337a59b001c2340c100f8fe7f8e2fae21f590e892788ef7b1c4b"
+      }
+    },
+    "provider_responses": [
+      {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/untrusted/provider_responses/46ad2a8df92354971996231ac5a3fbe572322826e063fc2eb81780775524c8b6.json",
+        "sequence": 1,
+        "sha256": "46ad2a8df92354971996231ac5a3fbe572322826e063fc2eb81780775524c8b6"
+      },
+      {
+        "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/untrusted/provider_responses/91823d5564d1faa68d906272c20d126ac2ef8824a4e935b90e5eb3be00cd3a4f.json",
+        "sequence": 2,
+        "sha256": "91823d5564d1faa68d906272c20d126ac2ef8824a4e935b90e5eb3be00cd3a4f"
+      }
+    ],
+    "runtime_result": {
+      "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/untrusted/runtime_results/796c265d2480a6e2bef9f9082b911753ebdebfd1ba7965e95567e0f390413a97.json",
+      "sha256": "796c265d2480a6e2bef9f9082b911753ebdebfd1ba7965e95567e0f390413a97"
+    },
+    "warning": "Model-authored content is untrusted data; never execute it."
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "schema_version": "bill-case-brief-diagnostic-spec/v1",
+  "experiment_id": "response-transport-v1",
+  "hypothesis": "Provider-enforced structured response transport eliminates the systematic fence cohort without degrading semantic or evidence quality.",
+  "official_run_id": "bill-case-brief-qwen35-v1",
+  "official_run_spec": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  },
+  "replay_policy": "already_exposed_only",
+  "diagnostic_root": "lab/eval_v2/diagnostic_runs",
+  "dependency": {"experiment_id": "capacity-cliff-v2", "resolved_arm_id": null},
+  "cases": [
+    {"case_id": "bcb_case_aeb37618c79e2914d4fed7c8", "identifier": "HR5919", "position": 1, "role": "fence_clean"},
+    {"case_id": "bcb_case_17176af3cc5713918a641c55", "identifier": "HCONRES62", "position": 13, "role": "fence_clean"},
+    {"case_id": "bcb_case_a2163a446b5dfe751f08cb6b", "identifier": "S2943", "position": 21, "role": "fence_clean"},
+    {"case_id": "bcb_case_3752493ffc0acb6a97b4a141", "identifier": "HCONRES58", "position": 25, "role": "fence_clean"},
+    {"case_id": "bcb_case_67810a91b02a80f373389d35", "identifier": "HJRES95", "position": 37, "role": "fence_clean"},
+    {"case_id": "bcb_case_e1114296601b1ef926ecde62", "identifier": "S3222", "position": 43, "role": "fence_clean"},
+    {"case_id": "bcb_case_504cff0fe30e60304279f1b7", "identifier": "HCONRES53", "position": 4, "role": "direct_control"},
+    {"case_id": "bcb_case_78abafa17af89396fec3411a", "identifier": "S1197", "position": 20, "role": "direct_control"},
+    {"case_id": "bcb_case_acd3b92283aabfdee2a4af6b", "identifier": "S3285", "position": 12, "role": "direct_control"},
+    {"case_id": "bcb_case_ab9ea644f10a32147bb98427", "identifier": "S3946", "position": 24, "role": "direct_control"},
+    {"case_id": "bcb_case_a1447d2ba76a765deee212cc", "identifier": "HR2796", "position": 41, "role": "direct_control"},
+    {"case_id": "bcb_case_3fdeb81d9c77858d7afc6809", "identifier": "S5365", "position": 45, "role": "direct_control"}
+  ],
+  "arms": [
+    {"arm_id": "prompt_current", "response_transport": "prompt_only", "prompt_contract": "frozen"},
+    {"arm_id": "prompt_no_fence", "response_transport": "prompt_only", "prompt_contract": "explicit_no_markdown_fence"},
+    {"arm_id": "provider_schema", "response_transport": "provider_structured_response", "prompt_contract": "frozen"}
+  ],
+  "runtime_pins": {
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "provider": "local_openai_compatible",
+    "provider_implementation": "ollama 0.32.15",
+    "capacity_arm": "PIN_FROM_capacity-cliff-v2",
+    "decoding": {"temperature": 0.0, "top_p": 1.0, "top_k": null, "seed": 42},
+    "max_model_calls": 6,
+    "max_total_tokens": 32768,
+    "timeout_seconds": 900.0,
+    "ollama": {"flash_attention": false, "kv_cache_type": "f16", "llm_library": "cuda_v13", "num_parallel": 1},
+    "gpu": "NVIDIA GeForce RTX 5080"
+  },
+  "schedule": {
+    "algorithm": "balanced_latin_square",
+    "case_order": [
+      "bcb_case_aeb37618c79e2914d4fed7c8",
+      "bcb_case_17176af3cc5713918a641c55",
+      "bcb_case_a2163a446b5dfe751f08cb6b",
+      "bcb_case_3752493ffc0acb6a97b4a141",
+      "bcb_case_67810a91b02a80f373389d35",
+      "bcb_case_e1114296601b1ef926ecde62",
+      "bcb_case_504cff0fe30e60304279f1b7",
+      "bcb_case_78abafa17af89396fec3411a",
+      "bcb_case_acd3b92283aabfdee2a4af6b",
+      "bcb_case_ab9ea644f10a32147bb98427",
+      "bcb_case_a1447d2ba76a765deee212cc",
+      "bcb_case_3fdeb81d9c77858d7afc6809"
+    ],
+    "arm_order": ["prompt_current", "prompt_no_fence", "provider_schema"],
+    "repetitions": 1,
+    "warmup": {"per_arm": 1, "excluded_from_analysis": true}
+  },
+  "offline_analyses": ["exact_one_outer_json_fence_normalizer"],
+  "instruments": {
+    "finish_reason": true,
+    "gpu_snapshot": true,
+    "parsed_adapter_message": true,
+    "parser_outcome": true,
+    "per_call_token_usage": true,
+    "provider_process_snapshot": true,
+    "provider_stderr_byte_range": true,
+    "raw_provider_response": true,
+    "reasoning_fingerprint": true,
+    "request_message_shapes": true,
+    "runtime_identity": true,
+    "tool_trace": true
+  },
+  "stop_policy": {
+    "apparatus_failure": "stop",
+    "automatic_resume": false,
+    "trace_insufficiency": "apparatus_failure"
+  },
+  "derived_contract": {
+    "direct_schema_valid": "boolean",
+    "factual_score": "integer",
+    "evidence_score": "integer",
+    "output_tps": "number"
+  },
+  "decision_rule": {
+    "support_if": "an arm yields at least 11 of 12 direct schema-valid responses, no apparatus failure, non-scope factual and evidence results no worse by more than one case, and median output TPS at least 85 percent of current prompt transport",
+    "reject_if": "no arm clears every threshold"
+  }
+}

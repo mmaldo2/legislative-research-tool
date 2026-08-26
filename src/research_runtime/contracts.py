@@ -62,6 +62,97 @@ class CompletionProvenance(StrEnum):
     PROVIDER_STRUCTURED_RESPONSE = "provider_structured_response"
 
 
+class ContentFingerprint(BaseModel):
+    """Safe evidence that content existed without copying untrusted text into summaries."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    present: bool
+    byte_count: int = Field(ge=0)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _digest_matches_presence(self) -> ContentFingerprint:
+        if self.present != (self.sha256 is not None):
+            raise ValueError("present content requires sha256 and absent content forbids it")
+        if not self.present and self.byte_count:
+            raise ValueError("absent content must have zero bytes")
+        return self
+
+    @classmethod
+    def from_bytes(cls, content: bytes | None) -> ContentFingerprint:
+        if content is None:
+            return cls(present=False, byte_count=0, sha256=None)
+        return cls(
+            present=True,
+            byte_count=len(content),
+            sha256=hashlib.sha256(content).hexdigest(),
+        )
+
+    @classmethod
+    def from_text(cls, content: str | None) -> ContentFingerprint:
+        return cls.from_bytes(content.encode("utf-8") if content is not None else None)
+
+
+class RequestMessageShape(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    role: str = Field(min_length=1)
+    content_bytes: int = Field(ge=0)
+    tool_call_count: int = Field(ge=0)
+    tool_call_id_present: bool
+
+
+class ModelCallTrace(BaseModel):
+    """What LangChain exposed for one model call after adapter extraction."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sequence: int = Field(ge=1)
+    request_message_shapes: tuple[RequestMessageShape, ...]
+    parsed_content: ContentFingerprint
+    parsed_reasoning: ContentFingerprint
+    tool_call_count: int = Field(ge=0)
+    finish_reason: str | None = None
+    provider_model: str | None = None
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    latency_ms: float = Field(ge=0)
+    overlapped_call: bool = False
+    error_type: str | None = None
+    error_message: str | None = None
+
+
+class ProviderCallTrace(BaseModel):
+    """Safe metadata observed at the raw OpenAI-compatible HTTP boundary."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sequence: int = Field(ge=1)
+    method: str = Field(min_length=1)
+    url_path: str = Field(min_length=1)
+    request_body: ContentFingerprint
+    request_message_shapes: tuple[RequestMessageShape, ...]
+    request_model: str | None = None
+    response_received: bool
+    status_code: int | None = Field(default=None, ge=100, le=599)
+    response_body: ContentFingerprint
+    response_json_valid: bool | None = None
+    provider_content: ContentFingerprint
+    provider_reasoning: ContentFingerprint
+    tool_call_count: int = Field(ge=0)
+    finish_reason: str | None = None
+    response_model: str | None = None
+    system_fingerprint: str | None = None
+    request_id: str | None = None
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    total_tokens: int | None = Field(default=None, ge=0)
+    prompt_eval_duration_ns: int | None = Field(default=None, ge=0)
+    eval_duration_ns: int | None = Field(default=None, ge=0)
+    latency_ms: float = Field(ge=0)
+
+
 class DecodingConfig(BaseModel):
     """Serializable request-time decoding identity.
 
@@ -190,6 +281,8 @@ class ResearchRunResult(BaseModel):
     provider_structured_response_present: bool = False
     accounting_available: bool = False
     exception_trace: str | None = None
+    model_call_traces: tuple[ModelCallTrace, ...] = ()
+    provider_call_traces: tuple[ProviderCallTrace, ...] = ()
 
     @model_validator(mode="after")
     def _failure_matches_status(self) -> ResearchRunResult:

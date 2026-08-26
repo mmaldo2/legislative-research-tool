@@ -1,0 +1,14 @@
+{
+  "case_id": "bcb_case_5666bba16913a8e1a8467745",
+  "outcome": {
+    "path": "lab/eval_v2/runs/bill-case-brief-qwen35-v1/outcomes/cases/c5fb3ec67964b1547ccac5d9ac99bed4a5a2b18a15a268c1342d026b5e9cdd1d.json",
+    "sha256": "81a486f0c01da8916540829c135827b572ca33ededb83dc1b281e37f4e70b94d"
+  },
+  "predecessor": {
+    "path": "lab/eval_v2/runs/bill-case-brief-qwen35-v1/outcomes/journal/00000026_59622567bb2c.json",
+    "sha256": "e4c5adedcd3a90c5d8307b2c02351bb91f8bc35c9d4f7544b62d38dbd010ac5e"
+  },
+  "run_id": "bill-case-brief-qwen35-v1",
+  "schema_version": "bill-case-brief-outcome-journal/v1",
+  "sequence": 27
+}

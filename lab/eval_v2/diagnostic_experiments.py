@@ -1,0 +1,1424 @@
+"""Append-only, non-scientific ledger for replays of already exposed cases."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import re
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from time import time_ns
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
+
+import httpx
+
+from lab.eval_v2.bill_case_brief import sha256_bytes
+from src.research_runtime.contracts import (
+    ModelCallTrace,
+    ProviderCallTrace,
+    ResearchRunResult,
+    RunStatus,
+)
+from src.research_runtime.provider_trace import (
+    DiagnosticFailureMode,
+    classify_diagnostic_failure,
+    probe_openai_compatible_trace_path,
+)
+
+DIAGNOSTIC_RECORD_SCHEMA = "bill-case-brief-diagnostic-record/v1"
+DIAGNOSTIC_JOURNAL_SCHEMA = "bill-case-brief-diagnostic-journal/v1"
+DIAGNOSTIC_ATTEMPT_SCHEMA = "bill-case-brief-diagnostic-attempt/v1"
+DIAGNOSTIC_ABORT_SCHEMA = "bill-case-brief-diagnostic-abort/v1"
+DIAGNOSTIC_SPEC_SCHEMA = "bill-case-brief-diagnostic-spec/v1"
+_SAFE_EXPERIMENT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+_REQUIRED_INSTRUMENTS = {
+    "raw_provider_response",
+    "parsed_adapter_message",
+    "per_call_token_usage",
+    "finish_reason",
+    "reasoning_fingerprint",
+    "request_message_shapes",
+    "parser_outcome",
+    "tool_trace",
+    "provider_process_snapshot",
+    "provider_stderr_byte_range",
+    "gpu_snapshot",
+    "runtime_identity",
+}
+_REQUIRED_INSTRUMENT_ARTIFACTS = {
+    "gpu_after.csv",
+    "gpu_before.csv",
+    "capture_binding.json",
+    "instrumentation_probe.json",
+    "provider_process_after.json",
+    "provider_process_before.json",
+    "provider_identity.txt",
+    "provider_startup_attestation.log",
+    "provider_stderr_range.json",
+    "provider_stderr_range.log",
+}
+
+ByteReader = Callable[[], Awaitable[bytes]]
+_INSTRUMENT_COMMAND_TIMEOUT_SECONDS = 30.0
+
+
+@dataclass(frozen=True)
+class InstrumentCaptureStart:
+    attempt_reference: dict[str, str]
+    started_ns: int
+    endpoint: str
+    stderr_path: Path
+    stderr_offset: int
+    stderr_device: int
+    stderr_inode: int
+    stderr_prefix_sha256: str
+    stderr_startup_attestation: bytes
+    provider_process_before: bytes
+    gpu_before: bytes
+    provider_identity: bytes
+    instrumentation_probe: bytes
+
+
+async def _command_bytes(
+    *command: str,
+    timeout_seconds: float = _INSTRUMENT_COMMAND_TIMEOUT_SECONDS,
+) -> bytes:
+    process = await asyncio.create_subprocess_exec(
+        *command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    try:
+        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=timeout_seconds)
+    except TimeoutError as exc:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        try:
+            await asyncio.wait_for(process.wait(), timeout=5.0)
+        except TimeoutError:
+            pass
+        raise TimeoutError(f"instrument command timed out: {' '.join(command)}") from exc
+    if process.returncode != 0:
+        raise RuntimeError(f"instrument command failed ({process.returncode}): {' '.join(command)}")
+    return stdout
+
+
+async def _default_gpu_snapshot() -> bytes:
+    return await _command_bytes(
+        "nvidia-smi",
+        "--query-gpu=timestamp,name,driver_version,pstate,temperature.gpu,power.draw,"
+        "utilization.gpu,memory.used,memory.total",
+        "--format=csv,noheader,nounits",
+    )
+
+
+async def _default_provider_identity() -> bytes:
+    return await _command_bytes("ollama", "--version")
+
+
+def _provider_ps_url(endpoint: str) -> str:
+    parsed = urlsplit(endpoint)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("provider endpoint must be an HTTP URL")
+    return urlunsplit((parsed.scheme, parsed.netloc, "/api/ps", "", ""))
+
+
+async def _provider_process_snapshot(
+    endpoint: str,
+    http_async_client: httpx.AsyncClient | None,
+) -> bytes:
+    if http_async_client is None:
+        async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+            response = await client.get(_provider_ps_url(endpoint))
+    else:
+        response = await http_async_client.get(_provider_ps_url(endpoint))
+    response.raise_for_status()
+    raw = response.content
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError("provider process snapshot is not JSON") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+        raise ValueError("provider process snapshot has no model inventory")
+    return raw
+
+
+async def begin_instrument_capture(
+    endpoint: str,
+    stderr_path: Path,
+    attempt_reference: Mapping[str, str],
+    *,
+    http_async_client: httpx.AsyncClient | None = None,
+    gpu_snapshotter: ByteReader | None = None,
+    provider_identity_reader: ByteReader | None = None,
+) -> InstrumentCaptureStart:
+    """Arm every external instrument before a diagnostic case is invoked."""
+
+    if set(attempt_reference) != {"path", "sha256"}:
+        raise ValueError("instrument capture requires a pinned diagnostic attempt")
+    path = stderr_path.resolve()
+    stat = path.stat()
+    gpu_reader = gpu_snapshotter or _default_gpu_snapshot
+    identity_reader = provider_identity_reader or _default_provider_identity
+    process_before, gpu_before, provider_identity, probe = await asyncio.gather(
+        _provider_process_snapshot(endpoint, http_async_client),
+        gpu_reader(),
+        identity_reader(),
+        probe_openai_compatible_trace_path(),
+    )
+    if not gpu_before or not provider_identity or probe.get("valid") is not True:
+        raise ValueError("diagnostic instrumentation preflight did not pass")
+    return InstrumentCaptureStart(
+        attempt_reference=dict(attempt_reference),
+        started_ns=time_ns(),
+        endpoint=endpoint,
+        stderr_path=path,
+        stderr_offset=stat.st_size,
+        stderr_device=stat.st_dev,
+        stderr_inode=stat.st_ino,
+        stderr_prefix_sha256=_sha256_file_prefix(path, stat.st_size),
+        stderr_startup_attestation=_read_file_prefix(path, min(stat.st_size, 1024 * 1024)),
+        provider_process_before=process_before,
+        gpu_before=gpu_before,
+        provider_identity=provider_identity,
+        instrumentation_probe=_json_bytes(probe),
+    )
+
+
+async def end_instrument_capture(
+    started: InstrumentCaptureStart,
+    *,
+    http_async_client: httpx.AsyncClient | None = None,
+    gpu_snapshotter: ByteReader | None = None,
+) -> dict[str, bytes]:
+    """Close an armed case capture and return the exact required artifact set."""
+
+    stderr_range, stderr_end_offset = _read_stderr_range(started)
+    gpu_reader = gpu_snapshotter or _default_gpu_snapshot
+    process_after, gpu_after = await asyncio.gather(
+        _provider_process_snapshot(started.endpoint, http_async_client),
+        gpu_reader(),
+    )
+    return {
+        "capture_binding.json": _json_bytes(
+            {
+                "attempt": started.attempt_reference,
+                "started_ns": started.started_ns,
+                "ended_ns": time_ns(),
+            }
+        ),
+        "gpu_after.csv": gpu_after,
+        "gpu_before.csv": started.gpu_before,
+        "instrumentation_probe.json": started.instrumentation_probe,
+        "provider_identity.txt": started.provider_identity,
+        "provider_process_after.json": process_after,
+        "provider_process_before.json": started.provider_process_before,
+        "provider_startup_attestation.log": started.stderr_startup_attestation,
+        "provider_stderr_range.json": _json_bytes(
+            {
+                "path": str(started.stderr_path),
+                "device": started.stderr_device,
+                "inode": started.stderr_inode,
+                "start_offset": started.stderr_offset,
+                "end_offset": stderr_end_offset,
+                "prefix_sha256": started.stderr_prefix_sha256,
+                "range_sha256": _sha256(stderr_range),
+            }
+        ),
+        "provider_stderr_range.log": stderr_range,
+    }
+
+
+def _same_file(stat: os.stat_result, started: InstrumentCaptureStart) -> bool:
+    return stat.st_dev == started.stderr_device and stat.st_ino == started.stderr_inode
+
+
+def _sha256_file_prefix(path: Path, length: int) -> str:
+    digest = hashlib.sha256()
+    remaining = length
+    with path.open("rb") as stream:
+        while remaining:
+            chunk = stream.read(min(1024 * 1024, remaining))
+            if not chunk:
+                raise ValueError("provider stderr prefix is incomplete")
+            digest.update(chunk)
+            remaining -= len(chunk)
+    return digest.hexdigest()
+
+
+def _read_file_prefix(path: Path, length: int) -> bytes:
+    with path.open("rb") as stream:
+        raw = stream.read(length)
+    if len(raw) != length:
+        raise ValueError("provider stderr attestation prefix is incomplete")
+    return raw
+
+
+def _read_stderr_range(started: InstrumentCaptureStart) -> tuple[bytes, int]:
+    """Read one stable byte range and fail if the path rotates or changes underneath it."""
+
+    with started.stderr_path.open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not _same_file(opened, started):
+            raise ValueError("provider stderr log rotated during the case")
+        if opened.st_size < started.stderr_offset:
+            raise ValueError("provider stderr log was truncated during the case")
+        if _sha256_file_prefix(started.stderr_path, started.stderr_offset) != (
+            started.stderr_prefix_sha256
+        ):
+            raise ValueError("provider stderr prefix changed during the case")
+        expected_length = opened.st_size - started.stderr_offset
+        stream.seek(started.stderr_offset)
+        stderr_range = stream.read(expected_length)
+        finalized = os.fstat(stream.fileno())
+    current = started.stderr_path.stat()
+    if not _same_file(finalized, started) or not _same_file(current, started):
+        raise ValueError("provider stderr log rotated during final capture")
+    if finalized.st_size != opened.st_size or current.st_size != opened.st_size:
+        raise ValueError("provider stderr log changed during final capture")
+    if _sha256_file_prefix(started.stderr_path, started.stderr_offset) != (
+        started.stderr_prefix_sha256
+    ):
+        raise ValueError("provider stderr prefix changed during final capture")
+    if len(stderr_range) != expected_length:
+        raise ValueError("provider stderr byte range is incomplete")
+    return stderr_range, opened.st_size
+
+
+def _sha256(raw: bytes) -> str:
+    return sha256_bytes(raw)
+
+
+def _json_bytes(payload: Mapping[str, Any]) -> bytes:
+    return (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _write_exclusive(path: Path, raw: bytes, *, label: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    descriptor = os.open(temporary, flags, 0o600)
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(raw)
+        handle.flush()
+        os.fsync(handle.fileno())
+    try:
+        os.link(temporary, path)
+    except FileExistsError as exc:
+        raise ValueError(f"{label} already exists") from exc
+    finally:
+        temporary.unlink(missing_ok=True)
+    if os.name != "nt":
+        directory = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+@contextmanager
+def _run_lock(path: Path) -> Iterator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as stream:
+        if os.name == "nt":
+            import msvcrt
+
+            stream.seek(0, os.SEEK_END)
+            if stream.tell() == 0:
+                stream.write(b"\0")
+                stream.flush()
+            stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+def _reference(root: Path, path: Path, raw: bytes) -> dict[str, str]:
+    return {
+        "path": path.relative_to(root).as_posix(),
+        "sha256": _sha256(raw),
+    }
+
+
+def _write_content_addressed(
+    root: Path,
+    directory: Path,
+    raw: bytes,
+    *,
+    suffix: str,
+) -> dict[str, str]:
+    digest = _sha256(raw)
+    path = directory / f"{digest}.{suffix}"
+    try:
+        _write_exclusive(path, raw, label="diagnostic artifact")
+    except ValueError:
+        try:
+            existing = path.read_bytes()
+        except FileNotFoundError:
+            raise
+        if existing != raw:
+            raise ValueError("content-addressed diagnostic artifact collision") from None
+    return {"path": path.relative_to(root).as_posix(), "sha256": digest}
+
+
+def _pinned_path(root: Path, raw_path: Any, *, label: str, scope: str) -> Path:
+    if not isinstance(raw_path, str):
+        raise ValueError(f"{label} reference is invalid")
+    path = (root / raw_path).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError(f"{label} path escapes the {scope}")
+    return path
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _verify_pinned(root: Path, reference: Mapping[str, Any], *, label: str) -> Path:
+    digest = reference.get("sha256")
+    if not isinstance(digest, str):
+        raise ValueError(f"{label} reference is invalid")
+    path = _pinned_path(root, reference.get("path"), label=label, scope="diagnostic root")
+    if _sha256_file(path) != digest:
+        raise ValueError(f"{label} artifact digest mismatch")
+    return path
+
+
+def _read_pinned(root: Path, reference: Mapping[str, Any], *, label: str) -> bytes:
+    return _verify_pinned(root, reference, label=label).read_bytes()
+
+
+def _repo_artifact(root: Path, reference: Mapping[str, Any], *, label: str) -> Path:
+    digest = reference.get("sha256")
+    if not isinstance(digest, str):
+        raise ValueError(f"{label} reference is invalid")
+    path = _pinned_path(root, reference.get("path"), label=label, scope="repository")
+    if _sha256_file(path) != digest:
+        raise ValueError(f"{label} digest mismatch")
+    return path
+
+
+def _expanded_schedule(spec: Mapping[str, Any]) -> list[dict[str, Any]]:
+    schedule = spec.get("schedule")
+    if not isinstance(schedule, dict) or schedule.get("algorithm") != "balanced_latin_square":
+        raise ValueError("diagnostic schedule must use balanced_latin_square")
+    case_order = schedule.get("case_order")
+    arm_order = schedule.get("arm_order")
+    repetitions = schedule.get("repetitions")
+    if not isinstance(case_order, list) or not isinstance(arm_order, list) or repetitions != 1:
+        raise ValueError("diagnostic schedule requires case_order, arm_order, and one repetition")
+    if len(set(case_order)) != len(case_order) or len(set(arm_order)) != len(arm_order):
+        raise ValueError("diagnostic schedule case and arm orders must be unique")
+    rows = [arm_order[index:] + arm_order[:index] for index in range(len(arm_order))]
+    if len(arm_order) % 2:
+        rows.extend(list(reversed(row)) for row in rows.copy())
+    expanded = []
+    for case_index, case_id in enumerate(case_order):
+        for arm_id in rows[case_index % len(rows)]:
+            expanded.append(
+                {
+                    "sequence": len(expanded) + 1,
+                    "case_id": case_id,
+                    "arm_id": arm_id,
+                    "repetition": 1,
+                }
+            )
+    return expanded
+
+
+def _warmup_schedule(spec: Mapping[str, Any]) -> list[dict[str, Any]]:
+    schedule = spec["schedule"]
+    warmup_count = schedule.get("warmup", {}).get("per_arm", 0)
+    if warmup_count == 0:
+        return []
+    case_id = schedule["case_order"][0]
+    return [
+        {
+            "sequence": sequence,
+            "case_id": case_id,
+            "arm_id": arm_id,
+            "repetition": 0,
+            "excluded_from_analysis": True,
+        }
+        for sequence, arm_id in enumerate(schedule["arm_order"], start=1)
+    ]
+
+
+def _execution_schedule(spec: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return [*_warmup_schedule(spec), *_expanded_schedule(spec)]
+
+
+def _validate_derived(spec: Mapping[str, Any], derived: Mapping[str, Any]) -> None:
+    contract = spec.get("derived_contract")
+    if not isinstance(contract, dict):
+        return
+    validators = {
+        "boolean": lambda value: isinstance(value, bool),
+        "integer": lambda value: isinstance(value, int) and not isinstance(value, bool),
+        "number": lambda value: isinstance(value, (int, float)) and not isinstance(value, bool),
+        "string": lambda value: isinstance(value, str) and bool(value),
+    }
+    for field, kind in contract.items():
+        validator = validators.get(kind)
+        if validator is None or field not in derived or not validator(derived[field]):
+            raise ValueError(f"diagnostic derived field {field} does not satisfy {kind}")
+
+
+def _load_diagnostic_spec(
+    root: Path,
+    reference: Mapping[str, str],
+    *,
+    experiment_id: str,
+) -> dict[str, Any]:
+    path = _repo_artifact(root, reference, label="diagnostic spec")
+    try:
+        spec = json.loads(path.read_bytes())
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError("diagnostic spec is not valid JSON") from exc
+    if (
+        not isinstance(spec, dict)
+        or spec.get("schema_version") != DIAGNOSTIC_SPEC_SCHEMA
+        or spec.get("experiment_id") != experiment_id
+    ):
+        raise ValueError("diagnostic spec identity is invalid")
+    return spec
+
+
+def _diagnostic_run_root(root: Path, spec: Mapping[str, Any], experiment_id: str) -> Path:
+    if _SAFE_EXPERIMENT_ID.fullmatch(experiment_id) is None:
+        raise ValueError("diagnostic experiment_id is not a safe path segment")
+    diagnostic_root = spec.get("diagnostic_root")
+    if not isinstance(diagnostic_root, str):
+        raise ValueError("diagnostic_root is invalid")
+    allowed_root = (root / "lab/eval_v2/diagnostic_runs").resolve()
+    resolved_root = (root / diagnostic_root).resolve()
+    if resolved_root != allowed_root:
+        raise ValueError("diagnostic_root must be lab/eval_v2/diagnostic_runs")
+    run_root = (resolved_root / experiment_id).resolve()
+    if not run_root.is_relative_to(resolved_root) or run_root == resolved_root:
+        raise ValueError("diagnostic run root escapes its namespace")
+    return run_root
+
+
+def _verify_restart_provenance(root: Path, restart: Mapping[str, Any]) -> None:
+    required = {"experiment_id", "reason", "stopped_record", "journal_head"}
+    if set(restart) != required or not isinstance(restart.get("reason"), str):
+        raise ValueError("diagnostic restart provenance is invalid")
+    predecessor_id = restart.get("experiment_id")
+    if not isinstance(predecessor_id, str) or _SAFE_EXPERIMENT_ID.fullmatch(predecessor_id) is None:
+        raise ValueError("diagnostic restart predecessor is invalid")
+    record_path = _repo_artifact(
+        root,
+        restart["stopped_record"],
+        label="diagnostic restart stopped record",
+    )
+    journal_path = _repo_artifact(
+        root,
+        restart["journal_head"],
+        label="diagnostic restart journal head",
+    )
+    record = json.loads(record_path.read_bytes())
+    journal = json.loads(journal_path.read_bytes())
+    if (
+        record.get("schema_version") != DIAGNOSTIC_RECORD_SCHEMA
+        or record.get("experiment_id") != predecessor_id
+        or record.get("ownership") != "apparatus"
+        or record.get("included_in_analysis") is not False
+        or journal.get("schema_version") != DIAGNOSTIC_JOURNAL_SCHEMA
+        or journal.get("experiment_id") != predecessor_id
+        or journal.get("record") != dict(restart["stopped_record"])
+    ):
+        raise ValueError("diagnostic restart does not bind an excluded apparatus stop")
+    predecessor_spec_reference = record.get("spec")
+    if not isinstance(predecessor_spec_reference, dict):
+        raise ValueError("diagnostic restart predecessor spec is missing")
+    predecessor_spec = _load_diagnostic_spec(
+        root,
+        predecessor_spec_reference,
+        experiment_id=predecessor_id,
+    )
+    predecessor_root = _diagnostic_run_root(root, predecessor_spec, predecessor_id)
+    journal_paths = sorted((predecessor_root / "journal").glob("*.json"))
+    if not journal_paths or journal_paths[-1].resolve() != journal_path:
+        raise ValueError("diagnostic restart journal head is not current")
+    state = reconcile_diagnostic_run(
+        root,
+        experiment_id=predecessor_id,
+        spec_reference=predecessor_spec_reference,
+    )
+    if state["stopped"] is not True or state["coordinates"][-1] != record["coordinate"]:
+        raise ValueError("diagnostic restart predecessor is not stopped at the pinned record")
+
+
+def preflight_diagnostic_spec(spec_path: Path, *, repo_root: Path) -> dict[str, Any]:
+    """Prove replay eligibility, instrumentation, pins, and deterministic scheduling."""
+
+    root = repo_root.resolve()
+    path = spec_path.resolve()
+    raw = path.read_bytes()
+    spec = json.loads(raw)
+    if spec.get("schema_version") != DIAGNOSTIC_SPEC_SCHEMA:
+        raise ValueError("unsupported diagnostic spec schema_version")
+    if spec.get("replay_policy") != "already_exposed_only":
+        raise ValueError("diagnostic replay policy must be already_exposed_only")
+    restart = spec.get("restart_of")
+    if restart is not None:
+        if not isinstance(restart, dict):
+            raise ValueError("diagnostic restart provenance is invalid")
+        _verify_restart_provenance(root, restart)
+    official_reference = spec.get("official_run_spec")
+    official_path = _repo_artifact(root, official_reference, label="official run spec")
+    from lab.eval_v2.successor_case_brief import preflight_run_spec, reconcile_run
+
+    official = preflight_run_spec(official_path, repo_root=root, require_all_sealed=False)
+    if spec.get("official_run_id") != official.spec.get("run_id"):
+        raise ValueError("diagnostic spec official_run_id mismatch")
+    official_state = reconcile_run(official)
+    submitted = set(official_state["submitted"])
+    official_cases = {case.case_id: case for case in official.cases}
+    cases = spec.get("cases")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("diagnostic spec requires cases")
+    case_ids = []
+    for item in cases:
+        if not isinstance(item, dict) or not isinstance(item.get("case_id"), str):
+            raise ValueError("diagnostic case is invalid")
+        case_id = item["case_id"]
+        official_case = official_cases.get(case_id)
+        if official_case is None or case_id not in submitted:
+            raise ValueError(f"{case_id} is not an officially exposed outcome")
+        if item.get("position") != official_case.position:
+            raise ValueError(f"{case_id} position differs from the official run")
+        case_ids.append(case_id)
+    if len(set(case_ids)) != len(case_ids):
+        raise ValueError("diagnostic cases must be unique")
+    arms = spec.get("arms")
+    if not isinstance(arms, list) or not arms:
+        raise ValueError("diagnostic spec requires arms")
+    arm_ids = [item.get("arm_id") for item in arms if isinstance(item, dict)]
+    if len(arm_ids) != len(arms) or any(not isinstance(item, str) for item in arm_ids):
+        raise ValueError("diagnostic arm is invalid")
+    if len(set(arm_ids)) != len(arm_ids):
+        raise ValueError("diagnostic arms must be unique")
+    for arm in arms:
+        if all(key in arm for key in ("model", "model_digest", "requested_context_tokens")):
+            expected_runtime = official.runtime_config.model_copy(
+                update={
+                    "model": arm["model"],
+                    "model_digest": arm["model_digest"],
+                    "context_window_tokens": arm["requested_context_tokens"],
+                }
+            )
+            if arm.get("runtime_fingerprint") != expected_runtime.fingerprint:
+                raise ValueError(f"diagnostic arm {arm['arm_id']} runtime fingerprint mismatch")
+    instruments = spec.get("instruments")
+    if not isinstance(instruments, dict) or set(instruments) != _REQUIRED_INSTRUMENTS:
+        raise ValueError("diagnostic instrument contract is incomplete")
+    disabled = sorted(key for key, enabled in instruments.items() if enabled is not True)
+    if disabled:
+        raise ValueError(f"diagnostic instruments are disabled: {', '.join(disabled)}")
+    derived_contract = spec.get("derived_contract")
+    if (
+        not isinstance(derived_contract, dict)
+        or not derived_contract
+        or any(
+            kind not in {"boolean", "integer", "number", "string"}
+            for kind in derived_contract.values()
+        )
+    ):
+        raise ValueError("diagnostic derived outcome contract is invalid")
+    stop_policy = spec.get("stop_policy")
+    if stop_policy != {
+        "apparatus_failure": "stop",
+        "automatic_resume": False,
+        "trace_insufficiency": "apparatus_failure",
+    }:
+        raise ValueError("diagnostic stop policy must fail closed without automatic resume")
+    schedule = spec.get("schedule") or {}
+    if schedule.get("case_order") != case_ids or schedule.get("arm_order") != arm_ids:
+        raise ValueError("diagnostic schedule order differs from cases or arms")
+    warmup = schedule.get("warmup")
+    if warmup != {"per_arm": 1, "excluded_from_analysis": True}:
+        raise ValueError("diagnostic schedule requires one excluded warmup per arm")
+    expanded = _expanded_schedule(spec)
+    diagnostic_root = spec.get("diagnostic_root")
+    if not isinstance(diagnostic_root, str):
+        raise ValueError("diagnostic_root is invalid")
+    resolved_diagnostic_root = (root / diagnostic_root).resolve()
+    allowed_root = (root / "lab/eval_v2/diagnostic_runs").resolve()
+    if not resolved_diagnostic_root.is_relative_to(allowed_root):
+        raise ValueError("diagnostic_root must stay inside lab/eval_v2/diagnostic_runs")
+    dependency = spec.get("dependency")
+    blocked_reason = None
+    if isinstance(dependency, dict) and dependency.get("resolved_arm_id") is None:
+        predecessor = dependency.get("experiment_id", "predecessor")
+        blocked_reason = f"{predecessor} winner is not pinned"
+    elif isinstance(dependency, dict):
+        _verify_dependency(root, dependency)
+    return {
+        "spec": spec,
+        "spec_reference": {
+            "path": path.relative_to(root).as_posix(),
+            "sha256": _sha256(raw),
+        },
+        "admissible": blocked_reason is None,
+        "blocked_reason": blocked_reason,
+        "official_outcomes_verified": len(case_ids),
+        "warmup_schedule": _warmup_schedule(spec),
+        "expanded_schedule": expanded,
+        "execution_schedule": _execution_schedule(spec),
+        "diagnostic_root": resolved_diagnostic_root,
+    }
+
+
+def _load_records(
+    root: Path,
+    run_root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+    permitted_orphan_records: tuple[Mapping[str, str], ...] = (),
+) -> list[dict[str, Any]]:
+    journal_paths = sorted((run_root / "journal").glob("*.json"))
+    records: list[dict[str, Any]] = []
+    referenced_record_paths: set[Path] = set()
+    predecessor: Mapping[str, str] | None = None
+    coordinates: set[str] = set()
+    for sequence, journal_path in enumerate(journal_paths, start=1):
+        journal_raw = journal_path.read_bytes()
+        journal = json.loads(journal_raw)
+        if (
+            journal.get("schema_version") != DIAGNOSTIC_JOURNAL_SCHEMA
+            or journal.get("experiment_id") != experiment_id
+            or journal.get("sequence") != sequence
+            or journal.get("predecessor") != predecessor
+            or journal.get("spec") != dict(spec_reference)
+        ):
+            raise ValueError("diagnostic journal is not a valid append-only chain")
+        record_path = _verify_pinned(
+            root,
+            journal.get("record", {}),
+            label="diagnostic record",
+        )
+        referenced_record_paths.add(record_path)
+        record_raw = record_path.read_bytes()
+        record = json.loads(record_raw)
+        if (
+            record.get("schema_version") != DIAGNOSTIC_RECORD_SCHEMA
+            or record.get("experiment_id") != experiment_id
+            or record.get("sequence") != sequence
+            or record.get("spec") != dict(spec_reference)
+        ):
+            raise ValueError("diagnostic record disagrees with its journal")
+        coordinate = record.get("coordinate")
+        if not isinstance(coordinate, str) or coordinate in coordinates:
+            raise ValueError("duplicate diagnostic coordinate")
+        coordinates.add(coordinate)
+        artifacts = record.get("untrusted_artifacts") or {}
+        runtime_path = _verify_pinned(
+            root,
+            artifacts.get("runtime_result", {}),
+            label="runtime result",
+        )
+        try:
+            runtime_result = ResearchRunResult.model_validate_json(runtime_path.read_bytes())
+        except Exception as exc:
+            raise ValueError("pinned runtime result violates its contract") from exc
+        if record.get("model_call_traces") != [
+            trace.model_dump(mode="json") for trace in runtime_result.model_call_traces
+        ] or record.get("provider_call_traces") != [
+            trace.model_dump(mode="json") for trace in runtime_result.provider_call_traces
+        ]:
+            raise ValueError("diagnostic record traces disagree with the pinned runtime result")
+        if (
+            runtime_result.status is RunStatus.APPARATUS_FAILURE
+            and record.get("ownership") != "apparatus"
+        ):
+            raise ValueError("runtime apparatus failure is not apparatus-owned")
+        for response in artifacts.get("provider_responses", []):
+            _verify_pinned(root, response, label="provider response")
+        instruments = artifacts.get("instruments")
+        if not isinstance(instruments, dict) or set(instruments) != _REQUIRED_INSTRUMENT_ARTIFACTS:
+            raise ValueError("instrument artifact references are incomplete")
+        for name, reference in instruments.items():
+            _verify_pinned(root, reference, label=f"instrument {name}")
+        records.append(record)
+        predecessor = _reference(root, journal_path, journal_raw)
+    permitted_orphan_paths = {
+        _verify_pinned(root, reference, label="aborted orphan diagnostic record")
+        for reference in permitted_orphan_records
+    }
+    actual_record_paths = {path.resolve() for path in (run_root / "records").glob("*.json")}
+    if actual_record_paths != referenced_record_paths | permitted_orphan_paths:
+        raise ValueError("diagnostic record exists without a matching journal entry")
+    return records
+
+
+def _orphan_records_for_attempt(
+    root: Path,
+    run_root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+    attempt_reference: Mapping[str, str],
+) -> tuple[dict[str, str], ...]:
+    referenced_paths = {
+        _verify_pinned(
+            root,
+            json.loads(path.read_bytes()).get("record", {}),
+            label="diagnostic record",
+        )
+        for path in (run_root / "journal").glob("*.json")
+    }
+    actual_paths = {path.resolve() for path in (run_root / "records").glob("*.json")}
+    orphan_paths = actual_paths - referenced_paths
+    if len(orphan_paths) > 1:
+        raise ValueError("multiple orphan diagnostic records exist")
+    references = []
+    for path in orphan_paths:
+        raw = path.read_bytes()
+        record = json.loads(raw)
+        if (
+            record.get("schema_version") != DIAGNOSTIC_RECORD_SCHEMA
+            or record.get("experiment_id") != experiment_id
+            or record.get("spec") != dict(spec_reference)
+            or record.get("attempt") != dict(attempt_reference)
+        ):
+            raise ValueError("orphan diagnostic record does not bind the active attempt")
+        references.append(_reference(root, path, raw))
+    return tuple(references)
+
+
+def _load_attempts(
+    root: Path,
+    run_root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    attempts = []
+    for sequence, path in enumerate(sorted((run_root / "attempts").glob("*.json")), start=1):
+        raw = path.read_bytes()
+        attempt = json.loads(raw)
+        if (
+            attempt.get("schema_version") != DIAGNOSTIC_ATTEMPT_SCHEMA
+            or attempt.get("experiment_id") != experiment_id
+            or attempt.get("sequence") != sequence
+            or attempt.get("spec") != dict(spec_reference)
+        ):
+            raise ValueError("diagnostic attempt ledger is invalid")
+        attempts.append({**attempt, "reference": _reference(root, path, raw)})
+    return attempts
+
+
+def begin_diagnostic_attempt(
+    root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+    expected_coordinate: str | None = None,
+) -> dict[str, Any]:
+    """Durably claim the next preregistered coordinate before invoking the model."""
+
+    resolved_root = root.resolve()
+    spec = _load_diagnostic_spec(
+        resolved_root,
+        spec_reference,
+        experiment_id=experiment_id,
+    )
+    if isinstance(spec.get("dependency"), dict):
+        _verify_dependency(resolved_root, spec["dependency"])
+    run_root = _diagnostic_run_root(resolved_root, spec, experiment_id)
+    with _run_lock(run_root / ".diagnostic.lock"):
+        records = _load_records(
+            resolved_root,
+            run_root,
+            experiment_id=experiment_id,
+            spec_reference=spec_reference,
+        )
+        attempts = _load_attempts(
+            resolved_root,
+            run_root,
+            experiment_id=experiment_id,
+            spec_reference=spec_reference,
+        )
+        if len(attempts) != len(records):
+            raise ValueError("diagnostic run has an unresolved attempt and cannot auto-resume")
+        if any(record.get("ownership") == "apparatus" for record in records):
+            raise ValueError("diagnostic run stopped after an apparatus record")
+        schedule = _execution_schedule(spec)
+        if len(records) >= len(schedule):
+            raise ValueError("diagnostic schedule is already complete")
+        item = schedule[len(records)]
+        sequence = len(attempts) + 1
+        coordinate = f"{item['case_id']}|{item['arm_id']}|{item['repetition']}"
+        if expected_coordinate is not None and coordinate != expected_coordinate:
+            raise ValueError(
+                "diagnostic schedule advanced before the expected coordinate could be claimed"
+            )
+        attempt = {
+            "schema_version": DIAGNOSTIC_ATTEMPT_SCHEMA,
+            "experiment_id": experiment_id,
+            "sequence": sequence,
+            "coordinate": coordinate,
+            "case_id": item["case_id"],
+            "arm_id": item["arm_id"],
+            "repetition": item["repetition"],
+            "spec": dict(spec_reference),
+        }
+        raw = _json_bytes(attempt)
+        path = run_root / "attempts" / f"{sequence:08d}_{_sha256(raw)[:12]}.json"
+        _write_exclusive(path, raw, label="diagnostic attempt")
+        return {**attempt, "reference": _reference(resolved_root, path, raw)}
+
+
+def abort_diagnostic_attempt(
+    root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+    attempt_reference: Mapping[str, str],
+    stage: str,
+    error: str,
+    partial_artifacts: Mapping[str, bytes] | None = None,
+) -> dict[str, Any]:
+    """Durably seal an active attempt when instrumentation or execution cannot complete."""
+
+    if not stage or not error:
+        raise ValueError("diagnostic abort requires stage and error")
+    resolved_root = root.resolve()
+    spec = _load_diagnostic_spec(
+        resolved_root,
+        spec_reference,
+        experiment_id=experiment_id,
+    )
+    run_root = _diagnostic_run_root(resolved_root, spec, experiment_id)
+    with _run_lock(run_root / ".diagnostic.lock"):
+        orphan_records = _orphan_records_for_attempt(
+            resolved_root,
+            run_root,
+            experiment_id=experiment_id,
+            spec_reference=spec_reference,
+            attempt_reference=attempt_reference,
+        )
+        records = _load_records(
+            resolved_root,
+            run_root,
+            experiment_id=experiment_id,
+            spec_reference=spec_reference,
+            permitted_orphan_records=orphan_records,
+        )
+        attempts = _load_attempts(
+            resolved_root,
+            run_root,
+            experiment_id=experiment_id,
+            spec_reference=spec_reference,
+        )
+        if len(attempts) != len(records) + 1 or attempts[-1]["reference"] != dict(
+            attempt_reference
+        ):
+            raise ValueError("diagnostic abort does not match the active attempt")
+        artifact_references = {
+            name: _write_content_addressed(
+                resolved_root,
+                run_root / "aborts" / "artifacts" / name.replace(".", "_"),
+                raw,
+                suffix="bin",
+            )
+            for name, raw in sorted((partial_artifacts or {}).items())
+        }
+        abort = {
+            "schema_version": DIAGNOSTIC_ABORT_SCHEMA,
+            "experiment_id": experiment_id,
+            "sequence": attempts[-1]["sequence"],
+            "coordinate": attempts[-1]["coordinate"],
+            "spec": dict(spec_reference),
+            "attempt": dict(attempt_reference),
+            "stage": stage,
+            "error": error,
+            "orphan_records": list(orphan_records),
+            "partial_artifacts": artifact_references,
+        }
+        raw = _json_bytes(abort)
+        path = run_root / "aborts" / f"{abort['sequence']:08d}_{_sha256(raw)[:12]}.json"
+        _write_exclusive(path, raw, label="diagnostic abort")
+        return {**abort, "reference": _reference(resolved_root, path, raw)}
+
+
+def _load_aborts(
+    root: Path,
+    run_root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    aborts = []
+    for path in sorted((run_root / "aborts").glob("*.json")):
+        raw = path.read_bytes()
+        abort = json.loads(raw)
+        if (
+            abort.get("schema_version") != DIAGNOSTIC_ABORT_SCHEMA
+            or abort.get("experiment_id") != experiment_id
+            or abort.get("spec") != dict(spec_reference)
+        ):
+            raise ValueError("diagnostic abort ledger is invalid")
+        for name, reference in (abort.get("partial_artifacts") or {}).items():
+            _verify_pinned(root, reference, label=f"abort artifact {name}")
+        for reference in abort.get("orphan_records") or ():
+            _verify_pinned(root, reference, label="aborted orphan diagnostic record")
+        aborts.append(abort)
+    return aborts
+
+
+def _verify_dependency(root: Path, dependency: Mapping[str, Any]) -> None:
+    if set(dependency) != {"experiment_id", "resolved_arm_id", "decision"}:
+        raise ValueError("diagnostic dependency requires a pinned decision artifact")
+    decision_path = _repo_artifact(root, dependency["decision"], label="diagnostic decision")
+    decision = json.loads(decision_path.read_bytes())
+    predecessor_id = dependency["experiment_id"]
+    if (
+        not isinstance(decision, dict)
+        or decision.get("schema_version") != "bill-case-brief-diagnostic-decision/v1"
+        or decision.get("experiment_id") != predecessor_id
+        or decision.get("selected_arm_id") != dependency["resolved_arm_id"]
+    ):
+        raise ValueError("diagnostic dependency decision identity is invalid")
+    predecessor_spec_ref = decision.get("spec")
+    if not isinstance(predecessor_spec_ref, dict):
+        raise ValueError("diagnostic dependency decision has no pinned spec")
+    predecessor_spec = _load_diagnostic_spec(
+        root,
+        predecessor_spec_ref,
+        experiment_id=predecessor_id,
+    )
+    if dependency["resolved_arm_id"] not in {
+        arm.get("arm_id") for arm in predecessor_spec.get("arms", []) if isinstance(arm, dict)
+    }:
+        raise ValueError("diagnostic dependency selected arm is not in predecessor spec")
+    run_root = _diagnostic_run_root(root, predecessor_spec, predecessor_id)
+    records = _load_records(
+        root,
+        run_root,
+        experiment_id=predecessor_id,
+        spec_reference=predecessor_spec_ref,
+    )
+    if len(records) != len(_execution_schedule(predecessor_spec)) or any(
+        record.get("ownership") == "apparatus" for record in records
+    ):
+        raise ValueError("diagnostic dependency predecessor is incomplete or stopped")
+    journal_paths = sorted((run_root / "journal").glob("*.json"))
+    if not journal_paths:
+        raise ValueError("diagnostic dependency predecessor has no journal")
+    journal_raw = journal_paths[-1].read_bytes()
+    if decision.get("journal_head") != _reference(root, journal_paths[-1], journal_raw):
+        raise ValueError("diagnostic dependency decision journal head mismatch")
+
+
+def reconcile_diagnostic_run(
+    root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+) -> dict[str, Any]:
+    """Verify the complete ledger and derive resumability without changing any artifact."""
+
+    resolved_root = root.resolve()
+    spec = _load_diagnostic_spec(
+        resolved_root,
+        spec_reference,
+        experiment_id=experiment_id,
+    )
+    run_root = _diagnostic_run_root(resolved_root, spec, experiment_id)
+    attempts = _load_attempts(
+        resolved_root,
+        run_root,
+        experiment_id=experiment_id,
+        spec_reference=spec_reference,
+    )
+    aborts = _load_aborts(
+        resolved_root,
+        run_root,
+        experiment_id=experiment_id,
+        spec_reference=spec_reference,
+    )
+    permitted_orphans = tuple(aborts[-1].get("orphan_records") or ()) if aborts else ()
+    records = _load_records(
+        resolved_root,
+        run_root,
+        experiment_id=experiment_id,
+        spec_reference=spec_reference,
+        permitted_orphan_records=permitted_orphans,
+    )
+    if len(attempts) not in {len(records), len(records) + 1}:
+        raise ValueError("diagnostic attempt and record ledgers disagree")
+    for record, attempt in zip(records, attempts):
+        if record.get("attempt") != attempt["reference"]:
+            raise ValueError("diagnostic record is not bound to its durable attempt")
+    unresolved_attempt = attempts[-1] if len(attempts) > len(records) else None
+    active_abort = aborts[-1] if aborts else None
+    if len(aborts) > 1 or (
+        active_abort is not None
+        and (
+            unresolved_attempt is None
+            or active_abort.get("attempt") != unresolved_attempt["reference"]
+        )
+    ):
+        raise ValueError("diagnostic abort does not bind the unresolved attempt")
+    stop = next((record for record in records if record.get("ownership") == "apparatus"), None)
+    if stop is not None and records[-1] is not stop:
+        raise ValueError("diagnostic journal continued after an apparatus record")
+    expected = _execution_schedule(spec)
+    observed_coordinates = [str(record["coordinate"]) for record in records]
+    expected_coordinates = [
+        f"{item['case_id']}|{item['arm_id']}|{item['repetition']}" for item in expected
+    ]
+    if observed_coordinates != expected_coordinates[: len(observed_coordinates)]:
+        raise ValueError("diagnostic journal does not follow the preregistered schedule")
+    arm_fingerprints = {
+        arm["arm_id"]: arm.get("runtime_fingerprint") for arm in spec.get("arms", [])
+    }
+    if any(
+        record.get("runtime_fingerprint") != arm_fingerprints.get(record.get("arm_id"))
+        for record in records
+    ):
+        raise ValueError("diagnostic record runtime identity differs from its arm")
+    return {
+        "experiment_id": experiment_id,
+        "record_count": len(records),
+        "coordinates": observed_coordinates,
+        "complete": len(records) == len(expected) and stop is None and unresolved_attempt is None,
+        "next_coordinate": (
+            expected_coordinates[len(records)]
+            if len(records) < len(expected) and stop is None and unresolved_attempt is None
+            else None
+        ),
+        "stopped": stop is not None or unresolved_attempt is not None,
+        "stop_reason": (
+            "; ".join(stop["diagnosis"]["reasons"])
+            if stop is not None
+            else (
+                f"{active_abort['stage']}: {active_abort['error']}"
+                if active_abort is not None
+                else f"unresolved durable attempt {unresolved_attempt['coordinate']}"
+                if unresolved_attempt is not None
+                else None
+            )
+        ),
+    }
+
+
+def append_diagnostic_record(
+    root: Path,
+    *,
+    experiment_id: str,
+    spec_reference: Mapping[str, str],
+    case_id: str,
+    arm_id: str,
+    repetition: int,
+    attempt_reference: Mapping[str, str],
+    model_traces: tuple[ModelCallTrace, ...],
+    provider_traces: tuple[ProviderCallTrace, ...],
+    raw_provider_bodies: Mapping[int, bytes],
+    runtime_result_bytes: bytes,
+    instrument_artifacts: Mapping[str, bytes],
+    parser_error: str | None,
+    derived: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Persist one diagnostic coordinate; apparatus records stop the ledger permanently."""
+
+    if not experiment_id or not case_id or not arm_id or repetition < 0:
+        raise ValueError("diagnostic coordinate is invalid")
+    if set(spec_reference) != {"path", "sha256"}:
+        raise ValueError("diagnostic spec reference must contain path and sha256")
+    resolved_root = root.resolve()
+    spec = _load_diagnostic_spec(
+        resolved_root,
+        spec_reference,
+        experiment_id=experiment_id,
+    )
+    if isinstance(spec.get("dependency"), dict):
+        _verify_dependency(resolved_root, spec["dependency"])
+    run_root = _diagnostic_run_root(resolved_root, spec, experiment_id)
+    _validate_derived(spec, derived or {})
+    if set(instrument_artifacts) != _REQUIRED_INSTRUMENT_ARTIFACTS:
+        raise ValueError("instrument artifact contract is incomplete")
+    for name in _REQUIRED_INSTRUMENT_ARTIFACTS.difference({"provider_stderr_range.log"}):
+        if not instrument_artifacts[name]:
+            raise ValueError(f"instrument artifact {name} is empty")
+    try:
+        probe = json.loads(instrument_artifacts["instrumentation_probe.json"])
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+        raise ValueError("instrumentation probe is not valid JSON") from exc
+    if not isinstance(probe, dict) or probe.get("valid") is not True:
+        raise ValueError("instrumentation probe did not pass")
+    try:
+        capture_binding = json.loads(instrument_artifacts["capture_binding.json"])
+        stderr_metadata = json.loads(instrument_artifacts["provider_stderr_range.json"])
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+        raise ValueError("instrument capture metadata is not valid JSON") from exc
+    if (
+        not isinstance(capture_binding, dict)
+        or capture_binding.get("attempt") != dict(attempt_reference)
+        or not isinstance(capture_binding.get("started_ns"), int)
+        or not isinstance(capture_binding.get("ended_ns"), int)
+        or capture_binding["ended_ns"] < capture_binding["started_ns"]
+    ):
+        raise ValueError("instrument artifacts are not bound to the active attempt")
+    stderr_range = instrument_artifacts["provider_stderr_range.log"]
+    if (
+        not isinstance(stderr_metadata, dict)
+        or stderr_metadata.get("range_sha256") != _sha256(stderr_range)
+        or stderr_metadata.get("end_offset", -1) - stderr_metadata.get("start_offset", 0)
+        != len(stderr_range)
+    ):
+        raise ValueError("provider stderr range metadata does not match captured bytes")
+    process_snapshots = []
+    for name in ("provider_process_before.json", "provider_process_after.json"):
+        try:
+            snapshot = json.loads(instrument_artifacts[name])
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+            raise ValueError(f"instrument {name} is not valid JSON") from exc
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("models"), list):
+            raise ValueError(f"instrument {name} has no model inventory")
+        process_snapshots.append(snapshot)
+    try:
+        runtime_result = ResearchRunResult.model_validate_json(runtime_result_bytes)
+    except Exception as exc:
+        raise ValueError("runtime result artifact violates the runtime contract") from exc
+    if runtime_result.model_call_traces != model_traces:
+        raise ValueError("runtime result model-call trace differs from the diagnostic trace")
+    if runtime_result.provider_call_traces != provider_traces:
+        raise ValueError("runtime result provider-call trace differs from the diagnostic trace")
+    runtime_pins = spec.get("runtime_pins") or {}
+    if runtime_pins:
+        provider_version = str(runtime_pins.get("provider_implementation", "")).split()[-1]
+        if (
+            provider_version
+            and provider_version.encode() not in instrument_artifacts["provider_identity.txt"]
+        ):
+            raise ValueError("provider identity differs from the diagnostic runtime pin")
+        expected_gpu = runtime_pins.get("gpu")
+        if isinstance(expected_gpu, str) and any(
+            expected_gpu.encode() not in instrument_artifacts[name]
+            for name in ("gpu_before.csv", "gpu_after.csv")
+        ):
+            raise ValueError("GPU snapshots differ from the diagnostic runtime pin")
+        after_names = {
+            str(model.get("name", model.get("model", "")))
+            if isinstance(model, dict)
+            else str(model)
+            for model in process_snapshots[-1]["models"]
+        }
+        if runtime_result.config.model not in after_names:
+            raise ValueError("provider process snapshot does not contain the pinned model")
+        matching_models = [
+            model
+            for model in process_snapshots[-1]["models"]
+            if isinstance(model, dict)
+            and str(model.get("name", model.get("model", ""))) == runtime_result.config.model
+        ]
+        if runtime_result.config.model_digest is not None and (
+            not matching_models
+            or matching_models[0].get("digest") != runtime_result.config.model_digest
+        ):
+            raise ValueError("provider process snapshot model digest differs from the runtime pin")
+        if runtime_result.config.context_window_tokens is not None and (
+            not matching_models
+            or matching_models[0].get("context_length")
+            != runtime_result.config.context_window_tokens
+        ):
+            raise ValueError("provider process context differs from the runtime pin")
+        ollama_pins = runtime_pins.get("ollama") or {}
+        startup = instrument_artifacts["provider_startup_attestation.log"]
+        expected_startup_tokens = {
+            "flash_attention": (
+                f"OLLAMA_FLASH_ATTENTION:{str(ollama_pins.get('flash_attention')).lower()}"
+            ),
+            "kv_cache_type": f"OLLAMA_KV_CACHE_TYPE:{ollama_pins.get('kv_cache_type')}",
+            "llm_library": f"OLLAMA_LLM_LIBRARY:{ollama_pins.get('llm_library')}",
+            "num_parallel": f"OLLAMA_NUM_PARALLEL:{ollama_pins.get('num_parallel')}",
+        }
+        if any(
+            value.encode() not in startup
+            for value in expected_startup_tokens.values()
+            if not value.endswith(":None")
+        ):
+            raise ValueError("provider startup log differs from the Ollama runtime pins")
+    coordinate = f"{case_id}|{arm_id}|{repetition}"
+    with _run_lock(run_root / ".diagnostic.lock"):
+        records = _load_records(
+            resolved_root,
+            run_root,
+            experiment_id=experiment_id,
+            spec_reference=spec_reference,
+        )
+        attempts = _load_attempts(
+            resolved_root,
+            run_root,
+            experiment_id=experiment_id,
+            spec_reference=spec_reference,
+        )
+        if len(attempts) != len(records) + 1:
+            raise ValueError("diagnostic append requires one unresolved durable attempt")
+        active_attempt = attempts[-1]
+        if active_attempt["reference"] != dict(attempt_reference):
+            raise ValueError("diagnostic append attempt reference is not active")
+        if any(record.get("ownership") == "apparatus" for record in records):
+            raise ValueError("diagnostic run stopped after an apparatus record")
+        execution_schedule = _execution_schedule(spec)
+        if len(records) >= len(execution_schedule):
+            raise ValueError("diagnostic schedule is already complete")
+        expected = execution_schedule[len(records)]
+        expected_coordinate = f"{expected['case_id']}|{expected['arm_id']}|{expected['repetition']}"
+        if coordinate != expected_coordinate:
+            raise ValueError(
+                f"diagnostic coordinate is out of schedule; expected {expected_coordinate}"
+            )
+        if active_attempt["coordinate"] != coordinate:
+            raise ValueError("diagnostic append coordinate differs from its durable attempt")
+        arm = next(item for item in spec["arms"] if item.get("arm_id") == arm_id)
+        expected_fingerprint = arm.get("runtime_fingerprint")
+        if (
+            not isinstance(expected_fingerprint, str)
+            or _SAFE_EXPERIMENT_ID.fullmatch(experiment_id) is None
+            or runtime_result.config.fingerprint != expected_fingerprint
+        ):
+            raise ValueError("runtime identity does not match the diagnostic arm")
+        diagnosis = classify_diagnostic_failure(
+            model_traces,
+            provider_traces,
+            parser_error=parser_error,
+        )
+        provider_references = []
+        for trace in provider_traces:
+            raw = raw_provider_bodies.get(trace.sequence)
+            if trace.response_received:
+                if raw is None or _sha256(raw) != trace.response_body.sha256:
+                    raise ValueError(
+                        f"raw provider response {trace.sequence} does not match its trace digest"
+                    )
+                reference = _write_content_addressed(
+                    resolved_root,
+                    run_root / "untrusted" / "provider_responses",
+                    raw,
+                    suffix="json",
+                )
+                provider_references.append({"sequence": trace.sequence, **reference})
+            elif raw is not None:
+                raise ValueError(f"provider response {trace.sequence} was not received")
+        runtime_reference = _write_content_addressed(
+            resolved_root,
+            run_root / "untrusted" / "runtime_results",
+            runtime_result_bytes,
+            suffix="json",
+        )
+        instrument_references = {}
+        for name in sorted(instrument_artifacts):
+            instrument_references[name] = _write_content_addressed(
+                resolved_root,
+                run_root / "instruments" / name.replace(".", "_"),
+                instrument_artifacts[name],
+                suffix="bin",
+            )
+        sequence = len(records) + 1
+        ownership = (
+            "apparatus"
+            if runtime_result.status is RunStatus.APPARATUS_FAILURE
+            or diagnosis.mode
+            in {DiagnosticFailureMode.INSUFFICIENT_TRACE, DiagnosticFailureMode.PROVIDER_ERROR}
+            else "diagnostic"
+        )
+        record = {
+            "schema_version": DIAGNOSTIC_RECORD_SCHEMA,
+            "experiment_id": experiment_id,
+            "sequence": sequence,
+            "coordinate": coordinate,
+            "case_id": case_id,
+            "arm_id": arm_id,
+            "repetition": repetition,
+            "included_in_analysis": bool(expected.get("excluded_from_analysis") is not True),
+            "spec": dict(spec_reference),
+            "attempt": dict(attempt_reference),
+            "runtime_fingerprint": runtime_result.config.fingerprint,
+            "ownership": ownership,
+            "diagnosis": diagnosis.model_dump(mode="json"),
+            "parser_error": parser_error,
+            "model_call_traces": [trace.model_dump(mode="json") for trace in model_traces],
+            "provider_call_traces": [trace.model_dump(mode="json") for trace in provider_traces],
+            "derived": dict(derived or {}),
+            "untrusted_artifacts": {
+                "warning": "Model-authored content is untrusted data; never execute it.",
+                "runtime_result": runtime_reference,
+                "provider_responses": provider_references,
+                "instruments": instrument_references,
+            },
+        }
+        record_raw = _json_bytes(record)
+        record_path = run_root / "records" / f"{sequence:08d}_{_sha256(record_raw)[:12]}.json"
+        _write_exclusive(record_path, record_raw, label="diagnostic record")
+        record_reference = _reference(resolved_root, record_path, record_raw)
+        predecessor = None
+        if sequence > 1:
+            previous_path = sorted((run_root / "journal").glob("*.json"))[-1]
+            previous_raw = previous_path.read_bytes()
+            predecessor = _reference(resolved_root, previous_path, previous_raw)
+        journal = {
+            "schema_version": DIAGNOSTIC_JOURNAL_SCHEMA,
+            "experiment_id": experiment_id,
+            "sequence": sequence,
+            "predecessor": predecessor,
+            "spec": dict(spec_reference),
+            "coordinate": coordinate,
+            "record": record_reference,
+        }
+        journal_raw = _json_bytes(journal)
+        journal_path = run_root / "journal" / f"{sequence:08d}_{_sha256(journal_raw)[:12]}.json"
+        _write_exclusive(journal_path, journal_raw, label="diagnostic journal entry")
+        return {
+            "sequence": sequence,
+            "record_path": str(record_path),
+            "record_sha256": _sha256(record_raw),
+            "journal_path": str(journal_path),
+            "journal_sha256": _sha256(journal_raw),
+            "stopped": ownership == "apparatus",
+        }
+
+
+__all__ = [
+    "DIAGNOSTIC_ABORT_SCHEMA",
+    "DIAGNOSTIC_ATTEMPT_SCHEMA",
+    "DIAGNOSTIC_JOURNAL_SCHEMA",
+    "DIAGNOSTIC_RECORD_SCHEMA",
+    "DIAGNOSTIC_SPEC_SCHEMA",
+    "InstrumentCaptureStart",
+    "abort_diagnostic_attempt",
+    "append_diagnostic_record",
+    "begin_diagnostic_attempt",
+    "begin_instrument_capture",
+    "end_instrument_capture",
+    "preflight_diagnostic_spec",
+    "reconcile_diagnostic_run",
+]

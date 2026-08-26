@@ -1,0 +1,246 @@
+{
+  "apparatus_case_id": "bcb_case_7f7c5e0a12ae976327fcea5c",
+  "capacity_attestation": {
+    "attestation_sha256": "b9ccfc71becb22068baedbbd7c5b8f8416bec5518311a17797166665765e64c6",
+    "case_ids": [
+      "bcb_case_acd3b92283aabfdee2a4af6b",
+      "bcb_case_17176af3cc5713918a641c55",
+      "bcb_case_5529f8b43243e51612b8b032",
+      "bcb_case_706ff174e089afc361fdc196",
+      "bcb_case_5dccbd5bb3499fae8f4445b6",
+      "bcb_case_9c03a6eef20f0eeff6df362d",
+      "bcb_case_e5a1468b97fe5b55ab0523f1",
+      "bcb_case_d6eebc7f5a270711f9a92f03",
+      "bcb_case_78abafa17af89396fec3411a",
+      "bcb_case_a2163a446b5dfe751f08cb6b",
+      "bcb_case_7535d314ac2e63db46d78f6a",
+      "bcb_case_e0f5440413a076d8185bf2b5",
+      "bcb_case_ab9ea644f10a32147bb98427",
+      "bcb_case_3752493ffc0acb6a97b4a141",
+      "bcb_case_6438dfc212603ed79ea033c6",
+      "bcb_case_5666bba16913a8e1a8467745",
+      "bcb_case_13c068d5bf9b3b60a8d08243",
+      "bcb_case_aff259e59b797b5aaa6f9cf2",
+      "bcb_case_fab6f6dd1c3e95b18b7dac11",
+      "bcb_case_eb40f9b495bdd3464963f5b3",
+      "bcb_case_e3b2b95261bed7bec3e8ebbb",
+      "bcb_case_2d334c87471c8b8d928e7b8c",
+      "bcb_case_0cd665db084e938555871735",
+      "bcb_case_384edf7f4458778f6cc281fa",
+      "bcb_case_c2bf05f852c61e484e01ab80",
+      "bcb_case_67810a91b02a80f373389d35",
+      "bcb_case_aff1e8d8b43ec1422b4960d7",
+      "bcb_case_75807a188df7e667fe1d1c29",
+      "bcb_case_f6dd8f3fe4f06f2305dbd767",
+      "bcb_case_a1447d2ba76a765deee212cc",
+      "bcb_case_9e9257c833ce12777e53809d",
+      "bcb_case_e1114296601b1ef926ecde62",
+      "bcb_case_be7b374e0c60fbadb7ad76c8",
+      "bcb_case_3fdeb81d9c77858d7afc6809",
+      "bcb_case_0aaba17006cf0d07eb75763d",
+      "bcb_case_8109de2219a7c35194201db3",
+      "bcb_case_06f626e1fb6276f32bb3d714"
+    ],
+    "context_window_tokens": 16384,
+    "estimates": [
+      {
+        "case_id": "bcb_case_acd3b92283aabfdee2a4af6b",
+        "estimated_context_tokens": 11267
+      },
+      {
+        "case_id": "bcb_case_17176af3cc5713918a641c55",
+        "estimated_context_tokens": 7429
+      },
+      {
+        "case_id": "bcb_case_5529f8b43243e51612b8b032",
+        "estimated_context_tokens": 10654
+      },
+      {
+        "case_id": "bcb_case_706ff174e089afc361fdc196",
+        "estimated_context_tokens": 9357
+      },
+      {
+        "case_id": "bcb_case_5dccbd5bb3499fae8f4445b6",
+        "estimated_context_tokens": 9676
+      },
+      {
+        "case_id": "bcb_case_9c03a6eef20f0eeff6df362d",
+        "estimated_context_tokens": 10832
+      },
+      {
+        "case_id": "bcb_case_e5a1468b97fe5b55ab0523f1",
+        "estimated_context_tokens": 9700
+      },
+      {
+        "case_id": "bcb_case_d6eebc7f5a270711f9a92f03",
+        "estimated_context_tokens": 7122
+      },
+      {
+        "case_id": "bcb_case_78abafa17af89396fec3411a",
+        "estimated_context_tokens": 8752
+      },
+      {
+        "case_id": "bcb_case_a2163a446b5dfe751f08cb6b",
+        "estimated_context_tokens": 8430
+      },
+      {
+        "case_id": "bcb_case_7535d314ac2e63db46d78f6a",
+        "estimated_context_tokens": 8538
+      },
+      {
+        "case_id": "bcb_case_e0f5440413a076d8185bf2b5",
+        "estimated_context_tokens": 9199
+      },
+      {
+        "case_id": "bcb_case_ab9ea644f10a32147bb98427",
+        "estimated_context_tokens": 12297
+      },
+      {
+        "case_id": "bcb_case_3752493ffc0acb6a97b4a141",
+        "estimated_context_tokens": 7425
+      },
+      {
+        "case_id": "bcb_case_6438dfc212603ed79ea033c6",
+        "estimated_context_tokens": 9073
+      },
+      {
+        "case_id": "bcb_case_5666bba16913a8e1a8467745",
+        "estimated_context_tokens": 9358
+      },
+      {
+        "case_id": "bcb_case_13c068d5bf9b3b60a8d08243",
+        "estimated_context_tokens": 7957
+      },
+      {
+        "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+        "estimated_context_tokens": 13105
+      },
+      {
+        "case_id": "bcb_case_fab6f6dd1c3e95b18b7dac11",
+        "estimated_context_tokens": 12864
+      },
+      {
+        "case_id": "bcb_case_eb40f9b495bdd3464963f5b3",
+        "estimated_context_tokens": 7117
+      },
+      {
+        "case_id": "bcb_case_e3b2b95261bed7bec3e8ebbb",
+        "estimated_context_tokens": 10391
+      },
+      {
+        "case_id": "bcb_case_2d334c87471c8b8d928e7b8c",
+        "estimated_context_tokens": 14506
+      },
+      {
+        "case_id": "bcb_case_0cd665db084e938555871735",
+        "estimated_context_tokens": 9496
+      },
+      {
+        "case_id": "bcb_case_384edf7f4458778f6cc281fa",
+        "estimated_context_tokens": 13035
+      },
+      {
+        "case_id": "bcb_case_c2bf05f852c61e484e01ab80",
+        "estimated_context_tokens": 12315
+      },
+      {
+        "case_id": "bcb_case_67810a91b02a80f373389d35",
+        "estimated_context_tokens": 7101
+      },
+      {
+        "case_id": "bcb_case_aff1e8d8b43ec1422b4960d7",
+        "estimated_context_tokens": 9071
+      },
+      {
+        "case_id": "bcb_case_75807a188df7e667fe1d1c29",
+        "estimated_context_tokens": 9004
+      },
+      {
+        "case_id": "bcb_case_f6dd8f3fe4f06f2305dbd767",
+        "estimated_context_tokens": 7731
+      },
+      {
+        "case_id": "bcb_case_a1447d2ba76a765deee212cc",
+        "estimated_context_tokens": 12126
+      },
+      {
+        "case_id": "bcb_case_9e9257c833ce12777e53809d",
+        "estimated_context_tokens": 9995
+      },
+      {
+        "case_id": "bcb_case_e1114296601b1ef926ecde62",
+        "estimated_context_tokens": 7505
+      },
+      {
+        "case_id": "bcb_case_be7b374e0c60fbadb7ad76c8",
+        "estimated_context_tokens": 8733
+      },
+      {
+        "case_id": "bcb_case_3fdeb81d9c77858d7afc6809",
+        "estimated_context_tokens": 8085
+      },
+      {
+        "case_id": "bcb_case_0aaba17006cf0d07eb75763d",
+        "estimated_context_tokens": 7806
+      },
+      {
+        "case_id": "bcb_case_8109de2219a7c35194201db3",
+        "estimated_context_tokens": 8237
+      },
+      {
+        "case_id": "bcb_case_06f626e1fb6276f32bb3d714",
+        "estimated_context_tokens": 12327
+      }
+    ],
+    "estimator": "utf8-bytes-half-plus-2048/v1",
+    "max_estimated_context_tokens": 14506,
+    "model": "legislative-qwen3.5:27b-q3-text-16k",
+    "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+    "schema_version": "bill-case-brief-context-capacity/v1"
+  },
+  "outcome_journal_head": {
+    "path": "lab/eval_v2/runs/bill-case-brief-qwen35-v1/outcomes/journal/00000011_45106a094360.json",
+    "sha256": "4819d136a939524ba2d0e205cd65c90c2b7358c80a9dd0caddac6287dafde807"
+  },
+  "predecessor": {
+    "path": "lab/eval_v2/runs/bill-case-brief-qwen35-v1/outcomes/resumptions/00000001_502c2c3ccd76.json",
+    "sha256": "be4119f99884ade4922bb796ebb09f80249a06ebb2c177d8d6bc40c12e3846ce"
+  },
+  "provider_execution_attestation": {
+    "attestation_sha256": "7bad59c2c79dcca3f4a69f22ed0a918ad9760db727b997b1fe980db569b8c0cd",
+    "context_window_tokens": 16384,
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "implementation": {
+      "name": "ollama",
+      "version": "0.32.15"
+    },
+    "model": "legislative-qwen3.5:27b-q3-text-16k",
+    "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+    "provider": "local_openai_compatible",
+    "schema_version": "provider-execution-attestation/v1",
+    "settings": {
+      "LLAMA_ARG_CACHE_RAM": "0",
+      "LLAMA_ARG_CTX_CHECKPOINTS": "0",
+      "OLLAMA_CONTEXT_LENGTH": "16384",
+      "OLLAMA_FLASH_ATTENTION": "false",
+      "OLLAMA_GO_TEMPLATE": "true",
+      "OLLAMA_GPU_OVERHEAD": "0",
+      "OLLAMA_KEEP_ALIVE": "5m",
+      "OLLAMA_KV_CACHE_TYPE": "f16",
+      "OLLAMA_LLM_LIBRARY": "vulkan",
+      "OLLAMA_MAX_LOADED_MODELS": "1",
+      "OLLAMA_NUM_PARALLEL": "1",
+      "OLLAMA_SCHED_SPREAD": "false",
+      "OLLAMA_VULKAN": "true"
+    }
+  },
+  "reason": "operator-confirmed isolated apparatus failure after capacity revalidation",
+  "resume_from_case_id": "bcb_case_acd3b92283aabfdee2a4af6b",
+  "run_id": "bill-case-brief-qwen35-v1",
+  "schema_version": "bill-case-brief-resumption/v2",
+  "sequence": 2,
+  "spec_snapshot": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  }
+}

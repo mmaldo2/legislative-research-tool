@@ -1,0 +1,13 @@
+{
+  "claim": {
+    "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/98a638792c11ec1e1fe3c6c57f2c8fd1d5d18feb059af12f08950d4084854fdc.json",
+    "sha256": "d0235f8c70e1202e36979f80211f8ac10e2f46966d95a885592170b204c45248"
+  },
+  "family_id": "congress-118-historical-bill-case-brief-v1",
+  "predecessor": {
+    "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/journal/00000018_b399f9f90abe.json",
+    "sha256": "ef75607a49f1ab9b0ded536a4fc98010dc53b015b31dd2cd7d868c867d660c92"
+  },
+  "schema_version": "heldout-exposure-claim-journal/v1",
+  "sequence": 19
+}

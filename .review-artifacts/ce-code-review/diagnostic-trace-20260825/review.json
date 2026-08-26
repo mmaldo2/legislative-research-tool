@@ -1,0 +1,47 @@
+{
+  "status": "complete",
+  "verdict": "Ready to merge",
+  "scope": {
+    "base": "b5ab8d81e727c89b169d27a9fd5600212b8aca30",
+    "branch": "codex/u8b-preflight-finalization",
+    "head_sha": "b5ab8d81e727c89b169d27a9fd5600212b8aca30",
+    "pr_url": null,
+    "files_changed": 10
+  },
+  "intent": "Build a fail-closed diagnostic replay apparatus whose provider, adapter, parser, tool, process, GPU, log, and runtime traces can support causal failure diagnosis without mutating official experiment artifacts.",
+  "intent_confidence": "explicit",
+  "reviewers": [
+    "correctness",
+    "project-standards",
+    "testing",
+    "maintainability",
+    "reliability",
+    "adversarial",
+    "learnings-researcher"
+  ],
+  "findings": [],
+  "actionable_findings": [],
+  "triage_groups": [],
+  "pre_existing_findings": [],
+  "requirements_completeness": null,
+  "learnings": [
+    "docs/solutions/architecture/mcp-server-research-tools.md: exercise the real integration boundary because SDK-only mocks miss adapter failures."
+  ],
+  "agent_native_gaps": [],
+  "deployment_notes": [],
+  "residual_risks": [
+    "The instrumentation path has not yet been exercised against the live Ollama provider; the first live coordinate remains an apparatus qualification step.",
+    "No diagnostic experiment runner is included in this reviewed scope, so caller ordering must still be implemented with begin_diagnostic_attempt, begin_instrument_capture, runtime.run, end_instrument_capture, append_diagnostic_record, and abort_diagnostic_attempt on any failure."
+  ],
+  "testing_gaps": [],
+  "coverage": {
+    "cross_model": "skipped because the dirty checkout could not be isolated safely for external diff transport; local adversarial review was used",
+    "validator": "not required after all validated findings were resolved locally",
+    "applied_findings": 17,
+    "focused_tests": "59 passed",
+    "broad_tests": "216 passed",
+    "lint": "passed"
+  },
+  "artifact_path": "C:/Users/marcu/legislative-research-tool/.review-artifacts/ce-code-review/diagnostic-trace-20260825",
+  "run_id": "diagnostic-trace-20260825"
+}

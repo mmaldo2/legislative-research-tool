@@ -1,0 +1,556 @@
+{
+  "brief": null,
+  "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+  "claim": {
+    "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/f1d3d79ca41efbc5c88b8f1731fbd551286b7edaf94527bc9b7813304a640a49.json",
+    "sha256": "bdd9b1df14c6dd5cdf2571d5bc6331c78ef975d9a31a312acc4dedb5431becf5"
+  },
+  "completion_recovered": true,
+  "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "observations": [
+    {
+      "bill_id": "c57f8ae179c25113",
+      "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+      "completeness": "complete",
+      "cutoff": "2024-09-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_9b934c009bf188a4845c40faa04bc9e2",
+      "records": [
+        {
+          "action_order": 16,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2023-08-08",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the House Committee on Ways and Means."
+          },
+          "record_id": "bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[17]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 17,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2023-08-08",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[18]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 18,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2023-08-08",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_359a0e3e0ebe6d644ee718198c9f31b60803c626654a13c1895f82dca3c33c1e",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[19]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 14,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-04-17",
+          "payload": {
+            "chamber": "house",
+            "description": "Ordered to be Reported in the Nature of a Substitute (Amended) by the Yeas and Nays: 25 - 17."
+          },
+          "record_id": "bcb1_57c3486d23a78ab48d959933b5fcf5c09fc047696bf4efbf9f813ce9b1f78b61",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[15]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 15,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-04-17",
+          "payload": {
+            "chamber": "house",
+            "description": "Committee Consideration and Mark-up Session Held"
+          },
+          "record_id": "bcb1_250f4e03f7722776f8e8c5fb89ed0ef35e40f552cc2da59c6267e96c28bfa91a",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[16]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 11,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-10",
+          "payload": {
+            "chamber": "house",
+            "description": "Placed on the Union Calendar, Calendar No. 557."
+          },
+          "record_id": "bcb1_489c69e04be5677bae5b3579ed2b714538ff80dd677a0dbaf4ab1f8343d77d66",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[12]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 12,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-10",
+          "payload": {
+            "chamber": "house",
+            "description": "Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661."
+          },
+          "record_id": "bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[13]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 13,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-10",
+          "payload": {
+            "description": "Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661."
+          },
+          "record_id": "bcb1_1977adee28859fae315871838ec1210c55f267ce7eca026ff2ff106f1a9cf837",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[14]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 10,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-17",
+          "payload": {
+            "chamber": "house",
+            "description": "Rules Committee Resolution H. Res. 1455 Reported to House. Rule provides for consideration of H.R. 3724, H.R. 4790, H.R. 5179, H.R. 5339, H.R. 5717, H.R. 7909 and H.J. Res. 136. The resolution provides for consideration of H.R. 3724 and H.R. 5717 under a structured rule and H.R. 4790, H.R. 5179, H.R. 5339, H.R. 7909, and H.J. Res. 136 under a closed rule. The resolution provides for one hour of general debate and one motion to recommit on each measure."
+          },
+          "record_id": "bcb1_11c3d0d2bbe80bdcb47e5bd8bfdd6c54c28f07f3910de3b803b8708bb9a4b5c3",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[11]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 1,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Motion to reconsider laid on the table Agreed to without objection."
+          },
+          "record_id": "bcb1_8a30244a393ccc0e2baf6fc81d5c9cc515d820e00bde8f93ce393fd35a812222",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[2]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 2,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428). (text of amendment in the nature of a substitute: CR H5350)"
+          },
+          "record_id": "bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[3]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 3,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Passed/agreed to in House: On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428). (text of amendment in the nature of a substitute: CR H5350)"
+          },
+          "record_id": "bcb1_45dc0adbd4c085190440e2fa1be7cda3bbecf9d9a4f2c772a63e3d0fc7008900",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[4]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 4,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Considered as unfinished business. (consideration: CR H5372)"
+          },
+          "record_id": "bcb1_26782ff35538b74a4146dfc7356239dbfbc0c5ae770ff116b16c9729babfe277",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[5]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 5,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "POSTPONED PROCEEDINGS - At the conclusion of debate on H.R. 5179, the Chair put the question on passage of the bill and by voice vote announced that the ayes had prevailed. Mr. Kildee demanded the yeas and nays and the Chair postponed further proceedings until a time to be announced."
+          },
+          "record_id": "bcb1_66d81e535fd28e98605345f352771dc3affdd6493bb03239f7baed606f25b52c",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[6]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 6,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "The previous question was ordered pursuant to the rule."
+          },
+          "record_id": "bcb1_56842a061412d94d4cf9edbb117ac12226553f8f82728daea0a75f2d6c20baba",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[7]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 7,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "DEBATE - The House proceeded with one hour of debate on H.R. 5179."
+          },
+          "record_id": "bcb1_cbbfaa3fa5aaad21cbbc3ef28dc48c78610b5497a2099d6c48a582eca4d8783e",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[8]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 8,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Rule provides for consideration of H.R. 3724, H.R. 4790, H.R. 5179, H.R. 5339, H.R. 5717, H.R. 7909 and H.J. Res. 136. The resolution provides for consideration of H.R. 3724 and H.R. 5717 under a structured rule and H.R. 4790, H.R. 5179, H.R. 5339, H.R. 7909, and H.J. Res. 136 under a closed rule. The resolution provides for one hour of general debate and one motion to recommit on each measure."
+          },
+          "record_id": "bcb1_28e2a22f6539529e7130842583bd24e1f818e6b3c837927a428fe0998ab0ecec",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[9]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        },
+        {
+          "action_order": 9,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Considered under the provisions of rule H. Res. 1455. (consideration: CR H5350-5353)"
+          },
+          "record_id": "bcb1_47b36f8d2b83903aaf601845585a91a5a4fd95b0d862a8460809c0a37cfcedf9",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[10]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        }
+      ],
+      "source_digest": "a8aafbeedfa35365e07dcb0a49a198a0428a90af52d5c75e8b1d439975016c13",
+      "tool_name": "get_historical_bill_actions"
+    },
+    {
+      "bill_id": "c57f8ae179c25113",
+      "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+      "completeness": "complete",
+      "cutoff": "2024-09-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_2f0ddd6ee012212c642c1e4442c6b4c2",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2023-08-08",
+          "payload": {
+            "classification": "primary",
+            "episode": 0,
+            "is_original_cosponsor": null,
+            "person_id": "T000478"
+          },
+          "record_id": "bcb1_fd0d7b8373f237591cdf3e03b8f3d98d7b68f804d863a57f692ca0f8ac2ecdb9",
+          "record_type": "primary_sponsor",
+          "source": {
+            "archive_sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/sponsors/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml",
+            "member_sha256": "d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18"
+          }
+        }
+      ],
+      "source_digest": "a8aafbeedfa35365e07dcb0a49a198a0428a90af52d5c75e8b1d439975016c13",
+      "tool_name": "get_historical_bill_sponsorship"
+    },
+    {
+      "bill_id": "c57f8ae179c25113",
+      "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+      "completeness": "complete",
+      "cutoff": "2024-09-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_2dc824e0ccf5be075161a1ca96d38f5a",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "c57f8ae179c25113",
+          "effective_date": "2024-09-18",
+          "payload": {
+            "chamber": "house",
+            "identifier": "HR5179",
+            "question": "On Passage",
+            "result": "Passed",
+            "rollcall_number": 428,
+            "session": "2nd",
+            "tallies": {
+              "nay": 189,
+              "not_voting": 11,
+              "present": 0,
+              "yea": 231
+            },
+            "vote_event_id": "us-house-118-2024-0428",
+            "vote_type": "YEA-AND-NAY"
+          },
+          "record_id": "bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a",
+          "record_type": "vote",
+          "source": {
+            "archive_sha256": "28f6fc05c1add7880d0e70f668f29a07df4b8a6a519c335014992f503aa0ea62",
+            "authority": "clerk-house-rollcall",
+            "locator": "vote-metadata",
+            "member_path": "rollcalls/authority/rollcalls/house/us-house-118-2024-0428.xml",
+            "member_sha256": "28f6fc05c1add7880d0e70f668f29a07df4b8a6a519c335014992f503aa0ea62"
+          }
+        }
+      ],
+      "source_digest": "a8aafbeedfa35365e07dcb0a49a198a0428a90af52d5c75e8b1d439975016c13",
+      "tool_name": "get_historical_bill_roll_calls"
+    }
+  ],
+  "outcome_kind": "malformed_case_brief",
+  "ownership": "model",
+  "position": 29,
+  "raw_completion": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"c57f8ae179c25113\",\n    \"identifier\": \"HR5179\",\n    \"cutoff\": \"2024-09-18\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"passed_origin\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Referred to the House Committee on Ways and Means\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\",\n      \"effective_date\": \"2024-09-10\",\n      \"description\": \"Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\",\n      \"effective_date\": \"2024-09-18\",\n      \"description\": \"On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428)\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"T000478\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_2f0ddd6ee012212c642c1e4442c6b4c2\",\n        \"record_ids\": [\"bcb1_fd0d7b8373f237591cdf3e03b8f3d98d7b68f804d863a57f692ca0f8ac2ecdb9\"]\n      }\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\",\n      \"event_id\": \"us-house-118-2024-0428\",\n      \"vote_date\": \"2024-09-18\",\n      \"chamber\": \"house\",\n      \"motion\": \"On Passage\",\n      \"result\": \"Passed\",\n      \"yes_count\": 231,\n      \"no_count\": 189,\n      \"other_count\": 11,\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_2dc824e0ccf5be075161a1ca96d38f5a\",\n          \"record_ids\": [\"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"]\n        }\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Sent to Senate for consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\", \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"],\n    \"uncertainties\": []\n  }\n}\n```",
+  "run_id": "bill-case-brief-qwen35-v1",
+  "runtime_result": {
+    "accounting_available": true,
+    "completion_provenance": "assistant_message",
+    "config": {
+      "arm": "bare",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "max_model_calls": 6,
+      "max_total_tokens": 32768,
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "provider": "local_openai_compatible",
+      "system_prompt": "You are a cutoff-bound legislative researcher. Use only the three provided historical evidence tools. Research exactly the bill and inclusive cutoff in the request. Never use current state, later events, outside knowledge, or unstated inference as historical fact. Every supported material factual finding must cite exact observation and record IDs you actually received. Preserve contradictions and missing evidence as contradictory or unavailable. For an unavailable field, cite the relevant complete-empty or unavailable observation with an empty record_ids array. Never cite one record for a different fact. Return one JSON object matching the frozen LegislativeCaseBrief schema and no surrounding prose.\n\nExact LegislativeCaseBrief JSON Schema (return one conforming JSON object):\n{\"$defs\":{\"Citation\":{\"additionalProperties\":false,\"properties\":{\"observation_id\":{\"minLength\":1,\"title\":\"Observation Id\",\"type\":\"string\"},\"record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Record Ids\",\"type\":\"array\"}},\"required\":[\"observation_id\",\"record_ids\"],\"title\":\"Citation\",\"type\":\"object\"},\"EvidenceIssue\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"field\":{\"minLength\":1,\"title\":\"Field\",\"type\":\"string\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"field\",\"state\",\"description\",\"citations\"],\"title\":\"EvidenceIssue\",\"type\":\"object\"},\"FindingState\":{\"enum\":[\"supported\",\"unavailable\",\"contradictory\"],\"title\":\"FindingState\",\"type\":\"string\"},\"HistoricalStage\":{\"enum\":[\"introduced\",\"in_committee\",\"passed_origin\",\"passed_second\",\"resolving_differences\",\"enrolled\",\"enacted\",\"vetoed\",\"failed\",\"withdrawn\"],\"title\":\"HistoricalStage\",\"type\":\"string\"},\"ProceduralAssessment\":{\"additionalProperties\":false,\"properties\":{\"basis_record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Basis Record Ids\",\"type\":\"array\"},\"confidence\":{\"pattern\":\"^(low|medium|high)$\",\"title\":\"Confidence\",\"type\":\"string\"},\"next_step\":{\"minLength\":1,\"title\":\"Next Step\",\"type\":\"string\"},\"uncertainties\":{\"items\":{\"type\":\"string\"},\"title\":\"Uncertainties\",\"type\":\"array\"}},\"required\":[\"next_step\",\"confidence\",\"basis_record_ids\",\"uncertainties\"],\"title\":\"ProceduralAssessment\",\"type\":\"object\"},\"ScopeFinding\":{\"additionalProperties\":false,\"properties\":{\"bill_id\":{\"minLength\":1,\"title\":\"Bill Id\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"cutoff\":{\"format\":\"date\",\"title\":\"Cutoff\",\"type\":\"string\"},\"identifier\":{\"minLength\":1,\"title\":\"Identifier\",\"type\":\"string\"},\"jurisdiction_id\":{\"minLength\":1,\"title\":\"Jurisdiction Id\",\"type\":\"string\"},\"session_id\":{\"minLength\":1,\"title\":\"Session Id\",\"type\":\"string\"}},\"required\":[\"jurisdiction_id\",\"session_id\",\"bill_id\",\"identifier\",\"cutoff\",\"citations\"],\"title\":\"ScopeFinding\",\"type\":\"object\"},\"SponsorshipFinding\":{\"additionalProperties\":false,\"properties\":{\"active_cosponsor_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Active Cosponsor Ids\",\"type\":\"array\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"primary_sponsor_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Primary Sponsor Id\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"primary_sponsor_id\",\"active_cosponsor_ids\",\"citations\"],\"title\":\"SponsorshipFinding\",\"type\":\"object\"},\"StatusFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"stage\":{\"anyOf\":[{\"$ref\":\"#/$defs/HistoricalStage\"},{\"type\":\"null\"}]},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"stage\",\"citations\"],\"title\":\"StatusFinding\",\"type\":\"object\"},\"TimelineFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"effective_date\":{\"format\":\"date\",\"title\":\"Effective Date\",\"type\":\"string\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"}},\"required\":[\"record_id\",\"effective_date\",\"description\",\"citations\"],\"title\":\"TimelineFinding\",\"type\":\"object\"},\"VoteFinding\":{\"additionalProperties\":false,\"properties\":{\"chamber\":{\"pattern\":\"^(house|senate)$\",\"title\":\"Chamber\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"event_id\":{\"minLength\":1,\"title\":\"Event Id\",\"type\":\"string\"},\"motion\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Motion\"},\"no_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"No Count\"},\"other_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Other Count\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Result\"},\"vote_date\":{\"format\":\"date\",\"title\":\"Vote Date\",\"type\":\"string\"},\"yes_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Yes Count\"}},\"required\":[\"record_id\",\"event_id\",\"vote_date\",\"chamber\",\"motion\",\"result\",\"yes_count\",\"no_count\",\"other_count\",\"citations\"],\"title\":\"VoteFinding\",\"type\":\"object\"}},\"additionalProperties\":false,\"description\":\"Strict task-level response parsed after a raw provider completion.\",\"properties\":{\"assessment\":{\"$ref\":\"#/$defs/ProceduralAssessment\"},\"evidence_issues\":{\"items\":{\"$ref\":\"#/$defs/EvidenceIssue\"},\"title\":\"Evidence Issues\",\"type\":\"array\"},\"roll_calls\":{\"items\":{\"$ref\":\"#/$defs/VoteFinding\"},\"title\":\"Roll Calls\",\"type\":\"array\"},\"scope\":{\"$ref\":\"#/$defs/ScopeFinding\"},\"sponsorship\":{\"$ref\":\"#/$defs/SponsorshipFinding\"},\"status\":{\"$ref\":\"#/$defs/StatusFinding\"},\"timeline\":{\"items\":{\"$ref\":\"#/$defs/TimelineFinding\"},\"title\":\"Timeline\",\"type\":\"array\"}},\"required\":[\"scope\",\"status\",\"timeline\",\"sponsorship\",\"roll_calls\",\"evidence_issues\",\"assessment\"],\"title\":\"LegislativeCaseBrief\",\"type\":\"object\"}",
+      "timeout_seconds": 900.0,
+      "tool_names": [
+        "get_historical_bill_actions",
+        "get_historical_bill_sponsorship",
+        "get_historical_bill_roll_calls"
+      ]
+    },
+    "exception_trace": null,
+    "failure": null,
+    "final_text": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"c57f8ae179c25113\",\n    \"identifier\": \"HR5179\",\n    \"cutoff\": \"2024-09-18\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"passed_origin\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Referred to the House Committee on Ways and Means\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\",\n      \"effective_date\": \"2024-09-10\",\n      \"description\": \"Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\",\n      \"effective_date\": \"2024-09-18\",\n      \"description\": \"On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428)\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"T000478\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_2f0ddd6ee012212c642c1e4442c6b4c2\",\n        \"record_ids\": [\"bcb1_fd0d7b8373f237591cdf3e03b8f3d98d7b68f804d863a57f692ca0f8ac2ecdb9\"]\n      }\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\",\n      \"event_id\": \"us-house-118-2024-0428\",\n      \"vote_date\": \"2024-09-18\",\n      \"chamber\": \"house\",\n      \"motion\": \"On Passage\",\n      \"result\": \"Passed\",\n      \"yes_count\": 231,\n      \"no_count\": 189,\n      \"other_count\": 11,\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_2dc824e0ccf5be075161a1ca96d38f5a\",\n          \"record_ids\": [\"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"]\n        }\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Sent to Senate for consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\", \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"],\n    \"uncertainties\": []\n  }\n}\n```",
+    "invocation_started": true,
+    "metrics": {
+      "cost_usd": null,
+      "input_tokens": 11404,
+      "latency_ms": 228239.6235000051,
+      "model_calls": 2,
+      "output_tokens": 5621,
+      "total_tokens": 17025
+    },
+    "provider_structured_response_present": false,
+    "raw_final_assistant_content": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"c57f8ae179c25113\",\n    \"identifier\": \"HR5179\",\n    \"cutoff\": \"2024-09-18\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"passed_origin\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Referred to the House Committee on Ways and Means\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\",\n      \"effective_date\": \"2024-09-10\",\n      \"description\": \"Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\",\n      \"effective_date\": \"2024-09-18\",\n      \"description\": \"On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428)\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"T000478\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_2f0ddd6ee012212c642c1e4442c6b4c2\",\n        \"record_ids\": [\"bcb1_fd0d7b8373f237591cdf3e03b8f3d98d7b68f804d863a57f692ca0f8ac2ecdb9\"]\n      }\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\",\n      \"event_id\": \"us-house-118-2024-0428\",\n      \"vote_date\": \"2024-09-18\",\n      \"chamber\": \"house\",\n      \"motion\": \"On Passage\",\n      \"result\": \"Passed\",\n      \"yes_count\": 231,\n      \"no_count\": 189,\n      \"other_count\": 11,\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_2dc824e0ccf5be075161a1ca96d38f5a\",\n          \"record_ids\": [\"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"]\n        }\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Sent to Senate for consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\", \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"],\n    \"uncertainties\": []\n  }\n}\n```",
+    "request": {
+      "metadata": {
+        "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+        "position": 29
+      },
+      "prompt": "Prepare the historical legislative case brief for HR5179 (c57f8ae179c25113) in us-118 through the inclusive cutoff 2024-09-18. Call the bound historical tools before answering. Report only evidence effective on or before that date, cite exact observed record IDs, and return the frozen JSON response.",
+      "thread_id": "bill-case-brief-qwen35-v1:0029:bcb_case_aff259e59b797b5aaa6f9cf2"
+    },
+    "status": "completed",
+    "structured_response": null,
+    "terminal_phase": "completed",
+    "trace": [
+      {
+        "arguments": {
+          "bill_id": "c57f8ae179c25113",
+          "cutoff": "2024-09-18"
+        },
+        "call_id": "zQhASI9LmOBdcASus5XdUGzr2kBYpKke",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 0,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "c57f8ae179c25113",
+          "cutoff": "2024-09-18"
+        },
+        "call_id": "LYzTSdd0Mjd5iUh238FU2h50x4yefiO9",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 1,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "c57f8ae179c25113",
+          "cutoff": "2024-09-18"
+        },
+        "call_id": "8nlhJnOJKw9g90j0eFDQKv315cSdWupb",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 2,
+        "type": "tool_call"
+      },
+      {
+        "arguments": null,
+        "call_id": "zQhASI9LmOBdcASus5XdUGzr2kBYpKke",
+        "content": "{\"observation_id\":\"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\"tool_name\":\"get_historical_bill_actions\",\"case_id\":\"bcb_case_aff259e59b797b5aaa6f9cf2\",\"bill_id\":\"c57f8ae179c25113\",\"cutoff\":\"2024-09-18\",\"source_digest\":\"a8aafbeedfa35365e07dcb0a49a198a0428a90af52d5c75e8b1d439975016c13\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2023-08-08\",\"action_order\":16,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the House Committee on Ways and Means.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[17]\"}},{\"record_id\":\"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2023-08-08\",\"action_order\":17,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[18]\"}},{\"record_id\":\"bcb1_359a0e3e0ebe6d644ee718198c9f31b60803c626654a13c1895f82dca3c33c1e\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2023-08-08\",\"action_order\":18,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[19]\"}},{\"record_id\":\"bcb1_57c3486d23a78ab48d959933b5fcf5c09fc047696bf4efbf9f813ce9b1f78b61\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-04-17\",\"action_order\":14,\"payload\":{\"chamber\":\"house\",\"description\":\"Ordered to be Reported in the Nature of a Substitute (Amended) by the Yeas and Nays: 25 - 17.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[15]\"}},{\"record_id\":\"bcb1_250f4e03f7722776f8e8c5fb89ed0ef35e40f552cc2da59c6267e96c28bfa91a\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-04-17\",\"action_order\":15,\"payload\":{\"chamber\":\"house\",\"description\":\"Committee Consideration and Mark-up Session Held\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[16]\"}},{\"record_id\":\"bcb1_489c69e04be5677bae5b3579ed2b714538ff80dd677a0dbaf4ab1f8343d77d66\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-10\",\"action_order\":11,\"payload\":{\"chamber\":\"house\",\"description\":\"Placed on the Union Calendar, Calendar No. 557.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[12]\"}},{\"record_id\":\"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-10\",\"action_order\":12,\"payload\":{\"chamber\":\"house\",\"description\":\"Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[13]\"}},{\"record_id\":\"bcb1_1977adee28859fae315871838ec1210c55f267ce7eca026ff2ff106f1a9cf837\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-10\",\"action_order\":13,\"payload\":{\"description\":\"Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[14]\"}},{\"record_id\":\"bcb1_11c3d0d2bbe80bdcb47e5bd8bfdd6c54c28f07f3910de3b803b8708bb9a4b5c3\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-17\",\"action_order\":10,\"payload\":{\"chamber\":\"house\",\"description\":\"Rules Committee Resolution H. Res. 1455 Reported to House. Rule provides for consideration of H.R. 3724, H.R. 4790, H.R. 5179, H.R. 5339, H.R. 5717, H.R. 7909 and H.J. Res. 136. The resolution provides for consideration of H.R. 3724 and H.R. 5717 under a structured rule and H.R. 4790, H.R. 5179, H.R. 5339, H.R. 7909, and H.J. Res. 136 under a closed rule. The resolution provides for one hour of general debate and one motion to recommit on each measure.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[11]\"}},{\"record_id\":\"bcb1_8a30244a393ccc0e2baf6fc81d5c9cc515d820e00bde8f93ce393fd35a812222\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":1,\"payload\":{\"chamber\":\"house\",\"description\":\"Motion to reconsider laid on the table Agreed to without objection.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[2]\"}},{\"record_id\":\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":2,\"payload\":{\"chamber\":\"house\",\"description\":\"On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428). (text of amendment in the nature of a substitute: CR H5350)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[3]\"}},{\"record_id\":\"bcb1_45dc0adbd4c085190440e2fa1be7cda3bbecf9d9a4f2c772a63e3d0fc7008900\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":3,\"payload\":{\"chamber\":\"house\",\"description\":\"Passed/agreed to in House: On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428). (text of amendment in the nature of a substitute: CR H5350)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[4]\"}},{\"record_id\":\"bcb1_26782ff35538b74a4146dfc7356239dbfbc0c5ae770ff116b16c9729babfe277\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":4,\"payload\":{\"chamber\":\"house\",\"description\":\"Considered as unfinished business. (consideration: CR H5372)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[5]\"}},{\"record_id\":\"bcb1_66d81e535fd28e98605345f352771dc3affdd6493bb03239f7baed606f25b52c\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":5,\"payload\":{\"chamber\":\"house\",\"description\":\"POSTPONED PROCEEDINGS - At the conclusion of debate on H.R. 5179, the Chair put the question on passage of the bill and by voice vote announced that the ayes had prevailed. Mr. Kildee demanded the yeas and nays and the Chair postponed further proceedings until a time to be announced.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[6]\"}},{\"record_id\":\"bcb1_56842a061412d94d4cf9edbb117ac12226553f8f82728daea0a75f2d6c20baba\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":6,\"payload\":{\"chamber\":\"house\",\"description\":\"The previous question was ordered pursuant to the rule.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[7]\"}},{\"record_id\":\"bcb1_cbbfaa3fa5aaad21cbbc3ef28dc48c78610b5497a2099d6c48a582eca4d8783e\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":7,\"payload\":{\"chamber\":\"house\",\"description\":\"DEBATE - The House proceeded with one hour of debate on H.R. 5179.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[8]\"}},{\"record_id\":\"bcb1_28e2a22f6539529e7130842583bd24e1f818e6b3c837927a428fe0998ab0ecec\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":8,\"payload\":{\"chamber\":\"house\",\"description\":\"Rule provides for consideration of H.R. 3724, H.R. 4790, H.R. 5179, H.R. 5339, H.R. 5717, H.R. 7909 and H.J. Res. 136. The resolution provides for consideration of H.R. 3724 and H.R. 5717 under a structured rule and H.R. 4790, H.R. 5179, H.R. 5339, H.R. 7909, and H.J. Res. 136 under a closed rule. The resolution provides for one hour of general debate and one motion to recommit on each measure.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[9]\"}},{\"record_id\":\"bcb1_47b36f8d2b83903aaf601845585a91a5a4fd95b0d862a8460809c0a37cfcedf9\",\"record_type\":\"action\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":9,\"payload\":{\"chamber\":\"house\",\"description\":\"Considered under the provisions of rule H. Res. 1455. (consideration: CR H5350-5353)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/actions/item[10]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 3,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "LYzTSdd0Mjd5iUh238FU2h50x4yefiO9",
+        "content": "{\"observation_id\":\"bcb_obs_2f0ddd6ee012212c642c1e4442c6b4c2\",\"tool_name\":\"get_historical_bill_sponsorship\",\"case_id\":\"bcb_case_aff259e59b797b5aaa6f9cf2\",\"bill_id\":\"c57f8ae179c25113\",\"cutoff\":\"2024-09-18\",\"source_digest\":\"a8aafbeedfa35365e07dcb0a49a198a0428a90af52d5c75e8b1d439975016c13\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_fd0d7b8373f237591cdf3e03b8f3d98d7b68f804d863a57f692ca0f8ac2ecdb9\",\"record_type\":\"primary_sponsor\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2023-08-08\",\"action_order\":null,\"payload\":{\"classification\":\"primary\",\"episode\":0,\"is_original_cosponsor\":null,\"person_id\":\"T000478\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hr.zip/BILLSTATUS-118hr5179.xml\",\"member_sha256\":\"d3d65628989ad548dddaaaf63529a217fe5cc8366350d5fe32403366f7ee7d18\",\"locator\":\"bill/sponsors/item[1]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 4,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "8nlhJnOJKw9g90j0eFDQKv315cSdWupb",
+        "content": "{\"observation_id\":\"bcb_obs_2dc824e0ccf5be075161a1ca96d38f5a\",\"tool_name\":\"get_historical_bill_roll_calls\",\"case_id\":\"bcb_case_aff259e59b797b5aaa6f9cf2\",\"bill_id\":\"c57f8ae179c25113\",\"cutoff\":\"2024-09-18\",\"source_digest\":\"a8aafbeedfa35365e07dcb0a49a198a0428a90af52d5c75e8b1d439975016c13\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\",\"record_type\":\"vote\",\"bill_id\":\"c57f8ae179c25113\",\"effective_date\":\"2024-09-18\",\"action_order\":null,\"payload\":{\"chamber\":\"house\",\"identifier\":\"HR5179\",\"question\":\"On Passage\",\"result\":\"Passed\",\"rollcall_number\":428,\"session\":\"2nd\",\"tallies\":{\"nay\":189,\"not_voting\":11,\"present\":0,\"yea\":231},\"vote_event_id\":\"us-house-118-2024-0428\",\"vote_type\":\"YEA-AND-NAY\"},\"source\":{\"authority\":\"clerk-house-rollcall\",\"archive_sha256\":\"28f6fc05c1add7880d0e70f668f29a07df4b8a6a519c335014992f503aa0ea62\",\"member_path\":\"rollcalls/authority/rollcalls/house/us-house-118-2024-0428.xml\",\"member_sha256\":\"28f6fc05c1add7880d0e70f668f29a07df4b8a6a519c335014992f503aa0ea62\",\"locator\":\"vote-metadata\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 5,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": null,
+        "content": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"c57f8ae179c25113\",\n    \"identifier\": \"HR5179\",\n    \"cutoff\": \"2024-09-18\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"passed_origin\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n        \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_acf6c6aa3f46328bd54f6ec6eb4e9753b1944b63c6ceb7c13f0d88fb39a9a37c\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\",\n      \"effective_date\": \"2023-08-08\",\n      \"description\": \"Referred to the House Committee on Ways and Means\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_2512bf2564c666f9a2e104457f6ea11f40e785706949b63851fd002fe1115e77\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\",\n      \"effective_date\": \"2024-09-10\",\n      \"description\": \"Reported (Amended) by the Committee on Ways and Means. H. Rept. 118-661\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_92d83aede0c2cddb80e6137570fd266bef78839b0f23f825528c1ec18aac031a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\",\n      \"effective_date\": \"2024-09-18\",\n      \"description\": \"On passage Passed by the Yeas and Nays: 231 - 189 (Roll no. 428)\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_9b934c009bf188a4845c40faa04bc9e2\",\n          \"record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"T000478\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_2f0ddd6ee012212c642c1e4442c6b4c2\",\n        \"record_ids\": [\"bcb1_fd0d7b8373f237591cdf3e03b8f3d98d7b68f804d863a57f692ca0f8ac2ecdb9\"]\n      }\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\",\n      \"event_id\": \"us-house-118-2024-0428\",\n      \"vote_date\": \"2024-09-18\",\n      \"chamber\": \"house\",\n      \"motion\": \"On Passage\",\n      \"result\": \"Passed\",\n      \"yes_count\": 231,\n      \"no_count\": 189,\n      \"other_count\": 11,\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_2dc824e0ccf5be075161a1ca96d38f5a\",\n          \"record_ids\": [\"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"]\n        }\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Sent to Senate for consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_28f6d290d35332dce1747f37906ca2897aae098673015d0425ed65bfd22af865\", \"bcb1_dd7a2152e58f13cde028030b8fd60e270a4ed8d692ab6f87552d8141cba5860a\"],\n    \"uncertainties\": []\n  }\n}\n```",
+        "error": null,
+        "name": null,
+        "sequence": 6,
+        "type": "final_response"
+      }
+    ]
+  },
+  "schema_version": "bill-case-brief-outcome/v1",
+  "scientific_manifest_sha256": "9f0aef7b86a98cc371ad14c7b280dec56d46a5814b22ad7e6494743eb08e9c40",
+  "scores": null,
+  "spec_snapshot": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  }
+}

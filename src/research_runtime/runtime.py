@@ -6,9 +6,11 @@ import asyncio
 import json
 import traceback
 from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
 from threading import Lock
 from time import perf_counter
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 import openai
@@ -18,7 +20,10 @@ from langchain_core.outputs import LLMResult
 from src.research_runtime.contracts import (
     ApparatusFailure,
     CompletionProvenance,
+    ContentFingerprint,
     FailureKind,
+    ModelCallTrace,
+    ProviderCallTrace,
     RefusalEvidencePolicy,
     ResearchRequest,
     ResearchRunResult,
@@ -39,6 +44,22 @@ the available evidence tools; preserve uncertainty when the evidence is incomple
 """.strip()
 
 GraphBuilder = Callable[..., Any]
+
+
+class ProviderTraceRecorder(Protocol):
+    def create_async_client(self, *, timeout_seconds: float) -> httpx.AsyncClient: ...
+
+    def capture_session(self) -> AbstractAsyncContextManager[None]: ...
+
+    def snapshot(self) -> tuple[ProviderCallTrace, ...]: ...
+
+
+@dataclass
+class _ActiveModelCall:
+    sequence: int
+    request_message_shapes: tuple[dict[str, Any], ...]
+    started: float
+    overlapped_call: bool
 
 
 class ModelCallBudgetExceededError(RuntimeError):
@@ -65,6 +86,8 @@ class _RunAccountingCallback(BaseCallbackHandler):
         self.accounting_available = False
         self.last_assistant_content: str | None = None
         self.last_request_message_shapes: tuple[dict[str, Any], ...] = ()
+        self._active_calls: dict[Any, _ActiveModelCall] = {}
+        self._model_call_traces: list[ModelCallTrace] = []
 
     def on_chat_model_start(
         self,
@@ -72,8 +95,11 @@ class _RunAccountingCallback(BaseCallbackHandler):
         messages: list[list[Any]],
         **kwargs: Any,
     ) -> None:
-        del serialized, kwargs
-        batch = messages[-1] if messages else ()
+        del serialized
+        if len(messages) != 1:
+            raise RuntimeError("batched model callbacks cannot be correlated safely")
+        run_id = kwargs.get("run_id")
+        batch = messages[0]
         shapes = tuple(_request_message_shape(message) for message in batch)
         with self._lock:
             self.last_request_message_shapes = shapes
@@ -90,15 +116,34 @@ class _RunAccountingCallback(BaseCallbackHandler):
                 raise ModelCallBudgetExceededError(
                     f"model-call limit exceeded: {self.model_calls} > {self._max_model_calls}"
                 )
+            overlapped = bool(self._active_calls)
+            if overlapped:
+                for state in self._active_calls.values():
+                    state.overlapped_call = True
+            self._active_calls[run_id] = _ActiveModelCall(
+                sequence=self.model_calls,
+                request_message_shapes=shapes,
+                started=perf_counter(),
+                overlapped_call=overlapped,
+            )
 
     def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
-        del kwargs
+        if len(response.generations) != 1 or len(response.generations[0]) != 1:
+            raise RuntimeError("batched model generations cannot be correlated safely")
+        run_id = kwargs.get("run_id")
         input_tokens = output_tokens = 0
         found_message_usage = False
+        call_accounting_available = False
+        diagnostic_message = None
+        diagnostic_generation = None
         for candidates in response.generations:
             if not candidates:
                 continue
-            message = getattr(candidates[0], "message", None)
+            generation = candidates[0]
+            message = getattr(generation, "message", None)
+            if diagnostic_message is None:
+                diagnostic_message = message
+                diagnostic_generation = generation
             content = _text_content(getattr(message, "content", None))
             if content is not None and not (getattr(message, "tool_calls", None) or ()):
                 self.last_assistant_content = content
@@ -108,14 +153,14 @@ class _RunAccountingCallback(BaseCallbackHandler):
             ):
                 continue
             found_message_usage = True
-            self.accounting_available = True
+            call_accounting_available = True
             input_tokens += int(usage.get("input_tokens", 0) or 0)
             output_tokens += int(usage.get("output_tokens", 0) or 0)
 
         if not found_message_usage:
             token_usage = (response.llm_output or {}).get("token_usage", {})
             if isinstance(token_usage, dict):
-                self.accounting_available = bool(token_usage)
+                call_accounting_available = bool(token_usage)
                 input_tokens = int(
                     token_usage.get("input_tokens", token_usage.get("prompt_tokens", 0)) or 0
                 )
@@ -124,13 +169,56 @@ class _RunAccountingCallback(BaseCallbackHandler):
                 )
 
         with self._lock:
+            self.accounting_available = self.accounting_available or call_accounting_available
             self.input_tokens += input_tokens
             self.output_tokens += output_tokens
             total_tokens = self.input_tokens + self.output_tokens
+            state = self._active_calls.pop(run_id, None)
+            if state is None:
+                state = _ActiveModelCall(
+                    sequence=len(self._model_call_traces) + 1,
+                    request_message_shapes=(),
+                    started=perf_counter(),
+                    overlapped_call=False,
+                )
+            self._model_call_traces.append(
+                _model_call_trace(
+                    state,
+                    diagnostic_message,
+                    diagnostic_generation,
+                    response,
+                    input_tokens=input_tokens if call_accounting_available else None,
+                    output_tokens=output_tokens if call_accounting_available else None,
+                )
+            )
         if self._max_total_tokens is not None and total_tokens > self._max_total_tokens:
             raise TotalTokenBudgetExceededError(
                 f"total-token limit exceeded: {total_tokens} > {self._max_total_tokens}"
             )
+
+    def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
+        run_id = kwargs.get("run_id")
+        with self._lock:
+            state = self._active_calls.pop(run_id, None)
+            if state is None:
+                return
+            self._model_call_traces.append(
+                ModelCallTrace(
+                    sequence=state.sequence,
+                    request_message_shapes=state.request_message_shapes,
+                    parsed_content=ContentFingerprint.from_text(None),
+                    parsed_reasoning=ContentFingerprint.from_text(None),
+                    tool_call_count=0,
+                    latency_ms=max(0, (perf_counter() - state.started) * 1000),
+                    overlapped_call=state.overlapped_call,
+                    error_type=type(error).__name__,
+                    error_message=str(error),
+                )
+            )
+
+    def model_call_traces(self) -> tuple[ModelCallTrace, ...]:
+        with self._lock:
+            return tuple(sorted(self._model_call_traces, key=lambda trace: trace.sequence))
 
     def metrics(self, latency_ms: float) -> RunMetrics:
         with self._lock:
@@ -155,7 +243,11 @@ def _default_deep_builder(**kwargs: Any) -> Any:
     return create_deep_agent(**kwargs)
 
 
-def _provider_model(config: RuntimeConfig) -> Any:
+def _provider_model(
+    config: RuntimeConfig,
+    *,
+    http_async_client: httpx.AsyncClient | None = None,
+) -> Any:
     from langchain.chat_models import init_chat_model
 
     decoding = config.decoding
@@ -171,12 +263,17 @@ def _provider_model(config: RuntimeConfig) -> Any:
         else {}
     )
     if config.provider == "local_openai_compatible":
+        client_kwargs = (
+            {"http_async_client": http_async_client} if http_async_client is not None else {}
+        )
         return init_chat_model(
             config.model,
             model_provider="openai",
             base_url=config.endpoint,
             api_key="ollama",
             max_retries=0,
+            timeout=config.timeout_seconds,
+            **client_kwargs,
             **decoding_kwargs,
         )
     provider_kwargs = (
@@ -187,6 +284,65 @@ def _provider_model(config: RuntimeConfig) -> Any:
         max_retries=0,
         **provider_kwargs,
         **decoding_kwargs,
+    )
+
+
+def _first_string(*values: Any) -> str | None:
+    for value in values:
+        if value is not None:
+            return str(value)
+    return None
+
+
+def _reasoning_content(message: Any) -> str | None:
+    if message is None:
+        return None
+    additional = getattr(message, "additional_kwargs", None) or {}
+    metadata = getattr(message, "response_metadata", None) or {}
+    return _text_content(
+        additional.get(
+            "reasoning_content",
+            additional.get("reasoning", metadata.get("reasoning_content")),
+        )
+    )
+
+
+def _model_call_trace(
+    state: _ActiveModelCall,
+    message: Any,
+    generation: Any,
+    response: LLMResult,
+    *,
+    input_tokens: int | None,
+    output_tokens: int | None,
+) -> ModelCallTrace:
+    content = _text_content(getattr(message, "content", None))
+    reasoning = _reasoning_content(message)
+    metadata = getattr(message, "response_metadata", None) or {}
+    generation_info = getattr(generation, "generation_info", None) or {}
+    llm_output = response.llm_output or {}
+    tool_calls = getattr(message, "tool_calls", None) or ()
+    return ModelCallTrace(
+        sequence=state.sequence,
+        request_message_shapes=state.request_message_shapes,
+        parsed_content=ContentFingerprint.from_text(content),
+        parsed_reasoning=ContentFingerprint.from_text(reasoning),
+        tool_call_count=len(tool_calls),
+        finish_reason=_first_string(
+            metadata.get("finish_reason"),
+            generation_info.get("finish_reason"),
+            llm_output.get("finish_reason"),
+        ),
+        provider_model=_first_string(
+            metadata.get("model_name"),
+            metadata.get("model"),
+            llm_output.get("model_name"),
+            llm_output.get("model"),
+        ),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        latency_ms=max(0, (perf_counter() - state.started) * 1000),
+        overlapped_call=state.overlapped_call,
     )
 
 
@@ -268,16 +424,29 @@ class LangGraphResearchRuntime:
         tools: Sequence[Any],
         response_format: Any = None,
         model: Any = None,
+        provider_trace_recorder: ProviderTraceRecorder | None = None,
         bare_builder: GraphBuilder | None = None,
         deep_builder: GraphBuilder | None = None,
     ) -> None:
         self.config = config
+        self._provider_trace_recorder = provider_trace_recorder
+        self._provider_http_client: httpx.AsyncClient | None = None
         self._expects_structured_response = response_format is not None
         default_builder_selected = (config.arm is RuntimeArm.BARE and bare_builder is None) or (
             config.arm is not RuntimeArm.BARE and deep_builder is None
         )
+        if provider_trace_recorder is not None:
+            if config.provider != "local_openai_compatible":
+                raise ValueError("provider tracing requires a local OpenAI-compatible provider")
+            if model is not None or not default_builder_selected:
+                raise ValueError(
+                    "provider tracing requires the default local provider model construction"
+                )
+            self._provider_http_client = provider_trace_recorder.create_async_client(
+                timeout_seconds=config.timeout_seconds
+            )
         effective_model = (
-            _provider_model(config)
+            _provider_model(config, http_async_client=self._provider_http_client)
             if model is None and default_builder_selected
             else (model if model is not None else config.model)
         )
@@ -321,6 +490,12 @@ class LangGraphResearchRuntime:
         return deep_builder(**kwargs)
 
     async def run(self, request: ResearchRequest) -> ResearchRunResult:
+        if self._provider_trace_recorder is not None:
+            async with self._provider_trace_recorder.capture_session():
+                return await self._run_once(request)
+        return await self._run_once(request)
+
+    async def _run_once(self, request: ResearchRequest) -> ResearchRunResult:
         started = perf_counter()
         accounting = _RunAccountingCallback(
             self.config.max_model_calls,
@@ -368,7 +543,21 @@ class LangGraphResearchRuntime:
                 ),
                 accounting_available=accounting.accounting_available,
                 exception_trace=exception_trace,
+                model_call_traces=accounting.model_call_traces(),
+                provider_call_traces=self._provider_call_traces(),
             )
+
+    async def aclose(self) -> None:
+        """Close the owned provider client after a traced runtime is no longer needed."""
+
+        if self._provider_http_client is not None:
+            await self._provider_http_client.aclose()
+            self._provider_http_client = None
+
+    def _provider_call_traces(self) -> tuple[ProviderCallTrace, ...]:
+        if self._provider_trace_recorder is None:
+            return ()
+        return tuple(self._provider_trace_recorder.snapshot())
 
     def _result_from_state(
         self,
@@ -464,6 +653,8 @@ class LangGraphResearchRuntime:
             "accounting_available": (
                 accounting.accounting_available or message_accounting_available
             ),
+            "model_call_traces": accounting.model_call_traces(),
+            "provider_call_traces": self._provider_call_traces(),
         }
         tool_error = next((event for event in trace if event.error is not None), None)
         if tool_error is not None:

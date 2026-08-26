@@ -1,0 +1,81 @@
+{
+  "reviewer": "reliability",
+  "findings": [
+    {
+      "title": "Journal only publication loses crash records",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 637,
+      "why_it_matters": "A process crash after the record is fsynced but before its journal entry is written leaves evidence of an executed coordinate on disk that every later append and reconciliation ignores. A restart can then rerun that coordinate and publish a green ledger that omits the earlier attempt, defeating the no-automatic-resume and fail-closed experiment contract. Reconciliation must treat unjournaled records as an apparatus failure (or atomically publish a recoverable journal/record pair) before permitting another coordinate.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Under the run lock, validate that the records directory contains exactly the record paths referenced by the journal chain before accepting or reconciling a run; if an orphan exists, raise an apparatus-failure error. Add a crash-window test that creates a durable record without its journal and asserts both reconciliation and a subsequent append refuse to proceed.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:637 -- _write_exclusive(record_path, record_raw, label=\"diagnostic record\")",
+        "lab/eval_v2/diagnostic_experiments.py:656 -- _write_exclusive(journal_path, journal_raw, label=\"diagnostic journal entry\")",
+        "lab/eval_v2/diagnostic_experiments.py:426 -- journal_paths = sorted((run_root / \"journal\").glob(\"*.json\"))"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Log rotation after check escapes detection",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 164,
+      "why_it_matters": "If the provider rotates or truncates stderr after the initial stat but while the post-run provider/GPU snapshots are collected, the code reads a different or shortened file without rechecking its identity. The resulting artifact can be empty or from a later log while the diagnostic record still treats the required log instrument as valid, allowing a green result with missing failure evidence. Revalidating the file identity and size immediately around the read makes this boundary fail closed.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "After the post-run gather and again after opening the stderr file, compare fstat device/inode and size against InstrumentCaptureStart before seeking/reading; reject rotation or truncation at either point. Add tests that replace and truncate the log between the initial stat and read.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:164 -- stat = started.stderr_path.stat()",
+        "lab/eval_v2/diagnostic_experiments.py:170 -- process_after, gpu_after = await asyncio.gather(",
+        "lab/eval_v2/diagnostic_experiments.py:174 -- with started.stderr_path.open(\"rb\") as stream:"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Capture commands can hang indefinitely",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 75,
+      "why_it_matters": "A wedged nvidia-smi or ollama process makes begin/end capture wait forever, so the diagnostic run neither produces a failure record nor releases the experiment to a controlled stop. This is an external instrumentation boundary, not a pure helper, and the diagnostic specs promise a timeout-bounded fail-closed path. Bound command execution and terminate/reap the child on expiry so the caller gets an explicit apparatus failure.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Give _command_bytes a finite timeout (matching the diagnostic instrument policy), wrap process.communicate() in asyncio.wait_for or asyncio.timeout, and on timeout terminate then await the process before raising a clear RuntimeError. Add a test double that never completes and assert the capture fails within the configured limit.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:75 -- stdout, _ = await process.communicate()"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Shared recorder reset corrupts concurrent runs",
+      "severity": "P1",
+      "file": "src/research_runtime/runtime.py",
+      "line": 461,
+      "why_it_matters": "Concurrent runs using the same injected recorder can erase one another's in-flight provider traces and restart sequence numbering. When requests have similar responses, a run can receive a same-numbered trace belonging to the other run and pass ordinal correlation, producing a misleading diagnostic artifact rather than an insufficiency stop. The recorder needs a per-run capture boundary or the runtime must reject overlap while that recorder is armed.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Do not call a global recorder reset from each run. Make recorder capture state session-scoped (for example, begin_capture returns an opaque run id and snapshot/raw_response_body require it), or protect run() with an async exclusivity guard whenever a provider recorder is injected. Add an interleaved two-run test proving neither result can see the other's trace.",
+      "confidence": 75,
+      "evidence": [
+        "src/research_runtime/runtime.py:459 -- reset_provider_trace = getattr(self._provider_trace_recorder, \"reset\", None)",
+        "src/research_runtime/runtime.py:461 -- reset_provider_trace()",
+        "src/research_runtime/provider_trace.py:227 -- self._traces.clear()"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [],
+  "testing_gaps": [
+    "No test exercises the record-written/journal-not-written crash window and verifies that a later append cannot silently continue.",
+    "No test rotates or truncates the stderr log after end_instrument_capture's first stat but before the file is read.",
+    "No test forces an external GPU/provider identity command to exceed a timeout, or interleaves two runtime runs sharing one provider recorder."
+  ]
+}

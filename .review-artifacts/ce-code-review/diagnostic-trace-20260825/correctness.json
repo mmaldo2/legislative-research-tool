@@ -1,0 +1,142 @@
+{
+  "reviewer": "correctness",
+  "findings": [
+    {
+      "title": "Recorder is never attached to provider HTTP",
+      "severity": "P1",
+      "file": "src/research_runtime/runtime.py",
+      "line": 247,
+      "why_it_matters": "A default local runtime constructed with `provider_trace_recorder` still creates an ordinary model client with no recorder hooks. The runtime resets and snapshots that recorder, but nothing sends HTTP events to it, so a real diagnostic replay produces no raw-provider trace and is forced into `insufficient_trace` instead of capturing the required provider evidence.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Pass the recorder into `_provider_model` and construct/own an `httpx.AsyncClient` whose event hooks are `recorder.event_hooks`, then pass that client through the OpenAI model's `http_async_client` option and close it with the runtime. Fail runtime construction when a recorder was requested but cannot be attached; add an integration test that uses the default local-model construction path and observes one provider trace.",
+      "confidence": 100,
+      "evidence": [
+        "src/research_runtime/runtime.py:247-255 -- `if config.provider == \"local_openai_compatible\":\n        return init_chat_model(\n            config.model,\n            model_provider=\"openai\",\n            base_url=config.endpoint,\n            api_key=\"ollama\",\n            max_retries=0,\n            **decoding_kwargs,\n        )`",
+        "src/research_runtime/runtime.py:409 -- `self._provider_trace_recorder = provider_trace_recorder`",
+        "src/research_runtime/runtime.py:459-461 -- `reset_provider_trace = getattr(self._provider_trace_recorder, \"reset\", None)\n        if callable(reset_provider_trace):\n            reset_provider_trace()`",
+        "tests/test_research_runtime/test_runtime.py:758-770 -- the asserted default `init_chat_model` kwargs contain no HTTP client or event hooks"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Diagnostic traces can diverge from pinned runtime",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 547,
+      "why_it_matters": "A record can be classified from model/provider traces that did not come from its pinned runtime result. The consistency check compares only sequence-number lists, so substituted content digests, finish reasons, token usage, errors, models, request shapes, and status codes are accepted and then used for the causal diagnosis.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Compare each embedded trace object to the complete `model_dump(mode=\"json\")` of the supplied trace, after canonical JSON normalization, rather than comparing only sequence numbers. Prefer deriving the trace tuples directly from a validated `ResearchRunResult` so there is no second caller-supplied copy to substitute.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:547-556 -- `embedded_model = runtime_payload.get(\"model_call_traces\")\n    embedded_provider = runtime_payload.get(\"provider_call_traces\")\n    if not isinstance(embedded_model, list) or [\n        item.get(\"sequence\") for item in embedded_model\n    ] != [item.sequence for item in model_traces]:\n        raise ValueError(\"runtime result model-call trace differs from the diagnostic trace\")\n    if not isinstance(embedded_provider, list) or [\n        item.get(\"sequence\") for item in embedded_provider\n    ] != [item.sequence for item in provider_traces]:\n        raise ValueError(\"runtime result provider-call trace differs from the diagnostic trace\")`",
+        "tests/test_eval_v2/test_diagnostic_experiments.py:71-72 -- the accepted runtime fixture embeds only `[{\"sequence\": 1}]` for each trace while the separately supplied traces contain all diagnostic fields"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Arm labels are not bound to runtime pins",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 541,
+      "why_it_matters": "The ledger can claim a `ctx24k` observation while pinning a 16k runtime, or accept null identity fields, because it checks only that four config keys exist and constructs the coordinate from unchecked caller strings. That makes arm comparisons and resulting capacity/transport/scope causal claims invalid even though every artifact hash verifies.",
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Make append consume the validated preflight result (or reload and verify the pinned spec) and require the next exact expanded-schedule coordinate. Validate `experiment_id`, case, arm, repetition, model, model digest, context window, decoding, provider, endpoint, and arm-specific settings against the spec, rejecting nulls and placeholders before any artifact write.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:541-544 -- `runtime_config = runtime_payload.get(\"config\")\n    required_config = {\"model\", \"model_digest\", \"context_window_tokens\", \"decoding\"}\n    if not isinstance(runtime_config, dict) or not required_config.issubset(runtime_config):\n        raise ValueError(\"runtime result does not pin model, context, and decoding identity\")`",
+        "lab/eval_v2/diagnostic_experiments.py:557 -- `coordinate = f\"{case_id}|{arm_id}|{repetition}\"`",
+        "tests/test_eval_v2/test_diagnostic_experiments.py:61-74,108-119 -- the second record is labeled `ctx-24k` but reuses `_runtime_result_bytes()`, whose `context_window_tokens` is 16384, and the test expects acceptance"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Any non-null dependency unlocks downstream panels",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 406,
+      "why_it_matters": "Replacing a downstream spec's null `resolved_arm_id` with any value makes it admissible without proving the predecessor completed, remained unstopped, selected that arm, or produced a pinned decision. A typo or manually chosen arm can therefore unlock response-transport or scope panels after a failed predecessor, defeating the required fail-closed dependency chain.",
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Represent the dependency as a pinned predecessor decision/ledger reference. During preflight, verify its digest, reconcile the predecessor ledger, require completion with no apparatus stop, confirm the resolved arm exists in the predecessor spec and equals the pinned decision, and require downstream runtime placeholders to resolve exactly to that arm's identity.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:406-410 -- `dependency = spec.get(\"dependency\")\n    blocked_reason = None\n    if isinstance(dependency, dict) and dependency.get(\"resolved_arm_id\") is None:\n        predecessor = dependency.get(\"experiment_id\", \"predecessor\")\n        blocked_reason = f\"{predecessor} winner is not pinned\"`",
+        "lab/eval_v2/specs/diagnostics/bill_case_brief_response_transport_v1.json:12 -- `\"dependency\": {\"experiment_id\": \"capacity-cliff-v1\", \"resolved_arm_id\": null}`",
+        "lab/eval_v2/specs/diagnostics/bill_case_brief_scope_contract_v1.json:12 -- `\"dependency\": {\"experiment_id\": \"response-transport-v1\", \"resolved_arm_id\": null}`"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Non-provider apparatus failures do not stop ledger",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 608,
+      "why_it_matters": "Tool/runtime failures in the pinned runtime result are never read by the classifier, and capture failures raise before any durable stop record can be written. With otherwise complete provider traces, a tool or runtime apparatus failure can be journaled as `correlated_completion`, while a GPU/process/log capture failure leaves the ledger unstopped and permits a later append.",
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Validate the runtime bytes as a `ResearchRunResult` and make any `apparatus_failure` status (including tool/runtime/contract failures) produce an apparatus-owned terminal record before classification can report a diagnostic outcome. Add an explicit append-only apparatus-stop operation for begin/end capture and dependency failures so callers can durably seal the ledger even when the complete artifact bundle cannot be produced.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:608-612 -- `ownership = (\n            \"apparatus\"\n            if diagnosis.mode\n            in {DiagnosticFailureMode.INSUFFICIENT_TRACE, DiagnosticFailureMode.PROVIDER_ERROR}\n            else \"diagnostic\"\n        )`",
+        "lab/eval_v2/diagnostic_experiments.py:571-575 -- classification receives only model traces, provider traces, and `parser_error`; `runtime_payload` status/failure and the pinned tool trace are not inputs",
+        "lab/eval_v2/diagnostic_experiments.py:524-528 -- incomplete or empty instrument artifacts raise before the run lock, record construction, or journal append"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Final ledger paths expose partial writes",
+      "severity": "P2",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 198,
+      "why_it_matters": "Every artifact, record, and journal entry is created at its final pathname before its bytes are completely written. A process crash between `os.open` and the final `fsync` can leave a truncated journal that reconciliation parses forever, or an orphan record that a deterministic retry cannot republish, so the append-only ledger has an unrecoverable partial-commit window.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Write and fsync a uniquely named sibling temporary file, then atomically publish it with no-clobber semantics (for example, a same-volume hard-link/create operation), fsync the containing directory where supported, and remove only the temporary name. Reconciliation should ignore temporary files, and fault-injection tests should kill writes before publication for blobs, records, and journal entries.",
+      "confidence": 75,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:198-206 -- `flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, \"O_BINARY\", 0)\n    try:\n        descriptor = os.open(path, flags, 0o600)\n    except FileExistsError as exc:\n        raise ValueError(f\"{label} already exists\") from exc\n    with os.fdopen(descriptor, \"wb\") as handle:\n        handle.write(raw)\n        handle.flush()\n        os.fsync(handle.fileno())`",
+        "lab/eval_v2/diagnostic_experiments.py:432-438 -- every `journal/*.json` final pathname is loaded and parsed directly, so a truncated published entry prevents all reconciliation"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Provider log range includes post-case instrumentation",
+      "severity": "P2",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 164,
+      "why_it_matters": "The supposed case-specific stderr range has no fixed end offset. `end_instrument_capture` first calls the provider's `/api/ps` endpoint and takes a GPU snapshot, then reads from the starting offset through the current EOF, so logs produced by those after-case instruments (and any concurrent provider activity) are mixed into evidence attributed to the replay.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Capture and persist a verified end offset/device/inode at the case boundary, read exactly `start_offset:end_offset`, and perform after-case provider/GPU probes outside that byte range. Include both offsets in the pinned metadata and add a test where `/api/ps` appends to the same stderr file.",
+      "confidence": 75,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:164-176 -- `stat = started.stderr_path.stat()` is followed by `process_after, gpu_after = await asyncio.gather(...)`, then the file is opened, seeks only to `started.stderr_offset`, and calls `stream.read()` without the captured `stat.st_size` as an end bound",
+        "lab/eval_v2/diagnostic_experiments.py:170-173 -- the after snapshot invokes `_provider_process_snapshot(started.endpoint, http_async_client)` before the stderr bytes are read"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [
+    "`trace_sufficiency_errors` captures request shapes, models, token counts, finish reasons, and tool-call counts but does not compare those fields across provider and adapter traces; ordinal correlation is therefore weaker than the record schema suggests.",
+    "The three-arm `balanced_latin_square` implementation uses only cyclic rotations, so it balances ordinal positions but not first-order carryover pairs; provider warm/cache effects could remain confounded in the response-transport panel.",
+    "The scoped test run reached 40 passing tests, but 7 diagnostic-ledger tests could not set up because the environment denied pytest's default temporary directory, so their current runtime result was not independently observed in this review."
+  ],
+  "testing_gaps": [
+    "No test constructs the default local runtime with `provider_trace_recorder` and proves a real model HTTP call reaches the recorder.",
+    "No test rejects full trace-field divergence when embedded and caller-supplied traces share sequence numbers.",
+    "No test rejects a runtime identity that disagrees with the labeled arm, an out-of-schedule coordinate, null pin values, or a fake spec reference.",
+    "No test proves a downstream dependency against a completed predecessor ledger and pinned decision; coverage checks only the null placeholder.",
+    "No test journals and seals tool/runtime/instrument-capture failures or prevents continuation after those failures.",
+    "No fault-injection test interrupts writes between final-path creation and fsync, and no log-range test appends during the after-case probes."
+  ]
+}

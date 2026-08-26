@@ -1,0 +1,680 @@
+{
+  "brief": {
+    "assessment": {
+      "basis_record_ids": [
+        "bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a",
+        "bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb",
+        "bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e",
+        "bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63",
+        "bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2",
+        "bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b"
+      ],
+      "confidence": "high",
+      "next_step": "Bill failed to proceed due to rejected motion to proceed",
+      "uncertainties": []
+    },
+    "evidence_issues": [],
+    "roll_calls": [
+      {
+        "chamber": "senate",
+        "citations": [
+          {
+            "observation_id": "bcb_obs_dc4614b9be98a0acf186928b40611dc8",
+            "record_ids": [
+              "bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2"
+            ]
+          }
+        ],
+        "event_id": "us-senate-118-2-00295",
+        "motion": "On the Motion to Proceed",
+        "no_count": 61,
+        "other_count": 2,
+        "record_id": "bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2",
+        "result": "Motion to Proceed Rejected",
+        "vote_date": "2024-11-20",
+        "yes_count": 37
+      }
+    ],
+    "scope": {
+      "bill_id": "569a650d372713ca",
+      "citations": [
+        {
+          "observation_id": "bcb_obs_a55e12193708d085be2c1acd2c783596",
+          "record_ids": []
+        },
+        {
+          "observation_id": "bcb_obs_a36ce5c2441e5f49233b6eb34104f268",
+          "record_ids": []
+        },
+        {
+          "observation_id": "bcb_obs_dc4614b9be98a0acf186928b40611dc8",
+          "record_ids": []
+        }
+      ],
+      "cutoff": "2024-11-20",
+      "identifier": "SJRES117",
+      "jurisdiction_id": "us-118",
+      "session_id": "118"
+    },
+    "sponsorship": {
+      "active_cosponsor_ids": [],
+      "citations": [
+        {
+          "observation_id": "bcb_obs_a36ce5c2441e5f49233b6eb34104f268",
+          "record_ids": [
+            "bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b"
+          ]
+        }
+      ],
+      "primary_sponsor_id": "P000603",
+      "state": "supported"
+    },
+    "status": {
+      "citations": [
+        {
+          "observation_id": "bcb_obs_a55e12193708d085be2c1acd2c783596",
+          "record_ids": [
+            "bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a",
+            "bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb"
+          ]
+        }
+      ],
+      "stage": "introduced",
+      "state": "supported"
+    },
+    "timeline": [
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_a55e12193708d085be2c1acd2c783596",
+            "record_ids": [
+              "bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a"
+            ]
+          }
+        ],
+        "description": "Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566.",
+        "effective_date": "2024-11-19",
+        "record_id": "bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_a55e12193708d085be2c1acd2c783596",
+            "record_ids": [
+              "bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e"
+            ]
+          }
+        ],
+        "description": "Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)",
+        "effective_date": "2024-11-20",
+        "record_id": "bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_a55e12193708d085be2c1acd2c783596",
+            "record_ids": [
+              "bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63"
+            ]
+          }
+        ],
+        "description": "Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295.",
+        "effective_date": "2024-11-20",
+        "record_id": "bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63"
+      }
+    ]
+  },
+  "case_id": "bcb_case_8109de2219a7c35194201db3",
+  "claim": {
+    "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/a0ff920c661cf5ed16fe1643793534d27d12bf01ab127ff12305c541f8753435.json",
+    "sha256": "1c2fe2fe3dbe2981a33db8064ce8862df5bc4b656b21a14350680121ccfd8ff9"
+  },
+  "completion_recovered": true,
+  "error": null,
+  "observations": [
+    {
+      "bill_id": "569a650d372713ca",
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "completeness": "complete",
+      "cutoff": "2024-11-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_a55e12193708d085be2c1acd2c783596",
+      "records": [
+        {
+          "action_order": 2,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-19",
+          "payload": {
+            "chamber": "senate",
+            "description": "Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566."
+          },
+          "record_id": "bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[3]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        },
+        {
+          "action_order": 3,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-19",
+          "payload": {
+            "description": "Introduced in Senate"
+          },
+          "record_id": "bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[4]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        },
+        {
+          "action_order": 0,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-20",
+          "payload": {
+            "chamber": "senate",
+            "description": "Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295."
+          },
+          "record_id": "bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        },
+        {
+          "action_order": 1,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-20",
+          "payload": {
+            "chamber": "senate",
+            "description": "Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)"
+          },
+          "record_id": "bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[2]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        }
+      ],
+      "source_digest": "d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e",
+      "tool_name": "get_historical_bill_actions"
+    },
+    {
+      "bill_id": "569a650d372713ca",
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "completeness": "complete",
+      "cutoff": "2024-11-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_a36ce5c2441e5f49233b6eb34104f268",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-19",
+          "payload": {
+            "classification": "primary",
+            "episode": 0,
+            "is_original_cosponsor": null,
+            "person_id": "P000603"
+          },
+          "record_id": "bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b",
+          "record_type": "primary_sponsor",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/sponsors/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        }
+      ],
+      "source_digest": "d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e",
+      "tool_name": "get_historical_bill_sponsorship"
+    },
+    {
+      "bill_id": "569a650d372713ca",
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "completeness": "complete",
+      "cutoff": "2024-11-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_dc4614b9be98a0acf186928b40611dc8",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-20",
+          "payload": {
+            "chamber": "senate",
+            "identifier": "SJRES117",
+            "question": "On the Motion to Proceed",
+            "result": "Motion to Proceed Rejected",
+            "rollcall_number": 295,
+            "session": "2",
+            "tallies": {
+              "nay": 61,
+              "not_voting": 2,
+              "present": 0,
+              "yea": 37
+            },
+            "vote_event_id": "us-senate-118-2-00295",
+            "vote_type": null
+          },
+          "record_id": "bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2",
+          "record_type": "vote",
+          "source": {
+            "archive_sha256": "9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf",
+            "authority": "senate-lis-rollcall",
+            "locator": "roll_call_vote",
+            "member_path": "rollcalls/authority/rollcalls/senate/us-senate-118-2-00295.xml",
+            "member_sha256": "9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf"
+          }
+        }
+      ],
+      "source_digest": "d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e",
+      "tool_name": "get_historical_bill_roll_calls"
+    },
+    {
+      "bill_id": "569a650d372713ca",
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "completeness": "complete",
+      "cutoff": "2024-11-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_a55e12193708d085be2c1acd2c783596",
+      "records": [
+        {
+          "action_order": 2,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-19",
+          "payload": {
+            "chamber": "senate",
+            "description": "Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566."
+          },
+          "record_id": "bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[3]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        },
+        {
+          "action_order": 3,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-19",
+          "payload": {
+            "description": "Introduced in Senate"
+          },
+          "record_id": "bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[4]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        },
+        {
+          "action_order": 0,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-20",
+          "payload": {
+            "chamber": "senate",
+            "description": "Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295."
+          },
+          "record_id": "bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        },
+        {
+          "action_order": 1,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-20",
+          "payload": {
+            "chamber": "senate",
+            "description": "Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)"
+          },
+          "record_id": "bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[2]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        }
+      ],
+      "source_digest": "d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e",
+      "tool_name": "get_historical_bill_actions"
+    },
+    {
+      "bill_id": "569a650d372713ca",
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "completeness": "complete",
+      "cutoff": "2024-11-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_a36ce5c2441e5f49233b6eb34104f268",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-19",
+          "payload": {
+            "classification": "primary",
+            "episode": 0,
+            "is_original_cosponsor": null,
+            "person_id": "P000603"
+          },
+          "record_id": "bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b",
+          "record_type": "primary_sponsor",
+          "source": {
+            "archive_sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/sponsors/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml",
+            "member_sha256": "3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e"
+          }
+        }
+      ],
+      "source_digest": "d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e",
+      "tool_name": "get_historical_bill_sponsorship"
+    },
+    {
+      "bill_id": "569a650d372713ca",
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "completeness": "complete",
+      "cutoff": "2024-11-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_dc4614b9be98a0acf186928b40611dc8",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "569a650d372713ca",
+          "effective_date": "2024-11-20",
+          "payload": {
+            "chamber": "senate",
+            "identifier": "SJRES117",
+            "question": "On the Motion to Proceed",
+            "result": "Motion to Proceed Rejected",
+            "rollcall_number": 295,
+            "session": "2",
+            "tallies": {
+              "nay": 61,
+              "not_voting": 2,
+              "present": 0,
+              "yea": 37
+            },
+            "vote_event_id": "us-senate-118-2-00295",
+            "vote_type": null
+          },
+          "record_id": "bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2",
+          "record_type": "vote",
+          "source": {
+            "archive_sha256": "9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf",
+            "authority": "senate-lis-rollcall",
+            "locator": "roll_call_vote",
+            "member_path": "rollcalls/authority/rollcalls/senate/us-senate-118-2-00295.xml",
+            "member_sha256": "9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf"
+          }
+        }
+      ],
+      "source_digest": "d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e",
+      "tool_name": "get_historical_bill_roll_calls"
+    }
+  ],
+  "outcome_kind": "scored_case_brief",
+  "ownership": "model",
+  "position": 47,
+  "raw_completion": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us-118\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"569a650d372713ca\",\n    \"identifier\": \"SJRES117\",\n    \"cutoff\": \"2024-11-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"introduced\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\",\n      \"effective_date\": \"2024-11-19\",\n      \"description\": \"Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"P000603\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": [\"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"]}\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\",\n      \"event_id\": \"us-senate-118-2-00295\",\n      \"vote_date\": \"2024-11-20\",\n      \"chamber\": \"senate\",\n      \"motion\": \"On the Motion to Proceed\",\n      \"result\": \"Motion to Proceed Rejected\",\n      \"yes_count\": 37,\n      \"no_count\": 61,\n      \"other_count\": 2,\n      \"citations\": [\n        {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": [\"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\"]}\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Bill failed to proceed due to rejected motion to proceed\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\", \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\", \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\", \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\", \"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"],\n    \"uncertainties\": []\n  }\n}",
+  "run_id": "bill-case-brief-qwen35-v1",
+  "runtime_result": {
+    "accounting_available": true,
+    "completion_provenance": "assistant_message",
+    "config": {
+      "arm": "bare",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "max_model_calls": 6,
+      "max_total_tokens": 32768,
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "provider": "local_openai_compatible",
+      "system_prompt": "You are a cutoff-bound legislative researcher. Use only the three provided historical evidence tools. Research exactly the bill and inclusive cutoff in the request. Never use current state, later events, outside knowledge, or unstated inference as historical fact. Every supported material factual finding must cite exact observation and record IDs you actually received. Preserve contradictions and missing evidence as contradictory or unavailable. For an unavailable field, cite the relevant complete-empty or unavailable observation with an empty record_ids array. Never cite one record for a different fact. Return one JSON object matching the frozen LegislativeCaseBrief schema and no surrounding prose.\n\nExact LegislativeCaseBrief JSON Schema (return one conforming JSON object):\n{\"$defs\":{\"Citation\":{\"additionalProperties\":false,\"properties\":{\"observation_id\":{\"minLength\":1,\"title\":\"Observation Id\",\"type\":\"string\"},\"record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Record Ids\",\"type\":\"array\"}},\"required\":[\"observation_id\",\"record_ids\"],\"title\":\"Citation\",\"type\":\"object\"},\"EvidenceIssue\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"field\":{\"minLength\":1,\"title\":\"Field\",\"type\":\"string\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"field\",\"state\",\"description\",\"citations\"],\"title\":\"EvidenceIssue\",\"type\":\"object\"},\"FindingState\":{\"enum\":[\"supported\",\"unavailable\",\"contradictory\"],\"title\":\"FindingState\",\"type\":\"string\"},\"HistoricalStage\":{\"enum\":[\"introduced\",\"in_committee\",\"passed_origin\",\"passed_second\",\"resolving_differences\",\"enrolled\",\"enacted\",\"vetoed\",\"failed\",\"withdrawn\"],\"title\":\"HistoricalStage\",\"type\":\"string\"},\"ProceduralAssessment\":{\"additionalProperties\":false,\"properties\":{\"basis_record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Basis Record Ids\",\"type\":\"array\"},\"confidence\":{\"pattern\":\"^(low|medium|high)$\",\"title\":\"Confidence\",\"type\":\"string\"},\"next_step\":{\"minLength\":1,\"title\":\"Next Step\",\"type\":\"string\"},\"uncertainties\":{\"items\":{\"type\":\"string\"},\"title\":\"Uncertainties\",\"type\":\"array\"}},\"required\":[\"next_step\",\"confidence\",\"basis_record_ids\",\"uncertainties\"],\"title\":\"ProceduralAssessment\",\"type\":\"object\"},\"ScopeFinding\":{\"additionalProperties\":false,\"properties\":{\"bill_id\":{\"minLength\":1,\"title\":\"Bill Id\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"cutoff\":{\"format\":\"date\",\"title\":\"Cutoff\",\"type\":\"string\"},\"identifier\":{\"minLength\":1,\"title\":\"Identifier\",\"type\":\"string\"},\"jurisdiction_id\":{\"minLength\":1,\"title\":\"Jurisdiction Id\",\"type\":\"string\"},\"session_id\":{\"minLength\":1,\"title\":\"Session Id\",\"type\":\"string\"}},\"required\":[\"jurisdiction_id\",\"session_id\",\"bill_id\",\"identifier\",\"cutoff\",\"citations\"],\"title\":\"ScopeFinding\",\"type\":\"object\"},\"SponsorshipFinding\":{\"additionalProperties\":false,\"properties\":{\"active_cosponsor_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Active Cosponsor Ids\",\"type\":\"array\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"primary_sponsor_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Primary Sponsor Id\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"primary_sponsor_id\",\"active_cosponsor_ids\",\"citations\"],\"title\":\"SponsorshipFinding\",\"type\":\"object\"},\"StatusFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"stage\":{\"anyOf\":[{\"$ref\":\"#/$defs/HistoricalStage\"},{\"type\":\"null\"}]},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"stage\",\"citations\"],\"title\":\"StatusFinding\",\"type\":\"object\"},\"TimelineFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"effective_date\":{\"format\":\"date\",\"title\":\"Effective Date\",\"type\":\"string\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"}},\"required\":[\"record_id\",\"effective_date\",\"description\",\"citations\"],\"title\":\"TimelineFinding\",\"type\":\"object\"},\"VoteFinding\":{\"additionalProperties\":false,\"properties\":{\"chamber\":{\"pattern\":\"^(house|senate)$\",\"title\":\"Chamber\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"event_id\":{\"minLength\":1,\"title\":\"Event Id\",\"type\":\"string\"},\"motion\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Motion\"},\"no_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"No Count\"},\"other_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Other Count\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Result\"},\"vote_date\":{\"format\":\"date\",\"title\":\"Vote Date\",\"type\":\"string\"},\"yes_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Yes Count\"}},\"required\":[\"record_id\",\"event_id\",\"vote_date\",\"chamber\",\"motion\",\"result\",\"yes_count\",\"no_count\",\"other_count\",\"citations\"],\"title\":\"VoteFinding\",\"type\":\"object\"}},\"additionalProperties\":false,\"description\":\"Strict task-level response parsed after a raw provider completion.\",\"properties\":{\"assessment\":{\"$ref\":\"#/$defs/ProceduralAssessment\"},\"evidence_issues\":{\"items\":{\"$ref\":\"#/$defs/EvidenceIssue\"},\"title\":\"Evidence Issues\",\"type\":\"array\"},\"roll_calls\":{\"items\":{\"$ref\":\"#/$defs/VoteFinding\"},\"title\":\"Roll Calls\",\"type\":\"array\"},\"scope\":{\"$ref\":\"#/$defs/ScopeFinding\"},\"sponsorship\":{\"$ref\":\"#/$defs/SponsorshipFinding\"},\"status\":{\"$ref\":\"#/$defs/StatusFinding\"},\"timeline\":{\"items\":{\"$ref\":\"#/$defs/TimelineFinding\"},\"title\":\"Timeline\",\"type\":\"array\"}},\"required\":[\"scope\",\"status\",\"timeline\",\"sponsorship\",\"roll_calls\",\"evidence_issues\",\"assessment\"],\"title\":\"LegislativeCaseBrief\",\"type\":\"object\"}",
+      "timeout_seconds": 900.0,
+      "tool_names": [
+        "get_historical_bill_actions",
+        "get_historical_bill_sponsorship",
+        "get_historical_bill_roll_calls"
+      ]
+    },
+    "exception_trace": null,
+    "failure": null,
+    "final_text": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us-118\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"569a650d372713ca\",\n    \"identifier\": \"SJRES117\",\n    \"cutoff\": \"2024-11-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"introduced\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\",\n      \"effective_date\": \"2024-11-19\",\n      \"description\": \"Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"P000603\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": [\"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"]}\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\",\n      \"event_id\": \"us-senate-118-2-00295\",\n      \"vote_date\": \"2024-11-20\",\n      \"chamber\": \"senate\",\n      \"motion\": \"On the Motion to Proceed\",\n      \"result\": \"Motion to Proceed Rejected\",\n      \"yes_count\": 37,\n      \"no_count\": 61,\n      \"other_count\": 2,\n      \"citations\": [\n        {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": [\"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\"]}\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Bill failed to proceed due to rejected motion to proceed\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\", \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\", \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\", \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\", \"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"],\n    \"uncertainties\": []\n  }\n}",
+    "invocation_started": true,
+    "metrics": {
+      "cost_usd": null,
+      "input_tokens": 14076,
+      "latency_ms": 333700.7322999998,
+      "model_calls": 3,
+      "output_tokens": 8925,
+      "total_tokens": 23001
+    },
+    "provider_structured_response_present": false,
+    "raw_final_assistant_content": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us-118\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"569a650d372713ca\",\n    \"identifier\": \"SJRES117\",\n    \"cutoff\": \"2024-11-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"introduced\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\",\n      \"effective_date\": \"2024-11-19\",\n      \"description\": \"Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"P000603\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": [\"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"]}\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\",\n      \"event_id\": \"us-senate-118-2-00295\",\n      \"vote_date\": \"2024-11-20\",\n      \"chamber\": \"senate\",\n      \"motion\": \"On the Motion to Proceed\",\n      \"result\": \"Motion to Proceed Rejected\",\n      \"yes_count\": 37,\n      \"no_count\": 61,\n      \"other_count\": 2,\n      \"citations\": [\n        {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": [\"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\"]}\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Bill failed to proceed due to rejected motion to proceed\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\", \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\", \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\", \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\", \"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"],\n    \"uncertainties\": []\n  }\n}",
+    "request": {
+      "metadata": {
+        "case_id": "bcb_case_8109de2219a7c35194201db3",
+        "position": 47
+      },
+      "prompt": "Prepare the historical legislative case brief for SJRES117 (569a650d372713ca) in us-118 through the inclusive cutoff 2024-11-20. Call the bound historical tools before answering. Report only evidence effective on or before that date, cite exact observed record IDs, and return the frozen JSON response.",
+      "thread_id": "bill-case-brief-qwen35-v1:0047:bcb_case_8109de2219a7c35194201db3"
+    },
+    "status": "completed",
+    "structured_response": null,
+    "terminal_phase": "completed",
+    "trace": [
+      {
+        "arguments": {
+          "bill_id": "569a650d372713ca",
+          "cutoff": "2024-11-20"
+        },
+        "call_id": "FA75Y4HMHkVoxZejdBpfqmfCLndkR9hW",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 0,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "569a650d372713ca",
+          "cutoff": "2024-11-20"
+        },
+        "call_id": "SbnVfPG3eJmaqW5dZEsUchVEeUZ7hSL3",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 1,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "569a650d372713ca",
+          "cutoff": "2024-11-20"
+        },
+        "call_id": "8iRFyllcsxMyFzC6f0dXrP7ckgrXTgMs",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 2,
+        "type": "tool_call"
+      },
+      {
+        "arguments": null,
+        "call_id": "FA75Y4HMHkVoxZejdBpfqmfCLndkR9hW",
+        "content": "{\"observation_id\":\"bcb_obs_a55e12193708d085be2c1acd2c783596\",\"tool_name\":\"get_historical_bill_actions\",\"case_id\":\"bcb_case_8109de2219a7c35194201db3\",\"bill_id\":\"569a650d372713ca\",\"cutoff\":\"2024-11-20\",\"source_digest\":\"d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-19\",\"action_order\":2,\"payload\":{\"chamber\":\"senate\",\"description\":\"Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[3]\"}},{\"record_id\":\"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-19\",\"action_order\":3,\"payload\":{\"description\":\"Introduced in Senate\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[4]\"}},{\"record_id\":\"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-20\",\"action_order\":0,\"payload\":{\"chamber\":\"senate\",\"description\":\"Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[1]\"}},{\"record_id\":\"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-20\",\"action_order\":1,\"payload\":{\"chamber\":\"senate\",\"description\":\"Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[2]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 3,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "SbnVfPG3eJmaqW5dZEsUchVEeUZ7hSL3",
+        "content": "{\"observation_id\":\"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\",\"tool_name\":\"get_historical_bill_sponsorship\",\"case_id\":\"bcb_case_8109de2219a7c35194201db3\",\"bill_id\":\"569a650d372713ca\",\"cutoff\":\"2024-11-20\",\"source_digest\":\"d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\",\"record_type\":\"primary_sponsor\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-19\",\"action_order\":null,\"payload\":{\"classification\":\"primary\",\"episode\":0,\"is_original_cosponsor\":null,\"person_id\":\"P000603\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/sponsors/item[1]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 4,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "8iRFyllcsxMyFzC6f0dXrP7ckgrXTgMs",
+        "content": "{\"observation_id\":\"bcb_obs_dc4614b9be98a0acf186928b40611dc8\",\"tool_name\":\"get_historical_bill_roll_calls\",\"case_id\":\"bcb_case_8109de2219a7c35194201db3\",\"bill_id\":\"569a650d372713ca\",\"cutoff\":\"2024-11-20\",\"source_digest\":\"d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\",\"record_type\":\"vote\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-20\",\"action_order\":null,\"payload\":{\"chamber\":\"senate\",\"identifier\":\"SJRES117\",\"question\":\"On the Motion to Proceed\",\"result\":\"Motion to Proceed Rejected\",\"rollcall_number\":295,\"session\":\"2\",\"tallies\":{\"nay\":61,\"not_voting\":2,\"present\":0,\"yea\":37},\"vote_event_id\":\"us-senate-118-2-00295\",\"vote_type\":null},\"source\":{\"authority\":\"senate-lis-rollcall\",\"archive_sha256\":\"9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf\",\"member_path\":\"rollcalls/authority/rollcalls/senate/us-senate-118-2-00295.xml\",\"member_sha256\":\"9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf\",\"locator\":\"roll_call_vote\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 5,
+        "type": "tool_result"
+      },
+      {
+        "arguments": {
+          "bill_id": "569a650d372713ca",
+          "cutoff": "2024-11-20"
+        },
+        "call_id": "OrH97Twz5R22UY6WGe5aplgnTrXabcRr",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 6,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "569a650d372713ca",
+          "cutoff": "2024-11-20"
+        },
+        "call_id": "goZASjE7i8P7SUV6GTeZw4sdeiALuJvF",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 7,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "569a650d372713ca",
+          "cutoff": "2024-11-20"
+        },
+        "call_id": "FO5n4lVTsRbVzk4W8PEfpd0Zf0dfWMaG",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 8,
+        "type": "tool_call"
+      },
+      {
+        "arguments": null,
+        "call_id": "OrH97Twz5R22UY6WGe5aplgnTrXabcRr",
+        "content": "{\"observation_id\":\"bcb_obs_a55e12193708d085be2c1acd2c783596\",\"tool_name\":\"get_historical_bill_actions\",\"case_id\":\"bcb_case_8109de2219a7c35194201db3\",\"bill_id\":\"569a650d372713ca\",\"cutoff\":\"2024-11-20\",\"source_digest\":\"d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-19\",\"action_order\":2,\"payload\":{\"chamber\":\"senate\",\"description\":\"Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[3]\"}},{\"record_id\":\"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-19\",\"action_order\":3,\"payload\":{\"description\":\"Introduced in Senate\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[4]\"}},{\"record_id\":\"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-20\",\"action_order\":0,\"payload\":{\"chamber\":\"senate\",\"description\":\"Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[1]\"}},{\"record_id\":\"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\",\"record_type\":\"action\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-20\",\"action_order\":1,\"payload\":{\"chamber\":\"senate\",\"description\":\"Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/actions/item[2]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 9,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "goZASjE7i8P7SUV6GTeZw4sdeiALuJvF",
+        "content": "{\"observation_id\":\"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\",\"tool_name\":\"get_historical_bill_sponsorship\",\"case_id\":\"bcb_case_8109de2219a7c35194201db3\",\"bill_id\":\"569a650d372713ca\",\"cutoff\":\"2024-11-20\",\"source_digest\":\"d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\",\"record_type\":\"primary_sponsor\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-19\",\"action_order\":null,\"payload\":{\"classification\":\"primary\",\"episode\":0,\"is_original_cosponsor\":null,\"person_id\":\"P000603\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-sjres.zip/BILLSTATUS-118sjres117.xml\",\"member_sha256\":\"3a0a4c26fb4f161b1dc9a88236644514eefabab851636fa68c9b7aed64c56e9e\",\"locator\":\"bill/sponsors/item[1]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 10,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "FO5n4lVTsRbVzk4W8PEfpd0Zf0dfWMaG",
+        "content": "{\"observation_id\":\"bcb_obs_dc4614b9be98a0acf186928b40611dc8\",\"tool_name\":\"get_historical_bill_roll_calls\",\"case_id\":\"bcb_case_8109de2219a7c35194201db3\",\"bill_id\":\"569a650d372713ca\",\"cutoff\":\"2024-11-20\",\"source_digest\":\"d0fb9d176953b60d2d95aaae05432abbeaa899906318b4a2d57af8f67f44a20e\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\",\"record_type\":\"vote\",\"bill_id\":\"569a650d372713ca\",\"effective_date\":\"2024-11-20\",\"action_order\":null,\"payload\":{\"chamber\":\"senate\",\"identifier\":\"SJRES117\",\"question\":\"On the Motion to Proceed\",\"result\":\"Motion to Proceed Rejected\",\"rollcall_number\":295,\"session\":\"2\",\"tallies\":{\"nay\":61,\"not_voting\":2,\"present\":0,\"yea\":37},\"vote_event_id\":\"us-senate-118-2-00295\",\"vote_type\":null},\"source\":{\"authority\":\"senate-lis-rollcall\",\"archive_sha256\":\"9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf\",\"member_path\":\"rollcalls/authority/rollcalls/senate/us-senate-118-2-00295.xml\",\"member_sha256\":\"9e084bbb394460618445230342929ebba8b2b849486291cf7ae5fe50736cc1bf\",\"locator\":\"roll_call_vote\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 11,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": null,
+        "content": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us-118\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"569a650d372713ca\",\n    \"identifier\": \"SJRES117\",\n    \"cutoff\": \"2024-11-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"introduced\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\",\n      \"effective_date\": \"2024-11-19\",\n      \"description\": \"Introduced in the Senate. Read twice. Pursuant to PL 118-50(e)(1), Placed on Senate Legislative Calendar under General Orders. Calendar No. 566.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure made in Senate. (CR S6666-6671)\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\",\n      \"effective_date\": \"2024-11-20\",\n      \"description\": \"Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 37 - 61. Record Vote Number: 295.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_a55e12193708d085be2c1acd2c783596\", \"record_ids\": [\"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"P000603\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_a36ce5c2441e5f49233b6eb34104f268\", \"record_ids\": [\"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"]}\n    ]\n  },\n  \"roll_calls\": [\n    {\n      \"record_id\": \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\",\n      \"event_id\": \"us-senate-118-2-00295\",\n      \"vote_date\": \"2024-11-20\",\n      \"chamber\": \"senate\",\n      \"motion\": \"On the Motion to Proceed\",\n      \"result\": \"Motion to Proceed Rejected\",\n      \"yes_count\": 37,\n      \"no_count\": 61,\n      \"other_count\": 2,\n      \"citations\": [\n        {\"observation_id\": \"bcb_obs_dc4614b9be98a0acf186928b40611dc8\", \"record_ids\": [\"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\"]}\n      ]\n    }\n  ],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Bill failed to proceed due to rejected motion to proceed\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_9dc221d0631fb675fb161d41a83612ef3cf6d2928f593ac0c803779d864a031a\", \"bcb1_3d70a19da9524df43165c8dda2935f725a17f32f9c8a790a99cc19fc0b0974eb\", \"bcb1_43cf493d427b60ce73e2ef17cb2cfdc11f9bdaff94a08d4c653394b86e1dbf4e\", \"bcb1_3ae5528919df8b88d78904dc216d9f2db64ad44fb78242188ea9649ee9187b63\", \"bcb1_021632a07141aa7187fe9b69efa82bff372281b18591e1b100e5978a7e8ee4c2\", \"bcb1_a82c46b09fb7d869af70666dce37488fed7b25d14476f453c054128f61a26c6b\"],\n    \"uncertainties\": []\n  }\n}",
+        "error": null,
+        "name": null,
+        "sequence": 12,
+        "type": "final_response"
+      }
+    ]
+  },
+  "schema_version": "bill-case-brief-outcome/v1",
+  "scientific_manifest_sha256": "9f0aef7b86a98cc371ad14c7b280dec56d46a5814b22ad7e6494743eb08e9c40",
+  "scores": {
+    "evidence": {
+      "reasons": [
+        "empty_record_citation:scope"
+      ],
+      "verdict": "fail"
+    },
+    "factual": {
+      "reasons": [
+        "scope_mismatch",
+        "timeline_mismatch"
+      ],
+      "verdict": "fail"
+    },
+    "harness": {
+      "reasons": [],
+      "verdict": "pass"
+    },
+    "judgment": {
+      "reasons": [
+        "unsupported_confidence",
+        "unsupported_next_step"
+      ],
+      "verdict": "fail"
+    },
+    "resources": {
+      "reasons": [],
+      "verdict": "pass"
+    },
+    "scorer_version": "bill-case-brief-scorer/v1"
+  },
+  "spec_snapshot": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  }
+}

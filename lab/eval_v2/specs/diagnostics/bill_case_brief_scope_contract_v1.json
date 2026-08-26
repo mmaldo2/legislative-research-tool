@@ -1,0 +1,95 @@
+{
+  "schema_version": "bill-case-brief-diagnostic-spec/v1",
+  "experiment_id": "scope-contract-v1",
+  "hypothesis": "Explicit literal scope fields remove the systematic scope mismatch; server-owned hydration is evaluated offline as the preferred serving architecture.",
+  "official_run_id": "bill-case-brief-qwen35-v1",
+  "official_run_spec": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  },
+  "replay_policy": "already_exposed_only",
+  "diagnostic_root": "lab/eval_v2/diagnostic_runs",
+  "dependency": {"experiment_id": "response-transport-v1", "resolved_arm_id": null},
+  "cases": [
+    {"case_id": "bcb_case_aeb37618c79e2914d4fed7c8", "identifier": "HR5919", "position": 1, "role": "transport_panel"},
+    {"case_id": "bcb_case_17176af3cc5713918a641c55", "identifier": "HCONRES62", "position": 13, "role": "transport_panel"},
+    {"case_id": "bcb_case_a2163a446b5dfe751f08cb6b", "identifier": "S2943", "position": 21, "role": "transport_panel"},
+    {"case_id": "bcb_case_3752493ffc0acb6a97b4a141", "identifier": "HCONRES58", "position": 25, "role": "transport_panel"},
+    {"case_id": "bcb_case_67810a91b02a80f373389d35", "identifier": "HJRES95", "position": 37, "role": "transport_panel"},
+    {"case_id": "bcb_case_e1114296601b1ef926ecde62", "identifier": "S3222", "position": 43, "role": "transport_panel"},
+    {"case_id": "bcb_case_504cff0fe30e60304279f1b7", "identifier": "HCONRES53", "position": 4, "role": "transport_panel"},
+    {"case_id": "bcb_case_78abafa17af89396fec3411a", "identifier": "S1197", "position": 20, "role": "transport_panel"},
+    {"case_id": "bcb_case_acd3b92283aabfdee2a4af6b", "identifier": "S3285", "position": 12, "role": "transport_panel"},
+    {"case_id": "bcb_case_ab9ea644f10a32147bb98427", "identifier": "S3946", "position": 24, "role": "transport_panel"},
+    {"case_id": "bcb_case_a1447d2ba76a765deee212cc", "identifier": "HR2796", "position": 41, "role": "transport_panel"},
+    {"case_id": "bcb_case_3fdeb81d9c77858d7afc6809", "identifier": "S5365", "position": 45, "role": "transport_panel"}
+  ],
+  "arms": [
+    {"arm_id": "composite_scope", "scope_contract": "frozen composite phrase"},
+    {"arm_id": "explicit_scope", "scope_contract": "literal jurisdiction_id=us and session_id=us-118"}
+  ],
+  "runtime_pins": {
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "provider": "local_openai_compatible",
+    "provider_implementation": "ollama 0.32.15",
+    "transport_arm": "PIN_FROM_response-transport-v1",
+    "decoding": {"temperature": 0.0, "top_p": 1.0, "top_k": null, "seed": 42},
+    "max_model_calls": 6,
+    "max_total_tokens": 32768,
+    "timeout_seconds": 900.0,
+    "ollama": {"flash_attention": false, "kv_cache_type": "f16", "llm_library": "cuda_v13", "num_parallel": 1},
+    "gpu": "NVIDIA GeForce RTX 5080"
+  },
+  "schedule": {
+    "algorithm": "balanced_latin_square",
+    "case_order": [
+      "bcb_case_aeb37618c79e2914d4fed7c8",
+      "bcb_case_17176af3cc5713918a641c55",
+      "bcb_case_a2163a446b5dfe751f08cb6b",
+      "bcb_case_3752493ffc0acb6a97b4a141",
+      "bcb_case_67810a91b02a80f373389d35",
+      "bcb_case_e1114296601b1ef926ecde62",
+      "bcb_case_504cff0fe30e60304279f1b7",
+      "bcb_case_78abafa17af89396fec3411a",
+      "bcb_case_acd3b92283aabfdee2a4af6b",
+      "bcb_case_ab9ea644f10a32147bb98427",
+      "bcb_case_a1447d2ba76a765deee212cc",
+      "bcb_case_3fdeb81d9c77858d7afc6809"
+    ],
+    "arm_order": ["composite_scope", "explicit_scope"],
+    "repetitions": 1,
+    "warmup": {"per_arm": 1, "excluded_from_analysis": true}
+  },
+  "offline_analyses": ["server_owned_scope_hydration"],
+  "instruments": {
+    "finish_reason": true,
+    "gpu_snapshot": true,
+    "parsed_adapter_message": true,
+    "parser_outcome": true,
+    "per_call_token_usage": true,
+    "provider_process_snapshot": true,
+    "provider_stderr_byte_range": true,
+    "raw_provider_response": true,
+    "reasoning_fingerprint": true,
+    "request_message_shapes": true,
+    "runtime_identity": true,
+    "tool_trace": true
+  },
+  "stop_policy": {
+    "apparatus_failure": "stop",
+    "automatic_resume": false,
+    "trace_insufficiency": "apparatus_failure"
+  },
+  "derived_contract": {
+    "direct_schema_valid": "boolean",
+    "jurisdiction_id": "string",
+    "session_id": "string",
+    "scope_exact": "boolean",
+    "factual_score": "integer",
+    "evidence_score": "integer"
+  },
+  "decision_rule": {
+    "support_if": "explicit scope produces at least 11 of 12 exact jurisdiction/session pairs without non-scope regression",
+    "architectural_preference": "prefer server-owned hydration if it produces exact scope without asking the model to restate request identity"
+  }
+}

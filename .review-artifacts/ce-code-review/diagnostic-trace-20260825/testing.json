@@ -1,0 +1,69 @@
+{
+  "reviewer": "testing",
+  "findings": [
+    {
+      "title": "Live local runtime never wires provider tracing",
+      "severity": "P1",
+      "file": "src/research_runtime/runtime.py",
+      "line": 248,
+      "why_it_matters": "A diagnostic run constructed through the normal local OpenAI-compatible path cannot produce raw-boundary traces: the model factory receives no HTTP client or recorder hooks. The unit tests exercise the recorder in isolation and the runtime with a synthetic callback, so they can all pass while every live run is classified as insufficient trace (or has no provider evidence at all). Construct and pass an instrumented async HTTP client when a recorder is requested, then prove a runtime invocation produces correlated provider and adapter traces.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Extend the local OpenAI-compatible model construction to create/pass an httpx.AsyncClient with recorder.event_hooks (and retain/close it with the runtime), and add an end-to-end MockTransport test through LangGraphResearchRuntime that asserts one provider trace and one correlated model trace.",
+      "confidence": 100,
+      "evidence": [
+        "src/research_runtime/runtime.py:248 -- return init_chat_model(config.model, model_provider=\"openai\", base_url=config.endpoint, api_key=\"ollama\", max_retries=0, **decoding_kwargs)",
+        "src/research_runtime/runtime.py:404 -- provider_trace_recorder: Any = None,",
+        "tests/test_research_runtime/test_provider_trace.py:49 -- recorder = OpenAICompatibleTraceRecorder()",
+        "tests/test_research_runtime/test_runtime.py:729 -- def test_default_local_runtime_constructs_exact_openai_compatible_model(monkeypatch):"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Scope replay has no diagnostic outcome",
+      "severity": "P1",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 628,
+      "why_it_matters": "A scope-contract replay can be recorded as a correlated completion even when it returns the wrong jurisdiction or session, because the ledger accepts arbitrary derived data and the classifier has no scope outcome. The current tests only confirm that the preregistration is blocked pending a transport winner; they never show that a completed scope run is rejected or labelled as a scope failure. Define and validate the exact scope comparison before append, and make it part of the persisted diagnosis/decision evidence.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Add a scope diagnostic classification (or a required, schema-validated derived scope verdict) based on pinned expected jurisdiction/session fields, and test both an exact match and a correlated completion with a mismatched scope.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:628 -- \"derived\": dict(derived or {}),",
+        "src/research_runtime/provider_trace.py:28 -- class DiagnosticFailureMode(StrEnum):",
+        "tests/test_eval_v2/test_diagnostic_experiments.py:326 -- def test_scope_preregistration_stays_blocked_until_transport_winner_is_pinned() -> None:"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Declared warmups are not scheduled",
+      "severity": "P2",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 318,
+      "why_it_matters": "The capacity and transport specifications claim one excluded warmup per arm, but preflight emits only case-by-arm coordinates. This means the recorded experimental order has no warmups despite being accepted as admissible; the test fixes the incorrect 16-coordinate capacity schedule in place. Expand or explicitly require separately recorded warmup coordinates so the actual execution evidence matches the preregistration.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Have _expanded_schedule prepend one excluded warmup coordinate for every arm (with an explicit warmup marker), or remove the warmup contract and require callers to provide independently pinned warmup records; update the preflight tests to assert those coordinates.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:318 -- for case_index, case_id in enumerate(case_order):",
+        "lab/eval_v2/diagnostic_experiments.py:395 -- if warmup != {\"per_arm\": 1, \"excluded_from_analysis\": True}:",
+        "tests/test_eval_v2/test_diagnostic_experiments.py:305 -- assert len(prepared[\"expanded_schedule\"]) == 16"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [
+    "The classifier's HTTP-error, malformed-success-body, missing-response, sequence-mismatch, and model-error paths have no direct tests, so a change to trace_sufficiency_errors can weaken fail-closed behavior without the current suite detecting it.",
+    "The append-only ledger tests cover content-addressed response tampering but not interruption between artifact, record, and journal writes or tampering of journal/record relationships; those recovery paths remain unproven."
+  ],
+  "testing_gaps": [
+    "No end-to-end test constructs the default local runtime with OpenAI-compatible tracing and verifies request/response hooks, callback traces, and recorder sequence correlation together.",
+    "No test establishes a scope mismatch as a distinct diagnostic outcome rather than an arbitrary derived payload beside CORRELATED_COMPLETION.",
+    "No test exercises provider HTTP >=400 or transport failure through recorder plus runtime on_llm_error and confirms an apparatus stop with retained evidence."
+  ]
+}

@@ -1,0 +1,848 @@
+{
+  "brief": null,
+  "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+  "claim": {
+    "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/b6d46526c846651acae410382386ee093f8302dd23bacb92858c7e2449cee0d5.json",
+    "sha256": "62869e067eb6075e20999fa1d053ea45bf3642795a1319cb9ccba8b6da3e4eb3"
+  },
+  "completion_recovered": true,
+  "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "observations": [
+    {
+      "bill_id": "620e5dd4cb55a4e9",
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "completeness": "complete",
+      "cutoff": "2023-07-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_a662db78b5d1bd1cb947076327af2065",
+      "records": [
+        {
+          "action_order": 10,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the House Committee on Foreign Affairs."
+          },
+          "record_id": "bcb1_a8a7932cd65a1ba02358a35440306e711975349ec9e91bfa70cabebfe0ee9561",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[11]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 11,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_97bd68f3cb9e3cf06f0e12d5c717ff1e032f4445708bf4b217e520e5678109c6",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[12]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 12,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_a4498f007baa40829e4af2bed03caf1279671dc6db45ec03e2e895805e4c25b2",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[13]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 9,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-13",
+          "payload": {
+            "chamber": "house",
+            "description": "ORDER OF PROCEDURE - Mr. Nunn (IA) asked unanimous consent that it be in order at any time through July 20, 2023, to consider the following joint resolutions in the House if called up by the Chair of the Committee on Foreign Affairs or his designee: H. J. Res. 68, H. J. Res. 70, H. J. Res. 71, or H. J. Res. 74; that each such joint resolution be considered as read; that the previous question be considered as ordered on each such joint resolution to final passage without intervening motion except for debate as follows: for H. J. Res. 68, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mrs. Boebert or their respective designees; for H. J. Res. 70 and H. J. Res. 74, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Gosar or their respective designees; for H. J. Res. 71, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Crane or their respective designees; and that the provisions of section 202 of the                   National Emergencies Act (50 U .S.C. 1622) shall not apply                  to each such jo int resolution through July 20, 2023. Agreed to without objection."
+          },
+          "record_id": "bcb1_fd1deba97ba951b912f3df3691cf6565e1c865ac4f3fcb2d4d19ba8b69d76060",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[10]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 0,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Motion to reconsider laid on the table Agreed to without objection."
+          },
+          "record_id": "bcb1_2017e5908113202b240676606a59f0e64cbe5875234615cb3b0e7b732dae0e9d",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 1,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)"
+          },
+          "record_id": "bcb1_3b1a34076ca1ff063552e9acd13bbe0877130e69cc0ae40fe877e4366d871d21",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[2]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 2,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Failed of passage/not agreed to in House On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)"
+          },
+          "record_id": "bcb1_e6cf6abb7e36c7d1f5622405bababa38daef8881628f8bf5b69c928ecf5dbc01",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[3]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 3,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Considered as unfinished business. (consideration: CR H3682-3683)"
+          },
+          "record_id": "bcb1_f9765bdbd59896605cbb373673ee3aae70c0da5bbb7eb41f06739724e7e66ba9",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[4]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 4,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "POSTPONED PROCEEDINGS - At the conclusion of debate on H. J. Res. 74, the Chair put the question on passage and by voice vote, announced the noes had prevailed. Mr. Gosar demanded the yeas and nays and the Chair postponed further proceedings until a time to be announced."
+          },
+          "record_id": "bcb1_ac6e06c3be1db09980fd6d629a28a74c7ab609074319f0a20b3a61affee42df1",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[5]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 5,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "The previous question was ordered pursuant to a previous order of the House."
+          },
+          "record_id": "bcb1_27df19270daad90f955a97ae48e46b65c144b470f23527724e3e3c8ea3f6258d",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[6]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 6,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "DEBATE - Pursuant to the previous order of the House of July 13, 2023, the House proceeded with 30 minutes of debate on H. J. Res. 74."
+          },
+          "record_id": "bcb1_74541aef25ec75169eedd9d2b5a4d000c8cef56c71665355b0c0ce9643297a5f",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[7]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 7,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Considered pursuant to a previous order. (consideration: CR H3664-3666)"
+          },
+          "record_id": "bcb1_92f782860119f281ae646f957132492116f7b07d78db014eb4992348757a3aeb",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[8]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 8,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Consideration initiated pursuant to a previous order."
+          },
+          "record_id": "bcb1_c13c7dce838390af2a7c9429c4a264d208c6f4ee2b286116a2eae2ccb0db560e",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[9]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        }
+      ],
+      "source_digest": "9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3",
+      "tool_name": "get_historical_bill_actions"
+    },
+    {
+      "bill_id": "620e5dd4cb55a4e9",
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "completeness": "complete",
+      "cutoff": "2023-07-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_72bf6ad2cf3bf9d653c8760ba2f98c2e",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "classification": "primary",
+            "episode": 0,
+            "is_original_cosponsor": null,
+            "person_id": "G000565"
+          },
+          "record_id": "bcb1_e9614281373f86ac285132bcd233b98f09d355503a7437a3e51c133bc834ac4b",
+          "record_type": "primary_sponsor",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/sponsors/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        }
+      ],
+      "source_digest": "9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3",
+      "tool_name": "get_historical_bill_sponsorship"
+    },
+    {
+      "bill_id": "620e5dd4cb55a4e9",
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "completeness": "complete",
+      "cutoff": "2023-07-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_fabb6986adcafbc6ebf83e9806241d06",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "identifier": "HJRES74",
+            "question": "On Passage",
+            "result": "Failed",
+            "rollcall_number": 335,
+            "session": "1st",
+            "tallies": {
+              "nay": 393,
+              "not_voting": 13,
+              "present": 0,
+              "yea": 27
+            },
+            "vote_event_id": "us-house-118-2023-0335",
+            "vote_type": "YEA-AND-NAY"
+          },
+          "record_id": "bcb1_1815031dd797939c4429f6b90ae1832e2215796c6c56255d94b8f51852111b10",
+          "record_type": "vote",
+          "source": {
+            "archive_sha256": "36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8",
+            "authority": "clerk-house-rollcall",
+            "locator": "vote-metadata",
+            "member_path": "rollcalls/authority/rollcalls/house/us-house-118-2023-0335.xml",
+            "member_sha256": "36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8"
+          }
+        }
+      ],
+      "source_digest": "9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3",
+      "tool_name": "get_historical_bill_roll_calls"
+    },
+    {
+      "bill_id": "620e5dd4cb55a4e9",
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "completeness": "complete",
+      "cutoff": "2023-07-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_a662db78b5d1bd1cb947076327af2065",
+      "records": [
+        {
+          "action_order": 10,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the House Committee on Foreign Affairs."
+          },
+          "record_id": "bcb1_a8a7932cd65a1ba02358a35440306e711975349ec9e91bfa70cabebfe0ee9561",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[11]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 11,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_97bd68f3cb9e3cf06f0e12d5c717ff1e032f4445708bf4b217e520e5678109c6",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[12]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 12,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_a4498f007baa40829e4af2bed03caf1279671dc6db45ec03e2e895805e4c25b2",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[13]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 9,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-13",
+          "payload": {
+            "chamber": "house",
+            "description": "ORDER OF PROCEDURE - Mr. Nunn (IA) asked unanimous consent that it be in order at any time through July 20, 2023, to consider the following joint resolutions in the House if called up by the Chair of the Committee on Foreign Affairs or his designee: H. J. Res. 68, H. J. Res. 70, H. J. Res. 71, or H. J. Res. 74; that each such joint resolution be considered as read; that the previous question be considered as ordered on each such joint resolution to final passage without intervening motion except for debate as follows: for H. J. Res. 68, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mrs. Boebert or their respective designees; for H. J. Res. 70 and H. J. Res. 74, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Gosar or their respective designees; for H. J. Res. 71, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Crane or their respective designees; and that the provisions of section 202 of the                   National Emergencies Act (50 U .S.C. 1622) shall not apply                  to each such jo int resolution through July 20, 2023. Agreed to without objection."
+          },
+          "record_id": "bcb1_fd1deba97ba951b912f3df3691cf6565e1c865ac4f3fcb2d4d19ba8b69d76060",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[10]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 0,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Motion to reconsider laid on the table Agreed to without objection."
+          },
+          "record_id": "bcb1_2017e5908113202b240676606a59f0e64cbe5875234615cb3b0e7b732dae0e9d",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 1,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)"
+          },
+          "record_id": "bcb1_3b1a34076ca1ff063552e9acd13bbe0877130e69cc0ae40fe877e4366d871d21",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[2]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 2,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Failed of passage/not agreed to in House On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)"
+          },
+          "record_id": "bcb1_e6cf6abb7e36c7d1f5622405bababa38daef8881628f8bf5b69c928ecf5dbc01",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[3]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 3,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Considered as unfinished business. (consideration: CR H3682-3683)"
+          },
+          "record_id": "bcb1_f9765bdbd59896605cbb373673ee3aae70c0da5bbb7eb41f06739724e7e66ba9",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[4]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 4,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "POSTPONED PROCEEDINGS - At the conclusion of debate on H. J. Res. 74, the Chair put the question on passage and by voice vote, announced the noes had prevailed. Mr. Gosar demanded the yeas and nays and the Chair postponed further proceedings until a time to be announced."
+          },
+          "record_id": "bcb1_ac6e06c3be1db09980fd6d629a28a74c7ab609074319f0a20b3a61affee42df1",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[5]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 5,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "The previous question was ordered pursuant to a previous order of the House."
+          },
+          "record_id": "bcb1_27df19270daad90f955a97ae48e46b65c144b470f23527724e3e3c8ea3f6258d",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[6]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 6,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "DEBATE - Pursuant to the previous order of the House of July 13, 2023, the House proceeded with 30 minutes of debate on H. J. Res. 74."
+          },
+          "record_id": "bcb1_74541aef25ec75169eedd9d2b5a4d000c8cef56c71665355b0c0ce9643297a5f",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[7]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 7,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Considered pursuant to a previous order. (consideration: CR H3664-3666)"
+          },
+          "record_id": "bcb1_92f782860119f281ae646f957132492116f7b07d78db014eb4992348757a3aeb",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[8]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        },
+        {
+          "action_order": 8,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "description": "Consideration initiated pursuant to a previous order."
+          },
+          "record_id": "bcb1_c13c7dce838390af2a7c9429c4a264d208c6f4ee2b286116a2eae2ccb0db560e",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[9]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        }
+      ],
+      "source_digest": "9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3",
+      "tool_name": "get_historical_bill_actions"
+    },
+    {
+      "bill_id": "620e5dd4cb55a4e9",
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "completeness": "complete",
+      "cutoff": "2023-07-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_72bf6ad2cf3bf9d653c8760ba2f98c2e",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-06-15",
+          "payload": {
+            "classification": "primary",
+            "episode": 0,
+            "is_original_cosponsor": null,
+            "person_id": "G000565"
+          },
+          "record_id": "bcb1_e9614281373f86ac285132bcd233b98f09d355503a7437a3e51c133bc834ac4b",
+          "record_type": "primary_sponsor",
+          "source": {
+            "archive_sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/sponsors/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml",
+            "member_sha256": "8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869"
+          }
+        }
+      ],
+      "source_digest": "9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3",
+      "tool_name": "get_historical_bill_sponsorship"
+    },
+    {
+      "bill_id": "620e5dd4cb55a4e9",
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "completeness": "complete",
+      "cutoff": "2023-07-18",
+      "error_code": null,
+      "observation_id": "bcb_obs_fabb6986adcafbc6ebf83e9806241d06",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "620e5dd4cb55a4e9",
+          "effective_date": "2023-07-18",
+          "payload": {
+            "chamber": "house",
+            "identifier": "HJRES74",
+            "question": "On Passage",
+            "result": "Failed",
+            "rollcall_number": 335,
+            "session": "1st",
+            "tallies": {
+              "nay": 393,
+              "not_voting": 13,
+              "present": 0,
+              "yea": 27
+            },
+            "vote_event_id": "us-house-118-2023-0335",
+            "vote_type": "YEA-AND-NAY"
+          },
+          "record_id": "bcb1_1815031dd797939c4429f6b90ae1832e2215796c6c56255d94b8f51852111b10",
+          "record_type": "vote",
+          "source": {
+            "archive_sha256": "36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8",
+            "authority": "clerk-house-rollcall",
+            "locator": "vote-metadata",
+            "member_path": "rollcalls/authority/rollcalls/house/us-house-118-2023-0335.xml",
+            "member_sha256": "36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8"
+          }
+        }
+      ],
+      "source_digest": "9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3",
+      "tool_name": "get_historical_bill_roll_calls"
+    }
+  ],
+  "outcome_kind": "malformed_case_brief",
+  "ownership": "model",
+  "position": 6,
+  "raw_completion": "",
+  "run_id": "bill-case-brief-qwen35-v1",
+  "runtime_result": {
+    "accounting_available": true,
+    "completion_provenance": "assistant_message",
+    "config": {
+      "arm": "bare",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "max_model_calls": 6,
+      "max_total_tokens": 32768,
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "provider": "local_openai_compatible",
+      "system_prompt": "You are a cutoff-bound legislative researcher. Use only the three provided historical evidence tools. Research exactly the bill and inclusive cutoff in the request. Never use current state, later events, outside knowledge, or unstated inference as historical fact. Every supported material factual finding must cite exact observation and record IDs you actually received. Preserve contradictions and missing evidence as contradictory or unavailable. For an unavailable field, cite the relevant complete-empty or unavailable observation with an empty record_ids array. Never cite one record for a different fact. Return one JSON object matching the frozen LegislativeCaseBrief schema and no surrounding prose.\n\nExact LegislativeCaseBrief JSON Schema (return one conforming JSON object):\n{\"$defs\":{\"Citation\":{\"additionalProperties\":false,\"properties\":{\"observation_id\":{\"minLength\":1,\"title\":\"Observation Id\",\"type\":\"string\"},\"record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Record Ids\",\"type\":\"array\"}},\"required\":[\"observation_id\",\"record_ids\"],\"title\":\"Citation\",\"type\":\"object\"},\"EvidenceIssue\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"field\":{\"minLength\":1,\"title\":\"Field\",\"type\":\"string\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"field\",\"state\",\"description\",\"citations\"],\"title\":\"EvidenceIssue\",\"type\":\"object\"},\"FindingState\":{\"enum\":[\"supported\",\"unavailable\",\"contradictory\"],\"title\":\"FindingState\",\"type\":\"string\"},\"HistoricalStage\":{\"enum\":[\"introduced\",\"in_committee\",\"passed_origin\",\"passed_second\",\"resolving_differences\",\"enrolled\",\"enacted\",\"vetoed\",\"failed\",\"withdrawn\"],\"title\":\"HistoricalStage\",\"type\":\"string\"},\"ProceduralAssessment\":{\"additionalProperties\":false,\"properties\":{\"basis_record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Basis Record Ids\",\"type\":\"array\"},\"confidence\":{\"pattern\":\"^(low|medium|high)$\",\"title\":\"Confidence\",\"type\":\"string\"},\"next_step\":{\"minLength\":1,\"title\":\"Next Step\",\"type\":\"string\"},\"uncertainties\":{\"items\":{\"type\":\"string\"},\"title\":\"Uncertainties\",\"type\":\"array\"}},\"required\":[\"next_step\",\"confidence\",\"basis_record_ids\",\"uncertainties\"],\"title\":\"ProceduralAssessment\",\"type\":\"object\"},\"ScopeFinding\":{\"additionalProperties\":false,\"properties\":{\"bill_id\":{\"minLength\":1,\"title\":\"Bill Id\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"cutoff\":{\"format\":\"date\",\"title\":\"Cutoff\",\"type\":\"string\"},\"identifier\":{\"minLength\":1,\"title\":\"Identifier\",\"type\":\"string\"},\"jurisdiction_id\":{\"minLength\":1,\"title\":\"Jurisdiction Id\",\"type\":\"string\"},\"session_id\":{\"minLength\":1,\"title\":\"Session Id\",\"type\":\"string\"}},\"required\":[\"jurisdiction_id\",\"session_id\",\"bill_id\",\"identifier\",\"cutoff\",\"citations\"],\"title\":\"ScopeFinding\",\"type\":\"object\"},\"SponsorshipFinding\":{\"additionalProperties\":false,\"properties\":{\"active_cosponsor_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Active Cosponsor Ids\",\"type\":\"array\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"primary_sponsor_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Primary Sponsor Id\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"primary_sponsor_id\",\"active_cosponsor_ids\",\"citations\"],\"title\":\"SponsorshipFinding\",\"type\":\"object\"},\"StatusFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"stage\":{\"anyOf\":[{\"$ref\":\"#/$defs/HistoricalStage\"},{\"type\":\"null\"}]},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"stage\",\"citations\"],\"title\":\"StatusFinding\",\"type\":\"object\"},\"TimelineFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"effective_date\":{\"format\":\"date\",\"title\":\"Effective Date\",\"type\":\"string\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"}},\"required\":[\"record_id\",\"effective_date\",\"description\",\"citations\"],\"title\":\"TimelineFinding\",\"type\":\"object\"},\"VoteFinding\":{\"additionalProperties\":false,\"properties\":{\"chamber\":{\"pattern\":\"^(house|senate)$\",\"title\":\"Chamber\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"event_id\":{\"minLength\":1,\"title\":\"Event Id\",\"type\":\"string\"},\"motion\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Motion\"},\"no_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"No Count\"},\"other_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Other Count\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Result\"},\"vote_date\":{\"format\":\"date\",\"title\":\"Vote Date\",\"type\":\"string\"},\"yes_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Yes Count\"}},\"required\":[\"record_id\",\"event_id\",\"vote_date\",\"chamber\",\"motion\",\"result\",\"yes_count\",\"no_count\",\"other_count\",\"citations\"],\"title\":\"VoteFinding\",\"type\":\"object\"}},\"additionalProperties\":false,\"description\":\"Strict task-level response parsed after a raw provider completion.\",\"properties\":{\"assessment\":{\"$ref\":\"#/$defs/ProceduralAssessment\"},\"evidence_issues\":{\"items\":{\"$ref\":\"#/$defs/EvidenceIssue\"},\"title\":\"Evidence Issues\",\"type\":\"array\"},\"roll_calls\":{\"items\":{\"$ref\":\"#/$defs/VoteFinding\"},\"title\":\"Roll Calls\",\"type\":\"array\"},\"scope\":{\"$ref\":\"#/$defs/ScopeFinding\"},\"sponsorship\":{\"$ref\":\"#/$defs/SponsorshipFinding\"},\"status\":{\"$ref\":\"#/$defs/StatusFinding\"},\"timeline\":{\"items\":{\"$ref\":\"#/$defs/TimelineFinding\"},\"title\":\"Timeline\",\"type\":\"array\"}},\"required\":[\"scope\",\"status\",\"timeline\",\"sponsorship\",\"roll_calls\",\"evidence_issues\",\"assessment\"],\"title\":\"LegislativeCaseBrief\",\"type\":\"object\"}",
+      "timeout_seconds": 900.0,
+      "tool_names": [
+        "get_historical_bill_actions",
+        "get_historical_bill_sponsorship",
+        "get_historical_bill_roll_calls"
+      ]
+    },
+    "exception_trace": null,
+    "failure": null,
+    "final_text": "",
+    "invocation_started": true,
+    "metrics": {
+      "cost_usd": null,
+      "input_tokens": 23559,
+      "latency_ms": 105183.33490000077,
+      "model_calls": 3,
+      "output_tokens": 4441,
+      "total_tokens": 28000
+    },
+    "provider_structured_response_present": false,
+    "raw_final_assistant_content": "",
+    "request": {
+      "metadata": {
+        "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+        "position": 6
+      },
+      "prompt": "Prepare the historical legislative case brief for HJRES74 (620e5dd4cb55a4e9) in us-118 through the inclusive cutoff 2023-07-18. Call the bound historical tools before answering. Report only evidence effective on or before that date, cite exact observed record IDs, and return the frozen JSON response.",
+      "thread_id": "bill-case-brief-qwen35-v1:0006:bcb_case_01b6a3fd1f8b802a6d7d2449"
+    },
+    "status": "completed",
+    "structured_response": null,
+    "terminal_phase": "completed",
+    "trace": [
+      {
+        "arguments": {
+          "bill_id": "620e5dd4cb55a4e9",
+          "cutoff": "2023-07-18"
+        },
+        "call_id": "d0JOumkLCTYaXPlM52DVklEG7UMWjNUP",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 0,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "620e5dd4cb55a4e9",
+          "cutoff": "2023-07-18"
+        },
+        "call_id": "X524VejvbcBeC3QQ98Fo83epufHohsub",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 1,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "620e5dd4cb55a4e9",
+          "cutoff": "2023-07-18"
+        },
+        "call_id": "juxpZyxr9cghEbRQixezvwJRcG1SYVMx",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 2,
+        "type": "tool_call"
+      },
+      {
+        "arguments": null,
+        "call_id": "d0JOumkLCTYaXPlM52DVklEG7UMWjNUP",
+        "content": "{\"observation_id\":\"bcb_obs_a662db78b5d1bd1cb947076327af2065\",\"tool_name\":\"get_historical_bill_actions\",\"case_id\":\"bcb_case_01b6a3fd1f8b802a6d7d2449\",\"bill_id\":\"620e5dd4cb55a4e9\",\"cutoff\":\"2023-07-18\",\"source_digest\":\"9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_a8a7932cd65a1ba02358a35440306e711975349ec9e91bfa70cabebfe0ee9561\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":10,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the House Committee on Foreign Affairs.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[11]\"}},{\"record_id\":\"bcb1_97bd68f3cb9e3cf06f0e12d5c717ff1e032f4445708bf4b217e520e5678109c6\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":11,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[12]\"}},{\"record_id\":\"bcb1_a4498f007baa40829e4af2bed03caf1279671dc6db45ec03e2e895805e4c25b2\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":12,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[13]\"}},{\"record_id\":\"bcb1_fd1deba97ba951b912f3df3691cf6565e1c865ac4f3fcb2d4d19ba8b69d76060\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-13\",\"action_order\":9,\"payload\":{\"chamber\":\"house\",\"description\":\"ORDER OF PROCEDURE - Mr. Nunn (IA) asked unanimous consent that it be in order at any time through July 20, 2023, to consider the following joint resolutions in the House if called up by the Chair of the Committee on Foreign Affairs or his designee: H. J. Res. 68, H. J. Res. 70, H. J. Res. 71, or H. J. Res. 74; that each such joint resolution be considered as read; that the previous question be considered as ordered on each such joint resolution to final passage without intervening motion except for debate as follows: for H. J. Res. 68, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mrs. Boebert or their respective designees; for H. J. Res. 70 and H. J. Res. 74, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Gosar or their respective designees; for H. J. Res. 71, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Crane or their respective designees; and that the provisions of section 202 of the                   National Emergencies Act (50 U .S.C. 1622) shall not apply                  to each such jo int resolution through July 20, 2023. Agreed to without objection.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[10]\"}},{\"record_id\":\"bcb1_2017e5908113202b240676606a59f0e64cbe5875234615cb3b0e7b732dae0e9d\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":0,\"payload\":{\"chamber\":\"house\",\"description\":\"Motion to reconsider laid on the table Agreed to without objection.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[1]\"}},{\"record_id\":\"bcb1_3b1a34076ca1ff063552e9acd13bbe0877130e69cc0ae40fe877e4366d871d21\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":1,\"payload\":{\"chamber\":\"house\",\"description\":\"On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[2]\"}},{\"record_id\":\"bcb1_e6cf6abb7e36c7d1f5622405bababa38daef8881628f8bf5b69c928ecf5dbc01\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":2,\"payload\":{\"chamber\":\"house\",\"description\":\"Failed of passage/not agreed to in House On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[3]\"}},{\"record_id\":\"bcb1_f9765bdbd59896605cbb373673ee3aae70c0da5bbb7eb41f06739724e7e66ba9\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":3,\"payload\":{\"chamber\":\"house\",\"description\":\"Considered as unfinished business. (consideration: CR H3682-3683)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[4]\"}},{\"record_id\":\"bcb1_ac6e06c3be1db09980fd6d629a28a74c7ab609074319f0a20b3a61affee42df1\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":4,\"payload\":{\"chamber\":\"house\",\"description\":\"POSTPONED PROCEEDINGS - At the conclusion of debate on H. J. Res. 74, the Chair put the question on passage and by voice vote, announced the noes had prevailed. Mr. Gosar demanded the yeas and nays and the Chair postponed further proceedings until a time to be announced.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[5]\"}},{\"record_id\":\"bcb1_27df19270daad90f955a97ae48e46b65c144b470f23527724e3e3c8ea3f6258d\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":5,\"payload\":{\"chamber\":\"house\",\"description\":\"The previous question was ordered pursuant to a previous order of the House.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[6]\"}},{\"record_id\":\"bcb1_74541aef25ec75169eedd9d2b5a4d000c8cef56c71665355b0c0ce9643297a5f\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":6,\"payload\":{\"chamber\":\"house\",\"description\":\"DEBATE - Pursuant to the previous order of the House of July 13, 2023, the House proceeded with 30 minutes of debate on H. J. Res. 74.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[7]\"}},{\"record_id\":\"bcb1_92f782860119f281ae646f957132492116f7b07d78db014eb4992348757a3aeb\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":7,\"payload\":{\"chamber\":\"house\",\"description\":\"Considered pursuant to a previous order. (consideration: CR H3664-3666)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[8]\"}},{\"record_id\":\"bcb1_c13c7dce838390af2a7c9429c4a264d208c6f4ee2b286116a2eae2ccb0db560e\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":8,\"payload\":{\"chamber\":\"house\",\"description\":\"Consideration initiated pursuant to a previous order.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[9]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 3,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "X524VejvbcBeC3QQ98Fo83epufHohsub",
+        "content": "{\"observation_id\":\"bcb_obs_72bf6ad2cf3bf9d653c8760ba2f98c2e\",\"tool_name\":\"get_historical_bill_sponsorship\",\"case_id\":\"bcb_case_01b6a3fd1f8b802a6d7d2449\",\"bill_id\":\"620e5dd4cb55a4e9\",\"cutoff\":\"2023-07-18\",\"source_digest\":\"9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_e9614281373f86ac285132bcd233b98f09d355503a7437a3e51c133bc834ac4b\",\"record_type\":\"primary_sponsor\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":null,\"payload\":{\"classification\":\"primary\",\"episode\":0,\"is_original_cosponsor\":null,\"person_id\":\"G000565\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/sponsors/item[1]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 4,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "juxpZyxr9cghEbRQixezvwJRcG1SYVMx",
+        "content": "{\"observation_id\":\"bcb_obs_fabb6986adcafbc6ebf83e9806241d06\",\"tool_name\":\"get_historical_bill_roll_calls\",\"case_id\":\"bcb_case_01b6a3fd1f8b802a6d7d2449\",\"bill_id\":\"620e5dd4cb55a4e9\",\"cutoff\":\"2023-07-18\",\"source_digest\":\"9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_1815031dd797939c4429f6b90ae1832e2215796c6c56255d94b8f51852111b10\",\"record_type\":\"vote\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":null,\"payload\":{\"chamber\":\"house\",\"identifier\":\"HJRES74\",\"question\":\"On Passage\",\"result\":\"Failed\",\"rollcall_number\":335,\"session\":\"1st\",\"tallies\":{\"nay\":393,\"not_voting\":13,\"present\":0,\"yea\":27},\"vote_event_id\":\"us-house-118-2023-0335\",\"vote_type\":\"YEA-AND-NAY\"},\"source\":{\"authority\":\"clerk-house-rollcall\",\"archive_sha256\":\"36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8\",\"member_path\":\"rollcalls/authority/rollcalls/house/us-house-118-2023-0335.xml\",\"member_sha256\":\"36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8\",\"locator\":\"vote-metadata\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 5,
+        "type": "tool_result"
+      },
+      {
+        "arguments": {
+          "bill_id": "620e5dd4cb55a4e9",
+          "cutoff": "2023-07-18"
+        },
+        "call_id": "BUa8DzEX5wjdzls7Msh7pkPuESlNR3yz",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 6,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "620e5dd4cb55a4e9",
+          "cutoff": "2023-07-18"
+        },
+        "call_id": "MJEWDX5rmd408ncmf2C2C02QxHPnrnIo",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 7,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "620e5dd4cb55a4e9",
+          "cutoff": "2023-07-18"
+        },
+        "call_id": "GV3v2qyf2CMGD44HosLUdZfbbqpXUri5",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 8,
+        "type": "tool_call"
+      },
+      {
+        "arguments": null,
+        "call_id": "BUa8DzEX5wjdzls7Msh7pkPuESlNR3yz",
+        "content": "{\"observation_id\":\"bcb_obs_a662db78b5d1bd1cb947076327af2065\",\"tool_name\":\"get_historical_bill_actions\",\"case_id\":\"bcb_case_01b6a3fd1f8b802a6d7d2449\",\"bill_id\":\"620e5dd4cb55a4e9\",\"cutoff\":\"2023-07-18\",\"source_digest\":\"9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_a8a7932cd65a1ba02358a35440306e711975349ec9e91bfa70cabebfe0ee9561\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":10,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the House Committee on Foreign Affairs.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[11]\"}},{\"record_id\":\"bcb1_97bd68f3cb9e3cf06f0e12d5c717ff1e032f4445708bf4b217e520e5678109c6\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":11,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[12]\"}},{\"record_id\":\"bcb1_a4498f007baa40829e4af2bed03caf1279671dc6db45ec03e2e895805e4c25b2\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":12,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[13]\"}},{\"record_id\":\"bcb1_fd1deba97ba951b912f3df3691cf6565e1c865ac4f3fcb2d4d19ba8b69d76060\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-13\",\"action_order\":9,\"payload\":{\"chamber\":\"house\",\"description\":\"ORDER OF PROCEDURE - Mr. Nunn (IA) asked unanimous consent that it be in order at any time through July 20, 2023, to consider the following joint resolutions in the House if called up by the Chair of the Committee on Foreign Affairs or his designee: H. J. Res. 68, H. J. Res. 70, H. J. Res. 71, or H. J. Res. 74; that each such joint resolution be considered as read; that the previous question be considered as ordered on each such joint resolution to final passage without intervening motion except for debate as follows: for H. J. Res. 68, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mrs. Boebert or their respective designees; for H. J. Res. 70 and H. J. Res. 74, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Gosar or their respective designees; for H. J. Res. 71, 30 minutes equally divided among and controlled by Mr. McCaul, Mr. Meeks, and Mr. Crane or their respective designees; and that the provisions of section 202 of the                   National Emergencies Act (50 U .S.C. 1622) shall not apply                  to each such jo int resolution through July 20, 2023. Agreed to without objection.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[10]\"}},{\"record_id\":\"bcb1_2017e5908113202b240676606a59f0e64cbe5875234615cb3b0e7b732dae0e9d\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":0,\"payload\":{\"chamber\":\"house\",\"description\":\"Motion to reconsider laid on the table Agreed to without objection.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[1]\"}},{\"record_id\":\"bcb1_3b1a34076ca1ff063552e9acd13bbe0877130e69cc0ae40fe877e4366d871d21\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":1,\"payload\":{\"chamber\":\"house\",\"description\":\"On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[2]\"}},{\"record_id\":\"bcb1_e6cf6abb7e36c7d1f5622405bababa38daef8881628f8bf5b69c928ecf5dbc01\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":2,\"payload\":{\"chamber\":\"house\",\"description\":\"Failed of passage/not agreed to in House On passage Failed by the Yeas and Nays: 27 - 393 (Roll no. 335). (text: CR H3664)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[3]\"}},{\"record_id\":\"bcb1_f9765bdbd59896605cbb373673ee3aae70c0da5bbb7eb41f06739724e7e66ba9\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":3,\"payload\":{\"chamber\":\"house\",\"description\":\"Considered as unfinished business. (consideration: CR H3682-3683)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[4]\"}},{\"record_id\":\"bcb1_ac6e06c3be1db09980fd6d629a28a74c7ab609074319f0a20b3a61affee42df1\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":4,\"payload\":{\"chamber\":\"house\",\"description\":\"POSTPONED PROCEEDINGS - At the conclusion of debate on H. J. Res. 74, the Chair put the question on passage and by voice vote, announced the noes had prevailed. Mr. Gosar demanded the yeas and nays and the Chair postponed further proceedings until a time to be announced.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[5]\"}},{\"record_id\":\"bcb1_27df19270daad90f955a97ae48e46b65c144b470f23527724e3e3c8ea3f6258d\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":5,\"payload\":{\"chamber\":\"house\",\"description\":\"The previous question was ordered pursuant to a previous order of the House.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[6]\"}},{\"record_id\":\"bcb1_74541aef25ec75169eedd9d2b5a4d000c8cef56c71665355b0c0ce9643297a5f\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":6,\"payload\":{\"chamber\":\"house\",\"description\":\"DEBATE - Pursuant to the previous order of the House of July 13, 2023, the House proceeded with 30 minutes of debate on H. J. Res. 74.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[7]\"}},{\"record_id\":\"bcb1_92f782860119f281ae646f957132492116f7b07d78db014eb4992348757a3aeb\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":7,\"payload\":{\"chamber\":\"house\",\"description\":\"Considered pursuant to a previous order. (consideration: CR H3664-3666)\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[8]\"}},{\"record_id\":\"bcb1_c13c7dce838390af2a7c9429c4a264d208c6f4ee2b286116a2eae2ccb0db560e\",\"record_type\":\"action\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":8,\"payload\":{\"chamber\":\"house\",\"description\":\"Consideration initiated pursuant to a previous order.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/actions/item[9]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 9,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "MJEWDX5rmd408ncmf2C2C02QxHPnrnIo",
+        "content": "{\"observation_id\":\"bcb_obs_72bf6ad2cf3bf9d653c8760ba2f98c2e\",\"tool_name\":\"get_historical_bill_sponsorship\",\"case_id\":\"bcb_case_01b6a3fd1f8b802a6d7d2449\",\"bill_id\":\"620e5dd4cb55a4e9\",\"cutoff\":\"2023-07-18\",\"source_digest\":\"9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_e9614281373f86ac285132bcd233b98f09d355503a7437a3e51c133bc834ac4b\",\"record_type\":\"primary_sponsor\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-06-15\",\"action_order\":null,\"payload\":{\"classification\":\"primary\",\"episode\":0,\"is_original_cosponsor\":null,\"person_id\":\"G000565\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hjres.zip/BILLSTATUS-118hjres74.xml\",\"member_sha256\":\"8e54bb4e04076d175a5ee94a553718efad01a6e194a21ef69550ca78c1a65869\",\"locator\":\"bill/sponsors/item[1]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 10,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "GV3v2qyf2CMGD44HosLUdZfbbqpXUri5",
+        "content": "{\"observation_id\":\"bcb_obs_fabb6986adcafbc6ebf83e9806241d06\",\"tool_name\":\"get_historical_bill_roll_calls\",\"case_id\":\"bcb_case_01b6a3fd1f8b802a6d7d2449\",\"bill_id\":\"620e5dd4cb55a4e9\",\"cutoff\":\"2023-07-18\",\"source_digest\":\"9fc45162e56c4710c0dea7bdec103b1d6369eefb8119572520f5fd19985021a3\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_1815031dd797939c4429f6b90ae1832e2215796c6c56255d94b8f51852111b10\",\"record_type\":\"vote\",\"bill_id\":\"620e5dd4cb55a4e9\",\"effective_date\":\"2023-07-18\",\"action_order\":null,\"payload\":{\"chamber\":\"house\",\"identifier\":\"HJRES74\",\"question\":\"On Passage\",\"result\":\"Failed\",\"rollcall_number\":335,\"session\":\"1st\",\"tallies\":{\"nay\":393,\"not_voting\":13,\"present\":0,\"yea\":27},\"vote_event_id\":\"us-house-118-2023-0335\",\"vote_type\":\"YEA-AND-NAY\"},\"source\":{\"authority\":\"clerk-house-rollcall\",\"archive_sha256\":\"36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8\",\"member_path\":\"rollcalls/authority/rollcalls/house/us-house-118-2023-0335.xml\",\"member_sha256\":\"36a311c036c46e79d2a918db78e44d9530ece3a42f5e0dcf71ebe31f632a29c8\",\"locator\":\"vote-metadata\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 11,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": null,
+        "content": "",
+        "error": null,
+        "name": null,
+        "sequence": 12,
+        "type": "final_response"
+      }
+    ]
+  },
+  "schema_version": "bill-case-brief-outcome/v1",
+  "scientific_manifest_sha256": "9f0aef7b86a98cc371ad14c7b280dec56d46a5814b22ad7e6494743eb08e9c40",
+  "scores": null,
+  "spec_snapshot": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  }
+}

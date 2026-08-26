@@ -1,7 +1,9 @@
+import asyncio
 import json
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
@@ -19,6 +21,7 @@ from src.research_runtime.contracts import (
     TerminalPhase,
     TraceEventType,
 )
+from src.research_runtime.provider_trace import OpenAICompatibleTraceRecorder
 from src.research_runtime.runtime import LangGraphResearchRuntime
 
 
@@ -75,6 +78,43 @@ class LlmOutputAccountingGraph(FakeGraph):
             LLMResult(
                 generations=[[ChatGeneration(message=AIMessage(content="done"))]],
                 llm_output={"token_usage": {"prompt_tokens": 7, "completion_tokens": 3}},
+            ),
+            run_id=run_id,
+        )
+        return self.result
+
+
+class DiagnosticCallbackGraph(FakeGraph):
+    async def ainvoke(self, payload, config):
+        self.calls.append((payload, config))
+        callback = config["callbacks"][0]
+        run_id = uuid4()
+        callback.on_chat_model_start(
+            {},
+            [[{"role": "user", "content": "synthetic prompt"}]],
+            run_id=run_id,
+        )
+        callback.on_llm_end(
+            LLMResult(
+                generations=[
+                    [
+                        ChatGeneration(
+                            message=AIMessage(
+                                content="",
+                                additional_kwargs={"reasoning_content": "hidden reasoning"},
+                                response_metadata={
+                                    "finish_reason": "length",
+                                    "model_name": "local-qwen",
+                                },
+                                usage_metadata={
+                                    "input_tokens": 100,
+                                    "output_tokens": 20,
+                                    "total_tokens": 120,
+                                },
+                            )
+                        )
+                    ]
+                ]
             ),
             run_id=run_id,
         )
@@ -614,6 +654,142 @@ async def test_callback_falls_back_to_llm_output_when_message_usage_is_missing()
 
 
 @pytest.mark.asyncio
+async def test_callback_retains_safe_per_call_diagnostics() -> None:
+    graph = DiagnosticCallbackGraph({"messages": [{"type": "ai", "content": ""}]})
+    runtime = LangGraphResearchRuntime(
+        _config(RuntimeArm.BARE),
+        tools=[],
+        bare_builder=lambda **_: graph,
+    )
+
+    result = await runtime.run(ResearchRequest(prompt="Research", thread_id="diagnostics"))
+
+    (trace,) = result.model_call_traces
+    assert trace.sequence == 1
+    assert trace.finish_reason == "length"
+    assert trace.provider_model == "local-qwen"
+    assert trace.parsed_content.byte_count == 0
+    assert trace.parsed_content.present is True
+    assert trace.parsed_reasoning.byte_count == len("hidden reasoning")
+    assert trace.input_tokens == 100
+    assert trace.output_tokens == 20
+    serialized = trace.model_dump_json()
+    assert "synthetic prompt" not in serialized
+    assert "hidden reasoning" not in serialized
+
+
+@pytest.mark.asyncio
+async def test_default_local_runtime_wires_raw_provider_recorder() -> None:
+    response_payload = {
+        "id": "diagnostic-live-path",
+        "object": "chat.completion",
+        "created": 1,
+        "model": "local-qwen",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": "done"},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=response_payload, request=request)
+
+    recorder = OpenAICompatibleTraceRecorder(transport=httpx.MockTransport(handler))
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="local-qwen",
+        provider="local_openai_compatible",
+        endpoint="http://provider.invalid/v1",
+        model_digest="a" * 64,
+        tool_names=(),
+        system_prompt="Use evidence.",
+        decoding={"temperature": 0.0, "top_p": 1.0, "top_k": None, "seed": 42},
+    )
+    runtime = LangGraphResearchRuntime(
+        config,
+        tools=[],
+        provider_trace_recorder=recorder,
+    )
+    try:
+        result = await runtime.run(ResearchRequest(prompt="Research", thread_id="raw-path"))
+    finally:
+        await runtime.aclose()
+
+    assert result.status is RunStatus.COMPLETED
+    assert len(result.model_call_traces) == len(result.provider_call_traces) == 1
+    model_trace = result.model_call_traces[0]
+    provider_trace = result.provider_call_traces[0]
+    assert model_trace.parsed_content.sha256 == provider_trace.provider_content.sha256
+    assert model_trace.request_message_shapes == provider_trace.request_message_shapes
+    assert recorder.raw_response_body(1) is not None
+
+
+@pytest.mark.asyncio
+async def test_shared_provider_recorder_serializes_complete_runtime_sessions() -> None:
+    active = 0
+    max_active = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal active, max_active
+        active += 1
+        max_active = max(max_active, active)
+        await asyncio.sleep(0)
+        active -= 1
+        return httpx.Response(
+            200,
+            json={
+                "id": "serialized",
+                "object": "chat.completion",
+                "created": 1,
+                "model": "local-qwen",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "done"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
+            },
+            request=request,
+        )
+
+    recorder = OpenAICompatibleTraceRecorder(transport=httpx.MockTransport(handler))
+    config = RuntimeConfig(
+        arm=RuntimeArm.BARE,
+        model="local-qwen",
+        provider="local_openai_compatible",
+        endpoint="http://provider.invalid/v1",
+        model_digest="a" * 64,
+        tool_names=(),
+        system_prompt="Use evidence.",
+    )
+    runtimes = [
+        LangGraphResearchRuntime(config, tools=[], provider_trace_recorder=recorder)
+        for _ in range(2)
+    ]
+    try:
+        results = await asyncio.gather(
+            *(
+                runtime.run(ResearchRequest(prompt="Research", thread_id=f"shared-{index}"))
+                for index, runtime in enumerate(runtimes)
+            )
+        )
+    finally:
+        await asyncio.gather(*(runtime.aclose() for runtime in runtimes))
+
+    assert max_active == 1
+    assert all(
+        len(result.model_call_traces) == len(result.provider_call_traces) == 1 for result in results
+    )
+    assert all(result.provider_call_traces[0].sequence == 1 for result in results)
+
+
+@pytest.mark.asyncio
 async def test_empty_final_assistant_message_is_still_a_recoverable_completion():
     graph = FakeGraph(
         {
@@ -701,6 +877,7 @@ def test_default_local_runtime_constructs_exact_openai_compatible_model(monkeypa
                 "base_url": "http://127.0.0.1:11434/v1",
                 "api_key": "ollama",
                 "max_retries": 0,
+                "timeout": 600.0,
                 "temperature": 0.0,
                 "top_p": 1.0,
                 "seed": 42,
