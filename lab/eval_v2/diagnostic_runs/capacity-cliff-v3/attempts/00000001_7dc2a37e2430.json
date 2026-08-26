@@ -1,0 +1,13 @@
+{
+  "arm_id": "ctx16k",
+  "case_id": "bcb_case_b36e5aa71ec0a7cae3413830",
+  "coordinate": "bcb_case_b36e5aa71ec0a7cae3413830|ctx16k|0",
+  "experiment_id": "capacity-cliff-v3",
+  "repetition": 0,
+  "schema_version": "bill-case-brief-diagnostic-attempt/v1",
+  "sequence": 1,
+  "spec": {
+    "path": "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v3.json",
+    "sha256": "a5cd84e080d8f5a860cfebecfd065e9d8266481fe5159679544cd804c90bfeb5"
+  }
+}

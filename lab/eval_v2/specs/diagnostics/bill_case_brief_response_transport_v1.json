@@ -9,7 +9,7 @@
   },
   "replay_policy": "already_exposed_only",
   "diagnostic_root": "lab/eval_v2/diagnostic_runs",
-  "dependency": {"experiment_id": "capacity-cliff-v3", "resolved_arm_id": null},
+  "dependency": {"experiment_id": "capacity-cliff-v4", "resolved_arm_id": null},
   "cases": [
     {"case_id": "bcb_case_aeb37618c79e2914d4fed7c8", "identifier": "HR5919", "position": 1, "role": "fence_clean"},
     {"case_id": "bcb_case_17176af3cc5713918a641c55", "identifier": "HCONRES62", "position": 13, "role": "fence_clean"},
@@ -30,15 +30,16 @@
     {"arm_id": "provider_schema", "response_transport": "provider_structured_response", "prompt_contract": "frozen"}
   ],
   "runtime_pins": {
-    "endpoint": "http://127.0.0.1:11434/v1",
+    "runtime_identity_contract": "complete_runtime_config/v1",
+    "endpoint": "http://127.0.0.1:11435/v1",
     "provider": "local_openai_compatible",
     "provider_implementation": "ollama 0.32.15",
-    "capacity_arm": "PIN_FROM_capacity-cliff-v3",
+    "capacity_arm": "PIN_FROM_capacity-cliff-v4",
     "decoding": {"temperature": 0.0, "top_p": 1.0, "top_k": null, "seed": 42},
     "max_model_calls": 6,
     "max_total_tokens": 32768,
     "timeout_seconds": 900.0,
-    "ollama": {"flash_attention": false, "kv_cache_type": "f16", "llm_library": "cuda_v13", "num_parallel": 1},
+    "ollama": {"flash_attention": false, "kv_cache_type": "f16", "llm_library": "cuda_v13", "num_parallel": 1, "max_loaded_models": 1},
     "gpu": "NVIDIA GeForce RTX 5080"
   },
   "schedule": {

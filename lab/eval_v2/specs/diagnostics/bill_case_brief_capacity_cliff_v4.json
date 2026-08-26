@@ -1,0 +1,132 @@
+{
+  "schema_version": "bill-case-brief-diagnostic-spec/v1",
+  "experiment_id": "capacity-cliff-v4",
+  "hypothesis": "A 24k requested context budget recovers the observed two-call capacity-cliff failures without destabilizing matched controls.",
+  "restart_of": {
+    "experiment_id": "capacity-cliff-v3",
+    "reason": "The v3 dedicated provider failed to bind because a background Ollama raced onto port 11434 before the first analyzed coordinate; v4 moves the isolated provider to port 11435 and adds a fail-closed ownership gate before durable claim.",
+    "stopped_abort": {
+      "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v3/aborts/00000003_1ca479b36f8c.json",
+      "sha256": "1ca479b36f8caaf63ee6d5d7b50d16f3f08371a7095d7dfdae28bdc6f3e3df23"
+    },
+    "journal_head": {
+      "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v3/journal/00000002_f1253f1ac6ed.json",
+      "sha256": "f1253f1ac6ed9a055860af103acfeba390d832cd639842e084634e8babdb6583"
+    }
+  },
+  "official_run_id": "bill-case-brief-qwen35-v1",
+  "official_run_spec": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  },
+  "replay_policy": "already_exposed_only",
+  "diagnostic_root": "lab/eval_v2/diagnostic_runs",
+  "context_recipe_contract": "pinned_ollama_build_attestation/v1",
+  "cases": [
+    {"case_id": "bcb_case_b36e5aa71ec0a7cae3413830", "identifier": "S4369", "position": 9, "role": "capacity_failure"},
+    {"case_id": "bcb_case_5666bba16913a8e1a8467745", "identifier": "HR2313", "position": 27, "role": "capacity_failure"},
+    {"case_id": "bcb_case_384edf7f4458778f6cc281fa", "identifier": "S3250", "position": 35, "role": "capacity_failure"},
+    {"case_id": "bcb_case_06f626e1fb6276f32bb3d714", "identifier": "S3640", "position": 48, "role": "capacity_failure"},
+    {"case_id": "bcb_case_60974851c53e223eb632e019", "identifier": "HR2908", "position": 3, "role": "matched_control"},
+    {"case_id": "bcb_case_78abafa17af89396fec3411a", "identifier": "S1197", "position": 20, "role": "matched_control"},
+    {"case_id": "bcb_case_fab6f6dd1c3e95b18b7dac11", "identifier": "HR7332", "position": 30, "role": "matched_control"},
+    {"case_id": "bcb_case_aff259e59b797b5aaa6f9cf2", "identifier": "HR5179", "position": 29, "role": "matched_control"}
+  ],
+  "arms": [
+    {
+      "arm_id": "ctx16k",
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "model_recipe": {
+        "path": "lab/eval_v2/specs/capacity_cliff_v3_ctx16k.Modelfile",
+        "sha256": "f6f17a9bdd5d4e84c3ee6dcd82d9c5980952c66c8d93050b8900f2ddca0a34c6"
+      },
+      "build_attestation": {
+        "path": "lab/eval_v2/specs/capacity_cliff_v3_ctx16k.build-attestation.json",
+        "sha256": "152b8ca44c196fd8956335267ee2de0252db3312e06e851815615db2e40462f6"
+      },
+      "requested_context_tokens": 16384,
+      "runtime_fingerprint": "eea08ae9d92f8af3c5f30daa3b7838bb626e9a294201c3bf541599782350e901",
+      "response_transport": "prompt_only"
+    },
+    {
+      "arm_id": "ctx24k",
+      "model": "legislative-qwen3.5:27b-q3-text-24k",
+      "model_digest": "bb174e5c664c7ccb893529ce9fb15f0439d83221a50d67b3e20ad653c85d66d3",
+      "model_recipe": {
+        "path": "lab/eval_v2/specs/capacity_cliff_v3_ctx24k.Modelfile",
+        "sha256": "a022ab20a31aa607a290013dc26a5b6d5275bd488c05fe2298d1eac08073b64a"
+      },
+      "build_attestation": {
+        "path": "lab/eval_v2/specs/capacity_cliff_v3_ctx24k.build-attestation.json",
+        "sha256": "20297ba6c4a04ff6656b975abd1bd0f381cf8db236cea675e4f97d446d5ca83c"
+      },
+      "requested_context_tokens": 24576,
+      "runtime_fingerprint": "121560b4b6a5011e4aba55f2a330d3a9ae463d1057dfe9aa7fbb6514811eba73",
+      "response_transport": "prompt_only"
+    }
+  ],
+  "runtime_pins": {
+    "runtime_identity_contract": "complete_runtime_config/v1",
+    "endpoint": "http://127.0.0.1:11435/v1",
+    "provider": "local_openai_compatible",
+    "provider_implementation": "ollama 0.32.15",
+    "decoding": {"temperature": 0.0, "top_p": 1.0, "top_k": null, "seed": 42},
+    "max_model_calls": 6,
+    "max_total_tokens": 32768,
+    "timeout_seconds": 900.0,
+    "ollama": {
+      "flash_attention": false,
+      "kv_cache_type": "f16",
+      "llm_library": "cuda_v13",
+      "num_parallel": 1,
+      "max_loaded_models": 1
+    },
+    "gpu": "NVIDIA GeForce RTX 5080"
+  },
+  "schedule": {
+    "algorithm": "balanced_latin_square",
+    "case_order": [
+      "bcb_case_b36e5aa71ec0a7cae3413830",
+      "bcb_case_5666bba16913a8e1a8467745",
+      "bcb_case_384edf7f4458778f6cc281fa",
+      "bcb_case_06f626e1fb6276f32bb3d714",
+      "bcb_case_60974851c53e223eb632e019",
+      "bcb_case_78abafa17af89396fec3411a",
+      "bcb_case_fab6f6dd1c3e95b18b7dac11",
+      "bcb_case_aff259e59b797b5aaa6f9cf2"
+    ],
+    "arm_order": ["ctx16k", "ctx24k"],
+    "repetitions": 1,
+    "warmup": {"per_arm": 1, "excluded_from_analysis": true}
+  },
+  "instruments": {
+    "finish_reason": true,
+    "gpu_snapshot": true,
+    "parsed_adapter_message": true,
+    "parser_outcome": true,
+    "per_call_token_usage": true,
+    "provider_process_snapshot": true,
+    "provider_stderr_byte_range": true,
+    "raw_provider_response": true,
+    "reasoning_fingerprint": true,
+    "request_message_shapes": true,
+    "runtime_identity": true,
+    "tool_trace": true
+  },
+  "stop_policy": {
+    "apparatus_failure": "stop",
+    "automatic_resume": false,
+    "trace_insufficiency": "apparatus_failure"
+  },
+  "derived_contract": {
+    "schema_valid": "boolean",
+    "factual_score": "integer",
+    "evidence_score": "integer",
+    "output_tps": "number"
+  },
+  "decision_rule": {
+    "support_if": "ctx24k recovers at least 3 of 4 capacity failures, all 4 controls remain schema-valid at the same transport, and the correlated traces identify provider capacity termination rather than adapter loss",
+    "reject_if": "the recovery threshold is missed, any control regresses, or trace sufficiency fails"
+  }
+}

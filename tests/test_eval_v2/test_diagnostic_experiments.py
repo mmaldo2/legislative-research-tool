@@ -565,6 +565,7 @@ async def test_instrument_capture_binds_process_gpu_identity_probe_and_log_range
             "http://127.0.0.1:11434/v1",
             stderr_path,
             {"path": "attempt.json", "sha256": "a" * 64},
+            b'{"verified":true}',
             http_async_client=client,
             gpu_snapshotter=gpu_snapshotter,
             provider_identity_reader=provider_identity,
@@ -580,6 +581,7 @@ async def test_instrument_capture_binds_process_gpu_identity_probe_and_log_range
     assert artifacts["gpu_before.csv"] == b"gpu-before\n"
     assert artifacts["gpu_after.csv"] == b"gpu-after\n"
     assert artifacts["provider_identity.txt"] == b"ollama version is 0.32.15\n"
+    assert artifacts["provider_ownership_before.json"] == b'{"verified":true}'
     assert artifacts["provider_stderr_range.log"] == b"case-specific log\n"
     stderr_metadata = json.loads(artifacts["provider_stderr_range.json"])
     assert stderr_metadata["end_offset"] > stderr_metadata["start_offset"]
@@ -607,6 +609,7 @@ async def test_instrument_capture_rejects_same_inode_copytruncate(tmp_path: Path
             "http://127.0.0.1:11434/v1",
             stderr_path,
             {"path": "attempt.json", "sha256": "a" * 64},
+            b'{"verified":true}',
             http_async_client=client,
             gpu_snapshotter=gpu_snapshotter,
             provider_identity_reader=provider_identity,
@@ -679,6 +682,8 @@ def test_three_arm_schedule_balances_directed_carryover_and_materializes_warmups
     assert all(item["excluded_from_analysis"] for item in prepared["warmup_schedule"])
     assert set(carryover.values()) == {4}
     assert len(carryover) == 6
+    assert prepared["spec"]["dependency"]["experiment_id"] == "capacity-cliff-v4"
+    assert prepared["spec"]["runtime_pins"]["endpoint"] == "http://127.0.0.1:11435/v1"
 
 
 def test_scope_preregistration_stays_blocked_until_transport_winner_is_pinned() -> None:
@@ -746,6 +751,70 @@ def test_protocol_correction_requires_only_excluded_predecessor_records(
     }
     with pytest.raises(ValueError, match="contains an analyzed record"):
         diagnostic_module._verify_protocol_correction_provenance(analyzed_root, correction)
+
+
+def test_restart_can_bind_a_durable_abort_before_any_analyzed_record(tmp_path: Path) -> None:
+    spec_reference = _write_test_spec(tmp_path, warmup_per_arm=1)
+    _append_next(tmp_path, spec_reference)
+    journal_head = _append_next(tmp_path, spec_reference)
+    attempt = begin_diagnostic_attempt(
+        tmp_path,
+        experiment_id="capacity-v1",
+        spec_reference=spec_reference,
+    )
+    abort = abort_diagnostic_attempt(
+        tmp_path,
+        experiment_id="capacity-v1",
+        spec_reference=spec_reference,
+        attempt_reference=attempt["reference"],
+        stage="provider_identity_race",
+        error="dedicated provider did not own the endpoint",
+    )
+    restart = {
+        "experiment_id": "capacity-v1",
+        "reason": "The provider identity race occurred before any analyzed coordinate.",
+        "stopped_abort": abort["reference"],
+        "journal_head": {
+            "path": Path(journal_head["journal_path"]).relative_to(tmp_path).as_posix(),
+            "sha256": journal_head["journal_sha256"],
+        },
+    }
+
+    diagnostic_module._verify_restart_provenance(tmp_path, restart)
+
+    restart["stopped_record"] = {"path": "record.json", "sha256": "0" * 64}
+    with pytest.raises(ValueError, match="restart provenance is invalid"):
+        diagnostic_module._verify_restart_provenance(tmp_path, restart)
+
+
+def test_abort_restart_rejects_a_predecessor_with_an_analyzed_record(tmp_path: Path) -> None:
+    spec_reference = _write_test_spec(tmp_path)
+    journal_head = _append_next(tmp_path, spec_reference)
+    attempt = begin_diagnostic_attempt(
+        tmp_path,
+        experiment_id="capacity-v1",
+        spec_reference=spec_reference,
+    )
+    abort = abort_diagnostic_attempt(
+        tmp_path,
+        experiment_id="capacity-v1",
+        spec_reference=spec_reference,
+        attempt_reference=attempt["reference"],
+        stage="provider_ownership_recheck",
+        error="dedicated provider ownership changed across the durable claim",
+    )
+    restart = {
+        "experiment_id": "capacity-v1",
+        "reason": "The provider changed after an analyzed coordinate.",
+        "stopped_abort": abort["reference"],
+        "journal_head": {
+            "path": Path(journal_head["journal_path"]).relative_to(tmp_path).as_posix(),
+            "sha256": journal_head["journal_sha256"],
+        },
+    }
+
+    with pytest.raises(ValueError, match="contains an analyzed record"):
+        diagnostic_module._verify_restart_provenance(tmp_path, restart)
 
 
 def test_preregistration_rejects_restart_and_protocol_correction_together(
@@ -840,6 +909,91 @@ def test_capacity_v3_preregistration_pins_ollama_build_attestations() -> None:
         24576,
     ]
     assert all("build_attestation" in arm for arm in prepared["spec"]["arms"])
+
+
+def test_capacity_v4_preregistration_binds_abort_and_isolates_provider_port() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+
+    prepared = preflight_diagnostic_spec(
+        repo_root / "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v4.json",
+        repo_root=repo_root,
+    )
+
+    assert prepared["admissible"] is True
+    assert prepared["spec"]["runtime_pins"]["endpoint"] == "http://127.0.0.1:11435/v1"
+    assert (
+        prepared["spec"]["runtime_pins"]["runtime_identity_contract"]
+        == "complete_runtime_config/v1"
+    )
+    assert prepared["spec"]["runtime_pins"]["ollama"]["max_loaded_models"] == 1
+    assert prepared["spec"]["restart_of"]["stopped_abort"]["sha256"] == (
+        "1ca479b36f8caaf63ee6d5d7b50d16f3f08371a7095d7dfdae28bdc6f3e3df23"
+    )
+    assert len(prepared["execution_schedule"]) == 18
+    assert (
+        sum(item.get("excluded_from_analysis") is True for item in prepared["execution_schedule"])
+        == 2
+    )
+
+
+def test_complete_runtime_pins_are_applied_to_the_executable_config() -> None:
+    from lab.eval_v2.successor_case_brief import preflight_run_spec
+
+    repo_root = Path(__file__).resolve().parents[2]
+    spec = json.loads(
+        (
+            repo_root / "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v4.json"
+        ).read_text(encoding="utf-8")
+    )
+    official = preflight_run_spec(
+        repo_root / spec["official_run_spec"]["path"],
+        repo_root=repo_root,
+        require_all_sealed=False,
+    )
+
+    config = diagnostic_module._diagnostic_runtime_config(
+        official.runtime_config,
+        spec["arms"][0],
+        spec["runtime_pins"],
+    )
+
+    assert config.provider_implementation == "ollama 0.32.15"
+    assert config.endpoint == "http://127.0.0.1:11435/v1"
+    assert config.decoding is not None and config.decoding.seed == 42
+    assert config.max_model_calls == 6
+    assert config.max_total_tokens == 32768
+    assert config.timeout_seconds == 900.0
+    assert config.fingerprint == spec["arms"][0]["runtime_fingerprint"]
+
+
+def test_capacity_v4_preregistration_rejects_runtime_pin_drift(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    source = json.loads(
+        (
+            repo_root / "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v4.json"
+        ).read_text(encoding="utf-8")
+    )
+    source["runtime_pins"]["decoding"]["seed"] = 43
+    spec_path = tmp_path / "runtime-drift.json"
+    spec_path.write_text(json.dumps(source), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="changes the frozen scientific protocol"):
+        preflight_diagnostic_spec(spec_path, repo_root=repo_root)
+
+
+def test_capacity_v4_restart_rejects_scientific_protocol_drift(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    source = json.loads(
+        (
+            repo_root / "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v4.json"
+        ).read_text(encoding="utf-8")
+    )
+    source["hypothesis"] = "A scientifically different hypothesis."
+    spec_path = tmp_path / "scientific-drift.json"
+    spec_path.write_text(json.dumps(source), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="changes the frozen scientific protocol"):
+        preflight_diagnostic_spec(spec_path, repo_root=repo_root)
 
 
 def test_preregistration_rejects_a_case_without_official_exposure(tmp_path: Path) -> None:
