@@ -1,0 +1,23 @@
+{
+  "attempt": {
+    "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v3/attempts/00000003_d7599a865f06.json",
+    "sha256": "d7599a865f06530f8baf29e314ca2304895072eae83005f76d0e580e6d951b7e"
+  },
+  "coordinate": "bcb_case_b36e5aa71ec0a7cae3413830|ctx16k|1",
+  "error": "Dedicated pinned provider failed to bind because port 11434 was occupied; the supervisor was interrupted before record append to prevent execution against an unverified listener.",
+  "experiment_id": "capacity-cliff-v3",
+  "orphan_records": [],
+  "partial_artifacts": {
+    "dedicated_provider_stderr.log": {
+      "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v3/aborts/artifacts/dedicated_provider_stderr_log/7b19125c8b30168512d64cc43a45f0977523a4c66e8e647bcbce2da827379db4.bin",
+      "sha256": "7b19125c8b30168512d64cc43a45f0977523a4c66e8e647bcbce2da827379db4"
+    }
+  },
+  "schema_version": "bill-case-brief-diagnostic-abort/v1",
+  "sequence": 3,
+  "spec": {
+    "path": "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v3.json",
+    "sha256": "a5cd84e080d8f5a860cfebecfd065e9d8266481fe5159679544cd804c90bfeb5"
+  },
+  "stage": "provider_identity_race"
+}
