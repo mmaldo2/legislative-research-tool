@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -573,6 +575,315 @@ def _verify_restart_provenance(root: Path, restart: Mapping[str, Any]) -> None:
         raise ValueError("diagnostic restart predecessor is not stopped at the pinned record")
 
 
+def _verify_protocol_correction_provenance(
+    root: Path,
+    correction: Mapping[str, Any],
+) -> None:
+    required = {"experiment_id", "reason", "spec", "journal_head"}
+    reason = correction.get("reason")
+    if set(correction) != required or not isinstance(reason, str) or not reason.strip():
+        raise ValueError("diagnostic protocol correction provenance is invalid")
+    predecessor_id = correction.get("experiment_id")
+    if not isinstance(predecessor_id, str) or _SAFE_EXPERIMENT_ID.fullmatch(predecessor_id) is None:
+        raise ValueError("diagnostic protocol correction predecessor is invalid")
+    predecessor_spec_reference = correction.get("spec")
+    if not isinstance(predecessor_spec_reference, dict):
+        raise ValueError("diagnostic protocol correction predecessor spec is missing")
+    predecessor_spec = _load_diagnostic_spec(
+        root,
+        predecessor_spec_reference,
+        experiment_id=predecessor_id,
+    )
+    predecessor_root = _diagnostic_run_root(root, predecessor_spec, predecessor_id)
+    journal_path = _repo_artifact(
+        root,
+        correction["journal_head"],
+        label="diagnostic protocol correction journal head",
+    )
+    journal_paths = sorted((predecessor_root / "journal").glob("*.json"))
+    if not journal_paths or journal_paths[-1].resolve() != journal_path:
+        raise ValueError("diagnostic protocol correction journal head is not current")
+    state = reconcile_diagnostic_run(
+        root,
+        experiment_id=predecessor_id,
+        spec_reference=predecessor_spec_reference,
+    )
+    if state["stopped"] is True or state["complete"] is True:
+        raise ValueError(
+            "diagnostic protocol correction predecessor must be incomplete and healthy"
+        )
+    records = [
+        json.loads(
+            _verify_pinned(
+                root,
+                json.loads(path.read_bytes()).get("record", {}),
+                label="diagnostic protocol correction record",
+            ).read_bytes()
+        )
+        for path in journal_paths
+    ]
+    if any(record.get("included_in_analysis") is not False for record in records):
+        raise ValueError("diagnostic protocol correction predecessor contains an analyzed record")
+
+
+def _verify_context_recipe(root: Path, arm: Mapping[str, Any]) -> None:
+    requested_context = arm.get("requested_context_tokens")
+    if not isinstance(requested_context, int) or isinstance(requested_context, bool):
+        raise ValueError(f"diagnostic arm {arm.get('arm_id')} requested context is invalid")
+    reference = arm.get("model_recipe")
+    if not isinstance(reference, dict):
+        raise ValueError(f"diagnostic arm {arm.get('arm_id')} model recipe is not pinned")
+    recipe_path = _repo_artifact(root, reference, label="diagnostic model recipe")
+    try:
+        recipe = recipe_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("diagnostic model recipe is not UTF-8") from exc
+    declared_contexts = re.findall(
+        r"^\s*PARAMETER\s+num_ctx\s+([0-9]+)\s*(?:#.*)?$",
+        recipe,
+        flags=re.IGNORECASE | re.MULTILINE,
+    )
+    if len(declared_contexts) != 1:
+        raise ValueError("diagnostic model recipe must declare exactly one num_ctx parameter")
+    recipe_context = int(declared_contexts[0])
+    if recipe_context != requested_context:
+        raise ValueError(
+            f"diagnostic arm {arm.get('arm_id')} declares num_ctx {requested_context} "
+            f"but recipe pins {recipe_context}"
+        )
+
+
+def _decode_attested_bytes(reference: Mapping[str, Any], *, label: str) -> bytes:
+    if set(reference) != {"encoding", "bytes", "sha256"}:
+        raise ValueError(f"{label} byte attestation is invalid")
+    encoded = reference.get("bytes")
+    digest = reference.get("sha256")
+    if reference.get("encoding") != "base64" or not isinstance(encoded, str):
+        raise ValueError(f"{label} byte attestation is invalid")
+    if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        raise ValueError(f"{label} digest is invalid")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"{label} bytes are not valid base64") from exc
+    if _sha256(raw) != digest:
+        raise ValueError(f"{label} bytes do not match the pinned digest")
+    return raw
+
+
+def _decode_attested_manifest(reference: Mapping[str, Any], *, label: str) -> dict[str, Any]:
+    raw = _decode_attested_bytes(reference, label=label)
+    try:
+        manifest = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{label} is not valid JSON") from exc
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{label} is not a JSON object")
+    return manifest
+
+
+def _ollama_manifest_layer(
+    manifest: Mapping[str, Any],
+    media_type: str,
+    *,
+    label: str,
+) -> Mapping[str, Any]:
+    layers = manifest.get("layers")
+    if not isinstance(layers, list):
+        raise ValueError(f"{label} layers are invalid")
+    matches = [
+        layer
+        for layer in layers
+        if isinstance(layer, dict) and layer.get("mediaType") == media_type
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"{label} must contain exactly one {media_type} layer")
+    return matches[0]
+
+
+def _recipe_from_source(root: Path, reference: Mapping[str, Any]) -> str:
+    recipe_path = _repo_artifact(root, reference, label="diagnostic model recipe")
+    try:
+        recipe = recipe_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("diagnostic model recipe is not UTF-8") from exc
+    sources = re.findall(
+        r"^\s*FROM\s+(\S+)\s*(?:#.*)?$",
+        recipe,
+        flags=re.IGNORECASE | re.MULTILINE,
+    )
+    if len(sources) != 1:
+        raise ValueError("diagnostic model recipe must declare exactly one FROM source")
+    return sources[0]
+
+
+def _verify_ollama_build_attestation(root: Path, arm: Mapping[str, Any]) -> None:
+    arm_id = arm.get("arm_id")
+    reference = arm.get("build_attestation")
+    if not isinstance(reference, dict):
+        raise ValueError(f"diagnostic arm {arm_id} build attestation is not pinned")
+    path = _repo_artifact(root, reference, label="diagnostic Ollama build attestation")
+    try:
+        attestation = json.loads(path.read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("diagnostic Ollama build attestation is not valid JSON") from exc
+    required = {
+        "schema_version",
+        "model",
+        "model_digest",
+        "recipe",
+        "manifest",
+        "model_layer",
+        "parameter_layer",
+        "requested_context_tokens",
+        "effective_context_tokens",
+        "source",
+    }
+    if not isinstance(attestation, dict) or set(attestation) != required:
+        raise ValueError(f"diagnostic arm {arm_id} build attestation is invalid")
+    if attestation.get("schema_version") != "ollama-model-build-attestation/v1":
+        raise ValueError(f"diagnostic arm {arm_id} build attestation schema is unsupported")
+
+    requested_context = arm.get("requested_context_tokens")
+    model_digest = arm.get("model_digest")
+    recipe_reference = arm.get("model_recipe")
+    if (
+        attestation.get("model") != arm.get("model")
+        or attestation.get("model_digest") != model_digest
+        or attestation.get("recipe") != recipe_reference
+        or attestation.get("requested_context_tokens") != requested_context
+        or attestation.get("effective_context_tokens") != requested_context
+    ):
+        raise ValueError(f"diagnostic arm {arm_id} build attestation differs from the arm")
+    if not isinstance(model_digest, str) or re.fullmatch(r"[0-9a-f]{64}", model_digest) is None:
+        raise ValueError(f"diagnostic arm {arm_id} model digest is invalid")
+    if not isinstance(recipe_reference, dict):
+        raise ValueError(f"diagnostic arm {arm_id} model recipe is not pinned")
+    _verify_context_recipe(root, arm)
+    recipe_source = _recipe_from_source(root, recipe_reference)
+
+    manifest_reference = attestation["manifest"]
+    if not isinstance(manifest_reference, dict):
+        raise ValueError(f"diagnostic arm {arm_id} manifest attestation is invalid")
+    manifest = _decode_attested_manifest(
+        manifest_reference,
+        label=f"diagnostic arm {arm_id} Ollama manifest",
+    )
+    if manifest_reference["sha256"] != model_digest:
+        raise ValueError(f"diagnostic arm {arm_id} manifest digest differs from the model digest")
+
+    model_layer = _ollama_manifest_layer(
+        manifest,
+        "application/vnd.ollama.image.model",
+        label=f"diagnostic arm {arm_id} Ollama manifest",
+    )
+    expected_model_layer = {
+        "media_type": model_layer.get("mediaType"),
+        "digest": model_layer.get("digest"),
+        "size": model_layer.get("size"),
+    }
+    if attestation["model_layer"] != expected_model_layer:
+        raise ValueError(f"diagnostic arm {arm_id} model layer attestation is invalid")
+
+    parameter_layer = _ollama_manifest_layer(
+        manifest,
+        "application/vnd.ollama.image.params",
+        label=f"diagnostic arm {arm_id} Ollama manifest",
+    )
+    parameter_attestation = attestation["parameter_layer"]
+    parameter_required = {"media_type", "digest", "size", "encoding", "bytes", "num_ctx"}
+    if (
+        not isinstance(parameter_attestation, dict)
+        or set(parameter_attestation) != parameter_required
+    ):
+        raise ValueError(f"diagnostic arm {arm_id} parameter layer attestation is invalid")
+    if (
+        parameter_attestation["media_type"] != parameter_layer.get("mediaType")
+        or parameter_attestation["digest"] != parameter_layer.get("digest")
+        or parameter_attestation["size"] != parameter_layer.get("size")
+        or parameter_attestation["num_ctx"] != requested_context
+    ):
+        raise ValueError(f"diagnostic arm {arm_id} parameter layer differs from the manifest")
+    parameter_digest = parameter_attestation["digest"]
+    if (
+        not isinstance(parameter_digest, str)
+        or re.fullmatch(r"sha256:[0-9a-f]{64}", parameter_digest) is None
+    ):
+        raise ValueError(f"diagnostic arm {arm_id} parameter layer digest is invalid")
+    parameter_bytes_reference = {
+        "encoding": parameter_attestation["encoding"],
+        "bytes": parameter_attestation["bytes"],
+        "sha256": parameter_digest.removeprefix("sha256:"),
+    }
+    parameter_bytes = _decode_attested_bytes(
+        parameter_bytes_reference,
+        label=f"diagnostic arm {arm_id} Ollama parameter layer",
+    )
+    if len(parameter_bytes) != parameter_attestation["size"]:
+        raise ValueError(f"diagnostic arm {arm_id} parameter layer size is invalid")
+    try:
+        parameters = json.loads(parameter_bytes)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"diagnostic arm {arm_id} parameter layer is not valid JSON") from exc
+    if parameters != {"num_ctx": requested_context}:
+        raise ValueError(f"diagnostic arm {arm_id} parameter layer num_ctx is invalid")
+
+    source = attestation["source"]
+    if not isinstance(source, dict):
+        raise ValueError(f"diagnostic arm {arm_id} build source is invalid")
+    if source.get("kind") == "raw_gguf":
+        if set(source) != {"kind", "artifact", "sha256"}:
+            raise ValueError(f"diagnostic arm {arm_id} raw GGUF source is invalid")
+        source_digest = source.get("sha256")
+        artifact = source.get("artifact")
+        if (
+            not isinstance(artifact, str)
+            or not artifact
+            or not isinstance(source_digest, str)
+            or re.fullmatch(r"[0-9a-f]{64}", source_digest) is None
+            or recipe_source != f"./{artifact}"
+        ):
+            raise ValueError(f"diagnostic arm {arm_id} raw GGUF source is invalid")
+        if f"sha256:{source_digest}" != model_layer.get("digest"):
+            raise ValueError(
+                f"diagnostic arm {arm_id} raw GGUF source differs from the model layer"
+            )
+    elif source.get("kind") == "ollama_model":
+        source_required = {
+            "kind",
+            "model",
+            "model_digest",
+            "manifest",
+            "model_layer_digest",
+        }
+        if set(source) != source_required or recipe_source != source.get("model"):
+            raise ValueError(f"diagnostic arm {arm_id} parent Ollama model source is invalid")
+        parent_reference = source.get("manifest")
+        parent_digest = source.get("model_digest")
+        if (
+            not isinstance(parent_reference, dict)
+            or parent_reference.get("sha256") != parent_digest
+        ):
+            raise ValueError(f"diagnostic arm {arm_id} parent manifest digest is invalid")
+        parent_manifest = _decode_attested_manifest(
+            parent_reference,
+            label=f"diagnostic arm {arm_id} parent Ollama manifest",
+        )
+        parent_model_layer = _ollama_manifest_layer(
+            parent_manifest,
+            "application/vnd.ollama.image.model",
+            label=f"diagnostic arm {arm_id} parent Ollama manifest",
+        )
+        if (
+            source.get("model_layer_digest") != parent_model_layer.get("digest")
+            or source.get("model_layer_digest") != model_layer.get("digest")
+            or model_layer.get("from") != source.get("model")
+        ):
+            raise ValueError(f"diagnostic arm {arm_id} parent model layer is invalid")
+    else:
+        raise ValueError(f"diagnostic arm {arm_id} build source kind is unsupported")
+
+
 def preflight_diagnostic_spec(spec_path: Path, *, repo_root: Path) -> dict[str, Any]:
     """Prove replay eligibility, instrumentation, pins, and deterministic scheduling."""
 
@@ -585,10 +896,17 @@ def preflight_diagnostic_spec(spec_path: Path, *, repo_root: Path) -> dict[str, 
     if spec.get("replay_policy") != "already_exposed_only":
         raise ValueError("diagnostic replay policy must be already_exposed_only")
     restart = spec.get("restart_of")
+    correction = spec.get("protocol_correction_of")
+    if restart is not None and correction is not None:
+        raise ValueError("diagnostic spec cannot be both a restart and a protocol correction")
     if restart is not None:
         if not isinstance(restart, dict):
             raise ValueError("diagnostic restart provenance is invalid")
         _verify_restart_provenance(root, restart)
+    if correction is not None:
+        if not isinstance(correction, dict):
+            raise ValueError("diagnostic protocol correction provenance is invalid")
+        _verify_protocol_correction_provenance(root, correction)
     official_reference = spec.get("official_run_spec")
     official_path = _repo_artifact(root, official_reference, label="official run spec")
     from lab.eval_v2.successor_case_brief import preflight_run_spec, reconcile_run
@@ -623,6 +941,13 @@ def preflight_diagnostic_spec(spec_path: Path, *, repo_root: Path) -> dict[str, 
         raise ValueError("diagnostic arm is invalid")
     if len(set(arm_ids)) != len(arm_ids):
         raise ValueError("diagnostic arms must be unique")
+    context_recipe_contract = spec.get("context_recipe_contract")
+    if context_recipe_contract not in {
+        None,
+        "pinned_modelfile_num_ctx/v1",
+        "pinned_ollama_build_attestation/v1",
+    }:
+        raise ValueError("diagnostic context recipe contract is unsupported")
     for arm in arms:
         if all(key in arm for key in ("model", "model_digest", "requested_context_tokens")):
             expected_runtime = official.runtime_config.model_copy(
@@ -634,6 +959,10 @@ def preflight_diagnostic_spec(spec_path: Path, *, repo_root: Path) -> dict[str, 
             )
             if arm.get("runtime_fingerprint") != expected_runtime.fingerprint:
                 raise ValueError(f"diagnostic arm {arm['arm_id']} runtime fingerprint mismatch")
+        if context_recipe_contract == "pinned_modelfile_num_ctx/v1":
+            _verify_context_recipe(root, arm)
+        elif context_recipe_contract == "pinned_ollama_build_attestation/v1":
+            _verify_ollama_build_attestation(root, arm)
     instruments = spec.get("instruments")
     if not isinstance(instruments, dict) or set(instruments) != _REQUIRED_INSTRUMENTS:
         raise ValueError("diagnostic instrument contract is incomplete")

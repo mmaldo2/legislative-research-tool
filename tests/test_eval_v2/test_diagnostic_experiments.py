@@ -111,7 +111,7 @@ def _runtime_result_bytes(
     return (result.model_dump_json(indent=2) + "\n").encode()
 
 
-def _write_test_spec(tmp_path: Path) -> dict[str, str]:
+def _write_test_spec(tmp_path: Path, *, warmup_per_arm: int = 0) -> dict[str, str]:
     spec = {
         "schema_version": "bill-case-brief-diagnostic-spec/v1",
         "experiment_id": "capacity-v1",
@@ -129,7 +129,7 @@ def _write_test_spec(tmp_path: Path) -> dict[str, str]:
             "case_order": ["case-1", "case-2"],
             "arm_order": ["ctx-16k", "ctx-24k"],
             "repetitions": 1,
-            "warmup": {"per_arm": 0, "excluded_from_analysis": True},
+            "warmup": {"per_arm": warmup_per_arm, "excluded_from_analysis": True},
         },
     }
     raw = (json.dumps(spec, indent=2, sort_keys=True) + "\n").encode()
@@ -691,6 +691,155 @@ def test_scope_preregistration_stays_blocked_until_transport_winner_is_pinned() 
 
     assert prepared["admissible"] is False
     assert prepared["blocked_reason"] == "response-transport-v1 winner is not pinned"
+
+
+def test_context_recipe_contract_accepts_matching_pin_and_rejects_drift(
+    tmp_path: Path,
+) -> None:
+    recipe_raw = b"FROM ./model.gguf\nPARAMETER num_ctx 24576\n"
+    recipe_path = tmp_path / "lab/eval_v2/specs/model-24k.Modelfile"
+    recipe_path.parent.mkdir(parents=True)
+    recipe_path.write_bytes(recipe_raw)
+    arm = {
+        "arm_id": "ctx24k",
+        "requested_context_tokens": 24576,
+        "model_recipe": {
+            "path": recipe_path.relative_to(tmp_path).as_posix(),
+            "sha256": hashlib.sha256(recipe_raw).hexdigest(),
+        },
+    }
+
+    diagnostic_module._verify_context_recipe(tmp_path, arm)
+
+    with pytest.raises(ValueError, match="declares num_ctx 32768 but recipe pins 24576"):
+        diagnostic_module._verify_context_recipe(
+            tmp_path,
+            {**arm, "requested_context_tokens": 32768},
+        )
+
+
+def test_protocol_correction_requires_only_excluded_predecessor_records(
+    tmp_path: Path,
+) -> None:
+    excluded_root = tmp_path / "excluded"
+    excluded_spec = _write_test_spec(excluded_root, warmup_per_arm=1)
+    excluded_record = _append_next(excluded_root, excluded_spec)
+    correction = {
+        "experiment_id": "capacity-v1",
+        "reason": "The declared treatment did not match the provider model context.",
+        "spec": excluded_spec,
+        "journal_head": {
+            "path": Path(excluded_record["journal_path"]).relative_to(excluded_root).as_posix(),
+            "sha256": excluded_record["journal_sha256"],
+        },
+    }
+
+    diagnostic_module._verify_protocol_correction_provenance(excluded_root, correction)
+
+    analyzed_root = tmp_path / "analyzed"
+    analyzed_spec = _write_test_spec(analyzed_root)
+    analyzed_record = _append_next(analyzed_root, analyzed_spec)
+    correction["spec"] = analyzed_spec
+    correction["journal_head"] = {
+        "path": Path(analyzed_record["journal_path"]).relative_to(analyzed_root).as_posix(),
+        "sha256": analyzed_record["journal_sha256"],
+    }
+    with pytest.raises(ValueError, match="contains an analyzed record"):
+        diagnostic_module._verify_protocol_correction_provenance(analyzed_root, correction)
+
+
+def test_preregistration_rejects_restart_and_protocol_correction_together(
+    tmp_path: Path,
+) -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    source = json.loads(
+        (
+            repo_root / "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v1.json"
+        ).read_text(encoding="utf-8")
+    )
+    source["restart_of"] = {}
+    source["protocol_correction_of"] = {}
+    spec_path = tmp_path / "mixed-provenance.json"
+    spec_path.write_text(json.dumps(source), encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match="^diagnostic spec cannot be both a restart and a protocol correction$",
+    ):
+        preflight_diagnostic_spec(spec_path, repo_root=repo_root)
+
+
+def _isolated_ctx16k_build_attestation(tmp_path: Path) -> tuple[dict[str, object], dict]:
+    repo_root = Path(__file__).resolve().parents[2]
+    spec = json.loads(
+        (
+            repo_root / "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v3.json"
+        ).read_text(encoding="utf-8")
+    )
+    arm = dict(spec["arms"][0])
+    recipe_raw = (repo_root / arm["model_recipe"]["path"]).read_bytes()
+    recipe_path = tmp_path / "ctx16k.Modelfile"
+    recipe_path.write_bytes(recipe_raw)
+    recipe_reference = {
+        "path": recipe_path.relative_to(tmp_path).as_posix(),
+        "sha256": hashlib.sha256(recipe_raw).hexdigest(),
+    }
+    attestation = json.loads(
+        (repo_root / arm["build_attestation"]["path"]).read_text(encoding="utf-8")
+    )
+    attestation["recipe"] = recipe_reference
+    attestation_raw = (json.dumps(attestation, indent=2) + "\n").encode()
+    attestation_path = tmp_path / "ctx16k.build-attestation.json"
+    attestation_path.write_bytes(attestation_raw)
+    arm["model_recipe"] = recipe_reference
+    arm["build_attestation"] = {
+        "path": attestation_path.relative_to(tmp_path).as_posix(),
+        "sha256": hashlib.sha256(attestation_raw).hexdigest(),
+    }
+    return arm, attestation
+
+
+def test_ollama_build_attestation_rejects_parameter_layer_byte_drift(tmp_path: Path) -> None:
+    arm, attestation = _isolated_ctx16k_build_attestation(tmp_path)
+    attestation["parameter_layer"]["bytes"] = "eyJudW1fY3R4IjoyNDU3Nn0K"
+    attestation_path = tmp_path / "ctx16k.build-attestation.json"
+    attestation_raw = (json.dumps(attestation, indent=2) + "\n").encode()
+    attestation_path.write_bytes(attestation_raw)
+    arm["build_attestation"]["sha256"] = hashlib.sha256(attestation_raw).hexdigest()
+
+    with pytest.raises(ValueError, match="parameter layer bytes do not match the pinned digest"):
+        diagnostic_module._verify_ollama_build_attestation(tmp_path, arm)
+
+
+def test_ollama_build_attestation_rejects_raw_source_model_layer_mismatch(
+    tmp_path: Path,
+) -> None:
+    arm, attestation = _isolated_ctx16k_build_attestation(tmp_path)
+    attestation["source"]["sha256"] = "0" * 64
+    attestation_path = tmp_path / "ctx16k.build-attestation.json"
+    attestation_raw = (json.dumps(attestation, indent=2) + "\n").encode()
+    attestation_path.write_bytes(attestation_raw)
+    arm["build_attestation"]["sha256"] = hashlib.sha256(attestation_raw).hexdigest()
+
+    with pytest.raises(ValueError, match="raw GGUF source differs from the model layer"):
+        diagnostic_module._verify_ollama_build_attestation(tmp_path, arm)
+
+
+def test_capacity_v3_preregistration_pins_ollama_build_attestations() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+
+    prepared = preflight_diagnostic_spec(
+        repo_root / "lab/eval_v2/specs/diagnostics/bill_case_brief_capacity_cliff_v3.json",
+        repo_root=repo_root,
+    )
+
+    assert prepared["admissible"] is True
+    assert prepared["spec"]["context_recipe_contract"] == "pinned_ollama_build_attestation/v1"
+    assert [arm["requested_context_tokens"] for arm in prepared["spec"]["arms"]] == [
+        16384,
+        24576,
+    ]
+    assert all("build_attestation" in arm for arm in prepared["spec"]["arms"])
 
 
 def test_preregistration_rejects_a_case_without_official_exposure(tmp_path: Path) -> None:

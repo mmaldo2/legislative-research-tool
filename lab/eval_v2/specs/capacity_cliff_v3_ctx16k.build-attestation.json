@@ -1,0 +1,34 @@
+{
+  "schema_version": "ollama-model-build-attestation/v1",
+  "model": "legislative-qwen3.5:27b-q3-text-16k",
+  "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+  "recipe": {
+    "path": "lab/eval_v2/specs/capacity_cliff_v3_ctx16k.Modelfile",
+    "sha256": "f6f17a9bdd5d4e84c3ee6dcd82d9c5980952c66c8d93050b8900f2ddca0a34c6"
+  },
+  "manifest": {
+    "encoding": "base64",
+    "bytes": "eyJzY2hlbWFWZXJzaW9uIjoyLCJtZWRpYVR5cGUiOiJhcHBsaWNhdGlvbi92bmQuZG9ja2VyLmRpc3RyaWJ1dGlvbi5tYW5pZmVzdC52Mitqc29uIiwiY29uZmlnIjp7Im1lZGlhVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5kb2NrZXIuY29udGFpbmVyLmltYWdlLnYxK2pzb24iLCJkaWdlc3QiOiJzaGEyNTY6M2NmYjk1OTA1YTQxYzc0MDhiOTMxZDU2OWQ1N2UyMDZkY2I3ZTIwZTQ1MWYxODc4YzE4ZjQzMDhjOGUzODNhOCIsInNpemUiOjE1NH0sImxheWVycyI6W3sibWVkaWFUeXBlIjoiYXBwbGljYXRpb24vdm5kLm9sbGFtYS5pbWFnZS5tb2RlbCIsImRpZ2VzdCI6InNoYTI1NjpiZTAwZWIwYmE1NzA5N2RlMzA3NmNhODA1ZDA1ZmJlZjgxZDU5MDExODIzYjZhODdkYWM0NzZjZTk5NzVhODY3Iiwic2l6ZSI6MTM1MDUxMTYwNjR9LHsibWVkaWFUeXBlIjoiYXBwbGljYXRpb24vdm5kLm9sbGFtYS5pbWFnZS5wYXJhbXMiLCJkaWdlc3QiOiJzaGEyNTY6NThlMWI4MmE2OTFmNDZjMTU1ZTU3YmU2MDdmMTAzMTkzMGVhMGNjY2MyMmRhZjQ0NDdmOTFkMzYwZjc0YjJkMiIsInNpemUiOjE4fV19Cg==",
+    "sha256": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e"
+  },
+  "model_layer": {
+    "media_type": "application/vnd.ollama.image.model",
+    "digest": "sha256:be00eb0ba57097de3076ca805d05fbef81d59011823b6a87dac476ce9975a867",
+    "size": 13505116064
+  },
+  "parameter_layer": {
+    "media_type": "application/vnd.ollama.image.params",
+    "digest": "sha256:58e1b82a691f46c155e57be607f1031930ea0cccc22daf4447f91d360f74b2d2",
+    "size": 18,
+    "encoding": "base64",
+    "bytes": "eyJudW1fY3R4IjoxNjM4NH0K",
+    "num_ctx": 16384
+  },
+  "requested_context_tokens": 16384,
+  "effective_context_tokens": 16384,
+  "source": {
+    "kind": "raw_gguf",
+    "artifact": "sha256-be00eb0ba57097de3076ca805d05fbef81d59011823b6a87dac476ce9975a867.gguf",
+    "sha256": "be00eb0ba57097de3076ca805d05fbef81d59011823b6a87dac476ce9975a867"
+  }
+}
