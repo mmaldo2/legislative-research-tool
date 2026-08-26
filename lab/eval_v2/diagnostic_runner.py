@@ -9,7 +9,10 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
+import httpx
+import psutil
 from pydantic import ValidationError
 
 from lab.eval_v2.bill_case_brief import LegislativeCaseBrief
@@ -17,6 +20,8 @@ from lab.eval_v2.bill_case_brief_gold import VerdictValue, score_case_brief
 from lab.eval_v2.bill_case_brief_tools import build_case_tools, validate_raw_tool_results
 from lab.eval_v2.diagnostic_experiments import (
     InstrumentCaptureStart,
+    _diagnostic_runtime_config,
+    _provider_api_url,
     abort_diagnostic_attempt,
     append_diagnostic_record,
     begin_diagnostic_attempt,
@@ -25,7 +30,7 @@ from lab.eval_v2.diagnostic_experiments import (
     preflight_diagnostic_spec,
     reconcile_diagnostic_run,
 )
-from lab.eval_v2.successor_case_brief import PreparedCase, PreparedRun, preflight_run_spec
+from lab.eval_v2.successor_case_brief import PreparedCase, preflight_run_spec
 from src.research_runtime.contracts import (
     ApparatusFailure,
     FailureKind,
@@ -40,9 +45,17 @@ from src.research_runtime.provider_trace import OpenAICompatibleTraceRecorder
 from src.research_runtime.runtime import LangGraphResearchRuntime
 
 _SUPPORTED_EXPERIMENT_IDS = frozenset(
-    {"capacity-cliff-v1", "capacity-cliff-v2", "capacity-cliff-v3"}
+    {"capacity-cliff-v1", "capacity-cliff-v2", "capacity-cliff-v3", "capacity-cliff-v4"}
 )
 _RUNTIME_CLOSE_TIMEOUT_SECONDS = 10.0
+_PROVIDER_STARTUP_TIMEOUT_SECONDS = 30.0
+_PROVIDER_OWNERSHIP_STABLE_FIELDS = {
+    "pid",
+    "process_create_time_ns",
+    "executable",
+    "endpoint",
+    "listener",
+}
 
 
 class DiagnosticExecutionError(RuntimeError):
@@ -63,17 +76,197 @@ class DiagnosticExecutionError(RuntimeError):
         self.abort_error = abort_error
 
 
-def _runtime_for_arm(prepared: PreparedRun, arm: Mapping[str, Any]) -> RuntimeConfig:
-    config = prepared.runtime_config.model_copy(
-        update={
-            "model": arm["model"],
-            "model_digest": arm["model_digest"],
-            "context_window_tokens": arm["requested_context_tokens"],
-        }
-    )
-    if config.fingerprint != arm.get("runtime_fingerprint"):
-        raise ValueError(f"diagnostic arm {arm.get('arm_id')} runtime fingerprint mismatch")
-    return config
+def _provider_process_ownership(
+    provider_pid: int,
+    endpoint: str,
+    provider_stderr: Path,
+) -> dict[str, Any]:
+    """Attest that the named Ollama process owns the pinned loopback listener."""
+
+    _provider_api_url(endpoint, "/api/version", exact_loopback=True)
+    parsed = urlsplit(endpoint)
+    if provider_pid < 1:
+        raise ValueError("dedicated provider PID must be positive")
+    try:
+        process = psutil.Process(provider_pid)
+        with process.oneshot():
+            process_name = process.name()
+            executable = process.exe()
+            command_line = process.cmdline()
+            create_time_ns = int(process.create_time() * 1_000_000_000)
+            status = process.status()
+        listeners = [
+            connection
+            for connection in psutil.net_connections(kind="tcp")
+            if connection.pid == provider_pid
+            and connection.status == psutil.CONN_LISTEN
+            and connection.laddr
+            and connection.laddr.ip == parsed.hostname
+            and connection.laddr.port == parsed.port
+        ]
+    except (psutil.Error, OSError) as exc:
+        raise ValueError(f"dedicated provider process attestation failed: {exc}") from exc
+    if Path(process_name).name.lower() not in {"ollama", "ollama.exe"}:
+        raise ValueError("dedicated provider PID is not an Ollama process")
+    if len(command_line) < 2 or command_line[1].lower() != "serve":
+        raise ValueError("dedicated provider PID is not an Ollama serve process")
+    if status in {psutil.STATUS_DEAD, psutil.STATUS_ZOMBIE}:
+        raise ValueError("dedicated provider process is not live")
+    if len(listeners) != 1:
+        raise ValueError("dedicated provider PID does not uniquely own the pinned listener")
+    stderr_path = provider_stderr.resolve()
+    stderr_stat = stderr_path.stat()
+    if stderr_stat.st_mtime_ns < create_time_ns:
+        raise ValueError("dedicated provider startup log predates the provider process")
+    return {
+        "verified": True,
+        "pid": provider_pid,
+        "process_create_time_ns": create_time_ns,
+        "process_name": process_name,
+        "executable": executable,
+        "command_line": command_line,
+        "status": status,
+        "endpoint": endpoint,
+        "listener": {
+            "ip": listeners[0].laddr.ip,
+            "port": listeners[0].laddr.port,
+            "status": listeners[0].status,
+        },
+        "provider_stderr": {
+            "path": str(stderr_path),
+            "device": stderr_stat.st_dev,
+            "inode": stderr_stat.st_ino,
+            "size": stderr_stat.st_size,
+            "mtime_ns": stderr_stat.st_mtime_ns,
+        },
+    }
+
+
+def _provider_ownership_changed(
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+) -> bool:
+    return any(before.get(field) != after.get(field) for field in _PROVIDER_OWNERSHIP_STABLE_FIELDS)
+
+
+def _verify_provider_startup_log(
+    endpoint: str,
+    runtime_pins: Mapping[str, Any],
+    startup_log: bytes,
+) -> str:
+    if runtime_pins.get("endpoint") != endpoint:
+        raise ValueError("runtime configuration differs from the pinned provider endpoint")
+    parsed = urlsplit(endpoint)
+    _provider_api_url(endpoint, "/api/version", exact_loopback=True)
+    expected_version = runtime_pins.get("provider_implementation")
+    if (
+        not isinstance(expected_version, str)
+        or not expected_version.startswith("ollama ")
+        or not expected_version.removeprefix("ollama ")
+    ):
+        raise ValueError("diagnostic provider implementation pin is invalid")
+    expected_version = expected_version.removeprefix("ollama ")
+    ollama_pins = runtime_pins.get("ollama")
+    if not isinstance(ollama_pins, dict):
+        raise ValueError("diagnostic Ollama runtime pins are missing")
+    required_pins = {
+        "flash_attention": ollama_pins.get("flash_attention"),
+        "kv_cache_type": ollama_pins.get("kv_cache_type"),
+        "llm_library": ollama_pins.get("llm_library"),
+        "num_parallel": ollama_pins.get("num_parallel"),
+        "max_loaded_models": ollama_pins.get("max_loaded_models", 1),
+    }
+    if (
+        not isinstance(required_pins["flash_attention"], bool)
+        or not isinstance(required_pins["kv_cache_type"], str)
+        or not isinstance(required_pins["llm_library"], str)
+        or not isinstance(required_pins["num_parallel"], int)
+        or isinstance(required_pins["num_parallel"], bool)
+        or not isinstance(required_pins["max_loaded_models"], int)
+        or isinstance(required_pins["max_loaded_models"], bool)
+    ):
+        raise ValueError("diagnostic Ollama runtime pins are invalid")
+    try:
+        text = startup_log.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("dedicated provider startup log is not UTF-8") from exc
+    lowered = text.lower()
+    if "bind:" in lowered or "address already in use" in lowered or "only one usage" in lowered:
+        raise ValueError("dedicated provider startup contains a bind failure")
+    if 'msg="server config"' not in text:
+        raise ValueError("dedicated provider startup has no server configuration attestation")
+    host = f"http://{parsed.hostname}:{parsed.port}"
+    expected_tokens = {
+        f"OLLAMA_HOST:{host}",
+        f"OLLAMA_FLASH_ATTENTION:{str(required_pins['flash_attention']).lower()}",
+        f"OLLAMA_KV_CACHE_TYPE:{required_pins['kv_cache_type']}",
+        f"OLLAMA_LLM_LIBRARY:{required_pins['llm_library']}",
+        f"OLLAMA_NUM_PARALLEL:{required_pins['num_parallel']}",
+        f"OLLAMA_MAX_LOADED_MODELS:{required_pins['max_loaded_models']}",
+    }
+    missing = sorted(token for token in expected_tokens if token not in text)
+    if missing:
+        raise ValueError(
+            "dedicated provider startup differs from the pinned endpoint or settings: "
+            + ", ".join(missing)
+        )
+    listening = f"Listening on {parsed.hostname}:{parsed.port} (version {expected_version})"
+    if listening not in text:
+        raise ValueError("dedicated provider did not successfully bind the pinned endpoint")
+    if (
+        str(required_pins["llm_library"]).lower().startswith("cuda")
+        and "library=cuda" not in lowered
+    ):
+        raise ValueError("dedicated provider did not attest a CUDA inference backend")
+    return expected_version
+
+
+async def _verify_provider_startup_before_claim(
+    config: RuntimeConfig,
+    runtime_pins: Mapping[str, Any],
+    provider_stderr: Path,
+    provider_pid: int,
+    *,
+    http_async_client: httpx.AsyncClient | None = None,
+) -> dict[str, Any]:
+    """Prove the dedicated provider owns the endpoint before creating durable state."""
+
+    endpoint = config.endpoint or ""
+    startup_log = provider_stderr.resolve().read_bytes()
+    expected_version = _verify_provider_startup_log(endpoint, runtime_pins, startup_log)
+    ownership = _provider_process_ownership(provider_pid, endpoint, provider_stderr)
+
+    async def fetch(client: httpx.AsyncClient) -> tuple[httpx.Response, httpx.Response]:
+        return await asyncio.gather(
+            client.get(_provider_api_url(endpoint, "/api/version", exact_loopback=True)),
+            client.get(_provider_api_url(endpoint, "/api/ps", exact_loopback=True)),
+        )
+
+    try:
+        if http_async_client is None:
+            async with httpx.AsyncClient(
+                timeout=_PROVIDER_STARTUP_TIMEOUT_SECONDS,
+                trust_env=False,
+            ) as client:
+                version_response, process_response = await fetch(client)
+        else:
+            version_response, process_response = await fetch(http_async_client)
+        version_response.raise_for_status()
+        process_response.raise_for_status()
+        version_payload = version_response.json()
+        process_payload = process_response.json()
+    except (httpx.HTTPError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        message = f"dedicated provider identity probe failed: {type(exc).__name__}: {exc}"
+        raise ValueError(message) from exc
+    if not isinstance(version_payload, dict) or version_payload.get("version") != expected_version:
+        raise ValueError("live provider version differs from the dedicated startup attestation")
+    if not isinstance(process_payload, dict) or not isinstance(process_payload.get("models"), list):
+        raise ValueError("live provider process inventory is invalid")
+    return {
+        **ownership,
+        "provider_version": version_payload,
+        "provider_process": process_payload,
+    }
 
 
 def _apparatus_result(
@@ -205,12 +398,17 @@ def _partial_artifacts(
     recorder: OpenAICompatibleTraceRecorder | None,
     started: InstrumentCaptureStart | None,
     instruments: Mapping[str, bytes] | None,
+    provider_ownership: bytes | None = None,
 ) -> dict[str, bytes]:
     artifacts = dict(instruments or {})
     if started is not None:
         artifacts.setdefault("gpu_before.csv", started.gpu_before)
         artifacts.setdefault("instrumentation_probe.json", started.instrumentation_probe)
         artifacts.setdefault("provider_identity.txt", started.provider_identity)
+        artifacts.setdefault(
+            "provider_ownership_before.json",
+            started.provider_ownership_before,
+        )
         artifacts.setdefault("provider_process_before.json", started.provider_process_before)
         artifacts.setdefault(
             "provider_startup_attestation.log",
@@ -233,6 +431,8 @@ def _partial_artifacts(
                 + "\n"
             ).encode(),
         )
+    if provider_ownership is not None:
+        artifacts["provider_ownership_before.json"] = provider_ownership
     artifacts["runner_failure.json"] = (
         json.dumps(
             {"stage": stage, "error": error},
@@ -271,6 +471,7 @@ async def execute_next_diagnostic_coordinate(
     *,
     repo_root: Path,
     provider_stderr: Path,
+    provider_pid: int,
     qualification_only: bool = False,
 ) -> dict[str, Any]:
     """Execute exactly the next coordinate; never skip, retry, or auto-resume."""
@@ -317,7 +518,18 @@ async def execute_next_diagnostic_coordinate(
     arm = next((item for item in spec["arms"] if item["arm_id"] == schedule_item["arm_id"]), None)
     if arm is None:
         raise ValueError("diagnostic coordinate arm is absent from the spec")
-    config = _runtime_for_arm(prepared, arm)
+    runtime_pins = spec.get("runtime_pins", {})
+    if not isinstance(runtime_pins, dict):
+        raise ValueError("diagnostic runtime pins are invalid")
+    config = _diagnostic_runtime_config(prepared.runtime_config, arm, runtime_pins)
+    if config.fingerprint != arm.get("runtime_fingerprint"):
+        raise ValueError(f"diagnostic arm {arm.get('arm_id')} runtime fingerprint mismatch")
+    ownership_before_claim = await _verify_provider_startup_before_claim(
+        config,
+        runtime_pins,
+        provider_stderr,
+        provider_pid,
+    )
 
     attempt = begin_diagnostic_attempt(
         root,
@@ -336,12 +548,58 @@ async def execute_next_diagnostic_coordinate(
     try:
         if attempt["coordinate"] != coordinate:
             raise ValueError("durable diagnostic attempt claimed an unexpected coordinate")
+        stage = "provider_ownership_recheck"
+        ownership_after_claim = await _verify_provider_startup_before_claim(
+            config,
+            runtime_pins,
+            provider_stderr,
+            provider_pid,
+        )
+        if _provider_ownership_changed(ownership_before_claim, ownership_after_claim):
+            raise ValueError("dedicated provider ownership changed across the durable claim")
+        provider_ownership = (
+            json.dumps(
+                {
+                    "verified": True,
+                    "attempt": attempt["reference"],
+                    "before_claim": ownership_before_claim,
+                    "after_claim": ownership_after_claim,
+                },
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n"
+        ).encode()
         stage = "instrumentation_begin"
         started = await begin_instrument_capture(
             config.endpoint or "",
             provider_stderr,
             attempt["reference"],
+            provider_ownership,
         )
+        stage = "provider_ownership_preinvoke"
+        ownership_before_invocation = await _verify_provider_startup_before_claim(
+            config,
+            runtime_pins,
+            provider_stderr,
+            provider_pid,
+        )
+        if _provider_ownership_changed(ownership_before_claim, ownership_before_invocation):
+            raise ValueError("dedicated provider ownership changed before model invocation")
+        provider_ownership = (
+            json.dumps(
+                {
+                    "verified": True,
+                    "attempt": attempt["reference"],
+                    "before_claim": ownership_before_claim,
+                    "after_claim": ownership_after_claim,
+                    "before_invocation": ownership_before_invocation,
+                },
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n"
+        ).encode()
         recorder = OpenAICompatibleTraceRecorder()
         stage = "runtime_construction"
         runtime = LangGraphResearchRuntime(
@@ -368,6 +626,7 @@ async def execute_next_diagnostic_coordinate(
         runtime = None
         stage = "instrumentation_end"
         instruments = await end_instrument_capture(started)
+        instruments["provider_ownership_before.json"] = provider_ownership
         stage = "evaluation"
         result, parser_error, derived = _evaluate_result(
             result,
@@ -472,6 +731,7 @@ async def execute_next_diagnostic_coordinate(
                 recorder=recorder,
                 started=started,
                 instruments=instruments,
+                provider_ownership=provider_ownership,
             )
             try:
                 abort_receipt = abort_diagnostic_attempt(
@@ -505,6 +765,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run_next = subcommands.add_parser("run-next")
     run_next.add_argument("--spec", type=Path, required=True)
     run_next.add_argument("--provider-stderr", type=Path, required=True)
+    run_next.add_argument("--provider-pid", type=int, required=True)
     run_next.add_argument("--repo-root", type=Path, default=None, help=argparse.SUPPRESS)
     run_next.add_argument("--qualification-only", action="store_true")
     run_next.add_argument("--confirm-live-provider", action="store_true")
@@ -535,6 +796,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.spec,
                 repo_root=root,
                 provider_stderr=args.provider_stderr,
+                provider_pid=args.provider_pid,
                 qualification_only=args.qualification_only,
             )
         )

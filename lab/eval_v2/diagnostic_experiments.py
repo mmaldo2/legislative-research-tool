@@ -26,6 +26,7 @@ from src.research_runtime.contracts import (
     ProviderCallTrace,
     ResearchRunResult,
     RunStatus,
+    RuntimeConfig,
 )
 from src.research_runtime.provider_trace import (
     DiagnosticFailureMode,
@@ -65,9 +66,20 @@ _REQUIRED_INSTRUMENT_ARTIFACTS = {
     "provider_stderr_range.json",
     "provider_stderr_range.log",
 }
+_OWNERSHIP_INSTRUMENT_ARTIFACT = "provider_ownership_before.json"
 
 ByteReader = Callable[[], Awaitable[bytes]]
 _INSTRUMENT_COMMAND_TIMEOUT_SECONDS = 30.0
+
+
+def _required_instrument_artifacts(spec: Mapping[str, Any]) -> set[str]:
+    required = set(_REQUIRED_INSTRUMENT_ARTIFACTS)
+    runtime_pins = spec.get("runtime_pins")
+    if isinstance(runtime_pins, dict) and (
+        runtime_pins.get("runtime_identity_contract") == "complete_runtime_config/v1"
+    ):
+        required.add(_OWNERSHIP_INSTRUMENT_ARTIFACT)
+    return required
 
 
 @dataclass(frozen=True)
@@ -84,6 +96,7 @@ class InstrumentCaptureStart:
     provider_process_before: bytes
     gpu_before: bytes
     provider_identity: bytes
+    provider_ownership_before: bytes
     instrumentation_probe: bytes
 
 
@@ -126,11 +139,24 @@ async def _default_provider_identity() -> bytes:
     return await _command_bytes("ollama", "--version")
 
 
-def _provider_ps_url(endpoint: str) -> str:
+def _provider_api_url(endpoint: str, path: str, *, exact_loopback: bool = False) -> str:
     parsed = urlsplit(endpoint)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.query
+        or parsed.fragment
+    ):
         raise ValueError("provider endpoint must be an HTTP URL")
-    return urlunsplit((parsed.scheme, parsed.netloc, "/api/ps", "", ""))
+    if exact_loopback and (
+        parsed.scheme != "http"
+        or parsed.hostname != "127.0.0.1"
+        or parsed.port is None
+        or parsed.netloc != f"127.0.0.1:{parsed.port}"
+        or parsed.path.rstrip("/") != "/v1"
+    ):
+        raise ValueError("diagnostic provider endpoint must be an exact loopback HTTP /v1 URL")
+    return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
 async def _provider_process_snapshot(
@@ -139,9 +165,11 @@ async def _provider_process_snapshot(
 ) -> bytes:
     if http_async_client is None:
         async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
-            response = await client.get(_provider_ps_url(endpoint))
+            response = await client.get(_provider_api_url(endpoint, "/api/ps", exact_loopback=True))
     else:
-        response = await http_async_client.get(_provider_ps_url(endpoint))
+        response = await http_async_client.get(
+            _provider_api_url(endpoint, "/api/ps", exact_loopback=True)
+        )
     response.raise_for_status()
     raw = response.content
     try:
@@ -157,6 +185,7 @@ async def begin_instrument_capture(
     endpoint: str,
     stderr_path: Path,
     attempt_reference: Mapping[str, str],
+    provider_ownership_before: bytes,
     *,
     http_async_client: httpx.AsyncClient | None = None,
     gpu_snapshotter: ByteReader | None = None,
@@ -166,6 +195,12 @@ async def begin_instrument_capture(
 
     if set(attempt_reference) != {"path", "sha256"}:
         raise ValueError("instrument capture requires a pinned diagnostic attempt")
+    try:
+        ownership = json.loads(provider_ownership_before)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError("provider ownership attestation is not valid JSON") from exc
+    if not isinstance(ownership, dict) or ownership.get("verified") is not True:
+        raise ValueError("provider ownership attestation did not pass")
     path = stderr_path.resolve()
     stat = path.stat()
     gpu_reader = gpu_snapshotter or _default_gpu_snapshot
@@ -191,6 +226,7 @@ async def begin_instrument_capture(
         provider_process_before=process_before,
         gpu_before=gpu_before,
         provider_identity=provider_identity,
+        provider_ownership_before=provider_ownership_before,
         instrumentation_probe=_json_bytes(probe),
     )
 
@@ -221,6 +257,7 @@ async def end_instrument_capture(
         "gpu_before.csv": started.gpu_before,
         "instrumentation_probe.json": started.instrumentation_probe,
         "provider_identity.txt": started.provider_identity,
+        "provider_ownership_before.json": started.provider_ownership_before,
         "provider_process_after.json": process_after,
         "provider_process_before.json": started.provider_process_before,
         "provider_startup_attestation.log": started.stderr_startup_attestation,
@@ -525,22 +562,95 @@ def _diagnostic_run_root(root: Path, spec: Mapping[str, Any], experiment_id: str
     return run_root
 
 
-def _verify_restart_provenance(root: Path, restart: Mapping[str, Any]) -> None:
-    required = {"experiment_id", "reason", "stopped_record", "journal_head"}
-    if set(restart) != required or not isinstance(restart.get("reason"), str):
+def _diagnostic_runtime_config(
+    base_config: RuntimeConfig,
+    arm: Mapping[str, Any],
+    runtime_pins: Mapping[str, Any],
+) -> RuntimeConfig:
+    updates: dict[str, Any] = {
+        "model": arm["model"],
+        "model_digest": arm["model_digest"],
+        "context_window_tokens": arm["requested_context_tokens"],
+        "endpoint": runtime_pins.get("endpoint", base_config.endpoint),
+    }
+    identity_contract = runtime_pins.get("runtime_identity_contract")
+    if identity_contract is None:
+        return base_config.model_copy(update=updates)
+    if identity_contract != "complete_runtime_config/v1":
+        raise ValueError("diagnostic runtime identity contract is unsupported")
+    config_fields = {
+        "provider",
+        "provider_implementation",
+        "endpoint",
+        "decoding",
+        "max_model_calls",
+        "max_total_tokens",
+        "timeout_seconds",
+    }
+    allowed_fields = config_fields | {
+        "runtime_identity_contract",
+        "ollama",
+        "gpu",
+        "capacity_arm",
+    }
+    if not config_fields.issubset(runtime_pins) or not set(runtime_pins).issubset(allowed_fields):
+        raise ValueError(
+            "diagnostic complete runtime pins are incomplete or contain unknown fields"
+        )
+    updates.update({field: runtime_pins[field] for field in config_fields})
+    payload = base_config.model_dump(mode="json")
+    payload.update(updates)
+    return RuntimeConfig.model_validate(payload)
+
+
+def _load_pinned_journal_records(
+    root: Path,
+    journal_paths: list[Path],
+    *,
+    label: str,
+) -> list[dict[str, Any]]:
+    return [
+        json.loads(
+            _verify_pinned(
+                root,
+                json.loads(path.read_bytes()).get("record", {}),
+                label=label,
+            ).read_bytes()
+        )
+        for path in journal_paths
+    ]
+
+
+def _verify_restart_provenance(root: Path, restart: Mapping[str, Any]) -> dict[str, Any]:
+    common = {"experiment_id", "reason", "journal_head"}
+    stop_keys = {"stopped_record", "stopped_abort"}.intersection(restart)
+    reason = restart.get("reason")
+    if (
+        set(restart) != common | stop_keys
+        or len(stop_keys) != 1
+        or not isinstance(reason, str)
+        or not reason.strip()
+    ):
         raise ValueError("diagnostic restart provenance is invalid")
     predecessor_id = restart.get("experiment_id")
     if not isinstance(predecessor_id, str) or _SAFE_EXPERIMENT_ID.fullmatch(predecessor_id) is None:
         raise ValueError("diagnostic restart predecessor is invalid")
-    record_path = _repo_artifact(
-        root,
-        restart["stopped_record"],
-        label="diagnostic restart stopped record",
-    )
     journal_path = _repo_artifact(
         root,
         restart["journal_head"],
         label="diagnostic restart journal head",
+    )
+    if "stopped_abort" in restart:
+        return _verify_abort_restart_provenance(
+            root,
+            predecessor_id=predecessor_id,
+            abort_reference=restart["stopped_abort"],
+            journal_path=journal_path,
+        )
+    record_path = _repo_artifact(
+        root,
+        restart["stopped_record"],
+        label="diagnostic restart stopped record",
     )
     record = json.loads(record_path.read_bytes())
     journal = json.loads(journal_path.read_bytes())
@@ -573,6 +683,149 @@ def _verify_restart_provenance(root: Path, restart: Mapping[str, Any]) -> None:
     )
     if state["stopped"] is not True or state["coordinates"][-1] != record["coordinate"]:
         raise ValueError("diagnostic restart predecessor is not stopped at the pinned record")
+    return predecessor_spec
+
+
+def _verify_abort_restart_provenance(
+    root: Path,
+    *,
+    predecessor_id: str,
+    abort_reference: Mapping[str, Any],
+    journal_path: Path,
+) -> dict[str, Any]:
+    if not isinstance(abort_reference, Mapping):
+        raise ValueError("diagnostic restart stopped abort reference is invalid")
+    abort_path = _repo_artifact(
+        root,
+        abort_reference,
+        label="diagnostic restart stopped abort",
+    )
+    abort = json.loads(abort_path.read_bytes())
+    predecessor_spec_reference = abort.get("spec")
+    attempt_reference = abort.get("attempt")
+    if (
+        abort.get("schema_version") != DIAGNOSTIC_ABORT_SCHEMA
+        or abort.get("experiment_id") != predecessor_id
+        or not isinstance(predecessor_spec_reference, dict)
+        or not isinstance(attempt_reference, dict)
+        or not isinstance(abort.get("stage"), str)
+        or not abort["stage"]
+        or not isinstance(abort.get("error"), str)
+        or not abort["error"]
+    ):
+        raise ValueError("diagnostic restart stopped abort identity is invalid")
+    predecessor_spec = _load_diagnostic_spec(
+        root,
+        predecessor_spec_reference,
+        experiment_id=predecessor_id,
+    )
+    predecessor_root = _diagnostic_run_root(root, predecessor_spec, predecessor_id)
+    journal_paths = sorted((predecessor_root / "journal").glob("*.json"))
+    if not journal_paths or journal_paths[-1].resolve() != journal_path:
+        raise ValueError("diagnostic restart journal head is not current")
+    attempts = _load_attempts(
+        root,
+        predecessor_root,
+        experiment_id=predecessor_id,
+        spec_reference=predecessor_spec_reference,
+    )
+    aborts = _load_aborts(
+        root,
+        predecessor_root,
+        experiment_id=predecessor_id,
+        spec_reference=predecessor_spec_reference,
+    )
+    if (
+        not aborts
+        or aborts[-1]["reference"] != dict(abort_reference)
+        or not attempts
+        or attempts[-1]["reference"] != dict(attempt_reference)
+    ):
+        raise ValueError("diagnostic restart does not bind the active abort")
+    attempt = attempts[-1]
+    if (
+        abort.get("attempt") != dict(attempt_reference)
+        or abort.get("sequence") != attempt.get("sequence")
+        or abort.get("coordinate") != attempt.get("coordinate")
+    ):
+        raise ValueError("diagnostic restart abort and attempt identities differ")
+    records = _load_records(
+        root,
+        predecessor_root,
+        experiment_id=predecessor_id,
+        spec_reference=predecessor_spec_reference,
+        permitted_orphan_records=tuple(abort.get("orphan_records") or ()),
+    )
+    if any(record.get("included_in_analysis") is not False for record in records):
+        raise ValueError("diagnostic restart predecessor contains an analyzed record")
+    schedule = _execution_schedule(predecessor_spec)
+    if len(records) >= len(schedule):
+        raise ValueError("diagnostic restart abort has no unresolved scheduled coordinate")
+    expected_coordinate = (
+        f"{schedule[len(records)]['case_id']}|{schedule[len(records)]['arm_id']}|"
+        f"{schedule[len(records)]['repetition']}"
+    )
+    state = reconcile_diagnostic_run(
+        root,
+        experiment_id=predecessor_id,
+        spec_reference=predecessor_spec_reference,
+    )
+    if (
+        state["stopped"] is not True
+        or state["record_count"] != len(records)
+        or abort["coordinate"] != expected_coordinate
+        or state["stop_reason"] != f"{abort['stage']}: {abort['error']}"
+    ):
+        raise ValueError("diagnostic restart predecessor is not stopped at the pinned abort")
+    return predecessor_spec
+
+
+def _verify_abort_restart_equivalence(
+    successor: Mapping[str, Any],
+    predecessor: Mapping[str, Any],
+) -> None:
+    """Allow apparatus-only corrections while freezing every scientific field."""
+
+    successor_copy = json.loads(json.dumps(successor))
+    predecessor_copy = json.loads(json.dumps(predecessor))
+    for item in (successor_copy, predecessor_copy):
+        item.pop("experiment_id", None)
+        item.pop("restart_of", None)
+        item.pop("protocol_correction_of", None)
+        pins = item.get("runtime_pins")
+        if not isinstance(pins, dict):
+            raise ValueError("diagnostic restart runtime pins are invalid")
+        pins.pop("runtime_identity_contract", None)
+        ollama = pins.get("ollama")
+        if not isinstance(ollama, dict):
+            raise ValueError("diagnostic restart Ollama pins are invalid")
+        ollama.setdefault("max_loaded_models", 1)
+        for arm in item.get("arms", []):
+            if isinstance(arm, dict) and "runtime_fingerprint" in arm:
+                arm["runtime_fingerprint"] = "<endpoint-derived>"
+
+    successor_endpoint = successor_copy["runtime_pins"].pop("endpoint", None)
+    predecessor_endpoint = predecessor_copy["runtime_pins"].pop("endpoint", None)
+    try:
+        successor_url = urlsplit(successor_endpoint)
+        predecessor_url = urlsplit(predecessor_endpoint)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("diagnostic restart provider endpoint is invalid") from exc
+    if (
+        successor_url.scheme != predecessor_url.scheme
+        or successor_url.hostname != predecessor_url.hostname
+        or successor_url.path.rstrip("/") != predecessor_url.path.rstrip("/")
+        or successor_url.query
+        or successor_url.fragment
+        or predecessor_url.query
+        or predecessor_url.fragment
+        or successor_url.port is None
+        or predecessor_url.port is None
+        or successor_url.port == predecessor_url.port
+    ):
+        raise ValueError("diagnostic abort restart must change only the provider port")
+    if successor_copy != predecessor_copy:
+        raise ValueError("diagnostic abort restart changes the frozen scientific protocol")
 
 
 def _verify_protocol_correction_provenance(
@@ -612,16 +865,11 @@ def _verify_protocol_correction_provenance(
         raise ValueError(
             "diagnostic protocol correction predecessor must be incomplete and healthy"
         )
-    records = [
-        json.loads(
-            _verify_pinned(
-                root,
-                json.loads(path.read_bytes()).get("record", {}),
-                label="diagnostic protocol correction record",
-            ).read_bytes()
-        )
-        for path in journal_paths
-    ]
+    records = _load_pinned_journal_records(
+        root,
+        journal_paths,
+        label="diagnostic protocol correction record",
+    )
     if any(record.get("included_in_analysis") is not False for record in records):
         raise ValueError("diagnostic protocol correction predecessor contains an analyzed record")
 
@@ -902,7 +1150,9 @@ def preflight_diagnostic_spec(spec_path: Path, *, repo_root: Path) -> dict[str, 
     if restart is not None:
         if not isinstance(restart, dict):
             raise ValueError("diagnostic restart provenance is invalid")
-        _verify_restart_provenance(root, restart)
+        predecessor_spec = _verify_restart_provenance(root, restart)
+        if "stopped_abort" in restart:
+            _verify_abort_restart_equivalence(spec, predecessor_spec)
     if correction is not None:
         if not isinstance(correction, dict):
             raise ValueError("diagnostic protocol correction provenance is invalid")
@@ -948,14 +1198,15 @@ def preflight_diagnostic_spec(spec_path: Path, *, repo_root: Path) -> dict[str, 
         "pinned_ollama_build_attestation/v1",
     }:
         raise ValueError("diagnostic context recipe contract is unsupported")
+    runtime_pins = spec.get("runtime_pins", {})
+    if not isinstance(runtime_pins, dict):
+        raise ValueError("diagnostic runtime pins are invalid")
     for arm in arms:
         if all(key in arm for key in ("model", "model_digest", "requested_context_tokens")):
-            expected_runtime = official.runtime_config.model_copy(
-                update={
-                    "model": arm["model"],
-                    "model_digest": arm["model_digest"],
-                    "context_window_tokens": arm["requested_context_tokens"],
-                }
+            expected_runtime = _diagnostic_runtime_config(
+                official.runtime_config,
+                arm,
+                runtime_pins,
             )
             if arm.get("runtime_fingerprint") != expected_runtime.fingerprint:
                 raise ValueError(f"diagnostic arm {arm['arm_id']} runtime fingerprint mismatch")
@@ -1031,6 +1282,8 @@ def _load_records(
     spec_reference: Mapping[str, str],
     permitted_orphan_records: tuple[Mapping[str, str], ...] = (),
 ) -> list[dict[str, Any]]:
+    spec = _load_diagnostic_spec(root, spec_reference, experiment_id=experiment_id)
+    required_instruments = _required_instrument_artifacts(spec)
     journal_paths = sorted((run_root / "journal").glob("*.json"))
     records: list[dict[str, Any]] = []
     referenced_record_paths: set[Path] = set()
@@ -1090,7 +1343,7 @@ def _load_records(
         for response in artifacts.get("provider_responses", []):
             _verify_pinned(root, response, label="provider response")
         instruments = artifacts.get("instruments")
-        if not isinstance(instruments, dict) or set(instruments) != _REQUIRED_INSTRUMENT_ARTIFACTS:
+        if not isinstance(instruments, dict) or set(instruments) != required_instruments:
             raise ValueError("instrument artifact references are incomplete")
         for name, reference in instruments.items():
             _verify_pinned(root, reference, label=f"instrument {name}")
@@ -1318,7 +1571,7 @@ def _load_aborts(
             _verify_pinned(root, reference, label=f"abort artifact {name}")
         for reference in abort.get("orphan_records") or ():
             _verify_pinned(root, reference, label="aborted orphan diagnostic record")
-        aborts.append(abort)
+        aborts.append({**abort, "reference": _reference(root, path, raw)})
     return aborts
 
 
@@ -1492,9 +1745,10 @@ def append_diagnostic_record(
         _verify_dependency(resolved_root, spec["dependency"])
     run_root = _diagnostic_run_root(resolved_root, spec, experiment_id)
     _validate_derived(spec, derived or {})
-    if set(instrument_artifacts) != _REQUIRED_INSTRUMENT_ARTIFACTS:
+    required_instruments = _required_instrument_artifacts(spec)
+    if set(instrument_artifacts) != required_instruments:
         raise ValueError("instrument artifact contract is incomplete")
-    for name in _REQUIRED_INSTRUMENT_ARTIFACTS.difference({"provider_stderr_range.log"}):
+    for name in required_instruments.difference({"provider_stderr_range.log"}):
         if not instrument_artifacts[name]:
             raise ValueError(f"instrument artifact {name} is empty")
     try:
@@ -1516,6 +1770,53 @@ def append_diagnostic_record(
         or capture_binding["ended_ns"] < capture_binding["started_ns"]
     ):
         raise ValueError("instrument artifacts are not bound to the active attempt")
+    before_claim: Mapping[str, Any] = {}
+    if _OWNERSHIP_INSTRUMENT_ARTIFACT in required_instruments:
+        try:
+            provider_ownership = json.loads(instrument_artifacts[_OWNERSHIP_INSTRUMENT_ARTIFACT])
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+            raise ValueError("provider ownership artifact is not valid JSON") from exc
+        ownership_stable_fields = {
+            "pid",
+            "process_create_time_ns",
+            "executable",
+            "endpoint",
+            "listener",
+        }
+        before_claim = (
+            provider_ownership.get("before_claim", {})
+            if isinstance(provider_ownership, dict)
+            else {}
+        )
+        after_claim = (
+            provider_ownership.get("after_claim", {})
+            if isinstance(provider_ownership, dict)
+            else {}
+        )
+        before_invocation = (
+            provider_ownership.get("before_invocation", {})
+            if isinstance(provider_ownership, dict)
+            else {}
+        )
+        ownership_snapshots = (after_claim, before_invocation)
+        ownership_changed = any(
+            before_claim.get(field) != snapshot.get(field)
+            for snapshot in ownership_snapshots
+            for field in ownership_stable_fields
+        )
+        if (
+            not isinstance(provider_ownership, dict)
+            or provider_ownership.get("verified") is not True
+            or provider_ownership.get("attempt") != dict(attempt_reference)
+            or not isinstance(before_claim, dict)
+            or not isinstance(after_claim, dict)
+            or not isinstance(before_invocation, dict)
+            or before_claim.get("verified") is not True
+            or after_claim.get("verified") is not True
+            or before_invocation.get("verified") is not True
+            or ownership_changed
+        ):
+            raise ValueError("provider ownership artifact is not bound to the active attempt")
     stderr_range = instrument_artifacts["provider_stderr_range.log"]
     if (
         not isinstance(stderr_metadata, dict)
@@ -1543,7 +1844,17 @@ def append_diagnostic_record(
         raise ValueError("runtime result provider-call trace differs from the diagnostic trace")
     runtime_pins = spec.get("runtime_pins") or {}
     if runtime_pins:
+        if _OWNERSHIP_INSTRUMENT_ARTIFACT in required_instruments and before_claim.get(
+            "endpoint"
+        ) != runtime_pins.get("endpoint"):
+            raise ValueError("provider ownership endpoint differs from the diagnostic runtime pin")
         provider_version = str(runtime_pins.get("provider_implementation", "")).split()[-1]
+        ownership_version = before_claim.get("provider_version", {})
+        if _OWNERSHIP_INSTRUMENT_ARTIFACT in required_instruments and (
+            not isinstance(ownership_version, dict)
+            or ownership_version.get("version") != provider_version
+        ):
+            raise ValueError("provider ownership version differs from the diagnostic runtime pin")
         if (
             provider_version
             and provider_version.encode() not in instrument_artifacts["provider_identity.txt"]
