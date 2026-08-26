@@ -1,0 +1,232 @@
+{
+  "status": "apparatus_failure",
+  "config": {
+    "arm": "bare",
+    "model": "legislative-qwen3.5:27b-q3-text-16k",
+    "provider": "local_openai_compatible",
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+    "tool_names": [
+      "get_historical_bill_actions",
+      "get_historical_bill_sponsorship",
+      "get_historical_bill_roll_calls"
+    ],
+    "system_prompt": "You are a cutoff-bound legislative researcher. Use only the three provided historical evidence tools. Research exactly the bill and inclusive cutoff in the request. Never use current state, later events, outside knowledge, or unstated inference as historical fact. Every supported material factual finding must cite exact observation and record IDs you actually received. Preserve contradictions and missing evidence as contradictory or unavailable. For an unavailable field, cite the relevant complete-empty or unavailable observation with an empty record_ids array. Never cite one record for a different fact. Return one JSON object matching the frozen LegislativeCaseBrief schema and no surrounding prose.\n\nExact LegislativeCaseBrief JSON Schema (return one conforming JSON object):\n{\"$defs\":{\"Citation\":{\"additionalProperties\":false,\"properties\":{\"observation_id\":{\"minLength\":1,\"title\":\"Observation Id\",\"type\":\"string\"},\"record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Record Ids\",\"type\":\"array\"}},\"required\":[\"observation_id\",\"record_ids\"],\"title\":\"Citation\",\"type\":\"object\"},\"EvidenceIssue\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"field\":{\"minLength\":1,\"title\":\"Field\",\"type\":\"string\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"field\",\"state\",\"description\",\"citations\"],\"title\":\"EvidenceIssue\",\"type\":\"object\"},\"FindingState\":{\"enum\":[\"supported\",\"unavailable\",\"contradictory\"],\"title\":\"FindingState\",\"type\":\"string\"},\"HistoricalStage\":{\"enum\":[\"introduced\",\"in_committee\",\"passed_origin\",\"passed_second\",\"resolving_differences\",\"enrolled\",\"enacted\",\"vetoed\",\"failed\",\"withdrawn\"],\"title\":\"HistoricalStage\",\"type\":\"string\"},\"ProceduralAssessment\":{\"additionalProperties\":false,\"properties\":{\"basis_record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Basis Record Ids\",\"type\":\"array\"},\"confidence\":{\"pattern\":\"^(low|medium|high)$\",\"title\":\"Confidence\",\"type\":\"string\"},\"next_step\":{\"minLength\":1,\"title\":\"Next Step\",\"type\":\"string\"},\"uncertainties\":{\"items\":{\"type\":\"string\"},\"title\":\"Uncertainties\",\"type\":\"array\"}},\"required\":[\"next_step\",\"confidence\",\"basis_record_ids\",\"uncertainties\"],\"title\":\"ProceduralAssessment\",\"type\":\"object\"},\"ScopeFinding\":{\"additionalProperties\":false,\"properties\":{\"bill_id\":{\"minLength\":1,\"title\":\"Bill Id\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"cutoff\":{\"format\":\"date\",\"title\":\"Cutoff\",\"type\":\"string\"},\"identifier\":{\"minLength\":1,\"title\":\"Identifier\",\"type\":\"string\"},\"jurisdiction_id\":{\"minLength\":1,\"title\":\"Jurisdiction Id\",\"type\":\"string\"},\"session_id\":{\"minLength\":1,\"title\":\"Session Id\",\"type\":\"string\"}},\"required\":[\"jurisdiction_id\",\"session_id\",\"bill_id\",\"identifier\",\"cutoff\",\"citations\"],\"title\":\"ScopeFinding\",\"type\":\"object\"},\"SponsorshipFinding\":{\"additionalProperties\":false,\"properties\":{\"active_cosponsor_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Active Cosponsor Ids\",\"type\":\"array\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"primary_sponsor_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Primary Sponsor Id\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"primary_sponsor_id\",\"active_cosponsor_ids\",\"citations\"],\"title\":\"SponsorshipFinding\",\"type\":\"object\"},\"StatusFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"stage\":{\"anyOf\":[{\"$ref\":\"#/$defs/HistoricalStage\"},{\"type\":\"null\"}]},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"stage\",\"citations\"],\"title\":\"StatusFinding\",\"type\":\"object\"},\"TimelineFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"effective_date\":{\"format\":\"date\",\"title\":\"Effective Date\",\"type\":\"string\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"}},\"required\":[\"record_id\",\"effective_date\",\"description\",\"citations\"],\"title\":\"TimelineFinding\",\"type\":\"object\"},\"VoteFinding\":{\"additionalProperties\":false,\"properties\":{\"chamber\":{\"pattern\":\"^(house|senate)$\",\"title\":\"Chamber\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"event_id\":{\"minLength\":1,\"title\":\"Event Id\",\"type\":\"string\"},\"motion\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Motion\"},\"no_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"No Count\"},\"other_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Other Count\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Result\"},\"vote_date\":{\"format\":\"date\",\"title\":\"Vote Date\",\"type\":\"string\"},\"yes_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Yes Count\"}},\"required\":[\"record_id\",\"event_id\",\"vote_date\",\"chamber\",\"motion\",\"result\",\"yes_count\",\"no_count\",\"other_count\",\"citations\"],\"title\":\"VoteFinding\",\"type\":\"object\"}},\"additionalProperties\":false,\"description\":\"Strict task-level response parsed after a raw provider completion.\",\"properties\":{\"assessment\":{\"$ref\":\"#/$defs/ProceduralAssessment\"},\"evidence_issues\":{\"items\":{\"$ref\":\"#/$defs/EvidenceIssue\"},\"title\":\"Evidence Issues\",\"type\":\"array\"},\"roll_calls\":{\"items\":{\"$ref\":\"#/$defs/VoteFinding\"},\"title\":\"Roll Calls\",\"type\":\"array\"},\"scope\":{\"$ref\":\"#/$defs/ScopeFinding\"},\"sponsorship\":{\"$ref\":\"#/$defs/SponsorshipFinding\"},\"status\":{\"$ref\":\"#/$defs/StatusFinding\"},\"timeline\":{\"items\":{\"$ref\":\"#/$defs/TimelineFinding\"},\"title\":\"Timeline\",\"type\":\"array\"}},\"required\":[\"scope\",\"status\",\"timeline\",\"sponsorship\",\"roll_calls\",\"evidence_issues\",\"assessment\"],\"title\":\"LegislativeCaseBrief\",\"type\":\"object\"}",
+    "decoding": {
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "top_k": null,
+      "seed": 42
+    },
+    "max_model_calls": 6,
+    "max_total_tokens": 32768,
+    "context_window_tokens": 16384,
+    "timeout_seconds": 900.0
+  },
+  "request": {
+    "prompt": "Prepare the historical legislative case brief for S4369 (5af9f516e0ea86d4) in us-118 through the inclusive cutoff 2024-05-21. Call the bound historical tools before answering. Report only evidence effective on or before that date, cite exact observed record IDs, and return the frozen JSON response.",
+    "thread_id": "diagnostic:capacity-cliff-v1:0001:bcb_case_b36e5aa71ec0a7cae3413830",
+    "metadata": {
+      "case_id": "bcb_case_b36e5aa71ec0a7cae3413830",
+      "position": 9,
+      "arm_id": "ctx16k",
+      "repetition": 0,
+      "qualification_only": true
+    }
+  },
+  "final_text": null,
+  "structured_response": null,
+  "trace": [],
+  "metrics": {
+    "latency_ms": 900008.6935000145,
+    "model_calls": 2,
+    "input_tokens": 1928,
+    "output_tokens": 352,
+    "total_tokens": 2280,
+    "cost_usd": null
+  },
+  "failure": {
+    "kind": "provider",
+    "message": "",
+    "exception_type": "TimeoutError"
+  },
+  "invocation_started": true,
+  "terminal_phase": "graph_exception",
+  "raw_final_assistant_content": null,
+  "completion_provenance": "none",
+  "provider_structured_response_present": false,
+  "accounting_available": true,
+  "exception_trace": "Traceback (most recent call last):\n  File \"C:\\Users\\marcu\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\asyncio\\tasks.py\", line 488, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langgraph\\pregel\\main.py\", line 4090, in ainvoke\n    async for chunk in self.astream(\n    ...<30 lines>...\n            chunks.append(chunk)\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langgraph\\pregel\\main.py\", line 3440, in astream\n    async for _ in runner.atick(\n    ...<16 lines>...\n            yield o\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langgraph\\pregel\\_runner.py\", line 396, in atick\n    await arun_with_retry(\n    ...<15 lines>...\n    )\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langgraph\\pregel\\_retry.py\", line 744, in arun_with_retry\n    return await task.proc.ainvoke(task.input, config)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langgraph\\_internal\\_runnable.py\", line 756, in ainvoke\n    input = await asyncio.create_task(\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^\n        step.ainvoke(input, config, **kwargs), context=context\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langgraph\\_internal\\_runnable.py\", line 522, in ainvoke\n    ret = await self.afunc(*args, **kwargs)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain\\agents\\factory.py\", line 1530, in amodel_node\n    model_response = await _execute_model_async(request)\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain\\agents\\factory.py\", line 1501, in _execute_model_async\n    output = await model_.ainvoke(messages)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain_core\\runnables\\base.py\", line 6015, in ainvoke\n    return await self.bound.ainvoke(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain_core\\language_models\\chat_models.py\", line 499, in ainvoke\n    llm_result = await self.agenerate_prompt(\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain_core\\language_models\\chat_models.py\", line 1876, in agenerate_prompt\n    return await self.agenerate(\n           ^^^^^^^^^^^^^^^^^^^^^\n        prompt_messages, stop=stop, callbacks=callbacks, **kwargs\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain_core\\language_models\\chat_models.py\", line 1796, in agenerate\n    results = await asyncio.gather(\n              ^^^^^^^^^^^^^^^^^^^^^\n    ...<10 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain_core\\language_models\\chat_models.py\", line 2167, in _agenerate_with_cache\n    result = await self._agenerate(\n             ^^^^^^^^^^^^^^^^^^^^^^\n        messages, stop=stop, run_manager=run_manager, **kwargs\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\langchain_openai\\chat_models\\base.py\", line 2016, in _agenerate\n    raw_response = await self.async_client.with_raw_response.create(\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        **payload\n        ^^^^^^^^^\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\openai\\_legacy_response.py\", line 386, in wrapped\n    return cast(LegacyAPIResponse[R], await func(*args, **kwargs))\n                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\openai\\resources\\chat\\completions\\completions.py\", line 2907, in create\n    return await self._post(\n           ^^^^^^^^^^^^^^^^^\n    ...<55 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\openai\\_base_client.py\", line 1996, in post\n    return await self.request(cast_to, opts, stream=stream, stream_cls=stream_cls)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\openai\\_base_client.py\", line 1713, in request\n    response = await self._send_request(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\openai\\_client.py\", line 1097, in _send_request\n    response = await self._send_with_auth_retry(request, stream=stream, **kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\openai\\_client.py\", line 1075, in _send_with_auth_retry\n    response = await super()._send_request(request, stream=stream, **kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\openai\\_base_client.py\", line 1632, in _send_request\n    return await self._client.send(request, stream=stream, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpx\\_client.py\", line 1629, in send\n    response = await self._send_handling_auth(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<4 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpx\\_client.py\", line 1657, in _send_handling_auth\n    response = await self._send_handling_redirects(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpx\\_client.py\", line 1694, in _send_handling_redirects\n    response = await self._send_single_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpx\\_client.py\", line 1730, in _send_single_request\n    response = await transport.handle_async_request(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpx\\_transports\\default.py\", line 394, in handle_async_request\n    resp = await self._pool.handle_async_request(req)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_async\\connection_pool.py\", line 256, in handle_async_request\n    raise exc from None\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_async\\connection_pool.py\", line 236, in handle_async_request\n    response = await connection.handle_async_request(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        pool_request.request\n        ^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_async\\connection.py\", line 103, in handle_async_request\n    return await self._connection.handle_async_request(request)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_async\\http11.py\", line 136, in handle_async_request\n    raise exc\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_async\\http11.py\", line 106, in handle_async_request\n    ) = await self._receive_response_headers(**kwargs)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_async\\http11.py\", line 177, in _receive_response_headers\n    event = await self._receive_event(timeout=timeout)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_async\\http11.py\", line 217, in _receive_event\n    data = await self._network_stream.read(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        self.READ_NUM_BYTES, timeout=timeout\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\httpcore\\_backends\\anyio.py\", line 35, in read\n    return await self._stream.receive(max_bytes=max_bytes)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\marcu\\legislative-research-tool\\.venv\\Lib\\site-packages\\anyio\\_backends\\_asyncio.py\", line 1314, in receive\n    await self._protocol.read_event.wait()\n  File \"C:\\Users\\marcu\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\asyncio\\locks.py\", line 213, in wait\n    await fut\nasyncio.exceptions.CancelledError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"C:\\Users\\marcu\\legislative-research-tool\\src\\research_runtime\\runtime.py\", line 505, in _run_once\n    state = await asyncio.wait_for(\n            ^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"C:\\Users\\marcu\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\asyncio\\tasks.py\", line 487, in wait_for\n    async with timeouts.timeout(timeout):\n               ~~~~~~~~~~~~~~~~^^^^^^^^^\n  File \"C:\\Users\\marcu\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\asyncio\\timeouts.py\", line 114, in __aexit__\n    raise TimeoutError from exc_val\nTimeoutError\n\nProvider request message shapes:\n[\n  {\n    \"content_bytes\": 5961,\n    \"role\": \"system\",\n    \"tool_call_count\": 0,\n    \"tool_call_id_present\": false\n  },\n  {\n    \"content_bytes\": 299,\n    \"role\": \"user\",\n    \"tool_call_count\": 0,\n    \"tool_call_id_present\": false\n  },\n  {\n    \"content_bytes\": 0,\n    \"role\": \"assistant\",\n    \"tool_call_count\": 3,\n    \"tool_call_id_present\": false\n  },\n  {\n    \"content_bytes\": 1544,\n    \"role\": \"tool\",\n    \"tool_call_count\": 0,\n    \"tool_call_id_present\": true\n  },\n  {\n    \"content_bytes\": 2929,\n    \"role\": \"tool\",\n    \"tool_call_count\": 0,\n    \"tool_call_id_present\": true\n  },\n  {\n    \"content_bytes\": 349,\n    \"role\": \"tool\",\n    \"tool_call_count\": 0,\n    \"tool_call_id_present\": true\n  }\n]",
+  "model_call_traces": [
+    {
+      "sequence": 1,
+      "request_message_shapes": [
+        {
+          "role": "system",
+          "content_bytes": 5961,
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "role": "user",
+          "content_bytes": 299,
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        }
+      ],
+      "parsed_content": {
+        "present": true,
+        "byte_count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "parsed_reasoning": {
+        "present": false,
+        "byte_count": 0,
+        "sha256": null
+      },
+      "tool_call_count": 3,
+      "finish_reason": "tool_calls",
+      "provider_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "input_tokens": 1928,
+      "output_tokens": 352,
+      "latency_ms": 134225.98439999274,
+      "overlapped_call": false,
+      "error_type": null,
+      "error_message": null
+    }
+  ],
+  "provider_call_traces": [
+    {
+      "sequence": 1,
+      "method": "POST",
+      "url_path": "/v1/chat/completions",
+      "request_body": {
+        "present": true,
+        "byte_count": 8415,
+        "sha256": "7145d01bd567714f534820102f8105178b59fe5fd1741aeeb8b3283b841a5e12"
+      },
+      "request_message_shapes": [
+        {
+          "role": "system",
+          "content_bytes": 5961,
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "role": "user",
+          "content_bytes": 299,
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        }
+      ],
+      "request_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "response_received": true,
+      "status_code": 200,
+      "response_body": {
+        "present": true,
+        "byte_count": 1462,
+        "sha256": "a4cdfe2edc02e602bee8215f9dbb567ac1000fd12a22c10b52635db6bcf53eb4"
+      },
+      "response_json_valid": true,
+      "provider_content": {
+        "present": true,
+        "byte_count": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "provider_reasoning": {
+        "present": true,
+        "byte_count": 508,
+        "sha256": "721962fa8e003b0c6234888694acdc10eaf4b13d9c5d27cc4044e643dc79c2a1"
+      },
+      "tool_call_count": 3,
+      "finish_reason": "tool_calls",
+      "response_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "system_fingerprint": "fp_ollama",
+      "request_id": "chatcmpl-406",
+      "input_tokens": 1928,
+      "output_tokens": 352,
+      "total_tokens": 2280,
+      "prompt_eval_duration_ns": null,
+      "eval_duration_ns": null,
+      "latency_ms": 134214.4715
+    },
+    {
+      "sequence": 2,
+      "method": "POST",
+      "url_path": "/v1/chat/completions",
+      "request_body": {
+        "present": true,
+        "byte_count": 14504,
+        "sha256": "ed928056b38b85839f80ff35b12b3f0fadcd5aaddd3dd6d941a0b66787893871"
+      },
+      "request_message_shapes": [
+        {
+          "role": "system",
+          "content_bytes": 5961,
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "role": "user",
+          "content_bytes": 299,
+          "tool_call_count": 0,
+          "tool_call_id_present": false
+        },
+        {
+          "role": "assistant",
+          "content_bytes": 0,
+          "tool_call_count": 3,
+          "tool_call_id_present": false
+        },
+        {
+          "role": "tool",
+          "content_bytes": 1544,
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        },
+        {
+          "role": "tool",
+          "content_bytes": 2929,
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        },
+        {
+          "role": "tool",
+          "content_bytes": 349,
+          "tool_call_count": 0,
+          "tool_call_id_present": true
+        }
+      ],
+      "request_model": "legislative-qwen3.5:27b-q3-text-16k",
+      "response_received": false,
+      "status_code": null,
+      "response_body": {
+        "present": false,
+        "byte_count": 0,
+        "sha256": null
+      },
+      "response_json_valid": null,
+      "provider_content": {
+        "present": false,
+        "byte_count": 0,
+        "sha256": null
+      },
+      "provider_reasoning": {
+        "present": false,
+        "byte_count": 0,
+        "sha256": null
+      },
+      "tool_call_count": 0,
+      "finish_reason": null,
+      "response_model": null,
+      "system_fingerprint": null,
+      "request_id": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "total_tokens": null,
+      "prompt_eval_duration_ns": null,
+      "eval_duration_ns": null,
+      "latency_ms": 0.0
+    }
+  ]
+}

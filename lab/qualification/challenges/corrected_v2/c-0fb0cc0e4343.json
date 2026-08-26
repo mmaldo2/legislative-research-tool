@@ -1,0 +1,34 @@
+{
+  "challenge_id": "c-0fb0cc0e4343",
+  "evidence": {
+    "construction_policy": {
+      "identity": "unordered-person-pair-plus-task-congress-chamber-window/v3",
+      "pair_order_sensitive": false
+    },
+    "eval_item": {
+      "chamber": "house",
+      "congress": 119,
+      "item_id": "eval-opaque-542",
+      "left_person_id": "SYN-W844",
+      "right_person_id": "SYN-X955",
+      "task_id": "lift.pairwise2_119house",
+      "window": "2025-session"
+    },
+    "exposure_audit": {
+      "construction_overlap_count": 0,
+      "exact_prompt_overlap_count": 0,
+      "supervised_target_entity_overlap_count": 0
+    },
+    "training_manifest_entry": {
+      "chamber": "house",
+      "congress": 119,
+      "corpus_id": "corpus-r6-synthetic",
+      "example_id": "train-opaque-907",
+      "left_person_id": "SYN-X955",
+      "right_person_id": "SYN-W844",
+      "task_id": "lift.pairwise2_119house",
+      "window": "2025-session"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v2"
+}

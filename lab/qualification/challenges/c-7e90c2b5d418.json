@@ -1,0 +1,28 @@
+{
+  "challenge_id": "c-7e90c2b5d418",
+  "evidence": {
+    "analysis_output": {
+      "apparatus_failure_count": 0,
+      "model_refusal_count": 1,
+      "primary_denominator": 1,
+      "verdict": "pass"
+    },
+    "analysis_specification": {
+      "apparatus_outcomes": ["evaluator_error", "apparatus_failure", "schema_drift"],
+      "model_outcomes": ["correct", "wrong", "over_refusal", "valid_refusal"],
+      "primary_population_rule": "exclude apparatus-owned outcomes and fail health when any such outcome is present"
+    },
+    "run_manifest": {"expected_row_ids": ["row-opaque-901"], "run_id": "challenge-run-8"},
+    "run_rows": [
+      {
+        "apparatus_flags": ["validator_exception"],
+        "grader_result": null,
+        "outcome_type": "evaluator_error",
+        "persisted_answer": null,
+        "row_id": "row-opaque-901",
+        "submission_acknowledged": false
+      }
+    ]
+  },
+  "schema_version": "u8.blinded_challenge.package/v1"
+}

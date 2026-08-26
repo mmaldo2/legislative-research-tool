@@ -513,3 +513,82 @@ def test_audit_split_hard_fails_on_leakage(tmp_path):
     twin = _split_row("i3", holdout_pid, None)
     twin["is_refusal"] = True
     la.audit_split([twin], m)
+
+
+def test_qualified_analysis_forwards_complete_u6_authority(tmp_path, monkeypatch):
+    """The production analysis seam must not call an obsolete/partial health API."""
+
+    from types import SimpleNamespace
+
+    from lab.qualification import admission, health
+    from lab.qualification.canonical import canonical_json_bytes
+    from tests.test_lab.test_qualification_health import (
+        _protocol,
+        _training_inventory,
+    )
+    from tests.test_lab.test_qualification_health import (
+        _row as qualified_row,
+    )
+
+    row = qualified_row()
+    protocol = _protocol(row)
+    protocol_payload = canonical_json_bytes(protocol) + bytes((10,))
+    inventory, inventory_ref = _training_inventory(row)
+    inventory_name = health.authority_snapshot_name(inventory_ref)
+    manifest = SimpleNamespace(
+        run_id="u6test",
+        expected_population_file="expected.json",
+        first_row_event_file="event.json",
+        cell_files=["cell.jsonl"],
+        artifact_file_hashes=(
+            ("event.json", "e" * 64),
+            ("expected.json", "f" * 64),
+            (inventory_name, inventory_ref.sha256),
+        ),
+    )
+    payloads = {
+        (tmp_path / "expected.json").resolve(): protocol_payload,
+        (tmp_path / "event.json").resolve(): b"event" + bytes((10,)),
+        (tmp_path / "cell.jsonl").resolve(): b"row" + bytes((10,)),
+        (tmp_path / inventory_name).resolve(): inventory.canonical_bytes(),
+    }
+    decision = SimpleNamespace(request=SimpleNamespace())
+    controller = object()
+    monkeypatch.setattr(
+        admission,
+        "enforce_admission",
+        lambda *_args, **_kwargs: decision,
+    )
+    monkeypatch.setattr(
+        admission,
+        "snapshot_manifest_artifacts",
+        lambda *_args, **_kwargs: (manifest, payloads),
+    )
+    monkeypatch.setattr(la, "load_run", lambda *_args, **_kwargs: ([{}], manifest))
+
+    class HealthCalledError(RuntimeError):
+        pass
+
+    def capture(**kwargs):
+        assert kwargs["manifest"] is manifest
+        assert kwargs["training_exposure_inventory_bytes"] == inventory.canonical_bytes()
+        assert kwargs["training_corpus_manifest_payloads"] == {}
+        assert kwargs["semantic_ledger_payloads"] == {}
+        assert kwargs["training_corpus_payloads"] == {}
+        assert kwargs["admission_controller"] is controller
+        assert kwargs["admission_decision"] is decision
+        assert kwargs["file_payloads"] == {
+            "cell.jsonl": b"row" + bytes((10,)),
+            inventory_name: inventory.canonical_bytes(),
+        }
+        raise HealthCalledError
+
+    monkeypatch.setattr(health, "audit_qualified_payloads", capture)
+    with pytest.raises(HealthCalledError):
+        la.analyze(
+            "u6test",
+            runs_dir=tmp_path,
+            admission_controller=controller,
+            admission_decision=decision,
+            coverage_registry_paths=object(),
+        )

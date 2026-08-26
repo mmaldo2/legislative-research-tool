@@ -1,0 +1,1449 @@
+{
+  "case_count": 48,
+  "cases": [
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_aeb37618c79e2914d4fed7c8",
+      "observation_ids": [
+        "bcb_obs_f9925eceb4144a49fb8a845137bbc496",
+        "bcb_obs_9fbe89e0ed8c0a056fa86fdaac172b02",
+        "bcb_obs_10acc640796c813891ef12bf26382f45"
+      ],
+      "prompt_sha256": "398eeec316b3fd8fe47f6450f18451178ca15c13a1fa4bd90459cb12b8deb922",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_2b763c0693738a39d49914cb",
+      "observation_ids": [
+        "bcb_obs_10663c59a1e22f56fcc491bdebcdd2c5",
+        "bcb_obs_dbf2e7eb0e81b70e67d0851e4416d144",
+        "bcb_obs_cbfae8d0aa301caaac60f02638a2e2d5"
+      ],
+      "prompt_sha256": "1dbb1de899dc75d89d1412c54585e34b355ba96f87c08d14fece2d4f9fe5e804",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_60974851c53e223eb632e019",
+      "observation_ids": [
+        "bcb_obs_953f4320d1d8ece0aaef8f12f80986c7",
+        "bcb_obs_906c1f3f21d223eb918c2b66939b807f",
+        "bcb_obs_965f1fadfb8e425819952d0b994e130a"
+      ],
+      "prompt_sha256": "b321c23d4337f02de1d96ffa94a96a71b510dadc88c85396f6a7aaa5c6551fb2",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_504cff0fe30e60304279f1b7",
+      "observation_ids": [
+        "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+        "bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e",
+        "bcb_obs_232eeea0fee240c52a1a87c0fbba1292"
+      ],
+      "prompt_sha256": "30b0891592eeae6d3f21856ede13ac850b326c4bb5e352e43c6573bd527f1a38",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_cc69a4b14cce62419a3fdf51",
+      "observation_ids": [
+        "bcb_obs_53bd307e65fea4650414c778e05f88ad",
+        "bcb_obs_c3d64ce1007a85f7208bf3a220528b10",
+        "bcb_obs_8cf536ef3a9723a6016103e64e263de1"
+      ],
+      "prompt_sha256": "00b6fc4b94fe49e685bc7e3898b2a8dc7d63a4f793474427c969296da7a96552",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_01b6a3fd1f8b802a6d7d2449",
+      "observation_ids": [
+        "bcb_obs_a662db78b5d1bd1cb947076327af2065",
+        "bcb_obs_72bf6ad2cf3bf9d653c8760ba2f98c2e",
+        "bcb_obs_fabb6986adcafbc6ebf83e9806241d06"
+      ],
+      "prompt_sha256": "d0a396a4cb4ec15cd0068d82368e660a5881439b739893811e54ca5043bfa1cd",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_15282e608d779cf1b1b8bee0",
+      "observation_ids": [
+        "bcb_obs_75ddb0e8c75229e1c8b29c5fe44ec04e",
+        "bcb_obs_b9cab449eef48e9033c78f5d24f6c723",
+        "bcb_obs_32d2cc13ca7d9847d0d8cd284d87f3b9"
+      ],
+      "prompt_sha256": "d536c9b269703695133ae0a0c8e7e3e28ca033a054088b455294c7a243f1a9c1",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_f85f97c787159285dfc0fee1",
+      "observation_ids": [
+        "bcb_obs_e35df956e3d6759db0434a8b71d3b2ab",
+        "bcb_obs_1c871f72a4cf966a749edea7ffb02f76",
+        "bcb_obs_1fd795d371b5f065ffe8b96dc8e91b19"
+      ],
+      "prompt_sha256": "84d134c5627cd10cc32b667e5209846a0bdd41e491c87658266ffafc1f9f5fa3",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_b36e5aa71ec0a7cae3413830",
+      "observation_ids": [
+        "bcb_obs_0da5e8c5ef27a464549fa500a3015728",
+        "bcb_obs_5e4bd5fa22f49cdb08521a4cdafbc8f7",
+        "bcb_obs_00c9f8c83551bf178b643ec039f828ff"
+      ],
+      "prompt_sha256": "08959552f13a4fd7e8129922565efcfdbe8f0e1750e051ddc9a86c4346ad24fe",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_40a77428562832268c79a119",
+      "observation_ids": [
+        "bcb_obs_908cec616c6985fe5a707f39609d9763",
+        "bcb_obs_b9cd3696c9816c99c492c801e0101b81",
+        "bcb_obs_c9204816f054023b751d2f612540e42f"
+      ],
+      "prompt_sha256": "32032bcb8e093e93938289c4082f2167f3187c15d191408f9e7b53badc48650e",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_7f7c5e0a12ae976327fcea5c",
+      "observation_ids": [
+        "bcb_obs_31a98f05da45b6ec38401c67889948fc",
+        "bcb_obs_d881fe5caa499c9c404f79a6e1571495",
+        "bcb_obs_9c5874dc77312238358cff9ba5406b45"
+      ],
+      "prompt_sha256": "1195ab0341c492dfc67d9a2994d8495cbf3a563aee5b8bf49bc97b5918b9af81",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_acd3b92283aabfdee2a4af6b",
+      "observation_ids": [
+        "bcb_obs_b997754309aef15b1e0c954fa9b1bd27",
+        "bcb_obs_9826ffb127fa2a1ce54419757aba9f97",
+        "bcb_obs_ef13eacf0d6aa7f27619ddb6f39082cc"
+      ],
+      "prompt_sha256": "28da248e1544d67c73c025d74854b2581d2dc4403323a272fb77ff8bbea9888b",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_17176af3cc5713918a641c55",
+      "observation_ids": [
+        "bcb_obs_aa0481e45130763c2099a984c21ff836",
+        "bcb_obs_c44c19933d44fcd887506ccf84093a7a",
+        "bcb_obs_d7686b3f682333ec9aa6cefd3068ba07"
+      ],
+      "prompt_sha256": "cdebba72fa97d8327d3076ea25d369b5e730b43c9c0f494b9e4e267de864106b",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_5529f8b43243e51612b8b032",
+      "observation_ids": [
+        "bcb_obs_a872e2e24ed3caa2eb7719705487e8e7",
+        "bcb_obs_accbfd97a3c8b62609761468dc794fed",
+        "bcb_obs_22aec9be9caf3dd2dc9fc57a466fe24a"
+      ],
+      "prompt_sha256": "412bb6808f134adc2f928539f18a112a87f4d1d5e5a679e5ea1f9ce526495b1b",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_706ff174e089afc361fdc196",
+      "observation_ids": [
+        "bcb_obs_522b79f8fab91d551f0e3fb2514b16cd",
+        "bcb_obs_b9afe907b80f581e0d53bed17e58cad6",
+        "bcb_obs_1aeb4e160cf0a515ec90f9d96a0def53"
+      ],
+      "prompt_sha256": "4d040ab5e45903bf0ded1916b296e19e36a3343f5af187dff2ba2d623417ef98",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_5dccbd5bb3499fae8f4445b6",
+      "observation_ids": [
+        "bcb_obs_1fde82bfe8abb0cb15d4bca193014bb1",
+        "bcb_obs_6cbc3b8d3bc95f8da740189c7244e336",
+        "bcb_obs_8b69b5d8a067e04955fcbd65eb156449"
+      ],
+      "prompt_sha256": "3d15e505b8d681cf479aa56c957e7a77bbeb861f30c017e1d908fab0ffe76d30",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_9c03a6eef20f0eeff6df362d",
+      "observation_ids": [
+        "bcb_obs_daa087880a16f147e379e8fd127962e2",
+        "bcb_obs_5a4f27e9b11bdc0f736c57adc099303f",
+        "bcb_obs_e265511691bfd6094eb50b6a31d93b07"
+      ],
+      "prompt_sha256": "133374fb06ee23a23e484d0f0b07475a76755f7371c5149eb67170592b617a2b",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_e5a1468b97fe5b55ab0523f1",
+      "observation_ids": [
+        "bcb_obs_1c20f375ebddd7ed176a8ab44158d209",
+        "bcb_obs_6c2693e10d8d1386c596f75068e0e499",
+        "bcb_obs_253088c396af1b5e6dcac72887712e48"
+      ],
+      "prompt_sha256": "f592ffd8d2aa775d0747282d75a064912bb7ba7587a01e16a9cbe1e3b341b7da",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_d6eebc7f5a270711f9a92f03",
+      "observation_ids": [
+        "bcb_obs_48672edfa1a27e430059e08359ebcef8",
+        "bcb_obs_ab8637c8d6f3374fbd9be8ed44167ef5",
+        "bcb_obs_2d768cca6372df8170ee33455bcfb3bc"
+      ],
+      "prompt_sha256": "2bd864dc1a2ecfa0c7f540958233d18670d7143b99f81f930ce1a0bdb3f729a1",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_78abafa17af89396fec3411a",
+      "observation_ids": [
+        "bcb_obs_fc3af133f3266b2470b4355dda49c895",
+        "bcb_obs_227140ec8b71e22897572e77552c18c1",
+        "bcb_obs_76615bd76406d0acc55a7c5219ffd1c1"
+      ],
+      "prompt_sha256": "af32d836f951b2a7d02572be68ddc0dd439120481272c5f9f828f244ec853592",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_a2163a446b5dfe751f08cb6b",
+      "observation_ids": [
+        "bcb_obs_ff39c2b28d5a664f2315726063d056f8",
+        "bcb_obs_0146c73afc1969f991fd72710e5f6df2",
+        "bcb_obs_9e700a8b1d7b5663ee065e8930ca2cef"
+      ],
+      "prompt_sha256": "557b9c0a617368d0e33251e3a58a73b456a369cc36b7ac70102dfa05b75673c1",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_7535d314ac2e63db46d78f6a",
+      "observation_ids": [
+        "bcb_obs_4b9fb8243eff57e3592b0f2fedc0c551",
+        "bcb_obs_27c49db3845bb2181e59a309bb19f36f",
+        "bcb_obs_8389ae4341365004f1b1c9cf47bd400a"
+      ],
+      "prompt_sha256": "3c203ae7b5e880890f6dbf6e7475fc09a0f8011696d6983461494dc7c04caeab",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_e0f5440413a076d8185bf2b5",
+      "observation_ids": [
+        "bcb_obs_f00e30f0df39902f7bcceeb3fe1b63c9",
+        "bcb_obs_d0373c4e4fb0ce66bbf6d25814feb5f6",
+        "bcb_obs_1a90e8e513a74d9f16fd4b0c3d770002"
+      ],
+      "prompt_sha256": "ce047654cd7aeeb57d4e4623e8e4998b745342ff01738b733f8385e12516be20",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_ab9ea644f10a32147bb98427",
+      "observation_ids": [
+        "bcb_obs_561a33077e688576be97f8cfed6c728e",
+        "bcb_obs_17c58f99d44f5b7cfedaf95d21488ebc",
+        "bcb_obs_bf297a45f00bfb148874136069fda30f"
+      ],
+      "prompt_sha256": "bf8a4e9e3bbed96a21c767e7ae1000951cbca6fe20cb95c302831eea306f9d95",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_3752493ffc0acb6a97b4a141",
+      "observation_ids": [
+        "bcb_obs_eaffcdbef08d205bae26106c3c8d4710",
+        "bcb_obs_13389c113d706b5a6cb6b789cbbc5f71",
+        "bcb_obs_51b316b5126b819dad99858a16132061"
+      ],
+      "prompt_sha256": "2dd8e1765397ab9e1a35a40696bee97bb4430836cbad8397f3b818f76d99eeeb",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_6438dfc212603ed79ea033c6",
+      "observation_ids": [
+        "bcb_obs_eddc7c1e81b650fc8ee12b415e9fa7a5",
+        "bcb_obs_aed340b13fcf29a38c52a396aa4357bb",
+        "bcb_obs_d8e7adcebff42324be146efb018b6ad9"
+      ],
+      "prompt_sha256": "3b2e566ce7c08dbbc0ec4c537acdc45cd69a9c9b57f9d3e66b28061ed798a2a4",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_5666bba16913a8e1a8467745",
+      "observation_ids": [
+        "bcb_obs_d09458ed4fe034bcd7dacbed0b5034e9",
+        "bcb_obs_a710a0a5e2281d496e5e40b873ac3d0b",
+        "bcb_obs_004ffe89c3ff446b0a9b26d9939d2c38"
+      ],
+      "prompt_sha256": "1b5e983d17712213f7b60adac49ca710c78b96231b25f9eca07891d05485127e",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_13c068d5bf9b3b60a8d08243",
+      "observation_ids": [
+        "bcb_obs_64a7d23421339b1674b68f919caadaa5",
+        "bcb_obs_466c2f0690882819488b2c4b9dcad034",
+        "bcb_obs_005c6ec881e9aa12413f5febac183209"
+      ],
+      "prompt_sha256": "90e1b918d8db6a8a59815a90551266e95eba935daea8dfb22b5ce26a5d8c2644",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_aff259e59b797b5aaa6f9cf2",
+      "observation_ids": [
+        "bcb_obs_9b934c009bf188a4845c40faa04bc9e2",
+        "bcb_obs_2f0ddd6ee012212c642c1e4442c6b4c2",
+        "bcb_obs_2dc824e0ccf5be075161a1ca96d38f5a"
+      ],
+      "prompt_sha256": "7118ab6e27631affcd6540585cb90f1db46a9d2b386e06ea3ac2b4ded63dafc2",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_fab6f6dd1c3e95b18b7dac11",
+      "observation_ids": [
+        "bcb_obs_b79d1b338fa7ada7076d4ca5db4e5d43",
+        "bcb_obs_dbacc9f9924861a720acf14e904a1202",
+        "bcb_obs_3cbae8ea4298faf4c6e31df5816deee4"
+      ],
+      "prompt_sha256": "09f7a1895d97bd4a8614ebc8a66bf446d5e12e13e72ed99b334a788371044747",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_eb40f9b495bdd3464963f5b3",
+      "observation_ids": [
+        "bcb_obs_0e9bc49319c393d3a0f77563002dcc5a",
+        "bcb_obs_defb3a8a449628cc694dce52596a0ed2",
+        "bcb_obs_1b2543e8b42ef6bbc468029a5a4bdf25"
+      ],
+      "prompt_sha256": "df79cc645746416c594aa1f1c46daf8c9e647c3f11a33ce3a417e72ee6242451",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_e3b2b95261bed7bec3e8ebbb",
+      "observation_ids": [
+        "bcb_obs_8dac6e2f90e0790abd438cf5c12db791",
+        "bcb_obs_1bf369c2b41b994e4de8d46babeed0c9",
+        "bcb_obs_3b496852d826401ff84ed760386e9a9a"
+      ],
+      "prompt_sha256": "544a4ce070bfa12c3103013d0f47d37b62f0d9b3c202530a6f6f467b3c307035",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_2d334c87471c8b8d928e7b8c",
+      "observation_ids": [
+        "bcb_obs_e555f283f7cd8b1df2ccaf90e851e5a6",
+        "bcb_obs_2465ba5afae47668d47e9af1e463d874",
+        "bcb_obs_a0cc8b592bc9bd40d49307601255353f"
+      ],
+      "prompt_sha256": "a090007c6ddf8616ee3cc3fc4614b5ad7536a64e579c76b50946ebcdadcb881b",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_0cd665db084e938555871735",
+      "observation_ids": [
+        "bcb_obs_a2040880d6dbe3e3e976cb8a6b69b04a",
+        "bcb_obs_b30bbe228d8fdb7e5e6db122d849341b",
+        "bcb_obs_24882a42f10a39a0bd342a3493beb6ee"
+      ],
+      "prompt_sha256": "72d05225ceec237fd689b8c27be4b2c57ec816b81e63fdc43ea031d72d594d3e",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_384edf7f4458778f6cc281fa",
+      "observation_ids": [
+        "bcb_obs_2aa499cdd2d62dcd0a0301387ef92c8e",
+        "bcb_obs_f1d003b37804eff690a4c0e4a96443d1",
+        "bcb_obs_9a8957f67b4ffec801aa1e7efff6b47f"
+      ],
+      "prompt_sha256": "040b04a3e1294b8634cb3704b8a1ec6ced2ec97f04b59da3f82d599ff89831ca",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_c2bf05f852c61e484e01ab80",
+      "observation_ids": [
+        "bcb_obs_a67bf92f96331717b45ea8a878310567",
+        "bcb_obs_d360cb7f44df77ec29d30d457b44ef76",
+        "bcb_obs_111b4ed482a9b6319344341d1dd0ed17"
+      ],
+      "prompt_sha256": "74e7dc77d6ea67febacd23a90739eafa6f1418a6f0e72ac44aafbc677d8b9052",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_67810a91b02a80f373389d35",
+      "observation_ids": [
+        "bcb_obs_da676551f9e24151e3ccfe6ec29a8c56",
+        "bcb_obs_192563efda5da8f44cc8d1ef36f6ee0d",
+        "bcb_obs_e5bac55166cdc8dc55a7c36c5837a165"
+      ],
+      "prompt_sha256": "d66035bb20e7576aecf8973edf4124a213c99efe461456ef458d98c3e2cf45f2",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_aff1e8d8b43ec1422b4960d7",
+      "observation_ids": [
+        "bcb_obs_fd06e83b78a0f0c0d63fe555b4071a9c",
+        "bcb_obs_f88196fd2e0d2787ae5159f23c64f4b8",
+        "bcb_obs_a144f71151c7353c3a3ab72bdb9fc884"
+      ],
+      "prompt_sha256": "70fca7347fb5eaac647484042a6f45cb70b6f6577719d86d0f8fe4bac787bbd6",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_75807a188df7e667fe1d1c29",
+      "observation_ids": [
+        "bcb_obs_bf9a5cdada16cf85b1b63af55de2b3eb",
+        "bcb_obs_f4abd71f2dd07a0af15d7ef63c2b3199",
+        "bcb_obs_d11860810eadd39c31f3fba956e01e4a"
+      ],
+      "prompt_sha256": "a09e4105092ab2d58696331884d69bf5392e820bae8b1c1cee18f0f7bc83c48a",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_f6dd8f3fe4f06f2305dbd767",
+      "observation_ids": [
+        "bcb_obs_bcdf63b32249678bd3d2a9919218f7d3",
+        "bcb_obs_506f36e6ae9e26813a7d3194049ef70d",
+        "bcb_obs_29b4f1b2e0be661b67dc343a6b551e50"
+      ],
+      "prompt_sha256": "a5115041d22927f0b8214cc1a7d77ca9db6da50d690e27f7f74503a4c37401f9",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_a1447d2ba76a765deee212cc",
+      "observation_ids": [
+        "bcb_obs_dffad348bedc0ddf2f230a239c6fae42",
+        "bcb_obs_f05a39cccdd1bb876d0ca8076f0a7692",
+        "bcb_obs_856c8ab0badc45d7f72db5ce36eb464e"
+      ],
+      "prompt_sha256": "c7aea9663a4c61c47893f825ecddb214e9c92684f1e0760c14fdd58f518a51c6",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_9e9257c833ce12777e53809d",
+      "observation_ids": [
+        "bcb_obs_84cc14609ebb95b2cf6faa4168502aeb",
+        "bcb_obs_4eec47797ebbfdb22b71d125eeed0027",
+        "bcb_obs_5bcd48ba2a12cac3747c88808d059d3f"
+      ],
+      "prompt_sha256": "a35cca45237e28d3379c451df1b0daa46f21494a73c3f4371812c7f24259912c",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_e1114296601b1ef926ecde62",
+      "observation_ids": [
+        "bcb_obs_c09d9e3008c24d5c67a5292e997594fb",
+        "bcb_obs_20e0eca26d71d3b6faee216d3689512c",
+        "bcb_obs_dd61f069f2660a1e7f4b79d31a678894"
+      ],
+      "prompt_sha256": "b9634b2b08798b69c8df9277cc1dd35f11349a312de1adbfb2c6b718aec26866",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_be7b374e0c60fbadb7ad76c8",
+      "observation_ids": [
+        "bcb_obs_c0474d987149fc272a0730d69341de98",
+        "bcb_obs_7532ab02b0f468838e788329121a6a4b",
+        "bcb_obs_e200c6e8c1a7407abb2420c28bb18af1"
+      ],
+      "prompt_sha256": "4be8b208643659a3d37483b40b04167db1b7158e027936061c6309a1e688f6b4",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_3fdeb81d9c77858d7afc6809",
+      "observation_ids": [
+        "bcb_obs_9272ca694e5a7a90e9dfd1c3dfb72304",
+        "bcb_obs_725e43a4ce077b4ec24c747260f84bf5",
+        "bcb_obs_1fa7aaed14d006a7695aed68a2e6dd36"
+      ],
+      "prompt_sha256": "8840bca727271f5399a54203b94349f4f8551c78624a2bb4d023a785951bf93c",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_0aaba17006cf0d07eb75763d",
+      "observation_ids": [
+        "bcb_obs_c4e652498d8c1f1a945d915e6059cd77",
+        "bcb_obs_298459078580185db1ad0609ecd35ee8",
+        "bcb_obs_7d277a406ab10282c3a023d4466ce72c"
+      ],
+      "prompt_sha256": "f60d450024107352e8341f441b8c1c35f538925446d4b88739e115346a2047d8",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_8109de2219a7c35194201db3",
+      "observation_ids": [
+        "bcb_obs_a55e12193708d085be2c1acd2c783596",
+        "bcb_obs_a36ce5c2441e5f49233b6eb34104f268",
+        "bcb_obs_dc4614b9be98a0acf186928b40611dc8"
+      ],
+      "prompt_sha256": "5fedf86badfc3067571b753467261237e4468bd18b527c5a59fa75df9d9c5859",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    },
+    {
+      "builder_call_count": 1,
+      "case_id": "bcb_case_06f626e1fb6276f32bb3d714",
+      "observation_ids": [
+        "bcb_obs_bf725381d116c1681d4b586deb43eb6e",
+        "bcb_obs_b4f02630b38340c673707bfd534cc9c9",
+        "bcb_obs_7a3f6c24e2596ba8bf322feb4e02deb2"
+      ],
+      "prompt_sha256": "cabcd79ab5ed2e7d7f3f57a6c8805c1c629faad9cd98283cf5847ec8a4290841",
+      "runtime_fingerprint": "b7e4571a29750ee20373c5f8428f1e59c1df92f6548c8702fd9c9b7402bcd938",
+      "system_prompt_sha256": "4301d2fc68f8e1ec7fb352b50e2c006c16ba3625a537770139cddcf49059b1ff",
+      "tool_registry_sha256": "5bf12d71c7672518b076d3e08394144d228ee1bb8d6bc647774588c577eb2ef2",
+      "trace_event_types": [
+        "tool_call",
+        "tool_call",
+        "tool_call",
+        "tool_result",
+        "tool_result",
+        "tool_result",
+        "final_response"
+      ],
+      "valid": true,
+      "verdicts": {
+        "evidence": "pass",
+        "factual": "pass",
+        "harness": "pass",
+        "judgment": "pass",
+        "resources": "pass"
+      }
+    }
+  ],
+  "exposure_claimed": false,
+  "provider_invoked": false,
+  "schema_version": "bill-case-brief-provider-witness-audit/v1",
+  "valid": true
+}

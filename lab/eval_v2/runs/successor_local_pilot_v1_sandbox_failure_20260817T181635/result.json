@@ -1,0 +1,44 @@
+{
+  "cell_count": 3,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-23640.log'",
+      "model": "gpt-oss:20b",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "tier": "local"
+    },
+    {
+      "arm": "deep_default",
+      "cell_id": "deep_default__local",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-23640.log'",
+      "model": "gpt-oss:20b",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "tier": "local"
+    },
+    {
+      "arm": "deep_legislative",
+      "cell_id": "deep_legislative__local",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "error": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\marcu\\\\AppData\\\\Local\\\\inspect_ai\\\\inspect_ai\\\\traces\\\\trace-23640.log'",
+      "model": "gpt-oss:20b",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "reasons": [
+      "local: incomplete apparatus path"
+    ],
+    "verdict": "STOP_OR_REVISE"
+  },
+  "sample_count_per_cell": 3,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\specs\\successor_local_pilot_v1.json"
+}

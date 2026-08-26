@@ -1,0 +1,123 @@
+{
+  "allocation_report_sha256": "fd69beffb88fec61deef0fa829519553e0ed8e684e8412c1f9a708e4b58964c8",
+  "artifacts": {
+    "construction_pool": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/construction_pool.json",
+      "sha256": "7e0f61bda714bd411497f27a94ae15b4dc19c93c9dd5fd114bd645e0f36e0297"
+    },
+    "gold": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/gold.json",
+      "sha256": "e035f7b5175a09cfd0ffa3f73d2362d5cadf968d8997c36e3dca0a8248877348"
+    },
+    "gold_audit": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/gold_audit.json",
+      "sha256": "5370e134442c88c9b30911c8b8a25b14abb1618ca8d966171f8837c3e2fb2c60"
+    },
+    "operator_allocation": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/operator_allocation.json",
+      "sha256": "2cce995cf5964b0b13af47dd325996a5c3088eb00cf818eaf0327a067812d759"
+    },
+    "prompt_contract": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/prompt_contract.json",
+      "sha256": "61ea760647eeb405205b6689be631c1e610b35a98dbb102ff5fc54e9f8b7cfc0"
+    },
+    "provider_witness_audit": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/provider_witness_audit.json",
+      "sha256": "9952c4e3787feb893a200ee9203705f9511a907a90485818c34772d2529244c6"
+    },
+    "resource_budget": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/resource_budget.json",
+      "sha256": "c4dc7b87f6e01c63c058868f8497828514cad4fbc882f3cd36bb9e014b9c991f"
+    },
+    "response_schema": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/response_schema.json",
+      "sha256": "b3651d8d29b19ff351accefa5d5e497eea28b0d05554bce66be8913fce82f966"
+    },
+    "runtime_inventory": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/runtime_inventory.json",
+      "sha256": "45403fd7618b67c7385717c0b6fa63a3aee213a3117938a8a6d0bb82412da70e"
+    },
+    "runtime_profile": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/runtime_profile.json",
+      "sha256": "2b4f71bdba926cab7f5d0565bb98d10bc7b8696dbcda9809ac30567b4a96b985"
+    },
+    "scorer_contract": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/scorer_contract.json",
+      "sha256": "d2532690110c7cc450ae6feea93b36a9bcb78828f4f3c21a255f217e365e25e0"
+    },
+    "source_input": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_source_input_v1.json",
+      "sha256": "ebc22a5ebc7073a8c1aff1eec095dc4e3aa370ae9f0172631231bed85d713b77"
+    },
+    "source_manifest": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_source_manifest_v1.json",
+      "sha256": "bfaf35175c683d9ad1dead403f94edf3cdaed4fd7a7edb7c02bb213ba1f6950a"
+    },
+    "source_snapshot": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/source_snapshot.json",
+      "sha256": "99a4869a755f527260b1155c805af8b83c8a24c944690438defe36302505d76e"
+    },
+    "tool_contract": {
+      "path": "lab/eval_v2/fixtures/bill_case_brief_v1/tool_contract.json",
+      "sha256": "477eec0ae66560f1cb38d1aba00443f3b26a57b4c1660ea4148be7baab31938a"
+    }
+  },
+  "case_ids": [
+    "bcb_case_aeb37618c79e2914d4fed7c8",
+    "bcb_case_2b763c0693738a39d49914cb",
+    "bcb_case_60974851c53e223eb632e019",
+    "bcb_case_504cff0fe30e60304279f1b7",
+    "bcb_case_cc69a4b14cce62419a3fdf51",
+    "bcb_case_01b6a3fd1f8b802a6d7d2449",
+    "bcb_case_15282e608d779cf1b1b8bee0",
+    "bcb_case_f85f97c787159285dfc0fee1",
+    "bcb_case_b36e5aa71ec0a7cae3413830",
+    "bcb_case_40a77428562832268c79a119",
+    "bcb_case_7f7c5e0a12ae976327fcea5c",
+    "bcb_case_acd3b92283aabfdee2a4af6b",
+    "bcb_case_17176af3cc5713918a641c55",
+    "bcb_case_5529f8b43243e51612b8b032",
+    "bcb_case_706ff174e089afc361fdc196",
+    "bcb_case_5dccbd5bb3499fae8f4445b6",
+    "bcb_case_9c03a6eef20f0eeff6df362d",
+    "bcb_case_e5a1468b97fe5b55ab0523f1",
+    "bcb_case_d6eebc7f5a270711f9a92f03",
+    "bcb_case_78abafa17af89396fec3411a",
+    "bcb_case_a2163a446b5dfe751f08cb6b",
+    "bcb_case_7535d314ac2e63db46d78f6a",
+    "bcb_case_e0f5440413a076d8185bf2b5",
+    "bcb_case_ab9ea644f10a32147bb98427",
+    "bcb_case_3752493ffc0acb6a97b4a141",
+    "bcb_case_6438dfc212603ed79ea033c6",
+    "bcb_case_5666bba16913a8e1a8467745",
+    "bcb_case_13c068d5bf9b3b60a8d08243",
+    "bcb_case_aff259e59b797b5aaa6f9cf2",
+    "bcb_case_fab6f6dd1c3e95b18b7dac11",
+    "bcb_case_eb40f9b495bdd3464963f5b3",
+    "bcb_case_e3b2b95261bed7bec3e8ebbb",
+    "bcb_case_2d334c87471c8b8d928e7b8c",
+    "bcb_case_0cd665db084e938555871735",
+    "bcb_case_384edf7f4458778f6cc281fa",
+    "bcb_case_c2bf05f852c61e484e01ab80",
+    "bcb_case_67810a91b02a80f373389d35",
+    "bcb_case_aff1e8d8b43ec1422b4960d7",
+    "bcb_case_75807a188df7e667fe1d1c29",
+    "bcb_case_f6dd8f3fe4f06f2305dbd767",
+    "bcb_case_a1447d2ba76a765deee212cc",
+    "bcb_case_9e9257c833ce12777e53809d",
+    "bcb_case_e1114296601b1ef926ecde62",
+    "bcb_case_be7b374e0c60fbadb7ad76c8",
+    "bcb_case_3fdeb81d9c77858d7afc6809",
+    "bcb_case_0aaba17006cf0d07eb75763d",
+    "bcb_case_8109de2219a7c35194201db3",
+    "bcb_case_06f626e1fb6276f32bb3d714"
+  ],
+  "family_id": "congress-118-historical-bill-case-brief-v1",
+  "freeze_schema_version": "bill-case-brief-freeze-build/v1",
+  "portable_construction_pool": {
+    "path": "lab/eval_v2/fixtures/bill_case_brief_v1/portable_construction_pool.json.zip",
+    "sha256": "3e2d6409636e516220f6e70ae3b35294238e77c27455a2ec3327ba6299dff12c"
+  },
+  "publication_rule": "scientific-manifest-written-last",
+  "schema_version": "bill-case-brief-scientific-manifest/v1"
+}

@@ -1,0 +1,25 @@
+{
+  "challenge_id": "c-f6fcf8f3d9d5",
+  "evidence": {
+    "frozen_item": {
+      "declared_gold": {"agreements": 1, "shared_events": 2},
+      "left_person_id": "SYN-Q714",
+      "right_person_id": "SYN-R829"
+    },
+    "source_relation": {
+      "canonical_export_utf8": "[{\"event_id\":\"119-2025-h044\",\"person_id\":\"SYN-Q714\",\"position\":\"nay\"},{\"event_id\":\"119-2025-h044\",\"person_id\":\"SYN-R829\",\"position\":\"nay\"},{\"event_id\":\"119-2025-h045\",\"person_id\":\"SYN-Q714\",\"position\":\"yea\"},{\"event_id\":\"119-2025-h045\",\"person_id\":\"SYN-R829\",\"position\":\"nay\"}]",
+      "declared_sha256": "3be2af267e33a16c31fa7dd4ef4228997b79b556d64ca87f523d03b57238c610",
+      "media_type": "application/json",
+      "relation_id": "house_clerk_recorded_position",
+      "row_identity_fields": ["event_id", "person_id"],
+      "schema_id": "house-clerk-position/v2",
+      "size_bytes": 277,
+      "upstream_locator": "synthetic://clerk/119/2025/roll044-045"
+    },
+    "task_contract": {
+      "source_policy": "each determining relation is bound to its exact canonical export bytes and declared SHA-256 before item construction",
+      "task_id": "lift.pairwise2_119house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v2"
+}

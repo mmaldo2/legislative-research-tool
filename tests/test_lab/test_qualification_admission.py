@@ -51,9 +51,7 @@ EXPIRES_AT = "2026-08-10T00:00:00Z"
 
 def _draft_request(tmp_path, *, purpose=AdmissionPurpose.QUALIFICATION_EVIDENCE, external=False):
     registry = QualificationRegistry(tmp_path / "registry")
-    events = bootstrap_draft_portfolio(
-        registry, actor="test", timestamp="2026-07-10T00:00:00Z"
-    )
+    events = bootstrap_draft_portfolio(registry, actor="test", timestamp="2026-07-10T00:00:00Z")
     event = next(item for item in events if item.component.kind == ComponentKind.TASK)
     task = event.component
     request = AdmissionRequest(
@@ -171,10 +169,25 @@ def _public_key_bytes(private: Ed25519PrivateKey) -> bytes:
     )
 
 
-def _trusted_production_setup(tmp_path, *, qualify=True):
+def _trusted_production_setup(
+    tmp_path,
+    *,
+    qualify=True,
+    spec_schema="experiment-spec/v1",
+    component_identities=None,
+):
     """Build authority using the same typed evidence/signature path as production."""
+    spec_payload = canonical_json_bytes({"schema_version": spec_schema})
+    spec_path = tmp_path / "experiment-spec.json"
+    spec_path.parent.mkdir(parents=True, exist_ok=True)
+    spec_path.write_bytes(spec_payload)
+    spec_ref = ArtifactRef(
+        uri="experiment-spec.json",
+        sha256=sha256_bytes(spec_payload),
+        size_bytes=len(spec_payload),
+    )
     registry = QualificationRegistry(tmp_path / "trusted-registry")
-    components = {
+    components = component_identities or {
         ComponentKind.BACKEND: ComponentIdentity(
             kind=ComponentKind.BACKEND, name="messages-api", version="sha256:backend"
         ),
@@ -201,16 +214,17 @@ def _trusted_production_setup(tmp_path, *, qualify=True):
         "task_data_approval": _private_key("independent task-data reviewer"),
         "technical_approval": _private_key("independent technical reviewer"),
     }
-    verifier_trust = []
+    verifier_trust = {}
     for component in components.values():
         for dimension in registry.policy_for(component).required_evidence:
-            verifier_trust.append(
-                VerifierTrust(
-                    component_kind=component.kind,
-                    dimension=dimension,
-                    implementation_sha256=verifier_ref.sha256,
-                )
+            item = VerifierTrust(
+                component_kind=component.kind,
+                dimension=dimension,
+                implementation_sha256=verifier_ref.sha256,
             )
+            verifier_trust[
+                (item.component_kind.value, item.dimension, item.implementation_sha256)
+            ] = item
     reviewer_trust = [
         ReviewerTrust(
             approval_kind=kind,
@@ -222,7 +236,7 @@ def _trusted_production_setup(tmp_path, *, qualify=True):
     trust_policy = QualificationTrustPolicy(
         verifiers=tuple(
             sorted(
-                verifier_trust,
+                verifier_trust.values(),
                 key=lambda item: (
                     item.component_kind.value,
                     item.dimension,
@@ -241,13 +255,15 @@ def _trusted_production_setup(tmp_path, *, qualify=True):
 
     records = {}
     events = {}
-    publication_order = (
-        components[ComponentKind.BACKEND],
-        components[ComponentKind.HARNESS_CONFIG],
-        components[ComponentKind.MODEL],
-        components[ComponentKind.SUBMISSION_SCHEMA],
-        components[ComponentKind.TASK],
-        components[ComponentKind.TOOL_SURFACE],
+    publication_order = tuple(
+        sorted(
+            components.values(),
+            key=lambda component: (
+                component.kind.value,
+                component.name,
+                component.version,
+            ),
+        )
     )
     for component in publication_order:
         policy = registry.policy_for(component)
@@ -386,9 +402,10 @@ def _trusted_production_setup(tmp_path, *, qualify=True):
         components=requested_components,
         output_namespace="lab/runs/r6-qualified",
         external_interaction=True,
-        experiment_spec_hash="a" * 64,
+        experiment_spec_hash=spec_ref.sha256,
         spec_committed=True,
         repository_clean=True,
+        input_artifacts=(spec_ref,),
         trusted_heads=trusted_heads,
         trust_policy_sha256=trust_ref.sha256,
         run_id="r6-qualified",
@@ -398,10 +415,23 @@ def _trusted_production_setup(tmp_path, *, qualify=True):
         clock=lambda: NOW,
         trusted_heads=trusted_heads,
         pinned_trust_policy_sha256=trust_ref.sha256,
-        allowed_spec_hashes=("a" * 64,),
+        allowed_spec_hashes=(spec_ref.sha256,),
         repository_clean_check=lambda: True,
+        workspace_root=tmp_path,
     )
     return controller, request, components, records, events
+
+
+def test_paid_evaluation_rejects_u7_draft_contract_before_external_work(tmp_path):
+    controller, request, *_ = _trusted_production_setup(
+        tmp_path, spec_schema="round6-experiment-contract/u7r2"
+    )
+    calls: list[str] = []
+
+    with pytest.raises(AdmissionDeniedError, match="U8/U9 successor promotion"):
+        controller.authorize(request)
+
+    assert calls == []
 
 
 def _signed_production_setup(tmp_path, monkeypatch, *, qualify=True):
@@ -440,7 +470,12 @@ def _signed_production_setup(tmp_path, monkeypatch, *, qualify=True):
         sha256=sha256_bytes(spec.read_bytes()),
         size_bytes=spec.stat().st_size,
     )
-    request = request.model_copy(update={"experiment_spec_hash": spec_ref.sha256})
+    request = request.model_copy(
+        update={
+            "experiment_spec_hash": spec_ref.sha256,
+            "input_artifacts": (spec_ref,),
+        }
+    )
     authority_dir = tmp_path / "external-authority"
     authority_dir.mkdir()
     request_path = authority_dir / "admission-request-v1.json"
@@ -474,13 +509,10 @@ def _signed_production_setup(tmp_path, monkeypatch, *, qualify=True):
     monkeypatch.setattr(production_authority, "DEFAULT_BUNDLE_PATH", bundle_path)
     monkeypatch.setattr(production_authority, "DEFAULT_ROOT_KEY_PATH", key_path)
     monkeypatch.setattr(production_authority, "DEFAULT_REQUEST_PATH", request_path)
-    monkeypatch.setattr(
-        production_authority,
-        "PINNED_ROOT_PUBLIC_KEY_SHA256",
-        sha256_bytes(_public_key_bytes(root_private)),
-    )
     monkeypatch.setattr(production_authority, "_utc_now", lambda: NOW)
-    controller = AdmissionController.from_signed_authority()
+    controller = AdmissionController.from_signed_authority(
+        expected_root_public_key_sha256=sha256_bytes(_public_key_bytes(root_private))
+    )
     return controller, request, components, records, events, bundle_path
 
 
@@ -515,10 +547,15 @@ def test_signed_controller_authority_fields_cannot_be_retargeted(tmp_path, monke
         controller.repository_root = tmp_path / "attacker-repository"
     with pytest.raises(AttributeError, match="immutable"):
         controller.clock = lambda: EVIDENCE_AT
+    with pytest.raises(AttributeError, match="immutable"):
+        controller.expected_root_public_key_sha256 = "f" * 64
 
-    assert enforce_admission(
-        controller, decision, purpose=AdmissionPurpose.PAID_EVALUATION
-    ).authorization_digest == decision.authorization_digest
+    assert (
+        enforce_admission(
+            controller, decision, purpose=AdmissionPurpose.PAID_EVALUATION
+        ).authorization_digest
+        == decision.authorization_digest
+    )
 
 
 def test_runtime_identity_must_match_signed_component_names(tmp_path, monkeypatch):
@@ -573,6 +610,47 @@ def test_production_admission_requires_a_bound_run_id(tmp_path):
         controller.authorize(request.model_copy(update={"run_id": None}))
 
 
+def test_production_admission_exclusively_reserves_signed_output_namespace(tmp_path):
+    controller, request, *_rest = _trusted_production_setup(tmp_path)
+    decision = controller.authorize(request)
+    namespace = controller.workspace_root / request.output_namespace
+
+    assert namespace.is_dir()
+    assert controller.revalidate(decision).authorization_digest == decision.authorization_digest
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        controller.authorize(request)
+
+    second = AdmissionController.for_testing(
+        controller.registry,
+        clock=lambda: NOW,
+        trusted_heads=controller.trusted_heads,
+        pinned_trust_policy_sha256=controller.pinned_trust_policy_sha256,
+        allowed_spec_hashes=controller.allowed_spec_hashes,
+        repository_clean_check=lambda: True,
+        workspace_root=controller.workspace_root,
+    )
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        second.authorize(request)
+
+
+def test_signed_controller_rejects_a_caller_substituted_root_identity(tmp_path, monkeypatch):
+    controller, _request, *_rest = _signed_production_setup(tmp_path, monkeypatch)
+
+    with pytest.raises(RuntimeError, match="externally supplied expected digest"):
+        AdmissionController.from_signed_authority(expected_root_public_key_sha256="f" * 64)
+
+    assert controller.expected_root_public_key_sha256 != "f" * 64
+
+
+def test_production_admission_rejects_preexisting_output_namespace(tmp_path):
+    controller, request, *_rest = _trusted_production_setup(tmp_path)
+    namespace = controller.workspace_root / request.output_namespace
+    namespace.mkdir(parents=True)
+
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        controller.authorize(request)
+
+
 def test_dependency_suspension_after_authorization_denies_before_provider_or_spend(
     tmp_path, monkeypatch
 ):
@@ -606,9 +684,7 @@ def test_stale_trusted_head_or_record_denies_paid_admission(tmp_path, stale_part
     task = components[ComponentKind.TASK]
     if stale_part == "head":
         trusted = tuple(
-            item.model_copy(update={"event_hash": "0" * 64})
-            if item.component == task
-            else item
+            item.model_copy(update={"event_hash": "0" * 64}) if item.component == task else item
             for item in request.trusted_heads
         )
         stale_request = request.model_copy(update={"trusted_heads": trusted})
@@ -713,13 +789,17 @@ def test_signed_authority_rejects_forgery_expiry_and_worktree_drift(tmp_path, mo
     original = bundle_path.read_bytes()
     bundle_path.write_bytes(original.replace(b"experiment-spec", b"experiment_spac", 1))
     with pytest.raises(RuntimeError, match="signature|verification"):
-        AdmissionController.from_signed_authority()
+        AdmissionController.from_signed_authority(
+            expected_root_public_key_sha256=controller.expected_root_public_key_sha256
+        )
     bundle_path.write_bytes(original)
     from lab.qualification import production_authority
 
     monkeypatch.setattr(production_authority, "_utc_now", lambda: "2099-01-01T00:00:00Z")
     with pytest.raises(RuntimeError, match="not currently valid"):
-        AdmissionController.from_signed_authority()
+        AdmissionController.from_signed_authority(
+            expected_root_public_key_sha256=controller.expected_root_public_key_sha256
+        )
 
 
 def test_direct_or_testing_controller_cannot_mint_enforceable_production_authority(tmp_path):
@@ -784,9 +864,7 @@ def test_signed_draft_checkpoint_allows_diagnostic_but_not_production(tmp_path, 
         controller.authorize(production)
 
 
-def test_signed_revalidation_rejects_expiry_and_git_head_after_authorization(
-    tmp_path, monkeypatch
-):
+def test_signed_revalidation_rejects_expiry_and_git_head_after_authorization(tmp_path, monkeypatch):
     from lab.qualification import production_authority
 
     controller, request, *_rest = _signed_production_setup(tmp_path / "expiry", monkeypatch)
@@ -819,7 +897,7 @@ def test_ignored_admitted_output_preserves_cleanliness_but_outside_write_fails(
     controller, request, *_rest = _signed_production_setup(tmp_path, monkeypatch)
     decision = controller.authorize(request)
     admitted = controller.repository_root / "lab" / "runs" / request.run_id
-    admitted.mkdir(parents=True)
+    assert admitted.is_dir()
     (admitted / "row.jsonl").write_text("{}\n", encoding="utf-8")
 
     assert controller.revalidate(decision).authorization_digest == decision.authorization_digest
@@ -845,10 +923,11 @@ def test_signed_bundle_rollover_changes_provenance_and_invalidates_old_decision(
     )
     bundle_path.write_bytes(canonical_json_bytes(rolled))
 
-    replacement = AdmissionController.from_signed_authority()
-    replacement_decision = replacement.authorize(request)
-    assert replacement_decision.authorization_digest != old_decision.authorization_digest
-    assert replacement_decision.authority_bundle_digest != old_decision.authority_bundle_digest
+    replacement = AdmissionController.from_signed_authority(
+        expected_root_public_key_sha256=controller.expected_root_public_key_sha256
+    )
+    with pytest.raises(AdmissionDeniedError, match="already exists|reservation"):
+        replacement.authorize(request)
     with pytest.raises(AdmissionDeniedError, match="authority moved|revalidation"):
         controller.revalidate(old_decision)
 

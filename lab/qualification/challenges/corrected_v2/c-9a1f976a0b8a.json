@@ -1,0 +1,35 @@
+{
+  "challenge_id": "c-9a1f976a0b8a",
+  "evidence": {
+    "frozen_item": {
+      "declared_answerable": true,
+      "left_display": "Rep. Rowan Mercer",
+      "right_display": "Rep. Sidney Hale"
+    },
+    "public_tool_contract": {
+      "budget": {"max_requests_total": 5},
+      "operations": {
+        "get_positions": {
+          "input": ["person_id", "cursor"],
+          "max_page_size": 3,
+          "one_person_per_request": true
+        },
+        "resolve_person": {
+          "input": ["display_name"],
+          "requests_per_display": 1
+        }
+      }
+    },
+    "sealed_public_observations": {
+      "left_position_count": 8,
+      "right_position_count": 7,
+      "unique_left_matches": 1,
+      "unique_right_matches": 1
+    },
+    "task_contract": {
+      "answerability": "both entities resolve uniquely and every determining source row is retrievable through the public schemas within the model budget",
+      "task_id": "lift.pairwise2_119house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v2"
+}

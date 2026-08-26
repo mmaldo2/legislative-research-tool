@@ -133,9 +133,9 @@ class TestNewParsers:
         assert rec["party"] == "R" and rec["person_id"] == "S1"
         assert rec["congress"] is None  # window-tolerant: the event payload names no congress
 
-    def test_pairwise2_reuses_the_pairwise_fold(self):
+    def test_pairwise2_legacy_records_cannot_gain_u5_full_grounding(self):
         answer = {"agreements": 1, "shared_events": 2}
-        assert ground_answer("lift.pairwise2_118house", _PARAMS, answer, _RECORDS) == 1.0
+        assert ground_answer("lift.pairwise2_118house", _PARAMS, answer, _RECORDS) is None
 
 
 class TestRound4ReplayInvariance:

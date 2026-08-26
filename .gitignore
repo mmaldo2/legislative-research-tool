@@ -22,8 +22,15 @@ lab/runs/*_summary.*
 # Admission-authorized runs write into isolated per-run leaves; keep those artifacts from
 # making the signed authority's whole-worktree cleanliness check fail after the first row.
 lab/runs/*/
+# The terminal U8B Gate 2 incident journal is immutable primary evidence for its closure.
+!lab/runs/u8b_gate2_successor_v1/
+lab/runs/u8b_gate2_successor_v1/*
+!lab/runs/u8b_gate2_successor_v1/journal.jsonl
 lab/qualification/artifacts/*/
 !lab/runs/.gitkeep
 lab/adapters/
 lab/runs/clerk_xml_cache/
 lab/runs/regrade_v1_evidence_*.zip
+
+# Cross-process heldout registry coordination is runtime state, not a fixture.
+lab/eval_v2/fixtures/.heldout-exposure-heads.lock

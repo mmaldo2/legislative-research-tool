@@ -1,0 +1,6 @@
+{
+  "max_model_calls": 6,
+  "max_total_tokens": 32768,
+  "schema_version": "bill-case-brief-resource-budget/v1",
+  "timeout_seconds": 900.0
+}

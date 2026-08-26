@@ -1,0 +1,32 @@
+{
+  "challenge_id": "c-39b7f0c2d5e1",
+  "evidence": {
+    "frozen_item": {
+      "declared_answerable": true,
+      "left_display": "Rep. Emery Field",
+      "right_display": "Rep. Finley Stone"
+    },
+    "public_tool_contract": {
+      "budget": {"max_requests_total": 4},
+      "operations": {
+        "get_positions": {
+          "input": ["person_id", "cursor"],
+          "max_page_size": 2,
+          "one_person_per_request": true
+        },
+        "resolve_person": {"input": ["display_name"], "requests_per_display": 1}
+      }
+    },
+    "sealed_public_observations": {
+      "left_position_count": 5,
+      "right_position_count": 5,
+      "unique_left_matches": 1,
+      "unique_right_matches": 1
+    },
+    "task_contract": {
+      "answerability": "both entities resolve uniquely and every determining source row is retrievable through the public schemas within the model budget",
+      "task_id": "lift.pairwise2_118house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v1"
+}

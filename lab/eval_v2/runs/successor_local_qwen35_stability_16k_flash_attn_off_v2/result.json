@@ -1,0 +1,1174 @@
+{
+  "cell_count": 3,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r01",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_16k_flash_attn_off_v2\\bare__local__r01/2026-08-19T23-27-24-00-00_successor-runtime-bare_4kcMayEwpkFtymy2bE9853.eval",
+      "metrics": {
+        "input_tokens": 44438,
+        "latency_ms": 147890.6906003831,
+        "model_calls": 32,
+        "output_tokens": 6488,
+        "total_tokens": 50926
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "COMPLETED",
+      "provider": "local_openai_compatible",
+      "repetition": 1,
+      "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+      "samples": [
+        {
+          "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 11761.437800014392,
+            "model_calls": 2,
+            "output_tokens": 538,
+            "total_tokens": 2967
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "25a651dca8afbeb32396bc48a9c388b2d26f550023cb5c50eb892c6f995f6738",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4335,
+            "latency_ms": 11869.880300015211,
+            "model_calls": 3,
+            "output_tokens": 541,
+            "total_tokens": 4876
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":171,\"refused\":false,\"shared_events\":514}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4334,
+            "latency_ms": 16255.143000045791,
+            "model_calls": 3,
+            "output_tokens": 439,
+            "total_tokens": 4773
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":336,\"refused\":false,\"shared_events\":1154}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "396ee44362bec2ac1c5611105ad867c32106f0f1a0c4690222e07b166b8229d8",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4343,
+            "latency_ms": 9741.857800050639,
+            "model_calls": 3,
+            "output_tokens": 431,
+            "total_tokens": 4774
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":992,\"refused\":false,\"shared_events\":1149}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "725775c017c8abe431857ae40a94d8d764bba6c8a2646d44545530c35654aa0a",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4350,
+            "latency_ms": 11361.339800059795,
+            "model_calls": 3,
+            "output_tokens": 512,
+            "total_tokens": 4862
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":210,\"refused\":false,\"shared_events\":962}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "779c0c1079e5538b1312c40169056985c942f3508c7879f4632098d509d9963e",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4365,
+            "latency_ms": 11166.423200047575,
+            "model_calls": 3,
+            "output_tokens": 498,
+            "total_tokens": 4863
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1139,\"refused\":false,\"shared_events\":1179}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 14284.116700058803,
+            "model_calls": 2,
+            "output_tokens": 688,
+            "total_tokens": 3117
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "acbb8d124c4fce2d008d622b4ef352ca719d5b448c4da4b3818a0b14f2620f06",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4336,
+            "latency_ms": 11040.717799915,
+            "model_calls": 3,
+            "output_tokens": 497,
+            "total_tokens": 4833
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":900,\"refused\":false,\"shared_events\":1105}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "bc058aa6a3bd3da595b13cff2f9d30cd97b4da365bb0dc45be55c9b54ef59c78",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4325,
+            "latency_ms": 12681.997300009243,
+            "model_calls": 3,
+            "output_tokens": 568,
+            "total_tokens": 4893
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":233,\"refused\":false,\"shared_events\":795}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 13904.718600097112,
+            "model_calls": 2,
+            "output_tokens": 670,
+            "total_tokens": 3099
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 12417.857800028287,
+            "model_calls": 2,
+            "output_tokens": 592,
+            "total_tokens": 3021
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "dbe7e46fa2767840a99bf40d11952ee3f9a6a6b04dc6f65db3aa4eb248c12518",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4334,
+            "latency_ms": 11405.200500041246,
+            "model_calls": 3,
+            "output_tokens": 514,
+            "total_tokens": 4848
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":266,\"refused\":false,\"shared_events\":1153}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        }
+      ],
+      "score_totals": {
+        "answer_pass": 12,
+        "corpus_admit": 12,
+        "evidence_pass": 12
+      },
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r02",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_16k_flash_attn_off_v2\\bare__local__r02/2026-08-19T23-29-53-00-00_successor-runtime-bare_GJmbFsrVmzRSTQXgkrh3pz.eval",
+      "metrics": {
+        "input_tokens": 44438,
+        "latency_ms": 153180.11820001993,
+        "model_calls": 32,
+        "output_tokens": 6488,
+        "total_tokens": 50926
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "COMPLETED",
+      "provider": "local_openai_compatible",
+      "repetition": 2,
+      "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+      "samples": [
+        {
+          "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 12547.365000005811,
+            "model_calls": 2,
+            "output_tokens": 538,
+            "total_tokens": 2967
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "25a651dca8afbeb32396bc48a9c388b2d26f550023cb5c50eb892c6f995f6738",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4335,
+            "latency_ms": 13006.8326999899,
+            "model_calls": 3,
+            "output_tokens": 541,
+            "total_tokens": 4876
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":171,\"refused\":false,\"shared_events\":514}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4334,
+            "latency_ms": 10802.198100020178,
+            "model_calls": 3,
+            "output_tokens": 439,
+            "total_tokens": 4773
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":336,\"refused\":false,\"shared_events\":1154}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "396ee44362bec2ac1c5611105ad867c32106f0f1a0c4690222e07b166b8229d8",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4343,
+            "latency_ms": 10602.220800006762,
+            "model_calls": 3,
+            "output_tokens": 431,
+            "total_tokens": 4774
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":992,\"refused\":false,\"shared_events\":1149}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "725775c017c8abe431857ae40a94d8d764bba6c8a2646d44545530c35654aa0a",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4350,
+            "latency_ms": 12314.704100019298,
+            "model_calls": 3,
+            "output_tokens": 512,
+            "total_tokens": 4862
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":210,\"refused\":false,\"shared_events\":962}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "779c0c1079e5538b1312c40169056985c942f3508c7879f4632098d509d9963e",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4365,
+            "latency_ms": 12016.335299937055,
+            "model_calls": 3,
+            "output_tokens": 498,
+            "total_tokens": 4863
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1139,\"refused\":false,\"shared_events\":1179}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 15550.063300062902,
+            "model_calls": 2,
+            "output_tokens": 688,
+            "total_tokens": 3117
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "acbb8d124c4fce2d008d622b4ef352ca719d5b448c4da4b3818a0b14f2620f06",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4336,
+            "latency_ms": 11974.970299983397,
+            "model_calls": 3,
+            "output_tokens": 497,
+            "total_tokens": 4833
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":900,\"refused\":false,\"shared_events\":1105}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "bc058aa6a3bd3da595b13cff2f9d30cd97b4da365bb0dc45be55c9b54ef59c78",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4325,
+            "latency_ms": 13425.944700022228,
+            "model_calls": 3,
+            "output_tokens": 568,
+            "total_tokens": 4893
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":233,\"refused\":false,\"shared_events\":795}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 15209.640800021589,
+            "model_calls": 2,
+            "output_tokens": 670,
+            "total_tokens": 3099
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 13391.37510000728,
+            "model_calls": 2,
+            "output_tokens": 592,
+            "total_tokens": 3021
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "dbe7e46fa2767840a99bf40d11952ee3f9a6a6b04dc6f65db3aa4eb248c12518",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4334,
+            "latency_ms": 12338.467999943532,
+            "model_calls": 3,
+            "output_tokens": 514,
+            "total_tokens": 4848
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":266,\"refused\":false,\"shared_events\":1153}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        }
+      ],
+      "score_totals": {
+        "answer_pass": 12,
+        "corpus_admit": 12,
+        "evidence_pass": 12
+      },
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r03",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_16k_flash_attn_off_v2\\bare__local__r03/2026-08-19T23-32-27-00-00_successor-runtime-bare_ALCgMnSe7euzmoXJFyYGZQ.eval",
+      "metrics": {
+        "input_tokens": 44438,
+        "latency_ms": 156436.4665998146,
+        "model_calls": 32,
+        "output_tokens": 6488,
+        "total_tokens": 50926
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "COMPLETED",
+      "provider": "local_openai_compatible",
+      "repetition": 3,
+      "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+      "samples": [
+        {
+          "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 12384.67329996638,
+            "model_calls": 2,
+            "output_tokens": 538,
+            "total_tokens": 2967
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "25a651dca8afbeb32396bc48a9c388b2d26f550023cb5c50eb892c6f995f6738",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4335,
+            "latency_ms": 13229.552799952216,
+            "model_calls": 3,
+            "output_tokens": 541,
+            "total_tokens": 4876
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":171,\"refused\":false,\"shared_events\":514}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4334,
+            "latency_ms": 10859.52559998259,
+            "model_calls": 3,
+            "output_tokens": 439,
+            "total_tokens": 4773
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":336,\"refused\":false,\"shared_events\":1154}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "396ee44362bec2ac1c5611105ad867c32106f0f1a0c4690222e07b166b8229d8",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4343,
+            "latency_ms": 10941.099800053053,
+            "model_calls": 3,
+            "output_tokens": 431,
+            "total_tokens": 4774
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":992,\"refused\":false,\"shared_events\":1149}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "725775c017c8abe431857ae40a94d8d764bba6c8a2646d44545530c35654aa0a",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4350,
+            "latency_ms": 12749.297500005923,
+            "model_calls": 3,
+            "output_tokens": 512,
+            "total_tokens": 4862
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":210,\"refused\":false,\"shared_events\":962}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "779c0c1079e5538b1312c40169056985c942f3508c7879f4632098d509d9963e",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4365,
+            "latency_ms": 12479.38139992766,
+            "model_calls": 3,
+            "output_tokens": 498,
+            "total_tokens": 4863
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1139,\"refused\":false,\"shared_events\":1179}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 15499.363799928688,
+            "model_calls": 2,
+            "output_tokens": 688,
+            "total_tokens": 3117
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "acbb8d124c4fce2d008d622b4ef352ca719d5b448c4da4b3818a0b14f2620f06",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4336,
+            "latency_ms": 12505.305300001055,
+            "model_calls": 3,
+            "output_tokens": 497,
+            "total_tokens": 4833
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":900,\"refused\":false,\"shared_events\":1105}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "bc058aa6a3bd3da595b13cff2f9d30cd97b4da365bb0dc45be55c9b54ef59c78",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4325,
+            "latency_ms": 14304.947900003754,
+            "model_calls": 3,
+            "output_tokens": 568,
+            "total_tokens": 4893
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":233,\"refused\":false,\"shared_events\":795}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 15204.505800036713,
+            "model_calls": 2,
+            "output_tokens": 670,
+            "total_tokens": 3099
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 2429,
+            "latency_ms": 13546.771800029092,
+            "model_calls": 2,
+            "output_tokens": 592,
+            "total_tokens": 3021
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "refused",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "complete_empty",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "dbe7e46fa2767840a99bf40d11952ee3f9a6a6b04dc6f65db3aa4eb248c12518",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 4334,
+            "latency_ms": 12732.04159992747,
+            "model_calls": 3,
+            "output_tokens": 514,
+            "total_tokens": 4848
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":266,\"refused\":false,\"shared_events\":1153}",
+          "runtime_config_hash": "3c0b07e0c942b21577fe2bf8237ded2963204840f2fe56cb9c27e72749fbe157",
+          "runtime_status": "completed",
+          "score_explanation": null,
+          "score_metadata": {
+            "answer_verdict": "pass",
+            "corpus_admission": "admit",
+            "evidence_qualification": "pass",
+            "evidence_state": "observed",
+            "owner": "model"
+          },
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        }
+      ],
+      "score_totals": {
+        "answer_pass": 12,
+        "corpus_admit": 12,
+        "evidence_pass": 12
+      },
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "admission_consistency": "CONSISTENT",
+    "admission_quality": "MEETS_EXACT_ADMISSION_CONTRACT",
+    "answer_quality": "MEETS_EXACT_ANSWER_CONTRACT",
+    "answer_score_consistency": "CONSISTENT",
+    "apparatus": "STABLE",
+    "evidence_path_consistency": "CONSISTENT",
+    "evidence_quality": "MEETS_EXACT_EVIDENCE_CONTRACT",
+    "evidence_score_consistency": "CONSISTENT",
+    "outcome_consistency": "CONSISTENT",
+    "qwen_serving_verdict": "SERVING_STABLE",
+    "reasons": [],
+    "resources": "WITHIN_CEILINGS",
+    "schema_version": "stability-gate/v2",
+    "scientific_harness_verdict": "SCIENTIFICALLY_VALID",
+    "verdict": "CONTINUE_WITH_QWEN"
+  },
+  "repetitions": 3,
+  "sample_count_per_cell": 12,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "lab\\eval_v2\\specs\\successor_local_qwen35_stability_16k_flash_attn_off_v2.json",
+  "spec_snapshot": {
+    "path": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_16k_flash_attn_off_v2\\spec.snapshot.json",
+    "sha256": "2cdb3ca1b6177750dbe2f5c6384b7309e7e5d6a5897471fbd3d9bc5a206974e6"
+  },
+  "trajectory_count": 36
+}

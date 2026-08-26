@@ -1,0 +1,20 @@
+{
+  "analysis_only": true,
+  "blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing",
+    "production_public_tool_preflight_missing"
+  ],
+  "claim_eligible": false,
+  "evidence_manifest": {
+    "media_type": "application/json",
+    "sha256": "12e8bdc02e01d7318c6945151f8e53c36f93102a14a086d015fd49d7fc628890",
+    "size_bytes": 8908,
+    "uri": "cas://sha256/12e8bdc02e01d7318c6945151f8e53c36f93102a14a086d015fd49d7fc628890"
+  },
+  "execution_mode": "qualification_only",
+  "qualification_state": "draft",
+  "schema_version": "phase1-pairwise2-u3-successor-root/v2",
+  "substantive_u3_passed": true,
+  "task_id": "lift.pairwise2_118house"
+}

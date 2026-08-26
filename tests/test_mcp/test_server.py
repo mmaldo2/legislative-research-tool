@@ -28,11 +28,11 @@ class TestSchemaConversion:
     def test_convert_all_research_tools(self):
         """Every tool in RESEARCH_TOOLS should convert without error."""
         tools = [_convert_schema(t) for t in RESEARCH_TOOLS]
-        assert len(tools) == 17
+        assert len(tools) == len(RESEARCH_TOOLS)
 
         # Verify all tool names are unique
         names = [t.name for t in tools]
-        assert len(set(names)) == 17
+        assert len(set(names)) == len(names)
 
     def test_tool_names_match(self):
         """MCP tool names should exactly match the Anthropic tool names."""
@@ -67,7 +67,10 @@ class TestExpectedTools:
         "get_member_sponsorships",
         "list_vote_events",
         "find_people",
+        "get_person_by_id",
         "get_member_voting_record",
+        "get_member_voting_record_detailed",
+        "get_member_vote_positions",
         "list_jurisdictions",
         "find_similar_bills",
         "analyze_version_diff",

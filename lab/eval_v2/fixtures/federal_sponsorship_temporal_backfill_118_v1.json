@@ -1,0 +1,91 @@
+{
+  "schema_version": "federal-sponsorship-temporal-backfill/v1",
+  "backfill": {
+    "congress": 118,
+    "bill_types": [
+      "hr",
+      "s",
+      "hres",
+      "sres",
+      "hjres",
+      "sjres",
+      "hconres",
+      "sconres"
+    ],
+    "zip_files": 8,
+    "xml_records": 19315,
+    "matched_bills": 19315,
+    "unmatched_bills": 0,
+    "cosponsor_source_records": 206520,
+    "source_archives": [
+      {
+        "bill_type": "hr",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/hr/BILLSTATUS-118-hr.zip",
+        "bytes": 35522726,
+        "sha256": "8e7ca7dab50a7b9b977f021ec1b3231f8fedf82c33494553857b892fadfdba98"
+      },
+      {
+        "bill_type": "s",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/s/BILLSTATUS-118-s.zip",
+        "bytes": 14410894,
+        "sha256": "269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c"
+      },
+      {
+        "bill_type": "hres",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/hres/BILLSTATUS-118-hres.zip",
+        "bytes": 4605467,
+        "sha256": "b71a85e04d980fde4c4ad95919f214c4154575ddb874afb365b547e82b634e43"
+      },
+      {
+        "bill_type": "sres",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/sres/BILLSTATUS-118-sres.zip",
+        "bytes": 2333205,
+        "sha256": "13b1a37342075cae276a2c2f97f53721bbe6b192c2eeadb4db73adadba427b59"
+      },
+      {
+        "bill_type": "hjres",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/hjres/BILLSTATUS-118-hjres.zip",
+        "bytes": 819266,
+        "sha256": "010db05723a7ae43db92455f0415d9ce5c4be3a89feac56bbbd2a78da4a2af83"
+      },
+      {
+        "bill_type": "sjres",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/sjres/BILLSTATUS-118-sjres.zip",
+        "bytes": 344680,
+        "sha256": "da94d59404d5eba1e35939ecc276d012fc56c2b1171a3467fc89456cf9c28569"
+      },
+      {
+        "bill_type": "hconres",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/hconres/BILLSTATUS-118-hconres.zip",
+        "bytes": 433477,
+        "sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef"
+      },
+      {
+        "bill_type": "sconres",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/118/sconres/BILLSTATUS-118-sconres.zip",
+        "bytes": 118261,
+        "sha256": "14ef985ad95416a2ce4abf4467237cd09801b3c229d4f9536d8f06d63998b420"
+      }
+    ],
+    "duplicate_source_records_collapsed": 1
+  },
+  "coverage": {
+    "cosponsor_records": 206519,
+    "dated_records": 206519,
+    "undated_records": 0,
+    "original_flag_records": 206519,
+    "withdrawn_records": 584,
+    "authoritative_records": 206519,
+    "missing_provenance_records": 0,
+    "earliest_source_retrieved_at": "2026-08-20 18:22:54.162065+00",
+    "latest_source_retrieved_at": "2026-08-20 18:23:05.169867+00",
+    "bills_with_cosponsors": 15659,
+    "bills_with_temporal_cosponsors": 15659,
+    "invalid_chronology_records": 0,
+    "eligible_local_bills": 19315,
+    "ineligible_local_bills": 1,
+    "ineligible_cosponsor_records": 553,
+    "dated_fraction": 1.0
+  },
+  "report_sha256": "9cf303ca7b55ac2c78547d51dbd9bd656acbb6af6e04bd84bacd1b438c8c9931"
+}

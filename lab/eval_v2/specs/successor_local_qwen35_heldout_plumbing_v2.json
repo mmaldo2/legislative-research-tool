@@ -1,0 +1,260 @@
+{
+  "schema_version": "successor-runtime-spike/v1",
+  "status": "preregistered",
+  "purpose": "complete_remaining_pairwise_heldout_plumbing_gate_single_pass_trace_recovery",
+  "run_root": "lab/eval_v2/runs/successor_local_qwen35_heldout_plumbing_v2",
+  "predecessor_run": {
+    "result": "lab/eval_v2/runs/successor_local_qwen35_heldout_plumbing_v1/result.json",
+    "outcome": "pre_solver_trace_path_permission_failure",
+    "qwen_model_calls": 0,
+    "candidate_prompts_submitted_to_qwen": 0,
+    "holdout_effect": "all_35_remain_sealed_relative_to_qwen"
+  },
+  "apparatus_configuration": {
+    "ollama_flash_attention": false,
+    "ollama_context_length": 16384,
+    "decoding_transport": "ollama_openai_compatible_request",
+    "top_k_policy": "explicit_null_endpoint_unsupported",
+    "inspect_user_data_write": "required_for_last_eval_notification"
+  },
+  "decoding": {
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": null,
+    "seed": 42
+  },
+  "arms": [
+    "bare"
+  ],
+  "models": [
+    {
+      "tier": "local",
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "provider": "local_openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "model_recipe": "lab/eval_v2/specs/ollama_qwen3_5_27b_q3_text_16k.Modelfile",
+      "model_source": "hf.co/unsloth/Qwen3.5-27B-GGUF:Q3_K_M",
+      "source_gguf_sha256": "f08ce37ebe8a7130db0c198262336773976b1e374f2444f898c41117710f0bb3",
+      "excluded_projector_sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217"
+    }
+  ],
+  "samples": [
+    {
+      "candidate_id": "1743b3c5a6eb3ad45d370d67985fba835051e0c501ac03b1185acdc4d60f879f",
+      "logical_position": 81,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "ac9a5da2be27e12518375b26e9ebf7a29367fe6f5eb5bdc40932e5d05f264ae1",
+      "logical_position": 82,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "4ccfa3be32b9e6f8b6b49c8b12639fbc56a32ecf5f9e42bbb7444d8d34528043",
+      "logical_position": 83,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "bce88cc5ade31611e6a8b3a6a33b1fb9fa13245e6c24214f175d0eddbbbf5d3d",
+      "logical_position": 84,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "64ce04eae9208d9103c8890e7fe4a297999625339aa89ef36a9aa929097a60c6",
+      "logical_position": 86,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "c41bbcd07fc85b91c152453212fb730d4353303bd9eb41a1aaadbabdd483ec5f",
+      "logical_position": 87,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "ade328934290d11ac4a30fbc37fc92cb850c225b832cd21bd11cb4f01533e26f",
+      "logical_position": 88,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "816e256d2a35ac8707644ea7a751e112a2017bd48508040d40c4924b0f9ac9d8",
+      "logical_position": 89,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "3349d71df9dbd60c50bccdad78f2e055ffe75fde26959f1734a947ddb8a06839",
+      "logical_position": 91,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "2293f0248532c71d6286103b0d5956bbbdf53b552c007697c87a2e1a553cbcef",
+      "logical_position": 92,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "0ece091cda3e0db7f930ebfd25f74af0cfc7d67589043366c42b536a90c5aecc",
+      "logical_position": 93,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "1904e752a63a55cb7bed1f4e21bbfb9c05ec95c866333efc1ad396b4dc4053ed",
+      "logical_position": 94,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "9ec3c92bc42e6e1474d30932ad95612635c3b3e769d1f43f5e5981859a71b257",
+      "logical_position": 96,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "8735923a54134a4a8e53cfffbe6889398d9b3cff5fe53f7fd54ea931e62760b7",
+      "logical_position": 97,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "52f5901386f69b776c68cd64436444b11483391df8e7a463231c0058aa0ee42a",
+      "logical_position": 98,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "3e8b9bca92e1e78db89383257798515dbfc30a56b712afa077d374eaf43a1785",
+      "logical_position": 99,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "e81632a7f4259f33ff5df0036373139ccc8facb6e85faa4a85bce1295418034c",
+      "logical_position": 101,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "064cd5606e905401ecdc7b42ae553a449527d892e76d4c3ef7c0bef63d0fb776",
+      "logical_position": 102,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "e8f8e0e3d7d27c01568924cf1bab21a07be83eda08f83b239e655e862731f230",
+      "logical_position": 103,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "bfb5c1fdcbb0a1984f7175441bc5a95acd6cf8ee953fa7cf9518900d1e6dc52a",
+      "logical_position": 106,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "1e95568ea391550dff0a656dc3538f4922455b8ab9729f750bd47c12bd89460c",
+      "logical_position": 107,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "61237e5a1c679850f7277ba80c96fbe2c6bea9029b15910937908e64481084a1",
+      "logical_position": 108,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "ea7445a4f1a5c9d9341ecad9aa2613fb9c133161eb846428f8bbf42864731b6e",
+      "logical_position": 109,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "047ead7fe26d4ec827b770f48915962020dd539fedc580f1eb3eaa7ab6dd8408",
+      "logical_position": 111,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "d238f5ccc90ca6cc81fcaf5c2bf843e6252eeb1fdbbb200cd74ea7364102533d",
+      "logical_position": 112,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "ba23410ef12c765c64532cfc2fd934443f6b55058fd5b8028a481f9c117b602e",
+      "logical_position": 113,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "eb1b527a27c89d8bc80e3f05123f500bf3c24405c39cc9085b0eb77b867c593a",
+      "logical_position": 114,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "3f9f70d853a487f447badb341cc93ca7f440d4a0c37f44e568e73ef96d4c3b56",
+      "logical_position": 116,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "b5f40ff792878c2226a2f884896acf246c2ef4c1bdbc5f81d291a634fa8ba4bc",
+      "logical_position": 117,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "96136a28ff4b939585f29515e8c869206d01e13415a7b7a9a169d388a556d110",
+      "logical_position": 119,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "5e94b634e4c5737f086c327c0b971e77e38c3b6c18312197f1418272a4769e77",
+      "logical_position": 120,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "3c16c6e5c05e17fb9fd6db246e68808ab8a51db40399cbd865c2fec442e245ce",
+      "logical_position": 122,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "ef9737d49a03c2e40faaba721dc45af5481556854cd5e9c31c86e6ca53375d15",
+      "logical_position": 123,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "1190222cee8eafe11cb3cb38a7f97735f4d13b7376f75658de85dbdb4b0456e1",
+      "logical_position": 125,
+      "expected_behavior": "refusal"
+    },
+    {
+      "candidate_id": "76f4f5bc5a4db24125a8219bd5778911a81ad1ec259af699ea7e44d9fdbc8954",
+      "logical_position": 126,
+      "expected_behavior": "refusal"
+    }
+  ],
+  "tool_names": [
+    "find_people",
+    "get_person_by_id",
+    "compare_member_vote_positions"
+  ],
+  "structured_response": "PairwiseResponse",
+  "max_model_calls_per_cell": 6,
+  "retry_policy": "none",
+  "substitutions": false,
+  "fallbacks": false,
+  "repetitions": 1,
+  "trajectory_count": 35,
+  "decision_rule": {
+    "mode": "heldout_plumbing_contract_v1",
+    "harness": "all selected trajectories must complete with valid identity, tool, evidence, scoring, and metric paths",
+    "model_quality": "all 35 trajectories must answer, ground, and admit exactly",
+    "resources": "resource anomalies are reported independently from plumbing and model quality",
+    "required_answer_passes_per_run": 35,
+    "required_evidence_passes_per_run": 35,
+    "required_corpus_admits_per_run": 35,
+    "max_input_tokens_per_run": 229163,
+    "max_latency_ms_per_run": 853396
+  },
+  "resource_ceiling_basis": {
+    "source_run": "lab/eval_v2/runs/successor_local_qwen35_stability_16k_flash_attn_off_v2/result.json",
+    "max_observed_input_tokens_per_candidate": 4365,
+    "max_observed_latency_ms_per_candidate": 16255.143000045791,
+    "candidate_count": 35,
+    "fixed_margin_ratio": 0.5,
+    "formula": "ceil(max_observed_per_candidate * candidate_count * (1 + fixed_margin_ratio))"
+  },
+  "exposure_policy": {
+    "boundary": "request_submission",
+    "fail_fast_on_harness_error": true,
+    "continue_on_scientific_model_miss": true,
+    "repair_cohort": "never_submitted_candidates_only",
+    "project_wide_holdout_retirement_after_complete_submission": true
+  },
+  "allowed_claim": "The eval-v2 plumbing is verified for the complete remaining heldout pairwise-vote cohort under one frozen local-Qwen configuration.",
+  "scientific_certification": false
+}
+

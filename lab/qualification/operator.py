@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from .admission import (
     AdmissionController,
     AdmissionDeniedError,
@@ -9,9 +11,13 @@ from .admission import (
     AdmissionRequest,
 )
 from .canonical import validate_canonical_bytes
-from .production_authority import DEFAULT_AUTHORITY_DIR
+from .production_authority import (
+    DEFAULT_AUTHORITY_DIR,
+    validate_expected_root_public_key_sha256,
+)
 
 DEFAULT_REQUEST_PATH = DEFAULT_AUTHORITY_DIR / "admission-request-v1.json"
+PRODUCTION_ROOT_SHA256_ENV = "LEGISLATIVE_RESEARCH_TOOL_PRODUCTION_ROOT_SHA256"
 
 
 def load_operator_context(
@@ -28,5 +34,15 @@ def load_operator_context(
             f"operator admission purpose mismatch: {request.purpose.value} != "
             f"{expected_purpose.value}"
         )
-    controller = AdmissionController.from_signed_authority()
+    try:
+        expected_root_public_key_sha256 = validate_expected_root_public_key_sha256(
+            os.environ[PRODUCTION_ROOT_SHA256_ENV]
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AdmissionDeniedError(
+            "operator production root SHA-256 is absent or malformed"
+        ) from exc
+    controller = AdmissionController.from_signed_authority(
+        expected_root_public_key_sha256=expected_root_public_key_sha256
+    )
     return controller, controller.authorize(request)

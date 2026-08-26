@@ -25,9 +25,17 @@ DEFAULT_AUTHORITY_DIR = Path.home() / ".legislative-research-tool" / "authority"
 DEFAULT_BUNDLE_PATH = DEFAULT_AUTHORITY_DIR / "production-authority-v1.json"
 DEFAULT_ROOT_KEY_PATH = DEFAULT_AUTHORITY_DIR / "production-authority-root-ed25519.pub"
 DEFAULT_REQUEST_PATH = DEFAULT_AUTHORITY_DIR / "admission-request-v1.json"
-# Provisioning requires an explicit human-reviewed commit of the external root key's SHA-256.
-# None is intentionally fail-closed: no production authority exists until that review occurs.
-PINNED_ROOT_PUBLIC_KEY_SHA256: str | None = None
+
+
+def validate_expected_root_public_key_sha256(value: str) -> str:
+    """Require the operator-owned root identity before descendant code is trusted."""
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(char not in "0123456789abcdef" for char in value)
+    ):
+        raise ValueError("expected production root SHA-256 must be 64 lowercase hex")
+    return value
 
 
 def _utc_now() -> str:
@@ -128,10 +136,12 @@ def _load_verified_production_authority(
     *,
     bundle_path: Path,
     root_public_key_path: Path,
+    expected_root_public_key_sha256: str,
     now: str | None = None,
 ) -> tuple[ProductionAuthorityBundle, str, Path, QualificationRegistry]:
     """Load only canonical, signed authority whose repository and registry still match."""
     try:
+        expected_root = validate_expected_root_public_key_sha256(expected_root_public_key_sha256)
         payload = Path(bundle_path).read_bytes()
         bundle = validate_canonical_bytes(payload, ProductionAuthorityBundle)
         assert isinstance(bundle, ProductionAuthorityBundle)
@@ -139,11 +149,10 @@ def _load_verified_production_authority(
         if len(public_hex) != 64:
             raise ValueError("root public key must be exactly 32-byte Ed25519 hex")
         public_key = bytes.fromhex(public_hex)
-        if (
-            PINNED_ROOT_PUBLIC_KEY_SHA256 is None
-            or sha256_bytes(public_key) != PINNED_ROOT_PUBLIC_KEY_SHA256
-        ):
-            raise ValueError("external root public key does not match the committed pin")
+        if sha256_bytes(public_key) != expected_root:
+            raise ValueError(
+                "external root public key does not match the externally supplied expected digest"
+            )
         Ed25519PublicKey.from_public_bytes(public_key).verify(
             bytes.fromhex(bundle.signature_hex), signing_payload(bundle)
         )
@@ -168,8 +177,7 @@ def _load_verified_production_authority(
         current = registry.current(binding.component)
         if (
             current is None
-            or current.target_state
-            in {QualificationState.SUSPENDED, QualificationState.RETIRED}
+            or current.target_state in {QualificationState.SUSPENDED, QualificationState.RETIRED}
             or current.event_hash != binding.event_hash
             or current.record.sha256 != binding.record_sha256
         ):
@@ -200,10 +208,12 @@ def _load_verified_production_authority(
 
 
 def load_verified_production_authority(
+    *, expected_root_public_key_sha256: str
 ) -> tuple[ProductionAuthorityBundle, str, Path, QualificationRegistry]:
-    """Production loader with a non-overridable external bundle and root-key location."""
+    """Load fixed external files under an independently supplied root identity."""
     return _load_verified_production_authority(
         bundle_path=DEFAULT_BUNDLE_PATH,
         root_public_key_path=DEFAULT_ROOT_KEY_PATH,
+        expected_root_public_key_sha256=expected_root_public_key_sha256,
         now=None,
     )

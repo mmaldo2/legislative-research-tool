@@ -1,0 +1,69 @@
+{
+  "cell_count": 2,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r01",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_refusal_id_microtest_v2\\bare__local__r01/2026-08-19T20-06-35-00-00_successor-runtime-bare_aPssk4M3obk9w34Czc4wfF.eval",
+      "metrics": {
+        "input_tokens": 0,
+        "latency_ms": 0,
+        "model_calls": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 1,
+      "runtime_config_hash": null,
+      "samples": [],
+      "score_totals": null,
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r02",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_refusal_id_microtest_v2\\bare__local__r02/2026-08-19T20-07-52-00-00_successor-runtime-bare_mPNRFcf7ytZBvXsv4zWrf4.eval",
+      "metrics": {
+        "input_tokens": 0,
+        "latency_ms": 0,
+        "model_calls": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 2,
+      "runtime_config_hash": null,
+      "samples": [],
+      "score_totals": null,
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "apparatus": "UNSTABLE",
+    "model_consistency": "UNDETERMINED",
+    "quality": "UNDETERMINED",
+    "reasons": [
+      "bare/local/r01: incomplete apparatus path",
+      "bare/local/r02: incomplete apparatus path"
+    ],
+    "resources": "UNDETERMINED",
+    "verdict": "STOP_OR_REVISE"
+  },
+  "repetitions": 2,
+  "sample_count_per_cell": 4,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "lab\\eval_v2\\specs\\successor_local_qwen35_refusal_id_microtest_v2.json",
+  "spec_snapshot": {
+    "path": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_refusal_id_microtest_v2\\spec.snapshot.json",
+    "sha256": "1d63b1b253f9683568f7ae12fed48d0fe86ef6644a93cc293997d8e39d266275"
+  },
+  "trajectory_count": 8
+}

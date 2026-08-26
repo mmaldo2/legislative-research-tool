@@ -1,0 +1,94 @@
+{
+  "apparatus_smoke_gold": {
+    "path": "lab/qualification/specs/round6_pairwise2_u7r2_smoke_gold.json",
+    "sha256": "7ec0144997d74c9b13e15456538a2387e944388fa6596b1b3ef46bedb87568fd",
+    "size_bytes": 49
+  },
+  "apparatus_smoke_prompt": {
+    "path": "lab/qualification/specs/round6_pairwise2_u7r2_smoke_prompt.txt",
+    "sha256": "ac7152ff2e2ea7d5c630da147479c5c8049a8824263e773ba99b11e470149608",
+    "size_bytes": 302
+  },
+  "blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "claim_eligible": false,
+  "experiment_spec": {
+    "path": "lab/qualification/specs/round6_pairwise2_u7r2_experiment.json",
+    "sha256": "63c94437a10d11c4198e0b1a474276a168f612811ea4707e6d184352ab049a78",
+    "size_bytes": 71242
+  },
+  "experiment_spec_semantic_sha256": "a78368ab858dab5c200683b1f08e4177d80bc3cbfe4d81efddf02d4c198f0492",
+  "implementation_commit_sha": "36ca7b0c5f9a6deb2e440a9ff0dec5440564a9b8",
+  "paid_cost_usd": 0.0,
+  "provider_calls": 0,
+  "provider_package_pins": [
+    "tinker==0.22.7",
+    "tinker-cookbook==0.4.3"
+  ],
+  "round6_execution_authorized": false,
+  "schedule": {
+    "path": "lab/qualification/specs/round6_pairwise2_u7r2_schedule.json",
+    "sha256": "206172301a0e6440dc297f7e9aa681006850cbc53921043502e6259ffcd1014d",
+    "size_bytes": 655
+  },
+  "schema_version": "round6-u7r2-freeze-profile-inputs/v1",
+  "semantic_canary": {
+    "path": "builtin://round6-semantic-canary/u7r2.json",
+    "sha256": "d4b4dcf9af5305fd2108b5ef401b25c67aa335cff34373dea800bdff5cdf5bd6",
+    "size_bytes": 5180
+  },
+  "smoke_source": {
+    "candidate_id": "00d1655268b2a823a86984ec9518310970efdee91e55d39b487982c46b1a18f9",
+    "candidate_ledger": {
+      "path": "cas://sha256/5abba18f9141f1e644ace7a61d1cdfc94949089922e2a3ecc170fd7d9e025f9b",
+      "sha256": "5abba18f9141f1e644ace7a61d1cdfc94949089922e2a3ecc170fd7d9e025f9b",
+      "size_bytes": 93396
+    },
+    "candidate_row_sha256": "ea63a810514640cffc9494263d2a57bd8a50b08289b0d4effaafaccf091bffab",
+    "entity_tuple": [
+      "S001211",
+      "C001087"
+    ],
+    "gold_recomputer": "mutual-yea-nay-intersection/v1",
+    "renderer": "u4-successor-heldout-prompt/v1",
+    "schema_version": "round6-smoke-source-authority/u7r2",
+    "source_snapshot": {
+      "path": "cas://sha256/8138150544081e76fe4c3f8fc7a2282e86fc573fba1930cb393c822a2fab3dfa",
+      "sha256": "8138150544081e76fe4c3f8fc7a2282e86fc573fba1930cb393c822a2fab3dfa",
+      "size_bytes": 103556150
+    },
+    "u5_certificate": {
+      "media_type": "application/json",
+      "sha256": "19dc43e5d6ff4345da19773e9faa0a29245339434a9539af85feb322f8deb177",
+      "size_bytes": 3017,
+      "uri": "cas://sha256/19dc43e5d6ff4345da19773e9faa0a29245339434a9539af85feb322f8deb177"
+    },
+    "u5_expected_records": {
+      "media_type": "application/json",
+      "sha256": "b604da525428182ecf11a85254538efc3d3edf3da7aee28d00dbdc6e43180354",
+      "size_bytes": 104306,
+      "uri": "cas://sha256/b604da525428182ecf11a85254538efc3d3edf3da7aee28d00dbdc6e43180354"
+    },
+    "u5_prompt_sha256": "0ab8fbd8b70750a176406439f09b845c46a2807666603e8723424efacf3103c5"
+  },
+  "successor_sequence": [
+    "complete_u8",
+    "complete_u9",
+    "only_then_round6_claim_eligible_evaluation"
+  ],
+  "task_id": "lift.pairwise2_118house",
+  "u3_bundle_sha256": "211c083453ee0936f69f4f82ee8bd9ea7112f3c4a3e1720a365542da81e1dfbb",
+  "u3_evidence_commit_sha": "ab49110be85335523ac90bab554acf1da44ea966",
+  "u3_manifest_sha256": "12e8bdc02e01d7318c6945151f8e53c36f93102a14a086d015fd49d7fc628890",
+  "u3_root_sha256": "e247ef74697a9f3bcb9d418b524ec354cb67cd1c4db36bbfe6381c8d1e48097e",
+  "u5_bundle_sha256": "94f2f0891cd08ed90e3826ff33534090cb356e619d57c473a2b39830dc10cd8d",
+  "u5_evidence_commit_sha": "3bb6a318dffdf243f753fcd9d35eb6f74dc5e399",
+  "u5_manifest_sha256": "e41128d012333d09cfe6049f9978ed5185bb7b4f917400d90cfdba2558dcedd9",
+  "u5_root_sha256": "95d7cf7e455826cb134aebf538b390d0794247d3621423f3446c520478dcfa22",
+  "u6_bundle_sha256": "968e688709688ee39c5bfb8903843d1d1631e47bb345c08bbc5cb16e9dc0cf0c",
+  "u6_evidence_commit_sha": "0e5ee6d8efc631993baa4db29a7b983547c1a613",
+  "u6_manifest_sha256": "85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650",
+  "u6_root_sha256": "4c6a6926c00a06d9c210f401f3e2b102d2ee3b3d47a2f86963c9d78f8bc38949"
+}

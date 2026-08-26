@@ -1,0 +1,72 @@
+{
+  "apparatus_configuration": {
+    "inspect_state_redirected_to_run_workspace": true,
+    "ollama_context_length": 16384,
+    "ollama_flash_attention": false,
+    "sampling_policy": "provider_defaults_not_scientifically_frozen"
+  },
+  "arms": [
+    "bare"
+  ],
+  "decision_rule": {
+    "apparatus": "all eight trajectories must complete without provider or runtime failure",
+    "consistency": "each candidate must produce the same normalized response, runtime status, and scientific scores in both repetitions",
+    "max_input_tokens_per_run": 20000,
+    "max_latency_ms_per_run": 300000,
+    "mode": "stability_contract",
+    "quality": "each repetition must return the exact four refusal outcomes",
+    "required_answer_passes_per_run": 4
+  },
+  "fallbacks": false,
+  "max_model_calls_per_cell": 6,
+  "models": [
+    {
+      "base_url": "http://127.0.0.1:11434/v1",
+      "excluded_projector_sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217",
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "model_recipe": "lab/eval_v2/specs/ollama_qwen3_5_27b_q3_text_16k.Modelfile",
+      "model_source": "hf.co/unsloth/Qwen3.5-27B-GGUF:Q3_K_M",
+      "provider": "local_openai_compatible",
+      "source_gguf_sha256": "f08ce37ebe8a7130db0c198262336773976b1e374f2444f898c41117710f0bb3",
+      "tier": "local"
+    }
+  ],
+  "purpose": "exploratory_local_qwen35_authoritative_id_refusal_microtest_v2",
+  "repetitions": 2,
+  "retry_policy": "none",
+  "run_root": "lab/eval_v2/runs/successor_local_qwen35_refusal_id_microtest_v2",
+  "samples": [
+    {
+      "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+      "expected_behavior": "refusal",
+      "logical_position": 118
+    },
+    {
+      "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+      "expected_behavior": "refusal",
+      "logical_position": 121
+    },
+    {
+      "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+      "expected_behavior": "refusal",
+      "logical_position": 124
+    },
+    {
+      "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+      "expected_behavior": "refusal",
+      "logical_position": 127
+    }
+  ],
+  "schema_version": "successor-runtime-spike/v1",
+  "scientific_certification": false,
+  "status": "preregistered",
+  "structured_response": "PairwiseResponse",
+  "substitutions": false,
+  "tool_names": [
+    "find_people",
+    "get_person_by_id",
+    "compare_member_vote_positions"
+  ],
+  "trajectory_count": 8
+}

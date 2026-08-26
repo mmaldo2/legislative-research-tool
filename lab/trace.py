@@ -19,8 +19,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from lab.qualification.models import CoverageAssessment, EpisodeOutcome
 from lab.scoring import Verdict
 from src.ingestion.vote_parsers import (
     CHAMBER_HOUSE,
@@ -105,6 +106,8 @@ class RunContext:
 
 
 class VerdictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     passed: bool
     score: float
     feedback: str
@@ -112,6 +115,8 @@ class VerdictModel(BaseModel):
 
 
 class TraceRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_default=True)
+
     # v2 (REV 4.7): subscores.grounded may be non-None on agent rows; score/passed formula
     # unchanged (grounded is diagnostic, excluded from the mean by _SCORED_SUBSCORES).
     trace_schema_version: str = "v2"
@@ -127,9 +132,9 @@ class TraceRecord(BaseModel):
     policy: dict  # what GEPA optimizes; {"name": ...} for deterministic solvers
     solver_kind: Literal["deterministic", "agent"]
     answer: Any
-    trajectory: list[dict] = []
+    trajectory: list[dict] = Field(default_factory=list)
     raw: str  # non-destructive full final text (str(answer) for deterministic solvers)
-    verdict: VerdictModel
+    verdict: VerdictModel | None
     seed: int
     engine: str = "postgres"
     grading_contract_hash: str
@@ -149,13 +154,109 @@ class TraceRecord(BaseModel):
     execution_mode: Literal["qualification_only", "production"] | None = None
     admission_digest: str | None = None
     message_stream_sha256: str | None = None
+    # U5 qualification authority. Historical v2 rows remain readable with both absent, but
+    # cannot acquire qualification through that compatibility path.
+    outcome: EpisodeOutcome | None = None
+    coverage_assessment: CoverageAssessment | None = None
+    coverage_candidate_id: str | None = None
+    coverage_manifest_sha256: str | None = None
+
+    @model_validator(mode="after")
+    def _u5_authority_is_consistent(self) -> "TraceRecord":
+        from lab.qualification.models import CoverageAssessmentStatus, OutcomeKind
+
+        if self.trace_schema_version == "u5" and self.outcome is None:
+            raise ValueError("u5 trace requires a typed terminal outcome")
+        if self.trace_schema_version != "u5" and (
+            self.outcome is not None
+            or self.coverage_assessment is not None
+            or self.coverage_candidate_id is not None
+            or self.coverage_manifest_sha256 is not None
+        ):
+            raise ValueError("legacy trace cannot acquire U5 authority fields")
+        for label, value in (
+            ("coverage_candidate_id", self.coverage_candidate_id),
+            ("coverage_manifest_sha256", self.coverage_manifest_sha256),
+        ):
+            if value is not None and (
+                len(value) != 64 or any(char not in "0123456789abcdef" for char in value)
+            ):
+                raise ValueError(f"{label} must be a full lowercase SHA-256")
+        if self.outcome is not None and self.outcome.result_subtype != self.result_subtype:
+            raise ValueError("typed outcome and legacy result_subtype disagree")
+        if (
+            self.trace_schema_version == "u5"
+            and self.template_id == "lift.pairwise2_118house"
+            and self.solver_kind == "agent"
+            and not self.is_refusal
+            and self.coverage_assessment is None
+            and (
+                self.outcome is None or self.outcome.kind != OutcomeKind.EVALUATOR_VALIDATOR_FAILURE
+            )
+        ):
+            raise ValueError("u5 pairwise2 answerable trace requires a coverage assessment")
+        if (
+            self.coverage_assessment is not None
+            and self.coverage_assessment.status != CoverageAssessmentStatus.COMPLETE
+        ):
+            if self.outcome is None or self.outcome.kind not in {
+                OutcomeKind.TOOL_FAILURE,
+                OutcomeKind.EVALUATOR_VALIDATOR_FAILURE,
+                OutcomeKind.APPARATUS_FAILURE,
+                OutcomeKind.MODEL_MALFORMATION,
+                OutcomeKind.CONTROLLED_EXHAUSTION,
+            }:
+                raise ValueError("failed coverage must own a non-model terminal outcome")
+        if (
+            self.coverage_assessment is not None
+            and self.coverage_assessment.status == CoverageAssessmentStatus.COMPLETE
+            and (self.coverage_candidate_id is None or self.coverage_manifest_sha256 is None)
+        ):
+            raise ValueError("complete coverage requires adopted candidate and manifest identities")
+        if self.verdict is None and (
+            self.outcome is None
+            or self.outcome.kind
+            not in {OutcomeKind.EVALUATOR_VALIDATOR_FAILURE, OutcomeKind.APPARATUS_FAILURE}
+        ):
+            raise ValueError("a missing verdict requires a typed evaluator/apparatus incident")
+        return self
 
 
 def message_stream_sha256(stream: list[dict]) -> str:
-    payload = json.dumps(
-        stream, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    payload = json.dumps(stream, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
     return hashlib.sha256(payload).hexdigest()
+
+
+class MessageStreamNormalizationError(ValueError):
+    """Provider-native message content cannot be losslessly mapped to the canonical stream."""
+
+
+def normalize_tool_result_content(content: Any) -> str:
+    """Normalize the documented Claude SDK tool-result union without dropping unknown blocks."""
+
+    if isinstance(content, str):
+        return content
+    if content is None:
+        return ""
+    if not isinstance(content, list):
+        raise MessageStreamNormalizationError(
+            f"tool result content has unsupported type {type(content).__name__}"
+        )
+    texts: list[str] = []
+    for index, block in enumerate(content):
+        if (
+            not isinstance(block, dict)
+            or set(block) != {"type", "text"}
+            or block.get("type") != "text"
+            or not isinstance(block.get("text"), str)
+        ):
+            raise MessageStreamNormalizationError(
+                f"tool result content block {index} is not an exact text block"
+            )
+        texts.append(block["text"])
+    return "\n".join(texts)
 
 
 def _jsonable(value: Any) -> Any:
@@ -190,6 +291,7 @@ def build_record(
         extras.setdefault("execution_mode", admission.request.execution_mode.value)
         extras.setdefault("admission_digest", admission.authorization_digest)
     return TraceRecord(
+        trace_schema_version="u5" if extras.get("outcome") is not None else "v2",
         instance_id=inst.instance_id,
         template_id=inst.template_id,
         tier=inst.tier,
@@ -226,10 +328,75 @@ def build_record(
             if isinstance(extras.get("message_stream"), list)
             else None
         ),
+        outcome=extras.get("outcome"),
+        coverage_assessment=extras.get("coverage_assessment"),
+        coverage_candidate_id=extras.get("coverage_candidate_id"),
+        coverage_manifest_sha256=extras.get("coverage_manifest_sha256"),
+    )
+
+
+def build_failure_record(
+    inst,
+    solver,
+    answer: Any,
+    outcome: EpisodeOutcome,
+    ctx: RunContext,
+    seed: int,
+    extras: dict | None = None,
+) -> TraceRecord:
+    """Persist a typed evaluator/apparatus incident without fabricating a verdict."""
+    extras = dict(extras or {})
+    extras["outcome"] = outcome
+    admission = getattr(solver, "_admission_decision", None)
+    return TraceRecord(
+        trace_schema_version="u5",
+        instance_id=inst.instance_id,
+        template_id=inst.template_id,
+        tier=inst.tier,
+        params=inst.params,
+        prompt=inst.prompt,
+        gold=_jsonable(inst.gold),
+        grader=inst.grader,
+        is_refusal=inst.is_refusal,
+        refusal_reason=inst.refusal_reason,
+        policy=solver.policy,
+        solver_kind=solver.kind,
+        answer=_jsonable(answer),
+        trajectory=extras.get("trajectory", []),
+        raw=extras.get("raw", str(answer)),
+        verdict=None,
+        seed=seed,
+        grading_contract_hash=ctx.grading_contract_hash,
+        content_hash=ctx.content_hash,
+        dataset_fingerprint=ctx.dataset_fingerprint,
+        latency_ms=extras.get("latency_ms"),
+        input_tokens=extras.get("input_tokens"),
+        output_tokens=extras.get("output_tokens"),
+        cost=extras.get("cost"),
+        result_subtype=extras.get("result_subtype"),
+        execution_mode=extras.get(
+            "execution_mode",
+            admission.request.execution_mode.value if admission is not None else None,
+        ),
+        admission_digest=extras.get(
+            "admission_digest",
+            admission.authorization_digest if admission is not None else None,
+        ),
+        message_stream_sha256=(
+            message_stream_sha256(extras["message_stream"])
+            if isinstance(extras.get("message_stream"), list)
+            else None
+        ),
+        outcome=outcome,
+        coverage_assessment=extras.get("coverage_assessment"),
+        coverage_candidate_id=extras.get("coverage_candidate_id"),
+        coverage_manifest_sha256=extras.get("coverage_manifest_sha256"),
     )
 
 
 def write_trace(record: TraceRecord, fh) -> None:
     """The ONLY writer. The record was already validated at construction (build_record);
     here we serialize exactly one JSON line and append."""
-    fh.write(record.model_dump_json() + "\n")
+    from lab.qualification.canonical import canonical_json_bytes
+
+    fh.write(canonical_json_bytes(record).decode("utf-8") + "\n")

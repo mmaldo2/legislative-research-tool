@@ -1,0 +1,32 @@
+{
+  "reviewer": "project-standards",
+  "findings": [
+    {
+      "title": "New authority boundaries omit required type hints",
+      "severity": "P2",
+      "file": "lab/qualification/u8b_gate2_successor_execution.py",
+      "line": 151,
+      "why_it_matters": "The new paid-execution authority and successor runtime expose several untyped inputs and return values at the exact boundary that binds candidate schedules, authority records, receipts, and closure reconstruction. That violates the repository's explicit `type hints everywhere` convention and removes static documentation/checking from high-consequence interfaces; annotating these functions with the concrete authority, schedule, renderer, callable, and result types restores the promised contract without changing runtime behavior.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Add concrete argument and return annotations to every unannotated function in the two new modules, including `load_frozen_candidates`, `load_execution_authority`, both Pydantic validators/constructors as applicable, the nested provider call wrappers, schedule-item/authority/renderer/model-type parameters, and `build_gate2_renderer`; then run Ruff and the focused successor tests.",
+      "confidence": 100,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_execution.py:151 -- def load_frozen_candidates(repo: Path, _gate1=None):",
+        "CLAUDE.md, Conventions -- `Python 3.12+, type hints everywhere`",
+        "lab/qualification/u8b_gate2_successor_execution.py:304 -- def load_execution_authority(repo: Path):",
+        "lab/qualification/u8b_gate2_successor_runtime.py:821-822 -- authority, / guard,",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1116 -- schedule_item,",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1186 -- renderer,",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1659 -- def build_gate2_renderer(authority):",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1893 -- def _canonical_jsonl_models(payload: bytes, model_type) -> tuple[Any, ...]:"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [
+    "The CLAUDE.md conventional-commit rule cannot be assessed until the staged change has a commit message."
+  ],
+  "testing_gaps": []
+}

@@ -1,0 +1,28 @@
+{
+  "allocation_report": {
+    "allocation_version": "bill-case-brief-global-selection-matching/v2",
+    "census": {
+      "bill_linked_rollcall": 418,
+      "coalition_growth": 6355,
+      "early_sparse_record": 6049,
+      "late_or_terminal_state": 298,
+      "multi_step_without_rollcall": 7700,
+      "withdrawal_or_responsorship": 567
+    },
+    "global_assignment_size": 60,
+    "global_selected_assignment_feasible": true,
+    "global_unique_reserve_size": 12,
+    "global_unique_selected_size": 48,
+    "quota": 8,
+    "report_sha256": "fd69beffb88fec61deef0fa829519553e0ed8e684e8412c1f9a708e4b58964c8",
+    "roster_depth": 3,
+    "ruleset_version": "bill-case-brief-inventory-rules/v1",
+    "single_replacement_coverage_valid": true
+  },
+  "construction_pool_sha256": "9e4b07150149aacdc25556d32d83b15cb09e3e8eab158f1f3e4a2f917b8c840a",
+  "portable_archive_member": "bill_case_brief_construction_pool.json",
+  "portable_archive_sha256": "3e2d6409636e516220f6e70ae3b35294238e77c27455a2ec3327ba6299dff12c",
+  "schema_version": "bill-case-brief-construction-reference/v1",
+  "source_input_sha256": "ebc22a5ebc7073a8c1aff1eec095dc4e3aa370ae9f0172631231bed85d713b77",
+  "source_manifest_sha256": "bfaf35175c683d9ad1dead403f94edf3cdaed4fd7a7edb7c02bb213ba1f6950a"
+}

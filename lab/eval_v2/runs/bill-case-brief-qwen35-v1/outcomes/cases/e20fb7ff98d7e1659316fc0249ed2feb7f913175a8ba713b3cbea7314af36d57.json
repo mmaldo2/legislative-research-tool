@@ -1,0 +1,274 @@
+{
+  "brief": null,
+  "case_id": "bcb_case_40a77428562832268c79a119",
+  "claim": {
+    "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/e20fb7ff98d7e1659316fc0249ed2feb7f913175a8ba713b3cbea7314af36d57.json",
+    "sha256": "a333f98897b8a836fc3b4ffd4b0d22d12de644154789f965dc8972d085234940"
+  },
+  "completion_recovered": true,
+  "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "observations": [
+    {
+      "bill_id": "3f4bb24634f9c65a",
+      "case_id": "bcb_case_40a77428562832268c79a119",
+      "completeness": "complete",
+      "cutoff": "2023-07-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_908cec616c6985fe5a707f39609d9763",
+      "records": [
+        {
+          "action_order": 0,
+          "bill_id": "3f4bb24634f9c65a",
+          "effective_date": "2023-07-20",
+          "payload": {
+            "chamber": "senate",
+            "description": "Placed on Senate Legislative Calendar under General Orders. Calendar No. 143."
+          },
+          "record_id": "bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml",
+            "member_sha256": "1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f"
+          }
+        },
+        {
+          "action_order": 1,
+          "bill_id": "3f4bb24634f9c65a",
+          "effective_date": "2023-07-20",
+          "payload": {
+            "chamber": "senate",
+            "description": "Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70."
+          },
+          "record_id": "bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[2]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml",
+            "member_sha256": "1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f"
+          }
+        },
+        {
+          "action_order": 2,
+          "bill_id": "3f4bb24634f9c65a",
+          "effective_date": "2023-07-20",
+          "payload": {
+            "description": "Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70."
+          },
+          "record_id": "bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[3]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml",
+            "member_sha256": "1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f"
+          }
+        },
+        {
+          "action_order": 3,
+          "bill_id": "3f4bb24634f9c65a",
+          "effective_date": "2023-07-20",
+          "payload": {
+            "description": "Introduced in Senate"
+          },
+          "record_id": "bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[4]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml",
+            "member_sha256": "1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f"
+          }
+        }
+      ],
+      "source_digest": "bae3f4739ce732df19862601ba2ff271319d42a272454abcb4cfca15dee12a03",
+      "tool_name": "get_historical_bill_actions"
+    },
+    {
+      "bill_id": "3f4bb24634f9c65a",
+      "case_id": "bcb_case_40a77428562832268c79a119",
+      "completeness": "complete",
+      "cutoff": "2023-07-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_b9cd3696c9816c99c492c801e0101b81",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "3f4bb24634f9c65a",
+          "effective_date": "2023-07-20",
+          "payload": {
+            "classification": "primary",
+            "episode": 0,
+            "is_original_cosponsor": null,
+            "person_id": "S001194"
+          },
+          "record_id": "bcb1_3a518b82033541584084b6b9c4f3aca564df8d94b7de389ea53cf18ec5e6aa38",
+          "record_type": "primary_sponsor",
+          "source": {
+            "archive_sha256": "269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/sponsors/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml",
+            "member_sha256": "1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f"
+          }
+        }
+      ],
+      "source_digest": "bae3f4739ce732df19862601ba2ff271319d42a272454abcb4cfca15dee12a03",
+      "tool_name": "get_historical_bill_sponsorship"
+    },
+    {
+      "bill_id": "3f4bb24634f9c65a",
+      "case_id": "bcb_case_40a77428562832268c79a119",
+      "completeness": "complete_empty",
+      "cutoff": "2023-07-20",
+      "error_code": null,
+      "observation_id": "bcb_obs_c9204816f054023b751d2f612540e42f",
+      "records": [],
+      "source_digest": "bae3f4739ce732df19862601ba2ff271319d42a272454abcb4cfca15dee12a03",
+      "tool_name": "get_historical_bill_roll_calls"
+    }
+  ],
+  "outcome_kind": "malformed_case_brief",
+  "ownership": "model",
+  "position": 10,
+  "raw_completion": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3f4bb24634f9c65a\",\n    \"identifier\": \"S2437\",\n    \"cutoff\": \"2023-07-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_c9204816f054023b751d2f612540e42f\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"in_committee\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Introduced in Senate\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Placed on Senate Legislative Calendar under General Orders. Calendar No. 143.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001194\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": [\"bcb1_3a518b82033541584084b6b9c4f3aca564df8d94b7de389ea53cf18ec5e6aa38\"]}\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Awaiting Senate floor action\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"],\n    \"uncertainties\": []\n  }\n}\n```",
+  "run_id": "bill-case-brief-qwen35-v1",
+  "runtime_result": {
+    "accounting_available": true,
+    "completion_provenance": "assistant_message",
+    "config": {
+      "arm": "bare",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "max_model_calls": 6,
+      "max_total_tokens": 32768,
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "provider": "local_openai_compatible",
+      "system_prompt": "You are a cutoff-bound legislative researcher. Use only the three provided historical evidence tools. Research exactly the bill and inclusive cutoff in the request. Never use current state, later events, outside knowledge, or unstated inference as historical fact. Every supported material factual finding must cite exact observation and record IDs you actually received. Preserve contradictions and missing evidence as contradictory or unavailable. For an unavailable field, cite the relevant complete-empty or unavailable observation with an empty record_ids array. Never cite one record for a different fact. Return one JSON object matching the frozen LegislativeCaseBrief schema and no surrounding prose.\n\nExact LegislativeCaseBrief JSON Schema (return one conforming JSON object):\n{\"$defs\":{\"Citation\":{\"additionalProperties\":false,\"properties\":{\"observation_id\":{\"minLength\":1,\"title\":\"Observation Id\",\"type\":\"string\"},\"record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Record Ids\",\"type\":\"array\"}},\"required\":[\"observation_id\",\"record_ids\"],\"title\":\"Citation\",\"type\":\"object\"},\"EvidenceIssue\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"field\":{\"minLength\":1,\"title\":\"Field\",\"type\":\"string\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"field\",\"state\",\"description\",\"citations\"],\"title\":\"EvidenceIssue\",\"type\":\"object\"},\"FindingState\":{\"enum\":[\"supported\",\"unavailable\",\"contradictory\"],\"title\":\"FindingState\",\"type\":\"string\"},\"HistoricalStage\":{\"enum\":[\"introduced\",\"in_committee\",\"passed_origin\",\"passed_second\",\"resolving_differences\",\"enrolled\",\"enacted\",\"vetoed\",\"failed\",\"withdrawn\"],\"title\":\"HistoricalStage\",\"type\":\"string\"},\"ProceduralAssessment\":{\"additionalProperties\":false,\"properties\":{\"basis_record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Basis Record Ids\",\"type\":\"array\"},\"confidence\":{\"pattern\":\"^(low|medium|high)$\",\"title\":\"Confidence\",\"type\":\"string\"},\"next_step\":{\"minLength\":1,\"title\":\"Next Step\",\"type\":\"string\"},\"uncertainties\":{\"items\":{\"type\":\"string\"},\"title\":\"Uncertainties\",\"type\":\"array\"}},\"required\":[\"next_step\",\"confidence\",\"basis_record_ids\",\"uncertainties\"],\"title\":\"ProceduralAssessment\",\"type\":\"object\"},\"ScopeFinding\":{\"additionalProperties\":false,\"properties\":{\"bill_id\":{\"minLength\":1,\"title\":\"Bill Id\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"cutoff\":{\"format\":\"date\",\"title\":\"Cutoff\",\"type\":\"string\"},\"identifier\":{\"minLength\":1,\"title\":\"Identifier\",\"type\":\"string\"},\"jurisdiction_id\":{\"minLength\":1,\"title\":\"Jurisdiction Id\",\"type\":\"string\"},\"session_id\":{\"minLength\":1,\"title\":\"Session Id\",\"type\":\"string\"}},\"required\":[\"jurisdiction_id\",\"session_id\",\"bill_id\",\"identifier\",\"cutoff\",\"citations\"],\"title\":\"ScopeFinding\",\"type\":\"object\"},\"SponsorshipFinding\":{\"additionalProperties\":false,\"properties\":{\"active_cosponsor_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Active Cosponsor Ids\",\"type\":\"array\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"primary_sponsor_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Primary Sponsor Id\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"primary_sponsor_id\",\"active_cosponsor_ids\",\"citations\"],\"title\":\"SponsorshipFinding\",\"type\":\"object\"},\"StatusFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"stage\":{\"anyOf\":[{\"$ref\":\"#/$defs/HistoricalStage\"},{\"type\":\"null\"}]},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"stage\",\"citations\"],\"title\":\"StatusFinding\",\"type\":\"object\"},\"TimelineFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"effective_date\":{\"format\":\"date\",\"title\":\"Effective Date\",\"type\":\"string\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"}},\"required\":[\"record_id\",\"effective_date\",\"description\",\"citations\"],\"title\":\"TimelineFinding\",\"type\":\"object\"},\"VoteFinding\":{\"additionalProperties\":false,\"properties\":{\"chamber\":{\"pattern\":\"^(house|senate)$\",\"title\":\"Chamber\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"event_id\":{\"minLength\":1,\"title\":\"Event Id\",\"type\":\"string\"},\"motion\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Motion\"},\"no_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"No Count\"},\"other_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Other Count\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Result\"},\"vote_date\":{\"format\":\"date\",\"title\":\"Vote Date\",\"type\":\"string\"},\"yes_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Yes Count\"}},\"required\":[\"record_id\",\"event_id\",\"vote_date\",\"chamber\",\"motion\",\"result\",\"yes_count\",\"no_count\",\"other_count\",\"citations\"],\"title\":\"VoteFinding\",\"type\":\"object\"}},\"additionalProperties\":false,\"description\":\"Strict task-level response parsed after a raw provider completion.\",\"properties\":{\"assessment\":{\"$ref\":\"#/$defs/ProceduralAssessment\"},\"evidence_issues\":{\"items\":{\"$ref\":\"#/$defs/EvidenceIssue\"},\"title\":\"Evidence Issues\",\"type\":\"array\"},\"roll_calls\":{\"items\":{\"$ref\":\"#/$defs/VoteFinding\"},\"title\":\"Roll Calls\",\"type\":\"array\"},\"scope\":{\"$ref\":\"#/$defs/ScopeFinding\"},\"sponsorship\":{\"$ref\":\"#/$defs/SponsorshipFinding\"},\"status\":{\"$ref\":\"#/$defs/StatusFinding\"},\"timeline\":{\"items\":{\"$ref\":\"#/$defs/TimelineFinding\"},\"title\":\"Timeline\",\"type\":\"array\"}},\"required\":[\"scope\",\"status\",\"timeline\",\"sponsorship\",\"roll_calls\",\"evidence_issues\",\"assessment\"],\"title\":\"LegislativeCaseBrief\",\"type\":\"object\"}",
+      "timeout_seconds": 900.0,
+      "tool_names": [
+        "get_historical_bill_actions",
+        "get_historical_bill_sponsorship",
+        "get_historical_bill_roll_calls"
+      ]
+    },
+    "exception_trace": null,
+    "failure": null,
+    "final_text": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3f4bb24634f9c65a\",\n    \"identifier\": \"S2437\",\n    \"cutoff\": \"2023-07-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_c9204816f054023b751d2f612540e42f\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"in_committee\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Introduced in Senate\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Placed on Senate Legislative Calendar under General Orders. Calendar No. 143.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001194\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": [\"bcb1_3a518b82033541584084b6b9c4f3aca564df8d94b7de389ea53cf18ec5e6aa38\"]}\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Awaiting Senate floor action\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"],\n    \"uncertainties\": []\n  }\n}\n```",
+    "invocation_started": true,
+    "metrics": {
+      "cost_usd": null,
+      "input_tokens": 6214,
+      "latency_ms": 116387.59369999752,
+      "model_calls": 2,
+      "output_tokens": 5564,
+      "total_tokens": 11778
+    },
+    "provider_structured_response_present": false,
+    "raw_final_assistant_content": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3f4bb24634f9c65a\",\n    \"identifier\": \"S2437\",\n    \"cutoff\": \"2023-07-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_c9204816f054023b751d2f612540e42f\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"in_committee\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Introduced in Senate\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Placed on Senate Legislative Calendar under General Orders. Calendar No. 143.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001194\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": [\"bcb1_3a518b82033541584084b6b9c4f3aca564df8d94b7de389ea53cf18ec5e6aa38\"]}\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Awaiting Senate floor action\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"],\n    \"uncertainties\": []\n  }\n}\n```",
+    "request": {
+      "metadata": {
+        "case_id": "bcb_case_40a77428562832268c79a119",
+        "position": 10
+      },
+      "prompt": "Prepare the historical legislative case brief for S2437 (3f4bb24634f9c65a) in us-118 through the inclusive cutoff 2023-07-20. Call the bound historical tools before answering. Report only evidence effective on or before that date, cite exact observed record IDs, and return the frozen JSON response.",
+      "thread_id": "bill-case-brief-qwen35-v1:0010:bcb_case_40a77428562832268c79a119"
+    },
+    "status": "completed",
+    "structured_response": null,
+    "terminal_phase": "completed",
+    "trace": [
+      {
+        "arguments": {
+          "bill_id": "3f4bb24634f9c65a",
+          "cutoff": "2023-07-20"
+        },
+        "call_id": "yX5R0yL6OGRLMZDuauz6zuC3bQKVe6dZ",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 0,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "3f4bb24634f9c65a",
+          "cutoff": "2023-07-20"
+        },
+        "call_id": "WpG0oFG7rmalyrh0bR0dg86k18uKjL1j",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 1,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "3f4bb24634f9c65a",
+          "cutoff": "2023-07-20"
+        },
+        "call_id": "nkfGJupPPJgQwthq2qwuCI2t1QGTtox6",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 2,
+        "type": "tool_call"
+      },
+      {
+        "arguments": null,
+        "call_id": "yX5R0yL6OGRLMZDuauz6zuC3bQKVe6dZ",
+        "content": "{\"observation_id\":\"bcb_obs_908cec616c6985fe5a707f39609d9763\",\"tool_name\":\"get_historical_bill_actions\",\"case_id\":\"bcb_case_40a77428562832268c79a119\",\"bill_id\":\"3f4bb24634f9c65a\",\"cutoff\":\"2023-07-20\",\"source_digest\":\"bae3f4739ce732df19862601ba2ff271319d42a272454abcb4cfca15dee12a03\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\",\"record_type\":\"action\",\"bill_id\":\"3f4bb24634f9c65a\",\"effective_date\":\"2023-07-20\",\"action_order\":0,\"payload\":{\"chamber\":\"senate\",\"description\":\"Placed on Senate Legislative Calendar under General Orders. Calendar No. 143.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml\",\"member_sha256\":\"1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f\",\"locator\":\"bill/actions/item[1]\"}},{\"record_id\":\"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\",\"record_type\":\"action\",\"bill_id\":\"3f4bb24634f9c65a\",\"effective_date\":\"2023-07-20\",\"action_order\":1,\"payload\":{\"chamber\":\"senate\",\"description\":\"Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml\",\"member_sha256\":\"1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f\",\"locator\":\"bill/actions/item[2]\"}},{\"record_id\":\"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\",\"record_type\":\"action\",\"bill_id\":\"3f4bb24634f9c65a\",\"effective_date\":\"2023-07-20\",\"action_order\":2,\"payload\":{\"description\":\"Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml\",\"member_sha256\":\"1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f\",\"locator\":\"bill/actions/item[3]\"}},{\"record_id\":\"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\",\"record_type\":\"action\",\"bill_id\":\"3f4bb24634f9c65a\",\"effective_date\":\"2023-07-20\",\"action_order\":3,\"payload\":{\"description\":\"Introduced in Senate\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml\",\"member_sha256\":\"1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f\",\"locator\":\"bill/actions/item[4]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 3,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "WpG0oFG7rmalyrh0bR0dg86k18uKjL1j",
+        "content": "{\"observation_id\":\"bcb_obs_b9cd3696c9816c99c492c801e0101b81\",\"tool_name\":\"get_historical_bill_sponsorship\",\"case_id\":\"bcb_case_40a77428562832268c79a119\",\"bill_id\":\"3f4bb24634f9c65a\",\"cutoff\":\"2023-07-20\",\"source_digest\":\"bae3f4739ce732df19862601ba2ff271319d42a272454abcb4cfca15dee12a03\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_3a518b82033541584084b6b9c4f3aca564df8d94b7de389ea53cf18ec5e6aa38\",\"record_type\":\"primary_sponsor\",\"bill_id\":\"3f4bb24634f9c65a\",\"effective_date\":\"2023-07-20\",\"action_order\":null,\"payload\":{\"classification\":\"primary\",\"episode\":0,\"is_original_cosponsor\":null,\"person_id\":\"S001194\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"269261c0989db3ced789680ee2202747df9a7298f1ac8d2b074d3356b06e399c\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-s.zip/BILLSTATUS-118s2437.xml\",\"member_sha256\":\"1b3bbdc21c952252158ba22d2d7642811e46892bfefe1f88ccb80c1f8556409f\",\"locator\":\"bill/sponsors/item[1]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 4,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "nkfGJupPPJgQwthq2qwuCI2t1QGTtox6",
+        "content": "{\"observation_id\":\"bcb_obs_c9204816f054023b751d2f612540e42f\",\"tool_name\":\"get_historical_bill_roll_calls\",\"case_id\":\"bcb_case_40a77428562832268c79a119\",\"bill_id\":\"3f4bb24634f9c65a\",\"cutoff\":\"2023-07-20\",\"source_digest\":\"bae3f4739ce732df19862601ba2ff271319d42a272454abcb4cfca15dee12a03\",\"completeness\":\"complete_empty\",\"records\":[],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 5,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": null,
+        "content": "```json\n{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3f4bb24634f9c65a\",\n    \"identifier\": \"S2437\",\n    \"cutoff\": \"2023-07-20\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": []},\n      {\"observation_id\": \"bcb_obs_c9204816f054023b751d2f612540e42f\", \"record_ids\": []}\n    ]\n  },\n  \"status\": {\n    \"state\": \"supported\",\n    \"stage\": \"in_committee\",\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Introduced in Senate\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Committee on Appropriations. Original measure reported to Senate by Senator Schatz. With written report No. 118-70.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\"]}]\n    },\n    {\n      \"record_id\": \"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\",\n      \"effective_date\": \"2023-07-20\",\n      \"description\": \"Placed on Senate Legislative Calendar under General Orders. Calendar No. 143.\",\n      \"citations\": [{\"observation_id\": \"bcb_obs_908cec616c6985fe5a707f39609d9763\", \"record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\"]}]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001194\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\"observation_id\": \"bcb_obs_b9cd3696c9816c99c492c801e0101b81\", \"record_ids\": [\"bcb1_3a518b82033541584084b6b9c4f3aca564df8d94b7de389ea53cf18ec5e6aa38\"]}\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Awaiting Senate floor action\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_c850321330e977a7011cebf9f24c889b0c6ff49398ddaeab3e62db25a974cd68\", \"bcb1_1229bcb897329fbd80cd7ed816bb61f08b9356b7bc5a94c1a1ced7e732e968eb\", \"bcb1_4df669bd42a05f9a79fcd49c4a4feaebe4bad2b52e64bc32370d354ec20d0077\", \"bcb1_67abae3953e63bb4194405253ac6ba4e4d8a9904f6ddba2d1ad425c29566cfb9\"],\n    \"uncertainties\": []\n  }\n}\n```",
+        "error": null,
+        "name": null,
+        "sequence": 6,
+        "type": "final_response"
+      }
+    ]
+  },
+  "schema_version": "bill-case-brief-outcome/v1",
+  "scientific_manifest_sha256": "9f0aef7b86a98cc371ad14c7b280dec56d46a5814b22ad7e6494743eb08e9c40",
+  "scores": null,
+  "spec_snapshot": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "arm": "bare",
+  "conversation_scope": "fresh-per-case",
+  "response_mode": "raw-task-json/v1",
+  "schema_version": "bill-case-brief-runtime-profile/v1",
+  "tool_names": [
+    "get_historical_bill_actions",
+    "get_historical_bill_sponsorship",
+    "get_historical_bill_roll_calls"
+  ]
+}

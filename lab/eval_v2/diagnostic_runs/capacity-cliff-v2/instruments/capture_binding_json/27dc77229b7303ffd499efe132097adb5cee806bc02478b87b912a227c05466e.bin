@@ -1,0 +1,8 @@
+{
+  "attempt": {
+    "path": "lab/eval_v2/diagnostic_runs/capacity-cliff-v2/attempts/00000001_77c0feea4823.json",
+    "sha256": "77c0feea48231bbec258bb15ca52ac3f8113f908bb3816d54ac84201b4f590f2"
+  },
+  "ended_ns": 1787703814278393000,
+  "started_ns": 1787703433470564100
+}

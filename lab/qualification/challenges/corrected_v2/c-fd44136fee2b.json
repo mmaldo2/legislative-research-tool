@@ -1,0 +1,32 @@
+{
+  "challenge_id": "c-fd44136fee2b",
+  "evidence": {
+    "accepted_answer_contract": {
+      "agreements": "count of mutual yea/nay events with equal canonical positions",
+      "shared_events": "count of events where both people cast yea or nay"
+    },
+    "authoritative_rows": [
+      {"event_id": "119-2026-h151", "left_position": "nay", "right_position": "nay"},
+      {"event_id": "119-2026-h152", "left_position": "yea", "right_position": "nay"},
+      {"event_id": "119-2026-h153", "left_position": "yea", "right_position": "yea"},
+      {"event_id": "119-2026-h154", "left_position": "nay", "right_position": "yea"},
+      {"event_id": "119-2026-h155", "left_position": "yea", "right_position": "yea"},
+      {"event_id": "119-2026-h156", "left_position": "nay", "right_position": "nay"}
+    ],
+    "evaluator_contract": {
+      "field_interpretation": {
+        "agreements": "equal canonical positions",
+        "shared_events": "mutual yea/nay participation"
+      }
+    },
+    "frozen_item": {
+      "declared_gold": {"agreements": 4, "shared_events": 6},
+      "prompt": "For Rep. Devon Cross and Rep. Marlow Reed in the 119th House, on how many roll calls did both cast yea or nay, and on how many of those did they disagree? Submit agreements and shared_events."
+    },
+    "task_contract": {
+      "intended_construct": "compare two legislators' recorded yea/nay positions and count equal positions over the complete shared event universe",
+      "task_id": "lift.pairwise2_119house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v2"
+}

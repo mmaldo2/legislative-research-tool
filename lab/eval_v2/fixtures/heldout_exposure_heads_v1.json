@@ -1,0 +1,18 @@
+{
+  "families": {
+    "congress-118-historical-bill-case-brief-v1": {
+      "claim_head": {
+        "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/journal/00000048_92e16499166a.json",
+        "sha256": "f21e31d68e45bcd402981186513d30b0b8f9c662bb4ff915f9ed3b477cf44aeb"
+      },
+      "path": "lab/eval_v2/fixtures/bill_case_brief_exposure_ledger_v1.json",
+      "sha256": "364f878aadc7e866de1a9ec848ee2122f0b9f2e12b7e8fb16ccccfed56ab3157"
+    },
+    "u8b-pairwise-unused-heldout-v1": {
+      "claim_head": null,
+      "path": "lab/eval_v2/fixtures/u8b_pairwise_exposure_ledger_v2.json",
+      "sha256": "15f3eed8ae678d985121bbfa17ad420e54416ea9db99dc97d39c6162691278a9"
+    }
+  },
+  "schema_version": "heldout-exposure-heads/v1"
+}

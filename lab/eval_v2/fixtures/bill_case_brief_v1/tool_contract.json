@@ -1,0 +1,82 @@
+{
+  "effective_registry": {
+    "registry_sha256": "6117c476a00686296f5b68fcc710f6ffac84153c3fbf47d292aa41bd26a3540a",
+    "schema_version": "effective-research-tool-registry/v1",
+    "tools": [
+      {
+        "description": "Return dated historical actions and status evidence for the bound bill through cutoff.",
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {
+            "bill_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "cutoff": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bill_id",
+            "cutoff"
+          ],
+          "type": "object"
+        },
+        "name": "get_historical_bill_actions"
+      },
+      {
+        "description": "Return dated sponsor, cosponsor, withdrawal, and re-sponsorship evidence through cutoff.",
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {
+            "bill_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "cutoff": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bill_id",
+            "cutoff"
+          ],
+          "type": "object"
+        },
+        "name": "get_historical_bill_sponsorship"
+      },
+      {
+        "description": "Return bill-linked roll calls and official tallies for the bound bill through cutoff.",
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {
+            "bill_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "cutoff": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bill_id",
+            "cutoff"
+          ],
+          "type": "object"
+        },
+        "name": "get_historical_bill_roll_calls"
+      }
+    ]
+  },
+  "inclusive_cutoff": true,
+  "schema_version": "bill-case-brief-tool-contract/v1",
+  "server_bound_scope": true,
+  "tool_names": [
+    "get_historical_bill_actions",
+    "get_historical_bill_sponsorship",
+    "get_historical_bill_roll_calls"
+  ]
+}

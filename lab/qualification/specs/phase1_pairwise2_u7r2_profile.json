@@ -1,0 +1,39 @@
+{
+  "analysis_only": true,
+  "apparatus_smoke_gold_file_sha256": "7ec0144997d74c9b13e15456538a2387e944388fa6596b1b3ef46bedb87568fd",
+  "apparatus_smoke_gold_path": "lab/qualification/specs/round6_pairwise2_u7r2_smoke_gold.json",
+  "apparatus_smoke_prompt_file_sha256": "ac7152ff2e2ea7d5c630da147479c5c8049a8824263e773ba99b11e470149608",
+  "apparatus_smoke_prompt_path": "lab/qualification/specs/round6_pairwise2_u7r2_smoke_prompt.txt",
+  "base_model_id": "Qwen/Qwen3.5-4B",
+  "blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "claim_eligible": false,
+  "execution_mode": "qualification_only",
+  "implementation_commit_sha": "36ca7b0c5f9a6deb2e440a9ff0dec5440564a9b8",
+  "paid_cost_usd": 0.0,
+  "predecessor_bundle_sha256": "968e688709688ee39c5bfb8903843d1d1631e47bb345c08bbc5cb16e9dc0cf0c",
+  "predecessor_evidence_commit_sha": "0e5ee6d8efc631993baa4db29a7b983547c1a613",
+  "predecessor_manifest_sha256": "85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650",
+  "predecessor_root_sha256": "4c6a6926c00a06d9c210f401f3e2b102d2ee3b3d47a2f86963c9d78f8bc38949",
+  "prereg_commit_sha": "e9ce98bf800c1be056273b0044e62a3439750dbe",
+  "prereg_file_sha256": "daaa72e7e2977cff9beb3812658450bb0ffd463de586144e254535c7ae454a44",
+  "prereg_path": "docs/plans/2026-07-15-rev6.8-u7r2-test-authority-correction.md",
+  "provider_calls": 0,
+  "qualification_state": "draft",
+  "round6_execution_authorized": false,
+  "schedule_file_sha256": "206172301a0e6440dc297f7e9aa681006850cbc53921043502e6259ffcd1014d",
+  "schedule_path": "lab/qualification/specs/round6_pairwise2_u7r2_schedule.json",
+  "schema_version": "phase1-pairwise2-u7-experiment-profile/v2",
+  "spec_commit_sha": "e9ce98bf800c1be056273b0044e62a3439750dbe",
+  "spec_file_sha256": "63c94437a10d11c4198e0b1a474276a168f612811ea4707e6d184352ab049a78",
+  "spec_path": "lab/qualification/specs/round6_pairwise2_u7r2_experiment.json",
+  "spec_semantic_sha256": "a78368ab858dab5c200683b1f08e4177d80bc3cbfe4d81efddf02d4c198f0492",
+  "successor_sequence": [
+    "complete_u8",
+    "complete_u9",
+    "only_then_round6_claim_eligible_evaluation"
+  ],
+  "task_id": "lift.pairwise2_118house"
+}

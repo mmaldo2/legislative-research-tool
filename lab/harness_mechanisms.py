@@ -230,8 +230,34 @@ def briefing_method_recipe() -> Callable:
     return scaffold
 
 
+def pairwise2_method_recipe() -> Callable:
+    """Static pairwise2 checklist derived only from the public prompt and tool schema."""
+
+    recipe = (
+        "Implementation checklist for pairwise voting agreement (follow exactly):\n"
+        "1. Resolve each requested person independently and require one unambiguous match for "
+        "each. If either name is absent or ambiguous, refuse; never choose a convenient match.\n"
+        "2. Retrieve both complete voting-position records for the requested Congress and "
+        "chamber. Index each record by its stable vote-event identifier. Never align two arrays "
+        "by position: missing votes make positional zips silently compare different events.\n"
+        "3. Intersect the two event-identifier sets. For each shared event, count it only when "
+        "both positions are yea or nay. That count is shared_events; present and not_voting do "
+        "not count.\n"
+        "4. Among those same shared yea/nay events, agreements is the count whose normalized "
+        "positions are equal. Therefore zero <= agreements <= shared_events.\n"
+        "5. Before submitting, recompute both counts directly from the identifier-keyed join "
+        "and check the inequality; do not reuse a positional intermediate table."
+    )
+
+    def scaffold(template_id: str) -> str | None:
+        return recipe if template_id == "lift.pairwise2_118house" else None
+
+    return scaffold
+
+
 # name -> factory(**params) -> fn(template_id) -> str | None  (STATIC text; template-keyed;
 # fixed at config-authoring time — structurally unable to leak instance data)
 SCAFFOLD_REGISTRY: dict[str, Callable] = {
     "briefing_method_recipe": briefing_method_recipe,
+    "pairwise2_method_recipe": pairwise2_method_recipe,
 }

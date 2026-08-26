@@ -147,8 +147,16 @@ def _boundaries(cur) -> list[dict]:
     for pid, pa, pb, d0, prev_start, span_end in cur.fetchall():
         lo = max(prev_start, d0 - timedelta(days=WINDOW_DAYS))
         hi = min(span_end, d0 + timedelta(days=WINDOW_DAYS))
-        out.append({"person_id": pid, "old": pa, "new": pb, "yaml_boundary": d0,
-                    "win_lo": lo, "win_hi": hi})
+        out.append(
+            {
+                "person_id": pid,
+                "old": pa,
+                "new": pb,
+                "yaml_boundary": d0,
+                "win_lo": lo,
+                "win_hi": hi,
+            }
+        )
     return out
 
 
@@ -183,20 +191,37 @@ def stage_a(cur, client, bio_to_lis, bioguide_of, tallies) -> tuple[list[dict], 
             evidence.append((vote_date, party))
         v = derive_corrected_boundary(b["yaml_boundary"], b["old"], b["new"], evidence)
         entry = {
-            "person_id": pid, "old": b["old"], "new": b["new"],
+            "person_id": pid,
+            "old": b["old"],
+            "new": b["new"],
             "yaml_boundary": b["yaml_boundary"].isoformat(),
             "rule": v.rule,
             "corrected": v.corrected.isoformat() if v.corrected else None,
-            "n_old_evidence": v.n_old_evidence, "n_new_evidence": v.n_new_evidence,
-            "n_window_events": len(events), "n_missing_evidence": missing,
+            "n_old_evidence": v.n_old_evidence,
+            "n_new_evidence": v.n_new_evidence,
+            "n_window_events": len(events),
+            "n_missing_evidence": missing,
         }
         report.append(entry)
-        print(f"[stage A] {pid} {b['old']}->{b['new']} @ {entry['yaml_boundary']}: "
-              f"{v.rule} -> {entry['corrected']}", flush=True)
+        print(
+            f"[stage A] {pid} {b['old']}->{b['new']} @ {entry['yaml_boundary']}: "
+            f"{v.rule} -> {entry['corrected']}",
+            flush=True,
+        )
         if v.corrected is not None:
-            overrides.append({k: entry[k] for k in
-                              ("person_id", "yaml_boundary", "corrected", "rule",
-                               "n_old_evidence", "n_new_evidence")})
+            overrides.append(
+                {
+                    k: entry[k]
+                    for k in (
+                        "person_id",
+                        "yaml_boundary",
+                        "corrected",
+                        "rule",
+                        "n_old_evidence",
+                        "n_new_evidence",
+                    )
+                }
+            )
     return overrides, report
 
 
@@ -240,8 +265,9 @@ def stage_b(cur, client, bio_to_lis, per_stratum: int, tallies) -> dict:
         xml_text = _fetch(client, event_id, tallies)
         if not xml_text:
             continue
-        parsed = (parse_house_roll_xml if event_id.startswith("us-house-")
-                  else parse_senate_vote_xml)(xml_text)
+        parsed = (
+            parse_house_roll_xml if event_id.startswith("us-house-") else parse_senate_vote_xml
+        )(xml_text)
         if not parsed or not parsed.cast_parties:
             continue
         fetched_events += 1
@@ -263,11 +289,21 @@ def stage_b(cur, client, bio_to_lis, per_stratum: int, tallies) -> dict:
                 continue
             compared += 1
             if recorded != asof and (person_id, event_id) not in in_window:
-                mismatches.append({"person_id": person_id, "event": event_id,
-                                   "recorded": recorded, "asof_span": asof})
-    return {"sampled_events": len(sample), "events_with_parties": fetched_events,
-            "member_votes_compared": compared, "unmatched_or_unspanned": unmatched_members,
-            "out_of_window_mismatches": mismatches}
+                mismatches.append(
+                    {
+                        "person_id": person_id,
+                        "event": event_id,
+                        "recorded": recorded,
+                        "asof_span": asof,
+                    }
+                )
+    return {
+        "sampled_events": len(sample),
+        "events_with_parties": fetched_events,
+        "member_votes_compared": compared,
+        "unmatched_or_unspanned": unmatched_members,
+        "out_of_window_mismatches": mismatches,
+    }
 
 
 def main() -> None:
@@ -278,10 +314,18 @@ def main() -> None:
 
     conn = _connect()
     cur = conn.cursor()
-    tallies = {"fetched": 0, "cache_hits": 0, "fetch_404": 0, "fetch_failed": 0,
-               "unresolvable_ids": 0}
-    client = httpx.Client(timeout=60.0, follow_redirects=True,
-                          headers={"User-Agent": "legislative-research-tool data-integrity"})
+    tallies = {
+        "fetched": 0,
+        "cache_hits": 0,
+        "fetch_404": 0,
+        "fetch_failed": 0,
+        "unresolvable_ids": 0,
+    }
+    client = httpx.Client(
+        timeout=60.0,
+        follow_redirects=True,
+        headers={"User-Agent": "legislative-research-tool data-integrity"},
+    )
 
     legs = yaml.safe_load(httpx.get(CURRENT_LEGISLATORS_URL, follow_redirects=True).text)
     legs += yaml.safe_load(httpx.get(HISTORICAL_LEGISLATORS_URL, follow_redirects=True).text)
@@ -310,17 +354,22 @@ def main() -> None:
     print(f"WROTE {REPORT_PATH}", flush=True)
 
     if surfaced:
-        print("SURFACE-AND-STOP: divergence the rule cannot resolve — no overrides written. "
-              "Named-user review required (plan D7).", flush=True)
+        print(
+            "SURFACE-AND-STOP: divergence the rule cannot resolve — no overrides written. "
+            "Named-user review required (plan D7).",
+            flush=True,
+        )
         raise SystemExit(2)
 
     OVERRIDES_PATH.parent.mkdir(parents=True, exist_ok=True)
     OVERRIDES_PATH.write_text(
         json.dumps(
-            {"artifact": "clerk_party_boundaries",
-             "generated_by": "scripts/clerk_party_sweep.py (machine-generated; never hand-edit)",
-             "rule": "recorded-party precedence (src/ingestion/clerk_boundaries.py)",
-             "overrides": overrides},
+            {
+                "artifact": "clerk_party_boundaries",
+                "generated_by": "scripts/clerk_party_sweep.py (machine-generated; never hand-edit)",
+                "rule": "recorded-party precedence (src/ingestion/clerk_boundaries.py)",
+                "overrides": overrides,
+            },
             indent=2,
         )
         + "\n",

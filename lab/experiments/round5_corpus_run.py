@@ -201,14 +201,8 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
         ComponentKind.BACKEND: {"agent-sdk" if is_teacher else "tinker"},
         ComponentKind.TOOL_SURFACE: {"ours"},
         ComponentKind.HARNESS_CONFIG: {SCAFFOLD_PSGC_V1.config_id},
-        ComponentKind.MODEL: {
-            TEACHER_MODEL if is_teacher else adapter(ADAPTER_ID)["base_model"]
-        },
-        **(
-            {ComponentKind.MODEL_ADAPTER: {ADAPTER_ID}}
-            if not is_teacher
-            else {}
-        ),
+        ComponentKind.MODEL: {TEACHER_MODEL if is_teacher else adapter(ADAPTER_ID)["base_model"]},
+        **({ComponentKind.MODEL_ADAPTER: {ADAPTER_ID}} if not is_teacher else {}),
     }
     admission_decision = enforce_runtime_components(
         admission_controller,
@@ -236,20 +230,19 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
     for key, n, reps in plan:
         template = _bind_split(LIFT_TEMPLATES[key], "dev", "train")
         instances, ctx = prepare_run(
-            template, n, SEED, set(OPTION_BUCKETS),
+            template,
+            n,
+            SEED,
+            set(OPTION_BUCKETS),
             admission_controller=admission_controller,
             admission_decision=admission_decision,
             admission_purpose=AdmissionPurpose.PAID_EVALUATION,
         )
-        expected_keys = [
-            [inst.instance_id, rep] for rep in range(reps) for inst in instances
-        ]
+        expected_keys = [[inst.instance_id, rep] for rep in range(reps) for inst in instances]
         expected_ledger = manifest.params.setdefault("expected_rollout_keys", {})
         prior_expected = expected_ledger.get(template.template_id)
         if prior_expected is not None and prior_expected != expected_keys:
-            raise RuntimeError(
-                f"resume expected rollout plan moved for {template.template_id}"
-            )
+            raise RuntimeError(f"resume expected rollout plan moved for {template.template_id}")
         expected_ledger[template.template_id] = expected_keys
         manifest.params.setdefault("split_resolved", {})[template.template_id] = "dev"
         manifest.params.setdefault("train_split_resolved", {})[template.template_id] = "train"
@@ -266,7 +259,8 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
         cell_path = output_dir / f"teacher_{run_id}_{template.template_id.split('.')[-1]}.jsonl"
         if cell_path.name not in manifest.cell_files:
             enforce_admission(
-                admission_controller, admission_decision,
+                admission_controller,
+                admission_decision,
                 purpose=AdmissionPurpose.PAID_EVALUATION,
             )
             cell_path.touch()
@@ -286,15 +280,19 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
                 admission_decision=admission_decision,
             )
             # LOUD identity line: the manifest's generating_policy must describe THIS solver.
-            print(f"  solver = {type(solver).__name__} (mode {mode!r}, policy "
-                  f"{cfg['policy']['kind']!r})", flush=True)
+            print(
+                f"  solver = {type(solver).__name__} (mode {mode!r}, policy "
+                f"{cfg['policy']['kind']!r})",
+                flush=True,
+            )
             # seam-audit M1: derive the expectation from the POLICY (the label being
             # protected), never from the same string the dispatch used.
             expect = "AgentSolver" if cfg["policy"]["kind"] == "teacher" else "OpenModelSolver"
             assert type(solver).__name__ == expect, "solver/policy mismatch — refusing to run"
             try:
                 enforce_admission(
-                    admission_controller, admission_decision,
+                    admission_controller,
+                    admission_decision,
                     purpose=AdmissionPurpose.PAID_EVALUATION,
                 )
                 with (
@@ -302,7 +300,11 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
                     open(sidecar, "a", encoding="utf-8") as sfh,
                 ):
                     for _s, inst, verdict in solve_grade_write(
-                        todo, [solver], ctx, SEED, fh,
+                        todo,
+                        [solver],
+                        ctx,
+                        SEED,
+                        fh,
                         admission_controller=admission_controller,
                         admission_decision=admission_decision,
                         admission_purpose=AdmissionPurpose.PAID_EVALUATION,
@@ -322,17 +324,22 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
                         from lab.trace import message_stream_sha256
 
                         stream_sha256 = message_stream_sha256(message_stream)
-                        sfh.write(json.dumps({
-                            "run_id": run_id,
-                            "template_id": inst.template_id,
-                            "instance_id": inst.instance_id,
-                            "rep": rep,
-                            "result_subtype": x.get("result_subtype"),
-                            "passed": verdict.passed,
-                            "trace_row_sha256": trace_row_sha256,
-                            "message_stream_sha256": stream_sha256,
-                            "message_stream": message_stream,
-                        }) + "\n")
+                        sfh.write(
+                            json.dumps(
+                                {
+                                    "run_id": run_id,
+                                    "template_id": inst.template_id,
+                                    "instance_id": inst.instance_id,
+                                    "rep": rep,
+                                    "result_subtype": x.get("result_subtype"),
+                                    "passed": verdict.passed,
+                                    "trace_row_sha256": trace_row_sha256,
+                                    "message_stream_sha256": stream_sha256,
+                                    "message_stream": message_stream,
+                                }
+                            )
+                            + "\n"
+                        )
                         sfh.flush()
                         os.fsync(sfh.fileno())
                         enforce_admission(
@@ -343,12 +350,25 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
                         manifest.add_cell(cell_path, output_dir)
                         manifest.add_artifact(sidecar, output_dir)
                         # D10 keep-rate bookkeeping via the EXPORTER'S OWN predicate.
-                        row = {"is_refusal": inst.is_refusal,
-                               "result_subtype": x.get("result_subtype"),
-                               "trajectory": x.get("trajectory") or [],
-                               "verdict": {"passed": verdict.passed,
-                                           "subscores": verdict.subscores}}
-                        if x.get("result_subtype") not in ("sandbox_infra", "agent_infra"):
+                        row = {
+                            "template_id": inst.template_id,
+                            "is_refusal": inst.is_refusal,
+                            "result_subtype": x.get("result_subtype"),
+                            "trajectory": x.get("trajectory") or [],
+                            "outcome": x.get("outcome"),
+                            "coverage_assessment": x.get("coverage_assessment"),
+                            "verdict": {
+                                "passed": verdict.passed,
+                                "subscores": verdict.subscores,
+                            },
+                        }
+                        from lab.qualification.outcomes import typed_row_claim_excluded
+
+                        typed_excluded = typed_row_claim_excluded(row)
+                        if typed_excluded is False or (
+                            typed_excluded is None
+                            and x.get("result_subtype") not in ("sandbox_infra", "agent_infra")
+                        ):
                             eligible += 1
                             if (inst.is_refusal and verdict.passed) or (
                                 not inst.is_refusal and training_reward_for_row(row) == 1
@@ -357,15 +377,24 @@ def main(*, admission_controller=None, admission_decision=None) -> None:
                         if eligible == KEEP_RATE_CHECKPOINT and not checkpointed:
                             checkpointed = True
                             rate = kept / eligible
-                            print(f"D10 CHECKPOINT [{key}]: keep-rate {kept}/{eligible} = "
-                                  f"{rate:.2f} (floor {KEEP_RATE_FLOOR})", flush=True)
+                            print(
+                                f"D10 CHECKPOINT [{key}]: keep-rate {kept}/{eligible} = "
+                                f"{rate:.2f} (floor {KEEP_RATE_FLOOR})",
+                                flush=True,
+                            )
                             if rate < KEEP_RATE_FLOOR:
-                                print("D10 FLOOR BREACH — STOP; apply the pinned fallback "
-                                      "(REV 5.2-SFT §2), never silently.", flush=True)
+                                print(
+                                    "D10 FLOOR BREACH — STOP; apply the pinned fallback "
+                                    "(REV 5.2-SFT §2), never silently.",
+                                    flush=True,
+                                )
                                 raise SystemExit(3)
-                        print(f"  {inst.instance_id.split(':')[-1]} rep{rep} "
-                              f"{x.get('result_subtype')} passed={verdict.passed} "
-                              f"[{(time.monotonic() - t0) / 60:.0f}m]", flush=True)
+                        print(
+                            f"  {inst.instance_id.split(':')[-1]} rep{rep} "
+                            f"{x.get('result_subtype')} passed={verdict.passed} "
+                            f"[{(time.monotonic() - t0) / 60:.0f}m]",
+                            flush=True,
+                        )
             finally:
                 # DISPOSE the shared engine pool on the solver's own loop (AgentSolver.close's
                 # whole purpose). Skipping this orphans asyncpg connections on the dead loop and

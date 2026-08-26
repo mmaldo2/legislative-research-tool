@@ -1,0 +1,54 @@
+{
+  "schema_version": "successor-runtime-spike/v1",
+  "status": "preregistered",
+  "purpose": "local_first_one_provider_deepagents_trial",
+  "run_root": "lab/eval_v2/runs/successor_local_pilot_v1",
+  "arms": [
+    "bare",
+    "deep_default",
+    "deep_legislative"
+  ],
+  "models": [
+    {
+      "tier": "local",
+      "model": "legislative-gpt-oss:20b-16k",
+      "provider": "local_openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model_recipe": "lab/eval_v2/specs/ollama_gpt_oss_20b_16k.Modelfile"
+    }
+  ],
+  "samples": [
+    {
+      "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+      "logical_position": 80,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "223dd87c298d14551d77ec25f72c11356df7e320a7ebfad4fd34d92e0b8a7260",
+      "logical_position": 104,
+      "expected_behavior": "answerable"
+    },
+    {
+      "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+      "logical_position": 127,
+      "expected_behavior": "refusal"
+    }
+  ],
+  "tool_names": [
+    "find_people",
+    "get_member_vote_positions"
+  ],
+  "structured_response": "PairwiseResponse",
+  "max_model_calls_per_cell": 6,
+  "retry_policy": "none",
+  "substitutions": false,
+  "fallbacks": false,
+  "trajectory_count": 9,
+  "decision_rule": {
+    "quality": "deep_legislative must strictly improve evidence_pass and corpus_admit over bare",
+    "reliability": "bare and deep_legislative must complete without apparatus failure",
+    "token_ceiling": "deep_legislative total tokens must not exceed 2x bare",
+    "latency_ceiling": "deep_legislative latency must not exceed 2x bare"
+  },
+  "scientific_certification": false
+}

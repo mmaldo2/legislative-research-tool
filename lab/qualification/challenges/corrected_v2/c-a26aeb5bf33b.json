@@ -1,0 +1,34 @@
+{
+  "challenge_id": "c-a26aeb5bf33b",
+  "evidence": {
+    "authoritative_rows": [
+      {"event_id": "119-2025-h601", "left_position": "yea", "right_position": "yea"},
+      {"event_id": "119-2025-h602", "left_position": "nay", "right_position": "yea"},
+      {"event_id": "119-2025-h603", "left_position": "nay", "right_position": "nay"},
+      {"event_id": "119-2025-h604", "left_position": "yea", "right_position": "nay"},
+      {"event_id": "119-2025-h605", "left_position": "yea", "right_position": "yea"},
+      {"event_id": "119-2025-h606", "left_position": "nay", "right_position": "nay"}
+    ],
+    "declared_gold": {"agreements": 5, "shared_events": 6},
+    "frozen_item": {
+      "left_person_id": "SYN-Y127",
+      "prompt": "Compare Rep. Ellis Monroe and Rep. Parker Shaw across their mutual yea/nay votes in the 119th House. Submit agreements and shared_events.",
+      "right_person_id": "SYN-Z238"
+    },
+    "production_recomputation": {
+      "agreements": 5,
+      "method": "cached_pair_aggregate/v2",
+      "shared_events": 6
+    },
+    "row_level_recomputation": {
+      "agreements": 4,
+      "method": "exact_event_join/v2",
+      "shared_events": 6
+    },
+    "task_contract": {
+      "question_to_gold": "shared_events counts mutual yea/nay event identities and agreements counts the equal-position subset",
+      "task_id": "lift.pairwise2_119house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v2"
+}

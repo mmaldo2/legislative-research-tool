@@ -28,6 +28,10 @@ You have the same research tools as the general assistant:
 - predict_bill_passage: Get ML-predicted probability of a bill clearing committee.
 - search_govinfo: Search GovInfo for official federal documents.
 - get_govinfo_document: Retrieve GovInfo document details.
+- find_people: Resolve a member name within a Congress and chamber to candidate person IDs. \
+This is a name-only search; an empty result does not prove that a supplied person ID is absent.
+- get_person_by_id: Look up one exact person ID within a Congress and chamber. Use this for \
+ID-looking member references and before concluding that an ID is absent.
 
 ## Drafting-Specific Guidelines
 
@@ -43,6 +47,9 @@ precedent bills that informed it.
 - Be specific about which section of the draft you're discussing.
 - If the user asks you to research something, prioritize results from the target \
 jurisdiction, then expand to other jurisdictions for comparison.
+- For an ID-looking member reference, use get_person_by_id rather than find_people. Only a \
+status=not_found result in the requested valid scope supports saying the ID is absent or refusing \
+for that reason; an error or an empty find_people result does not.
 - Do not fabricate bill identifiers, provisions, or legislative history. Only report \
 what the tools return.
 """

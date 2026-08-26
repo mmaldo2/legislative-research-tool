@@ -12,7 +12,7 @@ from src.llm.harness import LLMHarness
 from src.models.ai_analysis import AiAnalysis
 from src.models.bill import Bill
 from src.models.bill_text import texts_without_markup
-from src.models.sponsorship import Sponsorship
+from src.models.sponsorship import Sponsorship, latest_sponsorship_episodes
 from src.schemas.analysis import (
     AnalysisListResponse,
     AnalysisResponse,
@@ -353,8 +353,9 @@ async def predict_outcome(
         raise HTTPException(status_code=404, detail="Bill not found")
 
     # Format sponsors
+    current_sponsorships = latest_sponsorship_episodes(bill.sponsorships)
     sponsor_lines = []
-    for s in bill.sponsorships:
+    for s in current_sponsorships:
         if not s.person:
             continue
         party = s.person.party or "Unknown"
@@ -384,7 +385,7 @@ async def predict_outcome(
         status=bill.status or "unknown",
         classification=classification,
         sponsors_text=sponsors_text,
-        sponsor_count=len(bill.sponsorships),
+        sponsor_count=len(current_sponsorships),
         actions_text=actions_text,
         action_count=len(bill.actions),
         subjects=subjects,

@@ -1,0 +1,15 @@
+.gitattributes text eol=lf
+*.py text eol=lf
+*.toml text eol=lf
+uv.lock text eol=lf
+lab/qualification/** text eol=lf
+tests/test_lab/** text eol=lf
+docs/plans/** text eol=lf
+lab/eval_v2/fixtures/bill_case_brief_*.json text eol=lf
+lab/eval_v2/fixtures/bill_case_brief_v1/*.json text eol=lf
+lab/eval_v2/fixtures/heldout_exposure_heads_v1.json text eol=lf
+lab/eval_v2/specs/bill_case_brief_frozen_v1.json text eol=lf
+lab/runs/corpus_u8b_corrected_v2.jsonl text eol=lf
+lab/runs/u8b_gate2_successor_v1/journal.jsonl text eol=lf
+lab/qualification/portable/*.zip -text
+*.zip -text

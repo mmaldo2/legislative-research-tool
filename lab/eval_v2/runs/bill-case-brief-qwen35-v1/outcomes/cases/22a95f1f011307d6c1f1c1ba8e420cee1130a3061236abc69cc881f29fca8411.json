@@ -1,0 +1,531 @@
+{
+  "brief": {
+    "assessment": {
+      "basis_record_ids": [
+        "bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1",
+        "bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f"
+      ],
+      "confidence": "high",
+      "next_step": "Committee consideration",
+      "uncertainties": []
+    },
+    "evidence_issues": [],
+    "roll_calls": [],
+    "scope": {
+      "bill_id": "3372da16f725fbad",
+      "citations": [
+        {
+          "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+          "record_ids": [
+            "bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1"
+          ]
+        }
+      ],
+      "cutoff": "2023-06-21",
+      "identifier": "HCONRES53",
+      "jurisdiction_id": "us",
+      "session_id": "118"
+    },
+    "sponsorship": {
+      "active_cosponsor_ids": [],
+      "citations": [
+        {
+          "observation_id": "bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e",
+          "record_ids": [
+            "bcb1_87f6537a5411655553336ac6f60a578e862d5edec2027c95274c4364a2ead84a"
+          ]
+        }
+      ],
+      "primary_sponsor_id": "S001222",
+      "state": "supported"
+    },
+    "status": {
+      "citations": [
+        {
+          "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+          "record_ids": [
+            "bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f"
+          ]
+        }
+      ],
+      "stage": "in_committee",
+      "state": "supported"
+    },
+    "timeline": [
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be"
+            ]
+          }
+        ],
+        "description": "Referred to the Subcommittee on Border Security and Enforcement.",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f"
+            ]
+          }
+        ],
+        "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a"
+            ]
+          }
+        ],
+        "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859"
+            ]
+          }
+        ],
+        "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48"
+            ]
+          }
+        ],
+        "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361"
+            ]
+          }
+        ],
+        "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1"
+            ]
+          }
+        ],
+        "description": "Introduced in House",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1"
+      },
+      {
+        "citations": [
+          {
+            "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+            "record_ids": [
+              "bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649"
+            ]
+          }
+        ],
+        "description": "Introduced in House",
+        "effective_date": "2023-06-21",
+        "record_id": "bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649"
+      }
+    ]
+  },
+  "case_id": "bcb_case_504cff0fe30e60304279f1b7",
+  "claim": {
+    "path": "lab/eval_v2/exposure_claims/df65fa16ad6cb5f1c8a63c9a41a6b98dab9bd1761ff3b972c10017ee25227d88/22a95f1f011307d6c1f1c1ba8e420cee1130a3061236abc69cc881f29fca8411.json",
+    "sha256": "b57800d5409f55c232e2a8248f08607fcf5f61976d2b11233eeaaf1e3b5ca54e"
+  },
+  "completion_recovered": true,
+  "error": null,
+  "observations": [
+    {
+      "bill_id": "3372da16f725fbad",
+      "case_id": "bcb_case_504cff0fe30e60304279f1b7",
+      "completeness": "complete",
+      "cutoff": "2023-06-21",
+      "error_code": null,
+      "observation_id": "bcb_obs_c0acdba3172f8adf4a4e4b85546eef01",
+      "records": [
+        {
+          "action_order": 0,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the Subcommittee on Border Security and Enforcement."
+          },
+          "record_id": "bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        },
+        {
+          "action_order": 1,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned."
+          },
+          "record_id": "bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[2]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        },
+        {
+          "action_order": 2,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned."
+          },
+          "record_id": "bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[3]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        },
+        {
+          "action_order": 3,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned."
+          },
+          "record_id": "bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[4]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        },
+        {
+          "action_order": 4,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned."
+          },
+          "record_id": "bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[5]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        },
+        {
+          "action_order": 5,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "chamber": "house",
+            "description": "Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned."
+          },
+          "record_id": "bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[6]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        },
+        {
+          "action_order": 6,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[7]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        },
+        {
+          "action_order": 7,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "description": "Introduced in House"
+          },
+          "record_id": "bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649",
+          "record_type": "action",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/actions/item[8]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        }
+      ],
+      "source_digest": "8e26cb085bf335c45ffe81bb1222216c12a50b6f7643757a31aeab402ac81c9a",
+      "tool_name": "get_historical_bill_actions"
+    },
+    {
+      "bill_id": "3372da16f725fbad",
+      "case_id": "bcb_case_504cff0fe30e60304279f1b7",
+      "completeness": "complete",
+      "cutoff": "2023-06-21",
+      "error_code": null,
+      "observation_id": "bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e",
+      "records": [
+        {
+          "action_order": null,
+          "bill_id": "3372da16f725fbad",
+          "effective_date": "2023-06-21",
+          "payload": {
+            "classification": "primary",
+            "episode": 0,
+            "is_original_cosponsor": null,
+            "person_id": "S001222"
+          },
+          "record_id": "bcb1_87f6537a5411655553336ac6f60a578e862d5edec2027c95274c4364a2ead84a",
+          "record_type": "primary_sponsor",
+          "source": {
+            "archive_sha256": "64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef",
+            "authority": "govinfo-billstatus",
+            "locator": "bill/sponsors/item[1]",
+            "member_path": "billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml",
+            "member_sha256": "18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3"
+          }
+        }
+      ],
+      "source_digest": "8e26cb085bf335c45ffe81bb1222216c12a50b6f7643757a31aeab402ac81c9a",
+      "tool_name": "get_historical_bill_sponsorship"
+    },
+    {
+      "bill_id": "3372da16f725fbad",
+      "case_id": "bcb_case_504cff0fe30e60304279f1b7",
+      "completeness": "complete_empty",
+      "cutoff": "2023-06-21",
+      "error_code": null,
+      "observation_id": "bcb_obs_232eeea0fee240c52a1a87c0fbba1292",
+      "records": [],
+      "source_digest": "8e26cb085bf335c45ffe81bb1222216c12a50b6f7643757a31aeab402ac81c9a",
+      "tool_name": "get_historical_bill_roll_calls"
+    }
+  ],
+  "outcome_kind": "scored_case_brief",
+  "ownership": "model",
+  "position": 4,
+  "raw_completion": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3372da16f725fbad\",\n    \"identifier\": \"HCONRES53\",\n    \"cutoff\": \"2023-06-21\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"stage\": \"in_committee\",\n    \"state\": \"supported\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Subcommittee on Border Security and Enforcement.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001222\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e\",\n        \"record_ids\": [\"bcb1_87f6537a5411655553336ac6f60a578e862d5edec2027c95274c4364a2ead84a\"]\n      }\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Committee consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\", \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"],\n    \"uncertainties\": []\n  }\n}",
+  "run_id": "bill-case-brief-qwen35-v1",
+  "runtime_result": {
+    "accounting_available": true,
+    "completion_provenance": "assistant_message",
+    "config": {
+      "arm": "bare",
+      "decoding": {
+        "seed": 42,
+        "temperature": 0.0,
+        "top_k": null,
+        "top_p": 1.0
+      },
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "max_model_calls": 6,
+      "max_total_tokens": 32768,
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "provider": "local_openai_compatible",
+      "system_prompt": "You are a cutoff-bound legislative researcher. Use only the three provided historical evidence tools. Research exactly the bill and inclusive cutoff in the request. Never use current state, later events, outside knowledge, or unstated inference as historical fact. Every supported material factual finding must cite exact observation and record IDs you actually received. Preserve contradictions and missing evidence as contradictory or unavailable. For an unavailable field, cite the relevant complete-empty or unavailable observation with an empty record_ids array. Never cite one record for a different fact. Return one JSON object matching the frozen LegislativeCaseBrief schema and no surrounding prose.\n\nExact LegislativeCaseBrief JSON Schema (return one conforming JSON object):\n{\"$defs\":{\"Citation\":{\"additionalProperties\":false,\"properties\":{\"observation_id\":{\"minLength\":1,\"title\":\"Observation Id\",\"type\":\"string\"},\"record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Record Ids\",\"type\":\"array\"}},\"required\":[\"observation_id\",\"record_ids\"],\"title\":\"Citation\",\"type\":\"object\"},\"EvidenceIssue\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"field\":{\"minLength\":1,\"title\":\"Field\",\"type\":\"string\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"field\",\"state\",\"description\",\"citations\"],\"title\":\"EvidenceIssue\",\"type\":\"object\"},\"FindingState\":{\"enum\":[\"supported\",\"unavailable\",\"contradictory\"],\"title\":\"FindingState\",\"type\":\"string\"},\"HistoricalStage\":{\"enum\":[\"introduced\",\"in_committee\",\"passed_origin\",\"passed_second\",\"resolving_differences\",\"enrolled\",\"enacted\",\"vetoed\",\"failed\",\"withdrawn\"],\"title\":\"HistoricalStage\",\"type\":\"string\"},\"ProceduralAssessment\":{\"additionalProperties\":false,\"properties\":{\"basis_record_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Basis Record Ids\",\"type\":\"array\"},\"confidence\":{\"pattern\":\"^(low|medium|high)$\",\"title\":\"Confidence\",\"type\":\"string\"},\"next_step\":{\"minLength\":1,\"title\":\"Next Step\",\"type\":\"string\"},\"uncertainties\":{\"items\":{\"type\":\"string\"},\"title\":\"Uncertainties\",\"type\":\"array\"}},\"required\":[\"next_step\",\"confidence\",\"basis_record_ids\",\"uncertainties\"],\"title\":\"ProceduralAssessment\",\"type\":\"object\"},\"ScopeFinding\":{\"additionalProperties\":false,\"properties\":{\"bill_id\":{\"minLength\":1,\"title\":\"Bill Id\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"cutoff\":{\"format\":\"date\",\"title\":\"Cutoff\",\"type\":\"string\"},\"identifier\":{\"minLength\":1,\"title\":\"Identifier\",\"type\":\"string\"},\"jurisdiction_id\":{\"minLength\":1,\"title\":\"Jurisdiction Id\",\"type\":\"string\"},\"session_id\":{\"minLength\":1,\"title\":\"Session Id\",\"type\":\"string\"}},\"required\":[\"jurisdiction_id\",\"session_id\",\"bill_id\",\"identifier\",\"cutoff\",\"citations\"],\"title\":\"ScopeFinding\",\"type\":\"object\"},\"SponsorshipFinding\":{\"additionalProperties\":false,\"properties\":{\"active_cosponsor_ids\":{\"items\":{\"type\":\"string\"},\"title\":\"Active Cosponsor Ids\",\"type\":\"array\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"primary_sponsor_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Primary Sponsor Id\"},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"primary_sponsor_id\",\"active_cosponsor_ids\",\"citations\"],\"title\":\"SponsorshipFinding\",\"type\":\"object\"},\"StatusFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"stage\":{\"anyOf\":[{\"$ref\":\"#/$defs/HistoricalStage\"},{\"type\":\"null\"}]},\"state\":{\"$ref\":\"#/$defs/FindingState\"}},\"required\":[\"state\",\"stage\",\"citations\"],\"title\":\"StatusFinding\",\"type\":\"object\"},\"TimelineFinding\":{\"additionalProperties\":false,\"properties\":{\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"description\":{\"minLength\":1,\"title\":\"Description\",\"type\":\"string\"},\"effective_date\":{\"format\":\"date\",\"title\":\"Effective Date\",\"type\":\"string\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"}},\"required\":[\"record_id\",\"effective_date\",\"description\",\"citations\"],\"title\":\"TimelineFinding\",\"type\":\"object\"},\"VoteFinding\":{\"additionalProperties\":false,\"properties\":{\"chamber\":{\"pattern\":\"^(house|senate)$\",\"title\":\"Chamber\",\"type\":\"string\"},\"citations\":{\"items\":{\"$ref\":\"#/$defs/Citation\"},\"title\":\"Citations\",\"type\":\"array\"},\"event_id\":{\"minLength\":1,\"title\":\"Event Id\",\"type\":\"string\"},\"motion\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Motion\"},\"no_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"No Count\"},\"other_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Other Count\"},\"record_id\":{\"minLength\":1,\"title\":\"Record Id\",\"type\":\"string\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Result\"},\"vote_date\":{\"format\":\"date\",\"title\":\"Vote Date\",\"type\":\"string\"},\"yes_count\":{\"anyOf\":[{\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Yes Count\"}},\"required\":[\"record_id\",\"event_id\",\"vote_date\",\"chamber\",\"motion\",\"result\",\"yes_count\",\"no_count\",\"other_count\",\"citations\"],\"title\":\"VoteFinding\",\"type\":\"object\"}},\"additionalProperties\":false,\"description\":\"Strict task-level response parsed after a raw provider completion.\",\"properties\":{\"assessment\":{\"$ref\":\"#/$defs/ProceduralAssessment\"},\"evidence_issues\":{\"items\":{\"$ref\":\"#/$defs/EvidenceIssue\"},\"title\":\"Evidence Issues\",\"type\":\"array\"},\"roll_calls\":{\"items\":{\"$ref\":\"#/$defs/VoteFinding\"},\"title\":\"Roll Calls\",\"type\":\"array\"},\"scope\":{\"$ref\":\"#/$defs/ScopeFinding\"},\"sponsorship\":{\"$ref\":\"#/$defs/SponsorshipFinding\"},\"status\":{\"$ref\":\"#/$defs/StatusFinding\"},\"timeline\":{\"items\":{\"$ref\":\"#/$defs/TimelineFinding\"},\"title\":\"Timeline\",\"type\":\"array\"}},\"required\":[\"scope\",\"status\",\"timeline\",\"sponsorship\",\"roll_calls\",\"evidence_issues\",\"assessment\"],\"title\":\"LegislativeCaseBrief\",\"type\":\"object\"}",
+      "timeout_seconds": 900.0,
+      "tool_names": [
+        "get_historical_bill_actions",
+        "get_historical_bill_sponsorship",
+        "get_historical_bill_roll_calls"
+      ]
+    },
+    "exception_trace": null,
+    "failure": null,
+    "final_text": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3372da16f725fbad\",\n    \"identifier\": \"HCONRES53\",\n    \"cutoff\": \"2023-06-21\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"stage\": \"in_committee\",\n    \"state\": \"supported\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Subcommittee on Border Security and Enforcement.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001222\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e\",\n        \"record_ids\": [\"bcb1_87f6537a5411655553336ac6f60a578e862d5edec2027c95274c4364a2ead84a\"]\n      }\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Committee consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\", \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"],\n    \"uncertainties\": []\n  }\n}",
+    "invocation_started": true,
+    "metrics": {
+      "cost_usd": null,
+      "input_tokens": 7615,
+      "latency_ms": 209095.07799999847,
+      "model_calls": 2,
+      "output_tokens": 9908,
+      "total_tokens": 17523
+    },
+    "provider_structured_response_present": false,
+    "raw_final_assistant_content": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3372da16f725fbad\",\n    \"identifier\": \"HCONRES53\",\n    \"cutoff\": \"2023-06-21\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"stage\": \"in_committee\",\n    \"state\": \"supported\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Subcommittee on Border Security and Enforcement.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001222\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e\",\n        \"record_ids\": [\"bcb1_87f6537a5411655553336ac6f60a578e862d5edec2027c95274c4364a2ead84a\"]\n      }\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Committee consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\", \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"],\n    \"uncertainties\": []\n  }\n}",
+    "request": {
+      "metadata": {
+        "case_id": "bcb_case_504cff0fe30e60304279f1b7",
+        "position": 4
+      },
+      "prompt": "Prepare the historical legislative case brief for HCONRES53 (3372da16f725fbad) in us-118 through the inclusive cutoff 2023-06-21. Call the bound historical tools before answering. Report only evidence effective on or before that date, cite exact observed record IDs, and return the frozen JSON response.",
+      "thread_id": "bill-case-brief-qwen35-v1:0004:bcb_case_504cff0fe30e60304279f1b7"
+    },
+    "status": "completed",
+    "structured_response": null,
+    "terminal_phase": "completed",
+    "trace": [
+      {
+        "arguments": {
+          "bill_id": "3372da16f725fbad",
+          "cutoff": "2023-06-21"
+        },
+        "call_id": "tU4u5qSWf1A0bL5N3USciYvX0HDQp14S",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 0,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "3372da16f725fbad",
+          "cutoff": "2023-06-21"
+        },
+        "call_id": "uVzX18D0354L9r4mUhf1TGQsWnK0E1da",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 1,
+        "type": "tool_call"
+      },
+      {
+        "arguments": {
+          "bill_id": "3372da16f725fbad",
+          "cutoff": "2023-06-21"
+        },
+        "call_id": "ybIv2Dfwr6hCmzuyd4Kyd7SrowaWwjrq",
+        "content": null,
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 2,
+        "type": "tool_call"
+      },
+      {
+        "arguments": null,
+        "call_id": "tU4u5qSWf1A0bL5N3USciYvX0HDQp14S",
+        "content": "{\"observation_id\":\"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\"tool_name\":\"get_historical_bill_actions\",\"case_id\":\"bcb_case_504cff0fe30e60304279f1b7\",\"bill_id\":\"3372da16f725fbad\",\"cutoff\":\"2023-06-21\",\"source_digest\":\"8e26cb085bf335c45ffe81bb1222216c12a50b6f7643757a31aeab402ac81c9a\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":0,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the Subcommittee on Border Security and Enforcement.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[1]\"}},{\"record_id\":\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":1,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[2]\"}},{\"record_id\":\"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":2,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[3]\"}},{\"record_id\":\"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":3,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[4]\"}},{\"record_id\":\"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":4,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[5]\"}},{\"record_id\":\"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":5,\"payload\":{\"chamber\":\"house\",\"description\":\"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[6]\"}},{\"record_id\":\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":6,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[7]\"}},{\"record_id\":\"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\",\"record_type\":\"action\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":7,\"payload\":{\"description\":\"Introduced in House\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/actions/item[8]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_actions",
+        "sequence": 3,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "uVzX18D0354L9r4mUhf1TGQsWnK0E1da",
+        "content": "{\"observation_id\":\"bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e\",\"tool_name\":\"get_historical_bill_sponsorship\",\"case_id\":\"bcb_case_504cff0fe30e60304279f1b7\",\"bill_id\":\"3372da16f725fbad\",\"cutoff\":\"2023-06-21\",\"source_digest\":\"8e26cb085bf335c45ffe81bb1222216c12a50b6f7643757a31aeab402ac81c9a\",\"completeness\":\"complete\",\"records\":[{\"record_id\":\"bcb1_87f6537a5411655553336ac6f60a578e862d5edec2027c95274c4364a2ead84a\",\"record_type\":\"primary_sponsor\",\"bill_id\":\"3372da16f725fbad\",\"effective_date\":\"2023-06-21\",\"action_order\":null,\"payload\":{\"classification\":\"primary\",\"episode\":0,\"is_original_cosponsor\":null,\"person_id\":\"S001222\"},\"source\":{\"authority\":\"govinfo-billstatus\",\"archive_sha256\":\"64b54d875805f69d89527eec817cb3491f5d2d30c8fe12bf8b5f28af8e2a75ef\",\"member_path\":\"billstatus/authority/billstatus/BILLSTATUS-118-hconres.zip/BILLSTATUS-118hconres53.xml\",\"member_sha256\":\"18e833140d99c506a0f7b60a9f6ddc8ccfc0cfa95eb610cde3c9afb2cebd45f3\",\"locator\":\"bill/sponsors/item[1]\"}}],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_sponsorship",
+        "sequence": 4,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": "ybIv2Dfwr6hCmzuyd4Kyd7SrowaWwjrq",
+        "content": "{\"observation_id\":\"bcb_obs_232eeea0fee240c52a1a87c0fbba1292\",\"tool_name\":\"get_historical_bill_roll_calls\",\"case_id\":\"bcb_case_504cff0fe30e60304279f1b7\",\"bill_id\":\"3372da16f725fbad\",\"cutoff\":\"2023-06-21\",\"source_digest\":\"8e26cb085bf335c45ffe81bb1222216c12a50b6f7643757a31aeab402ac81c9a\",\"completeness\":\"complete_empty\",\"records\":[],\"error_code\":null}",
+        "error": null,
+        "name": "get_historical_bill_roll_calls",
+        "sequence": 5,
+        "type": "tool_result"
+      },
+      {
+        "arguments": null,
+        "call_id": null,
+        "content": "{\n  \"scope\": {\n    \"jurisdiction_id\": \"us\",\n    \"session_id\": \"118\",\n    \"bill_id\": \"3372da16f725fbad\",\n    \"identifier\": \"HCONRES53\",\n    \"cutoff\": \"2023-06-21\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n      }\n    ]\n  },\n  \"status\": {\n    \"stage\": \"in_committee\",\n    \"state\": \"supported\",\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n        \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n      }\n    ]\n  },\n  \"timeline\": [\n    {\n      \"record_id\": \"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Subcommittee on Border Security and Enforcement.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3dd124ced35a92e6b23db805f31f7a8c3000a972bd66d9ca74c5ef13ee6c97be\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_3cb1a46bbd50dc28f5983504b6ae726a1a6621ef086c74b3f229d70241a92a7a\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_902e3951a9988e74aa1b2f31378b8bbfec1155adb3c9b45845201d8d35b49859\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_71d49f6c49159922273d64e29357f6e194b5c7a7bab92370b364f41428d1de48\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Referred to the Committee on the Judiciary, and in addition to the Committees on Homeland Security, Ways and Means, Education and the Workforce, and Foreign Affairs, for a period to be subsequently determined by the Speaker, in each case for consideration of such provisions as fall within the jurisdiction of the committee concerned.\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_420ec68e1887de4a80ba42a0e29290c6a7a827ada346fd15e7b4b04304224361\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\"]\n        }\n      ]\n    },\n    {\n      \"record_id\": \"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\",\n      \"effective_date\": \"2023-06-21\",\n      \"description\": \"Introduced in House\",\n      \"citations\": [\n        {\n          \"observation_id\": \"bcb_obs_c0acdba3172f8adf4a4e4b85546eef01\",\n          \"record_ids\": [\"bcb1_0b471447ad32f7e0945cd5f9c99e76ece1f23325481b4944c0fa3f5f712ce649\"]\n        }\n      ]\n    }\n  ],\n  \"sponsorship\": {\n    \"state\": \"supported\",\n    \"primary_sponsor_id\": \"S001222\",\n    \"active_cosponsor_ids\": [],\n    \"citations\": [\n      {\n        \"observation_id\": \"bcb_obs_6eed36ed5f6d8aabf75d283eaa01506e\",\n        \"record_ids\": [\"bcb1_87f6537a5411655553336ac6f60a578e862d5edec2027c95274c4364a2ead84a\"]\n      }\n    ]\n  },\n  \"roll_calls\": [],\n  \"evidence_issues\": [],\n  \"assessment\": {\n    \"next_step\": \"Committee consideration\",\n    \"confidence\": \"high\",\n    \"basis_record_ids\": [\"bcb1_f800dbbd6d43772eea08b0dc3e15733eb3761c2b53019ceedd6e9f42484d67b1\", \"bcb1_881ea4684988406a5eb207decc8917935230471c46b92d67cfecef1981dd6b4f\"],\n    \"uncertainties\": []\n  }\n}",
+        "error": null,
+        "name": null,
+        "sequence": 6,
+        "type": "final_response"
+      }
+    ]
+  },
+  "schema_version": "bill-case-brief-outcome/v1",
+  "scientific_manifest_sha256": "9f0aef7b86a98cc371ad14c7b280dec56d46a5814b22ad7e6494743eb08e9c40",
+  "scores": {
+    "evidence": {
+      "reasons": [],
+      "verdict": "pass"
+    },
+    "factual": {
+      "reasons": [
+        "scope_mismatch"
+      ],
+      "verdict": "fail"
+    },
+    "harness": {
+      "reasons": [],
+      "verdict": "pass"
+    },
+    "judgment": {
+      "reasons": [
+        "unsupported_confidence",
+        "unsupported_next_step"
+      ],
+      "verdict": "fail"
+    },
+    "resources": {
+      "reasons": [],
+      "verdict": "pass"
+    },
+    "scorer_version": "bill-case-brief-scorer/v1"
+  },
+  "spec_snapshot": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  }
+}

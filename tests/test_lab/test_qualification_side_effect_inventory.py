@@ -54,6 +54,17 @@ def test_side_effect_primitive_modules_are_classified():
     )
 
 
+def test_u7_compatibility_classifications_are_explicit():
+    publish_claim = next(
+        entry
+        for entry in SIDE_EFFECT_ENTRYPOINTS
+        if (entry.module, entry.qualname)
+        == ("lab.qualification.claim_reporting", "publish_claim")
+    )
+    assert publish_claim.strategy == "retired"
+    assert "lab.qualification.build_round6_u7r2_spec" in INTERNAL_SIDE_EFFECT_MODULES
+
+
 def test_unregistered_quote_probe_paid_entrypoint_is_retired():
     from lab.experiments.quote_discrimination_probe import main
 

@@ -83,6 +83,9 @@ def sample_bill_xml():
         <firstName>Bill</firstName>
         <lastName>Johnson</lastName>
         <party>R</party>
+        <sponsorshipDate>2025-01-15</sponsorshipDate>
+        <isOriginalCosponsor>True</isOriginalCosponsor>
+        <sponsorshipWithdrawnDate>2025-03-01</sponsorshipWithdrawnDate>
       </item>
     </cosponsors>
     <actions>

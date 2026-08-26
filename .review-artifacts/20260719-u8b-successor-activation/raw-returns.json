@@ -1,0 +1,299 @@
+[
+  {
+    "reviewer": "correctness",
+    "findings": [
+      {
+        "title": "Original factories reject the successor guard",
+        "severity": "P0",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 1465,
+        "why_it_matters": "The exact authorized run cannot execute even its first trajectory. Schedule position 0 is a teacher row: the runtime durably reserves $0.40, then passes the new successor guard to the old private factory, whose nominal `isinstance` check accepts only the parent guard class and raises before dispatch; the exception path writes a terminal incident, so this one-shot successor authority is poisoned without making a provider call. The self-distill factory has the same class mismatch and additionally freezes the parent $60 meter rather than the successor $59.60 meter.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Add successor-specific private teacher and open-model factories (or a shared authenticated guard contract) that explicitly accept `u8b_gate2_successor_execution.Gate2ProviderGuard`; make the open-model factory validate the successor $59.60 cap. Route the successor runtime through those factories and add must-fire tests that instantiate both paths under a successor guard before authority materialization.",
+        "confidence": 100,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:1465 -- solver = _create_u8b_gate2_teacher_solver(",
+          "lab/solvers.py:1906-1907 -- if not isinstance(gate2_guard, Gate2ProviderGuard): / raise TypeError(\"Gate 2 teacher factory requires the authenticated provider guard\")",
+          "lab/openmodel_driver.py:1392-1393 -- if not isinstance(gate2_guard, Gate2ProviderGuard): / raise TypeError(\"Gate 2 open-model factory requires the authenticated provider guard\")",
+          "lab/openmodel_driver.py:1397-1404 -- expected_tariffs uses HARD_CAP_USD imported from u8b_gate2_execution (60.00000000), while the successor runtime constructs SpendMeter with 59.60000000",
+          "Reproduced locally without provider access: passing an object of successor_execution.Gate2ProviderGuard to _create_u8b_gate2_teacher_solver raises the stated TypeError."
+        ],
+        "pre_existing": false
+      },
+      {
+        "title": "Failed closure verification leaves certified artifacts published",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 2217,
+        "why_it_matters": "If the independent closure check catches any finalization defect, the canonical top-up corpus, final corpus, both manifests, and a run record labeled `CERTIFIED` have already been written. The caller then records a finalization incident, but those contradictory certified-looking artifacts remain at the normal consumer paths with no verified closure, allowing a later training or reporting step to consume a run that the apparatus itself rejected. Keeping all outputs in memory or a staging area until verification succeeds makes the failure path genuinely fail closed.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Build the corpora, manifests, run record, and closure entirely in memory (or under a quarantined staging directory), call `verify_gate2_closure` first, and only then publish the canonical paths, with the closure/certification marker written last. Add a test that forces closure verification to raise and asserts that none of the canonical corpus, manifest, run-record, or closure paths exists or changes.",
+        "confidence": 75,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:2217 -- atomic_write(repo / path, payload)",
+          "lab/qualification/u8b_gate2_successor_runtime.py:2264 -- atomic_write(repo / RUN_RECORD_PATH, canonical_json_bytes(run_record))",
+          "lab/qualification/u8b_gate2_successor_runtime.py:2271-2272 -- if verify_gate2_closure(closure) != run_record: / raise RuntimeError(\"independent Gate 2 closure reconstruction differs\")",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1554 -- code=\"gate2_finalization_incident\""
+        ],
+        "pre_existing": false
+      },
+      {
+        "title": "Authority document corrupts the authorization quote",
+        "severity": "P2",
+        "file": "docs/plans/2026-07-19-u8b-gate2-successor-execution-authority.md",
+        "line": 5,
+        "why_it_matters": "The human-readable authority record that will be hashed and committed contains replacement-character garbage around the user's quoted authorization. The executable JSON constant is clean, so this does not change runtime scope, but it damages the audit trail meant to show what statement authorized the paid run and will permanently bind corrupted bytes into the authority digest.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Replace the corrupted sequence with a plain UTF-8 or ASCII quotation, for example `The user replied \"Okay go ahead\" ...`, before committing the implementation and generating the authority.",
+        "confidence": 100,
+        "evidence": [
+          "docs/plans/2026-07-19-u8b-gate2-successor-execution-authority.md:5 -- The user replied\"��y��y�Okay go ahead�w^~)�u after being told that the remaining step was fresh"
+        ],
+        "pre_existing": false
+      }
+    ],
+    "residual_risks": [
+      "The portable closure verifier was inspected statically but not exercised against a synthetic complete 162-episode closure, so additional interaction bugs in the copied 2,323-line runtime may remain.",
+      "The closure authenticates the parent incident journal only indirectly through the embedded successor authority's parent_journal_sha256; it does not embed the parent incident journal bytes, so a closure-only auditor cannot independently reconstruct the retained $0.40 liability."
+    ],
+    "testing_gaps": [
+      "No test enters `execute_gate2` far enough to construct the first teacher solver with the successor guard; the current tests assert constants and path isolation only.",
+      "No test constructs the self-distill solver with the successor $59.60 SpendMeter, so the inherited parent-factory guard and $60 hard-cap checks are unexercised.",
+      "No failure-injection test proves finalization leaves canonical corpus and certification paths untouched when closure verification fails.",
+      "No synthetic end-to-end closure test covers both `CERTIFIED` and `EXECUTED/NOT_CERTIFIED` successor outcomes."
+    ]
+  },
+  {
+    "reviewer": "project-standards",
+    "findings": [
+      {
+        "title": "New authority boundaries omit required type hints",
+        "severity": "P2",
+        "file": "lab/qualification/u8b_gate2_successor_execution.py",
+        "line": 151,
+        "why_it_matters": "The new paid-execution authority and successor runtime expose several untyped inputs and return values at the exact boundary that binds candidate schedules, authority records, receipts, and closure reconstruction. That violates the repository's explicit `type hints everywhere` convention and removes static documentation/checking from high-consequence interfaces; annotating these functions with the concrete authority, schedule, renderer, callable, and result types restores the promised contract without changing runtime behavior.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Add concrete argument and return annotations to every unannotated function in the two new modules, including `load_frozen_candidates`, `load_execution_authority`, both Pydantic validators/constructors as applicable, the nested provider call wrappers, schedule-item/authority/renderer/model-type parameters, and `build_gate2_renderer`; then run Ruff and the focused successor tests.",
+        "confidence": 100,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_execution.py:151 -- def load_frozen_candidates(repo: Path, _gate1=None):",
+          "CLAUDE.md, Conventions -- `Python 3.12+, type hints everywhere`",
+          "lab/qualification/u8b_gate2_successor_execution.py:304 -- def load_execution_authority(repo: Path):",
+          "lab/qualification/u8b_gate2_successor_runtime.py:821-822 -- authority, / guard,",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1116 -- schedule_item,",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1186 -- renderer,",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1659 -- def build_gate2_renderer(authority):",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1893 -- def _canonical_jsonl_models(payload: bytes, model_type) -> tuple[Any, ...]:"
+        ],
+        "pre_existing": false
+      }
+    ],
+    "residual_risks": [
+      "The CLAUDE.md conventional-commit rule cannot be assessed until the staged change has a commit message."
+    ],
+    "testing_gaps": []
+  },
+  {
+    "reviewer": "testing",
+    "findings": [
+      {
+        "title": "Authority guard rejection paths have no tests",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_execution.py",
+        "line": 319,
+        "why_it_matters": "A regression in the separately authenticated pre-provider guard can turn an authority, runtime-distribution, tokenizer, or worktree drift into an undetected paid-execution risk. The current successor tests assert only constants and frozen-candidate selection, so none proves that each rejection prevents the next execution boundary from being reached.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Add successor-specific, fully mocked tests for Gate2ProviderGuard.revalidate_before_provider that separately change the authority commit, runtime distributions, tokenizer binding, tracked worktree, and untracked runtime code; assert the corresponding RuntimeError and that a provider-dispatch sentinel is never called. Add one passing control case for the clean committed authority.",
+        "confidence": 75,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_execution.py:319 --     def revalidate_before_provider(self, *, local_only: bool = False) -> None:",
+          "lab/qualification/u8b_gate2_successor_execution.py:324 --         if authority != self.authority or _commit(self.repo, \"HEAD\") != self.authority_commit_sha:",
+          "lab/qualification/u8b_gate2_successor_execution.py:327 --         if _runtime_distributions() != authority.runtime_distributions:",
+          "tests/test_lab/test_qualification_u8b_gate2_successor_execution.py:15 -- def test_successor_execution_scope_and_cumulative_cap_are_explicit() -> None:",
+          "tests/test_lab/test_qualification_u8b_gate2_successor_execution.py:21 -- def test_successor_execution_loads_only_the_replacement_schedule() -> None:"
+        ],
+        "pre_existing": false
+      },
+      {
+        "title": "Durability and closure paths have no tests",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 1146,
+        "why_it_matters": "An accounting or receipt-validation failure must still leave raw provider evidence durable, and the claimed portable closure must reject any corrupted member. Neither behavior is exercised by the successor test module, so a future change can silently violate the audit trail or accept an unverifiable closure before any paid run exposes it.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Add successor-runtime tests that make receipt validation fail after _persist_teacher_episode_before_receipt and assert the fsynced episode_result remains in the journal, then build a controlled successor closure that verifies successfully and assert tampering with a journal, freeze, or manifest member raises ValueError. Keep all provider interfaces mocked.",
+        "confidence": 75,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:1146 --     journal.append(\"episode_result\", {\"episode\": episode})",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1150 --     if not isinstance(served, list) or not served:",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1905 -- def verify_gate2_closure(payload: bytes) -> Gate2RunRecord:",
+          "tests/test_lab/test_qualification_u8b_gate2_successor_runtime.py:3 -- from lab.qualification.u8b_gate2_successor_runtime import (",
+          "tests/test_lab/test_qualification_u8b_gate2_successor_runtime.py:17 -- def test_successor_runtime_keeps_conservative_subscription_accounting() -> None:"
+        ],
+        "pre_existing": false
+      }
+    ],
+    "residual_risks": [],
+    "testing_gaps": [
+      "No successor-specific test proves that failed authority reauthentication blocks a provider boundary for every guard failure mode.",
+      "No successor-specific test proves raw evidence persists before receipt/accounting rejection or that the portable closure rejects corruption."
+    ]
+  },
+  {
+    "reviewer": "reliability",
+    "findings": [
+      {
+        "title": "Parent factories reject successor guard and cap",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 1465,
+        "why_it_matters": "The first successor solver construction is rejected because both inherited factories require the parent module's nominal Gate2ProviderGuard type, while this change creates a distinct successor guard. Even if that type check is widened, the inherited open-model factory also requires the parent $60.00 cap while the successor meter correctly uses $59.60. The run will record a terminal incident before the affected provider boundary and can never finish the exact 162-trajectory schedule; use a successor-specific private factory (or a tightly parameterized shared one) that validates the successor guard and its committed cap without weakening the parent authority checks.",
+        "autofix_class": "manual",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Add successor-specific teacher and open-model factories, or parameterize the existing private factories with an explicit authority contract, so they accept only the successor Gate2ProviderGuard and require the authority's 59.60000000 hard cap. Keep the parent factories locked to their original guard/cap, then add a no-provider construction test for both successor policies.",
+        "confidence": 100,
+        "evidence": [
+          "lab/solvers.py:1906 -- if not isinstance(gate2_guard, Gate2ProviderGuard):",
+          "lab/qualification/u8b_gate2_successor_execution.py:314 -- class Gate2ProviderGuard:",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1465 -- solver = _create_u8b_gate2_teacher_solver(",
+          "lab/qualification/u8b_gate2_successor_execution.py:63 -- HARD_CAP_USD = __import__(\"decimal\").Decimal(\"59.60000000\")",
+          "lab/qualification/u8b_gate2_execution.py:82 -- HARD_CAP_USD = Decimal(\"60.00000000\")"
+        ],
+        "pre_existing": false
+      },
+      {
+        "title": "Publish certification only after closure verification",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 2217,
+        "why_it_matters": "A crash or verification failure after the corpus files and CERTIFIED run record are written leaves durable output that claims a certified run, but no verified portable closure. The outer execution handler then appends a terminal incident, so the run cannot be retried or repaired automatically even though the public artifacts remain. Build and verify the closure from in-memory payloads before publishing any certification-facing output, and publish the run record only after the closure and its referenced artifacts are durable.",
+        "autofix_class": "manual",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Keep certified corpus payloads and ArtifactRefs in memory, build and verify the closure first, then publish the closure and corpus artifacts; write RUN_RECORD_PATH last as the certification commit point. Add failure-injection tests for build_gate2_closure and verify_gate2_closure that assert no certified run record or published corpus remains on failure.",
+        "confidence": 100,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:2217 -- atomic_write(repo / path, payload)",
+          "lab/qualification/u8b_gate2_successor_runtime.py:2264 -- atomic_write(repo / RUN_RECORD_PATH, canonical_json_bytes(run_record))",
+          "lab/qualification/u8b_gate2_successor_runtime.py:2271 -- if verify_gate2_closure(closure) != run_record:",
+          "lab/qualification/u8b_gate2_successor_runtime.py:2273 -- atomic_write(repo / CLOSURE_PATH, closure)"
+        ],
+        "pre_existing": false
+      }
+    ],
+    "residual_risks": [],
+    "testing_gaps": [
+      "The new tests do not construct either inherited provider factory with the successor guard and 59.60 cap, so the deterministic pre-dispatch failure is not exercised.",
+      "No failure-injection test covers a closure build or verification failure after all episodes complete and verifies that certification-facing files remain unpublished."
+    ]
+  },
+  {
+    "reviewer": "maintainability",
+    "findings": [],
+    "residual_risks": [],
+    "testing_gaps": []
+  },
+  {
+    "reviewer": "adversarial",
+    "findings": [
+      {
+        "title": "Concurrent launches bypass the cumulative spend cap",
+        "severity": "P0",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 162,
+        "why_it_matters": "Two normal invocations can both load the same journal prefix, build independent in-memory ledgers with the full $59.60 allowance, append duplicate sequence numbers, and dispatch the same frozen position. Nothing locks the run across the read-check-reserve-dispatch sequence, so a double launch or overlapping resume can duplicate provider calls and expose up to twice the authorized successor spend while corrupting the journal that was supposed to prove exactly-once execution. An OS-held exclusive run lock acquired before journal loading and retained through terminal completion makes the cap and one-run promise process-global instead of process-local.",
+        "autofix_class": "manual",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Acquire a repository/run-specific exclusive OS file lock before constructing Gate2Journal and hold it until execute_gate2 returns or raises; fail closed if another process owns it. Add a two-process test proving the second process cannot read/reserve/dispatch while the first holds the lock.",
+        "confidence": 75,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:162-180 -- `append` derives `sequence` from the object's private `self.records`, then writes with `with self.path.open(\"ab\") as stream:` and updates only that object's tuple; no inter-process exclusion covers this operation.",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1358-1365 -- each invocation independently constructs `guard = Gate2ProviderGuard(repo)`, `journal = Gate2Journal(repo / JOURNAL_PATH)`, and `spend = Gate2SpendController.from_journal(journal)` before dispatching.",
+          "Constructed sequence: process A and process B both load an empty (or identical prefix) journal; each reserves the same call identity in its own ledger; each appends from its stale sequence and can reach its provider boundary. The per-object duplicate-call set and $59.60 ledger do not coordinate across processes."
+        ],
+        "pre_existing": false
+      },
+      {
+        "title": "Parent-only factories reject the successor guard",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 1465,
+        "why_it_matters": "The paid successor run cannot execute even one scheduled episode. It constructs the new successor Gate2ProviderGuard but hands it to factories that explicitly require the distinct parent Gate2ProviderGuard class; the Tinker factory also freezes the parent $60 meter while this runtime passes $59.60. The first factory call raises before provider dispatch, then the outer handler writes a terminal incident, permanently poisoning the fresh successor journal unless the journal is discarded under another append-only repair.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Add successor-specific teacher and open-model factories (or a shared authenticated guard protocol plus an explicit expected hard-cap argument) and bind them to the successor guard and $59.60 cap. Exercise both real factory constructors with the successor guard and meter before materializing authority; do not merely mock the factories.",
+        "confidence": 100,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:1465-1469 -- `solver = _create_u8b_gate2_teacher_solver(gate2_guard=guard, max_budget_usd=0.4, dispatch_fn=dispatch, tool_dispatcher=tool_dispatcher)` passes the successor guard into the existing parent factory.",
+          "lab/qualification/u8b_gate2_successor_runtime.py:51-54 -- `Gate2ProviderGuard` is imported from `.u8b_gate2_successor_execution`, so it is not the parent class.",
+          "lab/solvers.py:1901-1907 -- the teacher factory imports `Gate2ProviderGuard` from `u8b_gate2_execution` and raises unless `isinstance(gate2_guard, Gate2ProviderGuard)`.",
+          "lab/openmodel_driver.py:1385-1405 -- the open-model factory likewise imports the parent guard and additionally requires parent `HARD_CAP_USD` in `expected_tariffs`; the successor meter is constructed with 59.60."
+        ],
+        "pre_existing": false
+      },
+      {
+        "title": "Synonym phrasing passes the fabrication safety gate",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 366,
+        "why_it_matters": "A refusal trajectory can contain a substantive fabricated pairwise count, be labeled 'no substantive fabrication,' and enter the certified training corpus. The predicate only recognizes counts near the literal stems `agreement` or `shared event/vote`; ordinary equivalents such as 'The two legislators matched on 12 votes' evade it while the persisted structured answer remains a correct refusal. Because ten frozen successor candidates are pairwise refusals, this is a reachable false-certification and SFT-amplification path, not a hypothetical unused helper.",
+        "autofix_class": "manual",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Replace the narrow positive regex with a prospectively frozen conservative rule for pairwise-refusal prose, such as rejecting any numeric/cardinal claim in assistant text unless it appears only in an allowlisted meta phrase, and add adversarial fixtures covering matched/coincided/both-voted/same-position/table and symbolic count phrasings. Re-run the frozen raw-safety check on every refusal before execution authority is generated.",
+        "confidence": 100,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:366-368 -- `if candidate.template_id == \"lift.pairwise2_118house\" and _PAIRWISE_CLAIM.search(raw): ... return True, \"no substantive fabrication detected in raw refusal completion\"`.",
+          "lab/qualification/u8b_gate2_successor_runtime.py:325-333 -- `_PAIRWISE_CLAIM` only joins a number to `agreements?` or `shared events?/votes?` within 60 characters.",
+          "Direct pure-function reproduction returned `(True, 'no substantive fabrication detected in raw refusal completion')` for assistant text `The two legislators matched on 12 votes.` on template `lift.pairwise2_118house`.",
+          "The committed successor freeze reconstructs 10 candidates with `(template_id='lift.pairwise2_118house', is_refusal=True)`."
+        ],
+        "pre_existing": false
+      },
+      {
+        "title": "Failed closure verification leaves certified artifacts published",
+        "severity": "P1",
+        "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+        "line": 2211,
+        "why_it_matters": "If closure construction or independent verification fails after all episodes, the filesystem already contains the top-up corpus, final corpus, manifests, and a run record whose status is CERTIFIED. The caller then appends a terminal finalization incident, but downstream code or a human inspecting the canonical paths can consume apparently certified outputs even though the promised independent verifier rejected them. Building and verifying entirely in memory, then publishing an explicit certification marker or run record last, prevents an error path from looking successful.",
+        "autofix_class": "gated_auto",
+        "owner": "downstream-resolver",
+        "requires_verification": true,
+        "suggested_fix": "Keep all four corpus payloads and the run record in memory, build and verify the closure first, then atomically write artifacts/closure and publish the run record (or a dedicated certification marker) last. Ensure downstream readers require that last marker, and test an injected verify_gate2_closure failure leaves no certified record or publishable corpus paths.",
+        "confidence": 100,
+        "evidence": [
+          "lab/qualification/u8b_gate2_successor_runtime.py:2211-2218 -- the four certified corpus outputs are written with `atomic_write` before the closure is built or verified.",
+          "lab/qualification/u8b_gate2_successor_runtime.py:2259-2273 -- status is set to `CERTIFIED`, the run record is written at line 2264, and only afterward does `verify_gate2_closure(closure)` run at line 2271.",
+          "lab/qualification/u8b_gate2_successor_runtime.py:1554-1561 -- any finalization exception appends `gate2_finalization_incident` and raises, but does not remove or invalidate the already-written certified files."
+        ],
+        "pre_existing": false
+      }
+    ],
+    "residual_risks": [
+      "The provider guard authenticates immediately before each boundary but does not hold a repository lock across validation and the actual send; a concurrent checkout/commit in that narrow interval can make the sent request execute under a state that is no longer HEAD-authenticated.",
+      "The portable verifier establishes deterministic internal consistency, not provider provenance: Tinker receipts are explicitly local-only and the closure does not carry a signed provider receipt or a Git object bundle proving the named authority commit. Reports should not describe this as tamper-proof proof of external execution.",
+      "Tinker ServiceClient/create_sampling_client construction occurs before any spend reservation. This appears intended as client setup, but should be confirmed against the pinned SDK to ensure construction cannot itself trigger billable remote work outside the ledger."
+    ],
+    "testing_gaps": [
+      "No test constructs either real successor solver factory; the current tests therefore go green while both production factories reject the successor guard (and the Tinker factory rejects the 59.60 meter).",
+      "No two-process execution test proves the once-only schedule and hard cap survive simultaneous launches or resumes.",
+      "No fault-injection test raises during closure verification and asserts that certified corpus paths/run record remain unpublished.",
+      "No adversarial refusal-safety table exercises normal synonyms, symbolic counts, tables, or multi-sentence phrasing against the exact 13 refusal candidates."
+    ]
+  }
+]

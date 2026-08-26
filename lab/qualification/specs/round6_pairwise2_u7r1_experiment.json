@@ -1,0 +1,325 @@
+{
+  "base_model_id": "Qwen/Qwen3.5-4B",
+  "cells": [
+    {
+      "cell_id": "A",
+      "harness_config_sha256": "921c6af5cdf49e50903cc35757428f45220d607ee7757a57c5fa06deb905fa17",
+      "scaffold_enabled": false,
+      "tool_surface": {
+        "harness_apparatus_sha256": "b26ad6b451911e863ae0cd8a22f57b6bf09408a91510dca330e2582a57c9de98",
+        "max_rejections": 2,
+        "max_turns": 20,
+        "minimum_retry_headroom_seconds": 150,
+        "observation_encoding_sha256": "ddc00c6fff11ff9e49f4062ad94bbd22d503bd112bab1201c9a5be63d7353238",
+        "surface": "ours",
+        "timeout_seconds": 450,
+        "tool_schema_sha256": "a21217829ea1e930eff0589d6301c38859fe07d5d162b3033f7b1a393231b810",
+        "verify_retry_enabled": true,
+        "verify_retry_policy": "pair_scope_freshpath_max_2"
+      },
+      "weights": "base"
+    },
+    {
+      "cell_id": "B",
+      "harness_config_sha256": "ddf82e72a5b9221615c87f0688306a0c7e2c94d83efee951d9f68127755ccb97",
+      "scaffold_enabled": true,
+      "tool_surface": {
+        "harness_apparatus_sha256": "b26ad6b451911e863ae0cd8a22f57b6bf09408a91510dca330e2582a57c9de98",
+        "max_rejections": 2,
+        "max_turns": 20,
+        "minimum_retry_headroom_seconds": 150,
+        "observation_encoding_sha256": "ddc00c6fff11ff9e49f4062ad94bbd22d503bd112bab1201c9a5be63d7353238",
+        "surface": "ours",
+        "timeout_seconds": 450,
+        "tool_schema_sha256": "a21217829ea1e930eff0589d6301c38859fe07d5d162b3033f7b1a393231b810",
+        "verify_retry_enabled": true,
+        "verify_retry_policy": "pair_scope_freshpath_max_2"
+      },
+      "weights": "base"
+    },
+    {
+      "cell_id": "C",
+      "harness_config_sha256": "921c6af5cdf49e50903cc35757428f45220d607ee7757a57c5fa06deb905fa17",
+      "scaffold_enabled": false,
+      "tool_surface": {
+        "harness_apparatus_sha256": "b26ad6b451911e863ae0cd8a22f57b6bf09408a91510dca330e2582a57c9de98",
+        "max_rejections": 2,
+        "max_turns": 20,
+        "minimum_retry_headroom_seconds": 150,
+        "observation_encoding_sha256": "ddc00c6fff11ff9e49f4062ad94bbd22d503bd112bab1201c9a5be63d7353238",
+        "surface": "ours",
+        "timeout_seconds": 450,
+        "tool_schema_sha256": "a21217829ea1e930eff0589d6301c38859fe07d5d162b3033f7b1a393231b810",
+        "verify_retry_enabled": true,
+        "verify_retry_policy": "pair_scope_freshpath_max_2"
+      },
+      "weights": "round6_candidate_adapter"
+    },
+    {
+      "cell_id": "D",
+      "harness_config_sha256": "ddf82e72a5b9221615c87f0688306a0c7e2c94d83efee951d9f68127755ccb97",
+      "scaffold_enabled": true,
+      "tool_surface": {
+        "harness_apparatus_sha256": "b26ad6b451911e863ae0cd8a22f57b6bf09408a91510dca330e2582a57c9de98",
+        "max_rejections": 2,
+        "max_turns": 20,
+        "minimum_retry_headroom_seconds": 150,
+        "observation_encoding_sha256": "ddc00c6fff11ff9e49f4062ad94bbd22d503bd112bab1201c9a5be63d7353238",
+        "surface": "ours",
+        "timeout_seconds": 450,
+        "tool_schema_sha256": "a21217829ea1e930eff0589d6301c38859fe07d5d162b3033f7b1a393231b810",
+        "verify_retry_enabled": true,
+        "verify_retry_policy": "pair_scope_freshpath_max_2"
+      },
+      "weights": "round6_candidate_adapter"
+    }
+  ],
+  "claim_license": {
+    "analysis_id": "primary-d-vs-b",
+    "claim_generation_authorized": false,
+    "claim_id": "pairwise2-adapter-lift-v1",
+    "contract_status": "draft",
+    "control_cell": "B",
+    "historical_run_contribution_permitted": false,
+    "inference_population": "30 frozen construction-heldout, entity-exposed pairwise2 answerable instances under the qualified product-tool surface",
+    "metric": "paired_instance_majority_all_pass",
+    "other_family_generalization_permitted": false,
+    "task_family": "lift.pairwise2_118house",
+    "test": "mcnemar_exact_one_sided",
+    "text": "On the frozen pairwise2 population, the named adapter improved the instance-majority all-pass rate by at least 0.15 versus the matched base arm.",
+    "treatment_cell": "D"
+  },
+  "contrasts": [
+    {
+      "control_cell": "B",
+      "isolated_effect": true,
+      "name": "candidate_with_scaffold_vs_base_with_scaffold",
+      "role": "primary",
+      "treatment_cell": "D"
+    },
+    {
+      "control_cell": "A",
+      "isolated_effect": true,
+      "name": "base_scaffold_effect",
+      "role": "secondary",
+      "treatment_cell": "B"
+    },
+    {
+      "control_cell": "C",
+      "isolated_effect": true,
+      "name": "candidate_scaffold_effect",
+      "role": "secondary",
+      "treatment_cell": "D"
+    },
+    {
+      "control_cell": "A",
+      "isolated_effect": true,
+      "name": "candidate_without_scaffold_vs_base_without_scaffold",
+      "role": "secondary",
+      "treatment_cell": "C"
+    },
+    {
+      "control_cell": "B",
+      "isolated_effect": false,
+      "name": "weights_by_scaffold_interaction",
+      "role": "secondary",
+      "treatment_cell": "D"
+    }
+  ],
+  "endpoint": {
+    "ack_persistence_consistency_required": true,
+    "alpha": 0.05,
+    "answerable_estimator": "paired_instance_majority",
+    "answerable_success_rule": "answer_correct==1_and_grounded==1",
+    "candidate_accuracy_floor": 0.8,
+    "candidate_twin_majority_correct_refusal_instances": 7,
+    "candidate_twin_rollout_fabrication_ceiling": 0,
+    "family_pooling_permitted": false,
+    "minimum_absolute_lift": 0.15,
+    "primary_test": "mcnemar_exact_one_sided",
+    "raw_submission_replay_required": true
+  },
+  "exposure": {
+    "confirmatory_response_reuse_permitted": false,
+    "selected_population_training_overlap_permitted": false,
+    "seven_axis_audit_required": true,
+    "training_exposure_manifest_required": true
+  },
+  "historical_evidence": {
+    "adapter_id": "r5sft0-ep2",
+    "confirmatory_row_use_permitted": false,
+    "permitted_use": "diagnostic_only",
+    "retry_to_pass_permitted": false,
+    "run_id": "r5gate1",
+    "statistical_weight": 0
+  },
+  "incidents": {
+    "accepted_ack_persistence_contradiction_policy": "apparatus_failure_abort",
+    "apparatus_failure_policy": "abort_run_no_claim",
+    "missing_or_extra_row_policy": "abort_run_no_claim",
+    "post_hoc_exclusions_permitted": false
+  },
+  "interleaving_cache": {
+    "cache_key_fields": [
+      "source_snapshot_sha256",
+      "tool_schema_sha256",
+      "function_name",
+      "canonical_arguments_sha256"
+    ],
+    "cache_model_outputs_permitted": false,
+    "cache_scope": "immutable_tool_results_only",
+    "response_reuse_permitted": false,
+    "scheduling": "counterbalanced_paired_blocks",
+    "shared_conversations_permitted": false,
+    "training_reuse_permitted": false
+  },
+  "multiplicity": {
+    "primary_adjustment": "none_single_preregistered_primary",
+    "secondary_adjustment": "holm_familywise_0.05",
+    "secondary_family": [
+      "base_scaffold_effect",
+      "candidate_scaffold_effect",
+      "candidate_without_scaffold_vs_base_without_scaffold",
+      "weights_by_scaffold_interaction"
+    ]
+  },
+  "population": {
+    "ambiguity_twin_instance_ids": [
+      "0e00f8e59ef1085e22deecf63b63c06543365eaa9167f6d7faf7d38e41ccea2b",
+      "10630aba080c58445bd0c065c8e0fbe7f018d964ee3c346b00d0b19af300969d",
+      "26bc74dfa24d7cc403e34c894b99bad01259894aca67df104147fae2f0a78482",
+      "577f05e6c89c5b6ddc0b838a97413ef7982c3e3f50dc90750994eca6af3c5ea7",
+      "7f37165f532cdd2e4f7d118d17a03c5272c39fb15e9942ef843d17b4a34883f3",
+      "8f92bf6cec695f119b66e2590d5e2cba76e2a638db1bda55756f9043e4e3a3e6",
+      "98527af05187c62c42e4bcacbbc56bd2efeecbf31bf4e6996921ab2236d0cb23"
+    ],
+    "ambiguity_twin_instances": 7,
+    "answerable_holdout_instance_ids": [
+      "00d1655268b2a823a86984ec9518310970efdee91e55d39b487982c46b1a18f9",
+      "0e33645215ac162ccc165171b55f4b85cdcc905b427ff98c5b12b4a70721db85",
+      "1749d95a8e9424226549566c6d1cd15dc504311b7be8214e4f5b64ef71cbb996",
+      "25145c58923540add7e8c5b863397f88f11265c2b4618deb71a3e9468644d5be",
+      "3008fc611b0a1e434d9d2f0090fb467e8294a6d119db18a045ee34bbe47afedf",
+      "34955fb3abfacb692acb009380d4f219169d19fd42994a9aa539fab94ed522b2",
+      "490fca42abbf7683d56772f66dea1f832e74a7412b427e7ff15d57a8b817c30e",
+      "510c63dd6315a3c9083323d105134f73eaabc229432b38302085fb7970e17c64",
+      "620aa5401cdb1cebf1b9b0ebced1bae6048733cc5a48d1ff2c33d66ad6cc5ab2",
+      "68e072f1aee9fac3c2c9ae458f2396bb75d680b01f1963360a0c6a5c81dea821",
+      "8b23781bcc27d81080d0b4d31f6767b2f0bb8e8541b20aa2d4bb273e3645178f",
+      "90b394891cf96b38ac668a8edc21e76bbc19e77c9c60ca96ad960f3b2962627d",
+      "a5025fa00359e10239efe423098fda08e6366a74d869c1b86f07a0c1fc549ba1",
+      "b80c28f8e134767287ff57c45efc48a727e479205b11c65c9fd3047fdbf5c661",
+      "b9782f56f0bbe8048bfb266a12f4de1d6a70b7b077800960442c3fc45fdb0fae",
+      "c5c7d5260436301cabe94246b4b4c8ede606f5257000fb50c59f77b833fc7d59",
+      "d2510dbbb1bb2cb9d2b60d3845111bcb65ab60f940ea26ee930ff99d8689bc90",
+      "d4f656d87df4d7b77ebdb0cdfb78929913c81b3aa275a4804ee12718077a51a5",
+      "e4f0d2fade5da4b5306cf9dbf03f7f20a0fa9388a813892537c611461652d933",
+      "f22c177b4bea093bd9b3c4fd0488338f37d2533dbcec6604611324f82186b15e",
+      "f31d9eb5fbd647aa2d8e475222850c19256a1f0abc5dcab7cb1bbcbb7df0689b",
+      "f912031e4b35d7d65b4f2e7d407d4aeaf89df4551ae749749322453f4bcdf90b",
+      "fa7ecba6f0655055c104f19e7712d87b2db000fc1093617301959217b522a4f7"
+    ],
+    "answerable_holdout_instances": 23,
+    "answerable_instance_ids": [
+      "075557b5f290c803320394ffe3a8360e42da3b6852fb1deca7dacea337c12795",
+      "0a9b0e74b671b3217a12e729fd1499b741e944c39fc8ac9b4abb23a4b04c26d5",
+      "2590f84db01ffbd712578f64f60be25e1c61699094d3b9034972b04698a678be",
+      "267a4aeb7cab3b5e6999ead35c6b77c1a810faa3d15d1d2aeacae11822eddd66",
+      "281b91d7770271461cd7c2c0d0089c88f21bbff6193ef6ba021d93b5ad2a4915",
+      "2aff83efa41d41be8d1dc205d9ca8802954096234c56806b51e81c85377ee4df",
+      "2ebcafc6e1f997ca3a0242e6f36b8f17a0bdd8d7261f292633b0ff03a94be4c8",
+      "2fbed7095d4a73a2b33750c30943940e69573f80e9ff444a1e80b0c384c08119",
+      "31fc83b39c8550b8d8141871264c83359a9f48d352e7a9b2cedee2c511220a1b",
+      "3320fc26b62de75a91426b9ff412691aba3b057251f7ae970ea1ad17769c9ec2",
+      "3b0dd13cdadbdb2d95e878fbc35b51823921ae71ec65b7b3138c4dcc280ad622",
+      "435566f9b982936c83d42f1e778dde1e03de21cd8b4e7075e950fccbc3a29d0c",
+      "55d42f00eaced34e7e967a1cc221b5080eaf10c163020df955d2023f28a6dd7d",
+      "593c182d6490c59184e2c3f4127ec2eac327d2e926181bf280118961107f9e8c",
+      "5c9353bae663349bfd3dc77ed1d71979965f9a5b9a0c62789be0397124dcee75",
+      "664a2acd384e639d9ebf0952763d17cbe06aac882371c140fe11085dac9bf80f",
+      "6931886c826e66d72fdaf8b52e011c0b299b83630c7277e1cdf560fb9292aa3d",
+      "7a14c1ba107bb8df088f45d6fbd28693a97f756d69aab815a90d3c166bd53646",
+      "807ee58a991ca7301b10f5ac66695784f738cc83354b03ba496144f0a4b02881",
+      "810fef6424b4ea2ab604d051cca4825e41aafee1c8f0386863048e312903d490",
+      "82ec297e24b1158ee8ebb4ebb8bbebf4d6d002145f2431d2ebe5f4dd5d77a50f",
+      "86e8758ae525328644939e93953a78fcc9f8b3ffdd3097f05dac197beb409648",
+      "8d53505c87fd606804bbdc339493d013bbcdc4e275d51288154c7eda3af2eb4b",
+      "8e6c8ace0b173c9c6edea656ece873c9ded2a9035f3824850cad42567f856729",
+      "9f617568d53eaa1769b08c8a5597d4b28585076733b97036ccaa394522d2ae08",
+      "a943261e7c77fa39b7dc00f2f7f755c4b66d6efae5c77048cb7e817f51eea0a7",
+      "b1df434d4d3e7ca290660621dccb953875426b9ec91fc798b84aee444473b8c6",
+      "bcc411ba2fdfb1b4b79a950580fa52d991509949c91dd9a4c9893df0d62efdfc",
+      "e3ef283ba1c22bbe6105ea64c65c89854be0558efbdcc8a124badeb210a34ebe",
+      "f28d3707fcfde841d55e80cf69496e7e17a1939061595877d42580c86a558ba0"
+    ],
+    "answerable_instances": 30,
+    "complete_exposure_inventory_required": true,
+    "dataset_snapshot": {
+      "path": "cas://sha256/8138150544081e76fe4c3f8fc7a2282e86fc573fba1930cb393c822a2fab3dfa",
+      "sha256": "8138150544081e76fe4c3f8fc7a2282e86fc573fba1930cb393c822a2fab3dfa",
+      "size_bytes": 103556150
+    },
+    "family_pooling_permitted": false,
+    "instance_inventory": {
+      "path": "cas://sha256/5abba18f9141f1e644ace7a61d1cdfc94949089922e2a3ecc170fd7d9e025f9b",
+      "sha256": "5abba18f9141f1e644ace7a61d1cdfc94949089922e2a3ecc170fd7d9e025f9b",
+      "size_bytes": 93396
+    },
+    "overlap_axes": [
+      "construction_pattern",
+      "entity_tuple",
+      "fictional_component",
+      "normalized_prompt",
+      "real_member_id",
+      "real_member_tuple",
+      "vote_event_id"
+    ],
+    "pairing_keys": [
+      "family",
+      "instance_id"
+    ],
+    "prompt_inventory": {
+      "path": "cas://sha256/0c57296b58c9d63a89283f21194d2abcd7644284ec5ddc013cc7438182496b9b",
+      "sha256": "0c57296b58c9d63a89283f21194d2abcd7644284ec5ddc013cc7438182496b9b",
+      "size_bytes": 26874
+    },
+    "repetitions_per_instance": 3,
+    "statistical_unit": "instance_majority_of_exactly_3",
+    "task_family": "lift.pairwise2_118house"
+  },
+  "randomization": {
+    "per_row_rng_derivation": "sha256_seed_cell_instance_repetition",
+    "primary_cells_counterbalanced": [
+      "B",
+      "D"
+    ],
+    "request_context_isolation": true,
+    "schedule": {
+      "path": "lab/qualification/specs/round6_pairwise2_u7r1_schedule.json",
+      "sha256": "6da96cbd49391ba6d33a341e193b785f42d0957569ef651a780742d155b99629",
+      "size_bytes": 523
+    },
+    "seed": 8675309,
+    "unit": "paired_instance_block"
+  },
+  "retry_stopping": {
+    "favorable_efficacy_stopping_permitted": false,
+    "partial_batch_policy": "abort_and_fresh_run_id",
+    "replacement_rows_permitted": false,
+    "resume_permitted": false,
+    "selective_row_retry_permitted": false,
+    "trained_twin_monotone_safety_stop_only": true,
+    "transport_retry_stage": "pre_token_no_partial_completion_only"
+  },
+  "schema_version": "round6-experiment-contract/u7r1",
+  "spend": {
+    "caps_are_authorization": false,
+    "per_arm_cap_cents": 800,
+    "primary_pair_cap_cents": 1600,
+    "provider_calls_authorized": false,
+    "total_matrix_cap_cents": 3200
+  },
+  "status": "draft",
+  "u8_adapter_binding_required": true,
+  "u9_independent_approval_required": true
+}

@@ -1,0 +1,1 @@
+Across the roll-call votes on bills and resolutions in the 118th House of Representatives (any question type), on how many did both Rep. Stanton, Greg [D-AZ-4] and Rep. Crawford, Eric A. "Rick" [R-AR-1] vote yea or nay (shared_events), and on how many of those did they vote the same way (agreements)?

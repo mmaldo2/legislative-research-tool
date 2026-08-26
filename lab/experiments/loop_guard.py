@@ -35,7 +35,7 @@ COMMIT_ALLOWLIST_PREFIXES = ("lab/harness_mechanisms.py", "docs/loops/")
 # at REV 5.0 (Round 5, declared: set-shaped grounding + the widened families' parsers and
 # recomputers; docs/plans/2026-07-07-rev5.0-round5-contract-bump.md).
 # REV 6.0 grounding completeness contract, committed before any Round 6 sampling.
-CONTRACT_HASH_PIN = "3e0f18266c2ec37339ae62dbdea1ed8fb2144fc90a150c13dfc1c709ecf2ab58"
+CONTRACT_HASH_PIN = "d4e4c401c9bc4c851eb57aaa9b96cc7515d4d6675002f35fa2a64801552b7884"
 
 
 def _now() -> str:

@@ -1,0 +1,69 @@
+{
+  "adapter_content": {
+    "byte_count": 8,
+    "present": true,
+    "sha256": "86d90d7c734524185ff5f14cf0a9408c2f14bed4ff658823482bdc6e2985608b"
+  },
+  "checks": {
+    "adapter_content_matches_provider": true,
+    "finish_reason_captured": true,
+    "per_call_usage_captured": true,
+    "raw_response_captured": true
+  },
+  "provider_trace": {
+    "eval_duration_ns": null,
+    "finish_reason": "stop",
+    "input_tokens": 2,
+    "latency_ms": 0.223,
+    "method": "POST",
+    "output_tokens": 1,
+    "prompt_eval_duration_ns": null,
+    "provider_content": {
+      "byte_count": 8,
+      "present": true,
+      "sha256": "86d90d7c734524185ff5f14cf0a9408c2f14bed4ff658823482bdc6e2985608b"
+    },
+    "provider_reasoning": {
+      "byte_count": 0,
+      "present": false,
+      "sha256": null
+    },
+    "request_body": {
+      "byte_count": 85,
+      "present": true,
+      "sha256": "01c33e6a083f51e9b127bee67ee87933819192c0921ee7946dd686c56975fe17"
+    },
+    "request_id": "trace-probe",
+    "request_message_shapes": [
+      {
+        "content_bytes": 5,
+        "role": "user",
+        "tool_call_count": 0,
+        "tool_call_id_present": false
+      }
+    ],
+    "request_model": "trace-probe",
+    "response_body": {
+      "byte_count": 247,
+      "present": true,
+      "sha256": "7a4ffb81cd36f577a951c71b837b1db9864905356d8b996097d7f772783ca31c"
+    },
+    "response_json_valid": true,
+    "response_model": "trace-probe",
+    "response_received": true,
+    "sequence": 1,
+    "status_code": 200,
+    "system_fingerprint": null,
+    "tool_call_count": 0,
+    "total_tokens": 3,
+    "url_path": "/v1/chat/completions"
+  },
+  "schema_version": "openai-compatible-instrumentation-probe/v1",
+  "valid": true,
+  "versions": {
+    "httpx": "0.28.1",
+    "langchain-core": "1.5.5",
+    "langchain-openai": "1.5.1",
+    "openai": "3.1.0"
+  }
+}

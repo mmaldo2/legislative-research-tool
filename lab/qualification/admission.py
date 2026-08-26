@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import warnings
 from collections.abc import Callable
@@ -23,16 +24,26 @@ from .models import (
     validate_utc_timestamp,
 )
 from .registry import InvalidTransitionError, QualificationRegistry
+from .store import atomic_write
 
 
 class AdmissionPurpose(StrEnum):
     GENERATION = "generation"
     PAID_EVALUATION = "paid_evaluation"
+    APPARATUS_SMOKE = "apparatus_smoke"
+    CONFIRMATORY_EVALUATION = "confirmatory_evaluation"
     TRAINING_EXPORT = "training_export"
     TRAINING = "training"
     CONFIRMATORY_ANALYSIS = "confirmatory_analysis"
     CLAIM_GENERATION = "claim_generation"
     QUALIFICATION_EVIDENCE = "qualification_evidence"
+
+
+_PROVIDER_PURPOSES = {
+    AdmissionPurpose.PAID_EVALUATION,
+    AdmissionPurpose.APPARATUS_SMOKE,
+    AdmissionPurpose.CONFIRMATORY_EVALUATION,
+}
 
 
 class AdmissionDeniedError(RuntimeError):
@@ -155,6 +166,7 @@ class AdmissionController:
             "authority_bundle_digest",
             "authority_source",
             "signed_request_ref",
+            "expected_root_public_key_sha256",
             "authority_id",
         }
     )
@@ -178,6 +190,7 @@ class AdmissionController:
         authority_bundle_digest: str | None = None,
         authority_source: str | None = None,
         signed_request_ref: ArtifactRef | None = None,
+        expected_root_public_key_sha256: str | None = None,
         _factory_token=None,
     ):
         if _factory_token is not _CONTROLLER_FACTORY_TOKEN:
@@ -200,7 +213,19 @@ class AdmissionController:
         self.signed_request_ref = signed_request_ref
         if authority_source == "signed" and signed_request_ref is None:
             raise RuntimeError("signed controller lacks a bundle-bound admission request")
+        if authority_source == "signed":
+            from .production_authority import validate_expected_root_public_key_sha256
+
+            if expected_root_public_key_sha256 is None:
+                raise RuntimeError("signed controller lacks an external root identity")
+            expected_root_public_key_sha256 = validate_expected_root_public_key_sha256(
+                expected_root_public_key_sha256
+            )
+        elif expected_root_public_key_sha256 is not None:
+            raise RuntimeError("testing controller cannot claim a production root identity")
+        self.expected_root_public_key_sha256 = expected_root_public_key_sha256
         self._diagnostic_reservations: dict[str, Path] = {}
+        self._production_reservations: dict[str, tuple[Path, str]] = {}
         self._validated_runtime_launches: set[tuple[str, AdmissionPurpose]] = set()
         self.authority_id = sha256_digest(
             {
@@ -213,6 +238,7 @@ class AdmissionController:
                 "authority_bundle_digest": authority_bundle_digest,
                 "authority_source": authority_source,
                 "signed_request_ref": signed_request_ref,
+                "expected_root_public_key_sha256": expected_root_public_key_sha256,
             }
         )
         self._authority_sealed = True
@@ -244,12 +270,16 @@ class AdmissionController:
     @classmethod
     def from_signed_authority(
         cls,
+        *,
+        expected_root_public_key_sha256: str,
     ) -> AdmissionController:
         from .production_authority import (
             load_verified_production_authority,
         )
 
-        bundle, digest, repository_root, registry = load_verified_production_authority()
+        bundle, digest, repository_root, registry = load_verified_production_authority(
+            expected_root_public_key_sha256=expected_root_public_key_sha256
+        )
         return cls(
             registry,
             trusted_heads=bundle.trusted_heads,
@@ -260,6 +290,7 @@ class AdmissionController:
             authority_bundle_digest=digest,
             authority_source="signed",
             signed_request_ref=bundle.admission_request,
+            expected_root_public_key_sha256=expected_root_public_key_sha256,
             _factory_token=_CONTROLLER_FACTORY_TOKEN,
         )
 
@@ -292,7 +323,7 @@ class AdmissionController:
                     raise AdmissionDeniedError("request differs from signed production authority")
         if request.execution_mode == ExecutionMode.QUALIFICATION_ONLY:
             return self._authorize_diagnostic(request, issued_at, reserve_fresh=True)
-        return self._authorize_production(request, issued_at)
+        return self._authorize_production(request, issued_at, reserve_fresh=True)
 
     def _authorize_diagnostic(
         self,
@@ -382,16 +413,28 @@ class AdmissionController:
         )
 
     def _authorize_production(
-        self, request: AdmissionRequest, issued_at: str
+        self,
+        request: AdmissionRequest,
+        issued_at: str,
+        *,
+        reserve_fresh: bool,
+        expected_digest: str | None = None,
     ) -> AdmissionDecision:
         if request.purpose == AdmissionPurpose.QUALIFICATION_EVIDENCE:
             raise AdmissionDeniedError("qualification evidence is never a production purpose")
-        if request.purpose in {
-            AdmissionPurpose.TRAINING_EXPORT,
-            AdmissionPurpose.TRAINING,
-            AdmissionPurpose.CONFIRMATORY_ANALYSIS,
-            AdmissionPurpose.CLAIM_GENERATION,
-        } and not request.input_artifacts:
+        if request.purpose in _PROVIDER_PURPOSES and not request.external_interaction:
+            raise AdmissionDeniedError("provider execution purpose requires external interaction")
+        if (
+            request.purpose
+            in {
+                *_PROVIDER_PURPOSES,
+                AdmissionPurpose.TRAINING_EXPORT,
+                AdmissionPurpose.TRAINING,
+                AdmissionPurpose.CONFIRMATORY_ANALYSIS,
+                AdmissionPurpose.CLAIM_GENERATION,
+            }
+            and not request.input_artifacts
+        ):
             raise AdmissionDeniedError("this production purpose requires exact input artifacts")
         if self._is_qualification_namespace(request.output_namespace):
             raise AdmissionDeniedError(
@@ -411,6 +454,8 @@ class AdmissionController:
             raise AdmissionDeniedError(
                 "production admission requires a committed clean experiment spec"
             )
+        if request.purpose == AdmissionPurpose.PAID_EVALUATION:
+            self._reject_unpromoted_round6_spec(request)
         active_trust = self.registry._trust_policy_ref
         if (
             active_trust is None
@@ -450,7 +495,7 @@ class AdmissionController:
 
         kinds = {item.component.kind for item in request.components}
         required = {ComponentKind.TASK}
-        if request.purpose in {AdmissionPurpose.PAID_EVALUATION, AdmissionPurpose.GENERATION}:
+        if request.purpose in {*_PROVIDER_PURPOSES, AdmissionPurpose.GENERATION}:
             required |= {
                 ComponentKind.BACKEND,
                 ComponentKind.SUBMISSION_SCHEMA,
@@ -458,6 +503,11 @@ class AdmissionController:
                 ComponentKind.HARNESS_CONFIG,
                 ComponentKind.MODEL,
             }
+        if request.purpose in {
+            AdmissionPurpose.APPARATUS_SMOKE,
+            AdmissionPurpose.CONFIRMATORY_EVALUATION,
+        }:
+            required.add(ComponentKind.MODEL_ADAPTER)
         if request.purpose == AdmissionPurpose.TRAINING_EXPORT:
             required |= {ComponentKind.EVALUATOR, ComponentKind.GROUNDING}
         elif request.purpose == AdmissionPurpose.TRAINING:
@@ -485,7 +535,7 @@ class AdmissionController:
             "authority_bundle_digest": self.authority_bundle_digest,
             "authority_source": self.authority_source,
         }
-        return AdmissionDecision(
+        decision = AdmissionDecision(
             request=request,
             issued_at=issued_at,
             diagnostic_only=False,
@@ -497,6 +547,112 @@ class AdmissionController:
             authority_source=self.authority_source,
             workspace_root=str(self.workspace_root),
         )
+        self._reserve_production_namespace(
+            decision,
+            reserve_fresh=reserve_fresh,
+            expected_digest=expected_digest,
+        )
+        return decision
+
+    def _reserve_production_namespace(
+        self,
+        decision: AdmissionDecision,
+        *,
+        reserve_fresh: bool,
+        expected_digest: str | None,
+    ) -> None:
+        """Atomically claim the signed output leaf before any production side effect."""
+
+        output_leaf = _confined_workspace_path(self, decision.request.output_namespace)
+        marker_payload = (
+            canonical_json_bytes(
+                {
+                    "schema_version": "production-output-reservation/v1",
+                    "authorization_digest": decision.authorization_digest,
+                    "authority_id": self.authority_id,
+                    "authority_bundle_digest": self.authority_bundle_digest,
+                    "output_namespace": decision.request.output_namespace,
+                    "run_id": decision.request.run_id,
+                }
+            )
+            + b"\n"
+        )
+        marker_sha256 = sha256_bytes(marker_payload)
+        marker_path = output_leaf / ".admission-reservation.json"
+        if reserve_fresh:
+            output_leaf.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                output_leaf.mkdir()
+            except FileExistsError as exc:
+                raise AdmissionDeniedError(
+                    "production output namespace already exists; sibling history or reuse is "
+                    "forbidden"
+                ) from exc
+            except OSError as exc:
+                raise AdmissionDeniedError(
+                    "production output namespace could not be atomically reserved"
+                ) from exc
+            try:
+                atomic_write(marker_path, marker_payload)
+            except OSError as exc:
+                raise AdmissionDeniedError(
+                    "production output namespace reservation marker could not be persisted"
+                ) from exc
+            self._production_reservations[decision.authorization_digest] = (
+                output_leaf,
+                marker_sha256,
+            )
+            return
+        reservation = self._production_reservations.get(decision.authorization_digest)
+        try:
+            persisted_marker = marker_path.read_bytes()
+        except OSError as exc:
+            raise AdmissionDeniedError(
+                "production revalidation lacks the original namespace reservation"
+            ) from exc
+        if (
+            expected_digest != decision.authorization_digest
+            or reservation != (output_leaf, marker_sha256)
+            or not output_leaf.is_dir()
+            or persisted_marker != marker_payload
+        ):
+            raise AdmissionDeniedError(
+                "production revalidation lacks the original controller/decision reservation"
+            )
+
+    def _reject_unpromoted_round6_spec(self, request: AdmissionRequest) -> None:
+        """Authenticate the paid-evaluation spec and keep U7's draft contract non-runnable."""
+
+        refs = tuple(
+            item for item in request.input_artifacts if item.sha256 == request.experiment_spec_hash
+        )
+        if len(refs) != 1:
+            raise AdmissionDeniedError(
+                "paid evaluation must bind exactly one local experiment-spec artifact"
+            )
+        ref = refs[0]
+        if "://" in ref.uri or ref.size_bytes is None:
+            raise AdmissionDeniedError(
+                "paid evaluation requires a local snapshot-verifiable experiment spec"
+            )
+        path = _confined_workspace_path(self, ref.uri)
+        try:
+            payload = path.read_bytes()
+        except OSError as exc:
+            raise AdmissionDeniedError("paid-evaluation experiment spec is unreadable") from exc
+        if len(payload) != ref.size_bytes or sha256_bytes(payload) != ref.sha256:
+            raise AdmissionDeniedError("paid-evaluation experiment spec bytes moved")
+        try:
+            decoded = json.loads(payload)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise AdmissionDeniedError("paid-evaluation experiment spec is malformed") from exc
+        if not isinstance(decoded, dict) or not isinstance(decoded.get("schema_version"), str):
+            raise AdmissionDeniedError("paid-evaluation experiment spec lacks a schema identity")
+        if decoded["schema_version"] == "round6-experiment-contract/u7r2":
+            raise AdmissionDeniedError(
+                "U7r2 is a qualified draft contract, not paid-execution authority; "
+                "U8/U9 successor promotion is required"
+            )
 
     def _signed_repository_is_clean(self) -> bool:
         from .production_authority import verify_repository_clean
@@ -511,7 +667,11 @@ class AdmissionController:
         from .production_authority import load_verified_production_authority
 
         try:
-            bundle, digest, repository_root, registry = load_verified_production_authority()
+            if self.expected_root_public_key_sha256 is None:
+                raise RuntimeError("signed controller lost its external root identity")
+            bundle, digest, repository_root, registry = load_verified_production_authority(
+                expected_root_public_key_sha256=self.expected_root_public_key_sha256
+            )
         except RuntimeError as exc:
             raise AdmissionDeniedError(
                 f"signed production authority revalidation failed: {exc}"
@@ -541,7 +701,24 @@ class AdmissionController:
                 expected_digest=decision.authorization_digest,
             )
         else:
-            refreshed = self.authorize(decision.request)
+            if self.authority_source == "signed":
+                self._reverify_signed_authority()
+                payload = canonical_json_bytes(decision.request)
+                if (
+                    self.signed_request_ref is None
+                    or self.signed_request_ref.sha256 != sha256_bytes(payload)
+                    or self.signed_request_ref.size_bytes != len(payload)
+                ):
+                    raise AdmissionDeniedError("request differs from signed production authority")
+            issued_at = validate_utc_timestamp(
+                _utc_now() if self.authority_source == "signed" else self.clock()
+            )
+            refreshed = self._authorize_production(
+                decision.request,
+                issued_at,
+                reserve_fresh=False,
+                expected_digest=decision.authorization_digest,
+            )
         if refreshed.authorization_digest != decision.authorization_digest:
             raise AdmissionDeniedError("admission authority moved after authorization")
         return refreshed
@@ -568,14 +745,11 @@ def enforce_admission(
         raise AdmissionDeniedError("admission decision came from a different authority")
     if decision.workspace_root != str(controller.workspace_root):
         raise AdmissionDeniedError("admission workspace root moved")
-    if (
-        decision.request.execution_mode == ExecutionMode.PRODUCTION
-        and (
-            not decision.authority_bundle_digest
-            or decision.authority_bundle_digest != controller.authority_bundle_digest
-            or decision.authority_source != "signed"
-            or controller.authority_source != "signed"
-        )
+    if decision.request.execution_mode == ExecutionMode.PRODUCTION and (
+        not decision.authority_bundle_digest
+        or decision.authority_bundle_digest != controller.authority_bundle_digest
+        or decision.authority_source != "signed"
+        or controller.authority_source != "signed"
     ):
         raise AdmissionDeniedError("production admission lacks factory-verified authority")
     return controller.revalidate(decision)
@@ -614,6 +788,24 @@ def enforce_runtime_components(
             ComponentKind.TOOL_SURFACE,
             ComponentKind.HARNESS_CONFIG,
             ComponentKind.MODEL,
+        },
+        AdmissionPurpose.APPARATUS_SMOKE: {
+            ComponentKind.TASK,
+            ComponentKind.BACKEND,
+            ComponentKind.SUBMISSION_SCHEMA,
+            ComponentKind.TOOL_SURFACE,
+            ComponentKind.HARNESS_CONFIG,
+            ComponentKind.MODEL,
+            ComponentKind.MODEL_ADAPTER,
+        },
+        AdmissionPurpose.CONFIRMATORY_EVALUATION: {
+            ComponentKind.TASK,
+            ComponentKind.BACKEND,
+            ComponentKind.SUBMISSION_SCHEMA,
+            ComponentKind.TOOL_SURFACE,
+            ComponentKind.HARNESS_CONFIG,
+            ComponentKind.MODEL,
+            ComponentKind.MODEL_ADAPTER,
         },
         AdmissionPurpose.TRAINING: {ComponentKind.BACKEND, ComponentKind.MODEL},
     }.get(purpose, set())
@@ -763,8 +955,10 @@ def verify_input_artifact_payloads(
         for item in expected
     )
     expected_paths = tuple(path for path, _item in resolved_expected)
-    if not expected or len(actual_paths) != len(expected_paths) or len(set(actual_paths)) != len(
-        actual_paths
+    if (
+        not expected
+        or len(actual_paths) != len(expected_paths)
+        or len(set(actual_paths)) != len(actual_paths)
     ):
         raise AdmissionDeniedError("admission input artifact multiplicity mismatch")
     by_path = dict(resolved_expected)
@@ -806,9 +1000,7 @@ def snapshot_manifest_artifacts(
 
     from lab.manifest import RunManifest
 
-    manifest_path = _confined_workspace_path(
-        controller, Path(manifest_path), allow_absolute=True
-    )
+    manifest_path = _confined_workspace_path(controller, Path(manifest_path), allow_absolute=True)
     manifest_payload = manifest_path.read_bytes()
     try:
         manifest = RunManifest.model_validate(json.loads(manifest_payload))

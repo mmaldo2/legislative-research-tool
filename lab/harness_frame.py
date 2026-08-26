@@ -352,3 +352,25 @@ SCAFFOLD_PSGC_V1 = HarnessConfig(
     method_scaffolds=(MechanismSpec.make("briefing_method_recipe"),),
 )
 assert config_hash(SCAFFOLD_PSGC_V1) == SCAFFOLD_PSGC_V1_HASH
+
+# U7 Round-6 matched apparatus: identical pair-scoped verify/retry and budgets;
+# the declared static scaffold is the sole mechanism difference.
+ROUND6_PAIRWISE_RETRY = HarnessConfig(
+    config_id="r6-pairwise-retry",
+    pre_submit_validators=(MechanismSpec.make("pre_submit_grounding_check_freshpath"),),
+    max_rejections=2,
+    min_retry_headroom_s=150.0,
+)
+ROUND6_PAIRWISE_SCAFFOLD_RETRY = HarnessConfig(
+    config_id="r6-pairwise-scaffold-retry",
+    pre_submit_validators=(MechanismSpec.make("pre_submit_grounding_check_freshpath"),),
+    max_rejections=2,
+    min_retry_headroom_s=150.0,
+    method_scaffolds=(MechanismSpec.make("pairwise2_method_recipe"),),
+)
+ROUND6_PAIRWISE_RETRY_HASH = "921c6af5cdf49e50903cc35757428f45220d607ee7757a57c5fa06deb905fa17"
+ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH = (
+    "ddf82e72a5b9221615c87f0688306a0c7e2c94d83efee951d9f68127755ccb97"
+)
+assert config_hash(ROUND6_PAIRWISE_RETRY) == ROUND6_PAIRWISE_RETRY_HASH
+assert config_hash(ROUND6_PAIRWISE_SCAFFOLD_RETRY) == ROUND6_PAIRWISE_SCAFFOLD_RETRY_HASH

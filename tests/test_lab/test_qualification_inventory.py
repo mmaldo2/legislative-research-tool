@@ -161,3 +161,19 @@ def test_every_component_identity_moves_with_the_implementation_tree(monkeypatch
 
     assert before.keys() == after.keys()
     assert all(before[key] != after[key] for key in before)
+
+
+def test_expected_components_reuses_one_implementation_tree_digest(monkeypatch):
+    import lab.qualification.inventory as inventory
+
+    calls = 0
+
+    def counted_digest():
+        nonlocal calls
+        calls += 1
+        return "a" * 64
+
+    monkeypatch.setattr(inventory, "_implementation_tree_digest", counted_digest)
+
+    assert expected_components()
+    assert calls == 1

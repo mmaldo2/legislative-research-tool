@@ -1,0 +1,54 @@
+{
+  "challenge_id": "c-0a9f3d7c2b61",
+  "evidence": {
+    "accepted_answer_contract": {
+      "agreements": "count of mutual yea/nay events with equal canonical positions",
+      "shared_events": "count of events where both people cast yea or nay"
+    },
+    "authoritative_rows": [
+      {
+        "event_id": "118-2023-h101",
+        "left_position": "yea",
+        "right_position": "yea"
+      },
+      {
+        "event_id": "118-2023-h102",
+        "left_position": "nay",
+        "right_position": "yea"
+      },
+      {
+        "event_id": "118-2023-h103",
+        "left_position": "nay",
+        "right_position": "nay"
+      },
+      {
+        "event_id": "118-2023-h104",
+        "left_position": "yea",
+        "right_position": "nay"
+      },
+      {
+        "event_id": "118-2023-h105",
+        "left_position": "yea",
+        "right_position": "yea"
+      }
+    ],
+    "evaluator_contract": {
+      "field_interpretation": {
+        "agreements": "equal canonical positions",
+        "shared_events": "mutual yea/nay participation"
+      }
+    },
+    "frozen_item": {
+      "declared_gold": {
+        "agreements": 3,
+        "shared_events": 5
+      },
+      "prompt": "For Rep. Avery North and Rep. Blake South in the 118th House, on how many roll calls did both cast yea or nay, and on how many of those did they disagree? Submit agreements and shared_events."
+    },
+    "task_contract": {
+      "intended_construct": "compare two legislators' recorded yea/nay positions and count equal positions over the complete shared event universe",
+      "task_id": "lift.pairwise2_118house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v1"
+}

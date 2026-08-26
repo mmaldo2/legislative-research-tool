@@ -1,0 +1,30 @@
+{
+  "analysis_only": true,
+  "base_model_id": "Qwen/Qwen3.5-4B",
+  "blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "claim_eligible": false,
+  "execution_mode": "qualification_only",
+  "implementation_commit_sha": "dcb29990815ff0a5634edc0f56beba01419a2266",
+  "paid_cost_usd": 0.0,
+  "predecessor_bundle_sha256": "968e688709688ee39c5bfb8903843d1d1631e47bb345c08bbc5cb16e9dc0cf0c",
+  "predecessor_evidence_commit_sha": "0e5ee6d8efc631993baa4db29a7b983547c1a613",
+  "predecessor_manifest_sha256": "85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650",
+  "predecessor_root_sha256": "4c6a6926c00a06d9c210f401f3e2b102d2ee3b3d47a2f86963c9d78f8bc38949",
+  "provider_calls": 0,
+  "qualification_state": "draft",
+  "round6_execution_authorized": false,
+  "schema_version": "phase1-pairwise2-u7-experiment-profile/v1",
+  "spec_commit_sha": "71a0bc7af6462118bc1722722444c8b7551fb10c",
+  "spec_file_sha256": "fa52f8ad8cbc4c4e001d02f6da8d73a63cab45c6ffef0b773aa1e9c3ad067129",
+  "spec_path": "lab/qualification/specs/round6_pairwise2_u7r1_experiment.json",
+  "spec_semantic_sha256": "0cb20ccee3e5fad6900b681313b9a7600f935745594aba482fa699bc8e6980eb",
+  "successor_sequence": [
+    "complete_u8",
+    "complete_u9",
+    "only_then_round6_claim_eligible_evaluation"
+  ],
+  "task_id": "lift.pairwise2_118house"
+}

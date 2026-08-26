@@ -377,18 +377,23 @@ class OpenStatesIngester(BaseIngester):
             # Add sponsorship
             classification = sponsor_data.get("classification", "cosponsor")
             existing_sp = await self.session.execute(
-                select(Sponsorship).where(
+                select(Sponsorship.id)
+                .where(
                     Sponsorship.bill_id == bill_id,
                     Sponsorship.person_id == person_id,
                     Sponsorship.classification == classification,
                 )
+                .limit(1)
             )
-            if not existing_sp.scalar_one_or_none():
+            if existing_sp.first() is None:
                 self.session.add(
                     Sponsorship(
                         bill_id=bill_id,
                         person_id=person_id,
                         classification=classification,
+                        source_name=self.source_name,
+                        source_url=detail.get("openstates_url"),
+                        source_retrieved_at=datetime.now(tz=UTC),
                     )
                 )
 

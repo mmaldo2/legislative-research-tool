@@ -1,0 +1,27 @@
+{
+  "analysis_only": true,
+  "blockers": [
+    "boundary_evidence_incomplete",
+    "fresh_post_predicate_population_required",
+    "frozen_ambiguity_candidates_invalid",
+    "independent_reviewer_approvals_missing",
+    "model_visible_entity_exposure_policy_unresolved",
+    "preregistered_authoritative_item_sample_missing",
+    "preregistered_authoritative_source_sample_incomplete",
+    "shortcut_policy_not_validated",
+    "task_semantic_authority_unresolved",
+    "zero_shared_contract_conflict_unresolved"
+  ],
+  "claim_eligible": false,
+  "evidence_manifest": {
+    "media_type": "application/json",
+    "sha256": "6e1a98117d1f52d34524958ef6d88fd9ec157b9fa877d5ff7b43950478a68ce2",
+    "size_bytes": 59604,
+    "uri": "cas://sha256/6e1a98117d1f52d34524958ef6d88fd9ec157b9fa877d5ff7b43950478a68ce2"
+  },
+  "execution_mode": "qualification_only",
+  "qualification_state": "draft",
+  "schema_version": "phase1-pairwise2-u5-evidence-root/v1",
+  "task_id": "lift.pairwise2_118house",
+  "u4_root_file_sha256": "f31d1b8a4196c3c306110d92f1d4dbef1f835fbb187067de4b9b044bc866a91f"
+}

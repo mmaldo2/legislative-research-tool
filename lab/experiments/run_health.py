@@ -44,6 +44,11 @@ def _rows(run_id: str) -> list[dict]:
 
 def _keepable(r: dict) -> bool | None:
     """None = not corpus-eligible by design (crossbody / apparatus) — excluded both sides."""
+    from lab.qualification.outcomes import typed_row_claim_excluded
+
+    typed = typed_row_claim_excluded(r)
+    if typed is True:
+        return None
     if r.get("result_subtype") in _APPAR:
         return None
     if (r.get("params") or {}).get("kind") == "crossbody_empty":

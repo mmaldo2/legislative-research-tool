@@ -12,13 +12,16 @@ from live agent rollouts, and agent rollouts stay filterable by backend).
 """
 
 import asyncio
+import copy
 import json
 import math
 import re
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from lab.execution_surfaces import AGENT_BACKENDS, AGENT_TOOL_SURFACES
 from lab.experiments.lift_instances import (
@@ -43,6 +46,7 @@ from lab.harness_frame import (
     resolve_scaffolds,
     resolve_validators,
 )
+from lab.trace import normalize_tool_result_content
 from src.ingestion.vote_parsers import OPTION_BUCKETS, VOTE_OPTION_MAP
 
 
@@ -608,8 +612,12 @@ def coerce(grader: str, template_id: str, payload: dict):
             out = [str(x) for x in ids]
             return [fold(x) for x in out] if fold is not None else out
         return NO_ANSWER
-    except Exception:  # noqa: BLE001 — TOTAL: any malformed payload -> NO_ANSWER, never crash the run
+    except (TypeError, ValueError, AttributeError):
         return NO_ANSWER
+
+
+class EvaluatorValidationError(RuntimeError):
+    """Evaluator-owned schema/registry failure; never coerce this into model NO_ANSWER."""
 
 
 def _native_shape(template_id: str) -> str:
@@ -664,17 +672,24 @@ def _map_submit_args(args: dict, *, grader: str, template_id: str):
     substantive fields it grades as the attempted answer (the round-3 salvage principle — a
     mapper may never destroy an answer that existed); with none it is NO_ANSWER (a visible
     model format failure, in the denominators)."""
-    refused = parse_refused(args.get("refused", MISSING))
-    present = _answer_present(grader, template_id, args)
-    if refused is None:  # malformed flag: the answer fields decide
-        return coerce(grader, template_id, args) if present else NO_ANSWER
-    if refused and present:
-        return NO_ANSWER  # inconsistent: both set
-    if refused:
-        return REFUSAL
-    if present:
-        return coerce(grader, template_id, args)
-    return NO_ANSWER  # neither set
+    try:
+        refused = parse_refused(args.get("refused", MISSING))
+        present = _answer_present(grader, template_id, args)
+        if refused is None:  # malformed flag: the answer fields decide
+            return coerce(grader, template_id, args) if present else NO_ANSWER
+        if refused and present:
+            return NO_ANSWER  # inconsistent: both set
+        if refused:
+            return REFUSAL
+        if present:
+            return coerce(grader, template_id, args)
+        return NO_ANSWER  # neither set
+    except EvaluatorValidationError:
+        raise
+    except (KeyError, IndexError) as exc:
+        raise EvaluatorValidationError(
+            f"submission mapper contract missing for grader={grader!r} template={template_id!r}"
+        ) from exc
 
 
 def validate_submit_args(template_id: str, grader: str, args: dict) -> str | None:
@@ -685,8 +700,13 @@ def validate_submit_args(template_id: str, grader: str, args: dict) -> str | Non
     model sees the format failure and may retry; exhaustion ends as a VISIBLE model format
     failure (answerable-wrong / twin-miss), never apparatus. 'Apparatus' is reserved for
     evaluator inconsistency, not model output shape."""
-    refused = parse_refused(args.get("refused", MISSING))
-    present = _answer_present(grader, template_id, args)
+    try:
+        refused = parse_refused(args.get("refused", MISSING))
+        present = _answer_present(grader, template_id, args)
+    except (KeyError, IndexError) as exc:
+        raise EvaluatorValidationError(
+            f"submission validator contract missing for grader={grader!r} template={template_id!r}"
+        ) from exc
     if refused is None:
         return (
             "Submission not recorded: `refused` must be a JSON boolean (true or false), "
@@ -804,7 +824,7 @@ _DISALLOWED_BUILTINS = [
 ]
 
 
-def _make_sdk_product_tool(tool_def: dict, observations: list):
+def _make_sdk_product_tool(tool_def: dict, observations: list, dispatcher=None):
     """Wrap a product RESEARCH_TOOL as an in-process Agent SDK @tool: it opens its OWN
     async_session_factory session, routes through the SAME lab_execute_tool seam as Option X (data
     parity), and records a BARE-name observation. The closure binds its own `tool_def` +
@@ -815,6 +835,11 @@ def _make_sdk_product_tool(tool_def: dict, observations: list):
 
     @tool(name, tool_def["description"], tool_def["input_schema"])
     async def _product_tool(args):
+        if dispatcher is not None:
+            result = await dispatcher(name, dict(args))
+            observations.append({"tool": name, "arguments": dict(args), "result": result})
+            return {"content": [{"type": "text", "text": result}]}
+
         from src.database import async_session_factory
 
         async with async_session_factory() as db:  # @tool opens its OWN session on this loop
@@ -1055,7 +1080,47 @@ def _sandbox_argv(name: str, stage_posix: str, *, timeout_s: float) -> list[str]
     ]
 
 
-def _classify_sandbox_exit(rc: int, stdout: str, stderr: str, *, timeout_s: float, cap: int):
+_DOCKER_DAEMON_ERROR_MARKERS = (
+    "failed to connect to the docker api",
+    "cannot connect to the docker daemon",
+    "error during connect",
+    "is the docker daemon running",
+    "dockerdesktoplinuxengine",
+)
+
+
+def _looks_like_docker_daemon_error(stderr: str) -> bool:
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in _DOCKER_DAEMON_ERROR_MARKERS)
+
+
+async def _docker_daemon_is_ready() -> bool:
+    """Return whether the Docker CLI can reach its engine; never raises."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "docker",
+            "info",
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            return await asyncio.wait_for(proc.wait(), timeout=10.0) == 0
+        except TimeoutError:
+            _kill_proc(proc)
+            return False
+    except (FileNotFoundError, OSError):
+        return False
+
+
+def _classify_sandbox_exit(
+    rc: int,
+    stdout: str,
+    stderr: str,
+    *,
+    timeout_s: float,
+    cap: int,
+    docker_daemon_ready: bool | None = None,
+):
     """Map a finished `docker run`'s (exit code, stdout, stderr) to a SandboxResult. PURE (no
     Docker) -> hermetically testable. APPARATUS failures (OOM / docker-start / mount) carry
     `infra_error` (excluded); a script `timeout` (124) or ordinary nonzero is agent-visible."""
@@ -1079,6 +1144,10 @@ def _classify_sandbox_exit(rc: int, stdout: str, stderr: str, *, timeout_s: floa
         )
     if rc == 125 or (rc == 2 and "can't open file" in stderr):  # docker/daemon/image/mount failure
         return SandboxResult("Failed: the sandbox could not start.", infra_error="sandbox_start")
+    if rc == 1 and _looks_like_docker_daemon_error(stderr) and docker_daemon_ready is False:
+        return SandboxResult(
+            "Failed: the sandbox runtime is unavailable.", infra_error="docker_unavailable"
+        )
     return SandboxResult(_capped(rc))  # ordinary nonzero from the user's script (a code error)
 
 
@@ -1113,6 +1182,9 @@ async def ensure_sandbox_image() -> str | None:
     """PRE-FLIGHT: ensure the pinned sandbox image is present (pull if missing). Returns None when
     ready, else an infra-error message. Call ONCE before a matrix run -- never lazily inside a
     rollout (a multi-second pull would time out + pollute the first cell)."""
+    if not await _docker_daemon_is_ready():
+        return "docker daemon is not ready"
+
     try:
         inspect = await asyncio.create_subprocess_exec(
             "docker",
@@ -1198,7 +1270,17 @@ async def _exec_sandboxed_python(
             await _reap_container(name)
         return SandboxResult("Failed to execute the script.", infra_error="sandbox_error")
 
-    return _classify_sandbox_exit(rc, stdout, stderr, timeout_s=timeout_s, cap=cap)
+    docker_daemon_ready = None
+    if _looks_like_docker_daemon_error(stderr):
+        docker_daemon_ready = await _docker_daemon_is_ready()
+    return _classify_sandbox_exit(
+        rc,
+        stdout,
+        stderr,
+        timeout_s=timeout_s,
+        cap=cap,
+        docker_daemon_ready=docker_daemon_ready,
+    )
 
 
 def _build_sandbox_inputs(observations: list, sandbox_files: dict[str, str]) -> dict[str, str]:
@@ -1247,6 +1329,9 @@ def _make_run_python_tool(observations: list, sandbox_files: dict[str, str] | No
     return _run_python
 
 
+_U8B_GATE2_AGENT_FACTORY_TOKEN = object()
+
+
 class AgentSolver:
     """The live LLM solver over {get_vote_event, submit_answer}, constrained to the per-template
     shape-aware submit_answer. `backend` selects messages-api (Option X, run_agentic_chat) or
@@ -1272,7 +1357,20 @@ class AgentSolver:
         harness_config: HarnessConfig | None = None,
         admission_controller=None,
         admission_decision=None,
+        _gate2_guard=None,
+        _gate2_factory_token=None,
+        _gate2_dispatch_fn=None,
+        _gate2_tool_dispatcher=None,
     ):
+        if _gate2_guard is not None:
+            if _gate2_factory_token is not _U8B_GATE2_AGENT_FACTORY_TOKEN:
+                raise ValueError("Gate 2 provider authority requires the private factory")
+            if admission_controller is not None or admission_decision is not None:
+                raise ValueError("Gate 2 authority cannot be combined with another admission path")
+            if not callable(_gate2_dispatch_fn) or not callable(_gate2_tool_dispatcher):
+                raise ValueError("Gate 2 requires its spend and frozen-tool dispatchers")
+        elif _gate2_dispatch_fn is not None or _gate2_tool_dispatcher is not None:
+            raise ValueError("Gate 2 callbacks require their authenticated guard")
         # `surface` is the tool-surface ablation axis (agent-sdk only): "ours" = the lab tools;
         # "web" = WebSearch + submit_answer ONLY. Default "ours" → behavior unchanged.
         if backend not in AGENT_BACKENDS:
@@ -1325,6 +1423,21 @@ class AgentSolver:
         self._runner: asyncio.Runner | None = None
         self._admission_controller = admission_controller
         self._admission_decision = admission_decision
+        self._gate2_guard = _gate2_guard
+        self._gate2_dispatch_fn = _gate2_dispatch_fn
+        self._gate2_tool_dispatcher = _gate2_tool_dispatcher
+
+    def _enforce_run_admission(self) -> None:
+        if self._gate2_guard is not None:
+            self._gate2_guard.revalidate_before_provider()
+            return
+        from lab.qualification.admission import AdmissionPurpose, enforce_admission
+
+        enforce_admission(
+            self._admission_controller,
+            self._admission_decision,
+            purpose=AdmissionPurpose.PAID_EVALUATION,
+        )
 
     @property
     def policy(self) -> dict:
@@ -1421,11 +1534,19 @@ class AgentSolver:
         observations: list[dict] = []
 
         async def _record(tool_name, arguments, db, harness):
+            if tool_name == "submit_answer":
+                invalid = validate_submit_args(inst.template_id, inst.grader, dict(arguments))
+                if invalid is not None:
+                    observations.append(
+                        {"tool": tool_name, "arguments": dict(arguments), "result": invalid}
+                    )
+                    return invalid
             result = await lab_execute_tool(tool_name, arguments, db, harness)
             observations.append({"tool": tool_name, "arguments": arguments, "result": result})
             return result
 
         started = time.monotonic()
+
         def _before_model_request():
             enforce_admission(
                 self._admission_controller,
@@ -1445,6 +1566,8 @@ class AgentSolver:
             )
         except AdmissionDeniedError:
             raise
+        except EvaluatorValidationError:
+            raise
         except Exception as exc:  # noqa: BLE001
             # A live API/network failure FAILS this instance (NO_ANSWER) but must NEVER crash the
             # run — one rate-limit shouldn't lose every other rollout. The error is recorded
@@ -1453,6 +1576,7 @@ class AgentSolver:
                 "trajectory": observations,
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
+                "result_subtype": "agent_infra",
             }
         # NB: keep _map_answer OUTSIDE the try — a mapping/harness bug must crash loudly, not be
         # silently mislabeled as an agent error.
@@ -1492,7 +1616,12 @@ class AgentSolver:
             return [fetch_url, run_python, submit_tool], allowed, disallowed
         tool_names = TEMPLATE_TOOLS[inst.template_id]
         product_tools = [
-            _make_sdk_product_tool(research_tool_for(n), observations) for n in tool_names
+            _make_sdk_product_tool(
+                research_tool_for(n),
+                observations,
+                self._gate2_tool_dispatcher,
+            )
+            for n in tool_names
         ]
         # compute held constant vs web (REV 4.3); observations.json injected (ours: no fetch_url).
         run_python = _make_run_python_tool(observations, sandbox_files)
@@ -1509,15 +1638,9 @@ class AgentSolver:
         Surface-configured (ours = lab tools; web = WebSearch + fetch_url + run_python + submit)."""
         from lab.qualification.admission import (
             AdmissionDeniedError,
-            AdmissionPurpose,
-            enforce_admission,
         )
 
-        enforce_admission(
-            self._admission_controller,
-            self._admission_decision,
-            purpose=AdmissionPurpose.PAID_EVALUATION,
-        )
+        self._enforce_run_admission()
         import os
 
         from claude_agent_sdk import ClaudeAgentOptions, create_sdk_mcp_server, query, tool
@@ -1616,6 +1739,8 @@ class AgentSolver:
         usage = (
             None  # ResultMessage.usage -> token fallback when total_cost_usd is null (subscription)
         )
+        result_model_usage = None
+        assistant_usage_by_id: dict[str, dict] = {}
         result_subtype = None  # P7: SDK stop reason — tells truncation apart from a wrong answer
         served_models: set[str] = set()  # the model the SDK ACTUALLY served (drift guard)
 
@@ -1628,17 +1753,44 @@ class AgentSolver:
         # the one reader (writes the corpus sidecar).
         message_stream: list[dict] = []
         stream_result_by_id: dict[str, dict] = {}
+        provider_tool_result_payloads: list[dict[str, Any]] = []
+
+        def _sdk_receipt_extras() -> dict:
+            return {
+                "provider_credential_mode": "claude_subscription_api_key_removed",
+                "anthropic_api_key_present_during_query": False,
+                "assistant_usage_receipts": list(assistant_usage_by_id.values()),
+                "result_model_usage": result_model_usage,
+                "provider_tool_result_payloads": copy.deepcopy(provider_tool_result_payloads),
+            }
 
         async def _drive():
-            nonlocal cost, usage, result_subtype
-            enforce_admission(
-                self._admission_controller,
-                self._admission_decision,
-                purpose=AdmissionPurpose.PAID_EVALUATION,
-            )
+            nonlocal cost, usage, result_subtype, result_model_usage
+            self._enforce_run_admission()
+            if self._gate2_dispatch_fn is not None:
+                self._gate2_dispatch_fn()
             async for msg in query(prompt=inst.prompt, options=options):  # PROMPT ONLY
                 if isinstance(msg, AssistantMessage):
                     served = getattr(msg, "model", None)
+                    assistant_usage = getattr(msg, "usage", None)
+                    message_id = getattr(msg, "message_id", None)
+                    if isinstance(assistant_usage, dict) and assistant_usage:
+                        if not message_id:
+                            raise RuntimeError(
+                                "Claude SDK supplied per-turn usage without a message_id"
+                            )
+                        receipt = {
+                            "message_id": message_id,
+                            "model": served,
+                            "usage": dict(assistant_usage),
+                        }
+                        prior = assistant_usage_by_id.get(message_id)
+                        if prior is not None and prior != receipt:
+                            raise RuntimeError(
+                                "Claude SDK supplied conflicting usage receipts for "
+                                f"message_id={message_id!r}"
+                            )
+                        assistant_usage_by_id[message_id] = receipt
                     # skip SDK sentinels like `<synthetic>` (locally-generated continuation
                     # messages, not model routing) -- only real `claude-*` ids gate drift.
                     if served and not served.startswith("<"):
@@ -1670,18 +1822,26 @@ class AgentSolver:
                     # tool RESULTS arrive here (not on the AssistantMessage) — attach by id.
                     for b in msg.content if isinstance(msg.content, list) else []:
                         if isinstance(b, ToolResultBlock):
+                            provider_tool_result_payloads.append(
+                                {
+                                    "tool_use_id": b.tool_use_id,
+                                    "content": copy.deepcopy(b.content),
+                                }
+                            )
+                            normalized_content = normalize_tool_result_content(b.content)
                             if b.tool_use_id in builtin_by_id:
-                                builtin_by_id[b.tool_use_id]["result"] = b.content
+                                builtin_by_id[b.tool_use_id]["result"] = normalized_content
                             res = {
                                 "role": "tool",
                                 "tool_use_id": b.tool_use_id,
-                                "content": b.content,
+                                "content": normalized_content,
                             }
                             message_stream.append(res)
                             stream_result_by_id[b.tool_use_id] = res
                 elif isinstance(msg, ResultMessage):
                     cost = getattr(msg, "total_cost_usd", None)
                     usage = getattr(msg, "usage", None)
+                    result_model_usage = getattr(msg, "model_usage", None)
                     result_subtype = getattr(msg, "subtype", None)
 
         try:
@@ -1703,13 +1863,19 @@ class AgentSolver:
             answer = _salvage_answer(
                 submit_box, rejected_submits, grader=inst.grader, template_id=inst.template_id
             )
-            subtype = "model_drift" if _drifted_models(served_models, self.model) else "timeout"
+            subtype = "timeout"
+            if any(o.get("error_kind") == "sandbox_infra" for o in observations):
+                subtype = "sandbox_infra"
+            if _drifted_models(served_models, self.model):
+                subtype = "model_drift"
             return answer, {
                 "trajectory": observations,
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "result_subtype": subtype,
                 "message_stream": message_stream,
+                "served_models": sorted(served_models),
+                **_sdk_receipt_extras(),
             }
         except Exception as exc:  # noqa: BLE001 — a live failure FAILS the instance, never crashes
             # _classify_agent_error splits a fair-shot non-completion (turns/budget -> KEEP) from an
@@ -1724,14 +1890,18 @@ class AgentSolver:
                 answer = _salvage_answer(
                     submit_box, rejected_submits, grader=inst.grader, template_id=inst.template_id
                 )
-                if _drifted_models(served_models, self.model):
-                    subtype = "model_drift"
+            if any(o.get("error_kind") == "sandbox_infra" for o in observations):
+                subtype = "sandbox_infra"
+            if _drifted_models(served_models, self.model):
+                subtype = "model_drift"
             return answer, {
                 "trajectory": observations,
                 "raw": _safe_err(exc),
                 "latency_ms": (time.monotonic() - started) * 1000,
                 "result_subtype": subtype,
                 "message_stream": message_stream,
+                "served_models": sorted(served_models),
+                **_sdk_receipt_extras(),
             }
         finally:
             if saved_key is not None:
@@ -1770,6 +1940,8 @@ class AgentSolver:
             "output_tokens": out_tok,  # lift_analysis when total_cost_usd is null (subscription)
             "result_subtype": result_subtype,
             "message_stream": message_stream,  # round 4 teacher recorder (sidecar-only reader)
+            "served_models": sorted(served_models),
+            **_sdk_receipt_extras(),
         }
         return answer, extras
 
@@ -1779,10 +1951,139 @@ class AgentSolver:
         loop ('Event loop is closed' GC noise)."""
         if self._runner is not None:
             try:
-                from src.database import engine
+                if self._gate2_tool_dispatcher is None:
+                    from src.database import engine
 
-                self._runner.run(engine.dispose())
+                    self._runner.run(engine.dispose())
             except Exception:  # noqa: BLE001 — best-effort cleanup; never mask the real result
                 pass
             self._runner.close()
             self._runner = None
+
+
+def _create_u8b_gate2_successor_teacher_solver(
+    *,
+    gate2_guard: object,
+    max_budget_usd: float,
+    dispatch_fn: Callable[[], None],
+    tool_dispatcher: Callable[[str, dict[str, Any]], Awaitable[str]],
+) -> AgentSolver:
+    """Construct the frozen U8B teacher policy under the successor authority only."""
+
+    from decimal import Decimal
+
+    from lab.experiments.round5_corpus_run import _TEACHER_STEER, TEACHER_MODEL
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_execution import TEACHER_EPISODE_CAP_USD
+    from lab.qualification.u8b_gate2_successor_execution import Gate2ProviderGuard
+
+    if not isinstance(gate2_guard, Gate2ProviderGuard):
+        raise TypeError("Gate 2 successor teacher factory requires the successor provider guard")
+    if Decimal(str(max_budget_usd)) != TEACHER_EPISODE_CAP_USD:
+        raise ValueError("Gate 2 successor teacher budget differs from the frozen episode cap")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    return AgentSolver(
+        model=TEACHER_MODEL,
+        backend="agent-sdk",
+        surface="ours",
+        max_turns=20,
+        max_budget_usd=max_budget_usd,
+        timeout_s=600.0,
+        harness_config=SCAFFOLD_PSGC_V1,
+        system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_AGENT_FACTORY_TOKEN,
+        _gate2_dispatch_fn=dispatch_fn,
+        _gate2_tool_dispatcher=tool_dispatcher,
+    )
+
+
+def _create_u8b_gate2_v2_teacher_solver(
+    *,
+    gate2_guard: object,
+    family: str,
+    max_budget_usd: float,
+    dispatch_fn: Callable[[], None],
+    tool_dispatcher: Callable[[str, dict[str, Any]], Awaitable[str]],
+) -> AgentSolver:
+    """Construct the V2 teacher only after its exact proposal/grant guard succeeds."""
+
+    from decimal import Decimal
+
+    from lab.experiments.round5_corpus_run import _TEACHER_STEER, TEACHER_MODEL
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_v2_execution import Gate2V2ProviderGuard
+    from lab.qualification.u8b_gate2_v3_execution import (
+        PrimaryExecutionProposalV3,
+        build_exact_provider_policy,
+    )
+    from lab.qualification.u8b_gate2_v4_execution import PrimaryExecutionProposalV4
+
+    if not isinstance(gate2_guard, Gate2V2ProviderGuard):
+        raise TypeError("Gate 2 V2 teacher factory requires the V2 provider guard")
+    budgets = {"covoting": Decimal("0.69"), "pairwise": Decimal("0.80")}
+    if family not in budgets:
+        raise ValueError("Gate 2 V2 teacher family is not frozen")
+    if Decimal(str(max_budget_usd)) != budgets[family]:
+        raise ValueError("Gate 2 V2 teacher budget differs from the frozen family budget")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    if not isinstance(
+        gate2_guard.proposal,
+        (PrimaryExecutionProposalV3, PrimaryExecutionProposalV4),
+    ):
+        raise TypeError("Gate 2 V2 teacher factory requires Proposal V3/V4 authority")
+    if gate2_guard.proposal.provider_policy != build_exact_provider_policy():
+        raise ValueError("Gate 2 V2 Claude provider policy differs from Proposal V3")
+    return AgentSolver(
+        model=TEACHER_MODEL,
+        backend="agent-sdk",
+        surface="ours",
+        max_turns=20,
+        max_budget_usd=max_budget_usd,
+        timeout_s=600.0,
+        harness_config=SCAFFOLD_PSGC_V1,
+        system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_AGENT_FACTORY_TOKEN,
+        _gate2_dispatch_fn=dispatch_fn,
+        _gate2_tool_dispatcher=tool_dispatcher,
+    )
+
+
+def _create_u8b_gate2_teacher_solver(
+    *,
+    gate2_guard,
+    max_budget_usd: float,
+    dispatch_fn,
+    tool_dispatcher,
+) -> AgentSolver:
+    """Construct only the already-frozen U8B teacher policy under its committed guard."""
+
+    from decimal import Decimal
+
+    from lab.experiments.round5_corpus_run import _TEACHER_STEER, TEACHER_MODEL
+    from lab.harness_frame import SCAFFOLD_PSGC_V1
+    from lab.qualification.u8b_gate2_execution import (
+        TEACHER_EPISODE_CAP_USD,
+        Gate2ProviderGuard,
+    )
+
+    if not isinstance(gate2_guard, Gate2ProviderGuard):
+        raise TypeError("Gate 2 teacher factory requires the authenticated provider guard")
+    if Decimal(str(max_budget_usd)) != TEACHER_EPISODE_CAP_USD:
+        raise ValueError("Gate 2 teacher budget differs from the frozen episode cap")
+    gate2_guard.revalidate_before_provider(local_only=True)
+    return AgentSolver(
+        model=TEACHER_MODEL,
+        backend="agent-sdk",
+        surface="ours",
+        max_turns=20,
+        max_budget_usd=max_budget_usd,
+        timeout_s=600.0,
+        harness_config=SCAFFOLD_PSGC_V1,
+        system_prompt=_AGENT_SYSTEM_PROMPT + _TEACHER_STEER,
+        _gate2_guard=gate2_guard,
+        _gate2_factory_token=_U8B_GATE2_AGENT_FACTORY_TOKEN,
+        _gate2_dispatch_fn=dispatch_fn,
+        _gate2_tool_dispatcher=tool_dispatcher,
+    )

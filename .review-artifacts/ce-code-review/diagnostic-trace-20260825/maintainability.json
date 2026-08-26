@@ -1,0 +1,27 @@
+{
+  "reviewer": "maintainability",
+  "findings": [
+    {
+      "title": "Type the recorder integration seam",
+      "severity": "P2",
+      "file": "src/research_runtime/runtime.py",
+      "line": 404,
+      "why_it_matters": "A diagnostic caller can provide an object that only partly resembles a trace recorder, and the runtime will either silently skip reset or fail later while collecting results. That can retain calls from a prior run in the next run's diagnostic evidence, making the append-only ledger harder to reason about and its fail-closed correlation less dependable. A small explicit protocol makes the required reset-and-snapshot lifecycle one checked boundary instead of three independent dynamic calls.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Define a private ProviderTraceRecorder Protocol with reset() -> None and snapshot() -> tuple[ProviderCallTrace, ...]; type provider_trace_recorder as ProviderTraceRecorder | None and replace the getattr/callable branch with the typed lifecycle. Add an integration test that reuses one recorder for two runtime runs and proves the second result contains only its own provider calls.",
+      "confidence": 100,
+      "evidence": [
+        "src/research_runtime/runtime.py:404 --         provider_trace_recorder: Any = None,",
+        "src/research_runtime/runtime.py:459 --         reset_provider_trace = getattr(self._provider_trace_recorder, \"reset\", None)",
+        "src/research_runtime/runtime.py:513 --     def _provider_call_traces(self) -> tuple[Any, ...]:"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [],
+  "testing_gaps": [
+    "No end-to-end runtime test wires OpenAICompatibleTraceRecorder into a real OpenAI-compatible client, reuses it across two runs, and verifies reset plus model/provider trace correlation in the serialized runtime result."
+  ]
+}

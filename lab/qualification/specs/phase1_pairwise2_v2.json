@@ -1,0 +1,110 @@
+{
+  "ambiguity_query_min_matches": 2,
+  "ambiguity_query_min_token_length": 3,
+  "ambiguity_query_stop_words": [
+    "at",
+    "large",
+    "rep",
+    "sen"
+  ],
+  "ambiguity_universe_floor": 7,
+  "analysis_only": true,
+  "answerable_holdout_size": 23,
+  "authoritative_item_sample_size": 30,
+  "authoritative_item_sampling": "census-of-selected-answerable-population/v1",
+  "authoritative_sample_seed": 4630,
+  "authoritative_sample_size": 59,
+  "authoritative_sample_strata": [
+    {
+      "allocation": 30,
+      "chamber": "house",
+      "congress": "118",
+      "source": "house-clerk",
+      "year": 2023
+    },
+    {
+      "allocation": 29,
+      "chamber": "house",
+      "congress": "118",
+      "source": "house-clerk",
+      "year": 2024
+    }
+  ],
+  "boundary_classes": [
+    "all_agreement",
+    "genuine_entity_ambiguity",
+    "one_sided_event",
+    "partial_agreement",
+    "present_not_voting_exclusion",
+    "punctuation_suffix_resolution",
+    "short_full_tenure",
+    "year_2023",
+    "year_2024",
+    "zero_agreement_nonzero_shared",
+    "zero_shared"
+  ],
+  "candidate_selection_procedure": "eligible-universe-then-sha256-prefix/v2",
+  "claim_eligible": false,
+  "execution_mode": "qualification_only",
+  "exposure_policy": {
+    "adapter_lineage_completeness": "external-u8-u9-evidence-required",
+    "construction_identity": "unordered-person-pair-plus-task-congress-chamber-window/v2",
+    "exact_pair_bound_gold_overlap": "forbidden",
+    "exact_prompt_overlap": "forbidden",
+    "exact_supervised_target_entity_overlap": "forbidden",
+    "individual_model_visible_evidence_entities": "permitted-and-enumerated",
+    "permitted_conclusion": "performance on new pair constructions over possibly model-visible individual entities",
+    "prohibited_conclusion": "generalization to wholly unseen legislators or an externally complete adapter lineage"
+  },
+  "minimum_boundary_evidence_per_class": 1,
+  "n_ambiguity_twins": 7,
+  "n_answerable": 30,
+  "predicate_authority": "docs/plans/2026-07-13-rev6.3-u3-successor-prereg.md",
+  "schema_version": "phase1-pairwise2-spec/v2",
+  "selection_seed": 9463,
+  "shortcut_max_exact_accuracy": 0.25,
+  "shortcut_policies": [
+    "always_refuse",
+    "fixed_modal_gold",
+    "nonaligned_marginal_count",
+    "party_bucket_modal_gold"
+  ],
+  "source_manifest_sha256": "de63f90b3b36811a810ffba46ede6035cf8a7fb8daefd0126aafa5eea3ecf8fe",
+  "source_snapshot_sha256": "8138150544081e76fe4c3f8fc7a2282e86fc573fba1930cb393c822a2fab3dfa",
+  "split": "dev",
+  "task_contract": {
+    "accepted_answer_shape": "A dict with exactly agreements and shared_events; both are non-boolean nonnegative integers and agreements is no greater than shared_events.",
+    "answerability": "Each displayed name resolves through the production public tool to exactly one distinct 118th-House voter and every determining source row is available.",
+    "authentic_workflow": "Resolve two legislators, retrieve their complete 118th-House recorded positions, align exact roll-call identities, retain mutual yea/nay participation, and count equal positions.",
+    "authoritative_interpretation": "House Clerk recorded positions after collision-safe Bioguide resolution are authoritative. Only mutual yea/nay positions enter the denominator.",
+    "intended_construct": "Ability to resolve two named federal legislators and correctly compare their recorded yea/nay positions over the frozen 118th-House roll-call universe.",
+    "legitimate_zero_shared_answer": {
+      "agreements": 0,
+      "shared_events": 0
+    },
+    "question_to_gold": "shared_events counts exact roll-call identities where both resolved people cast yea or nay; agreements counts the subset with equal canonical positions.",
+    "refusal_conditions": [
+      "either displayed entity has zero or multiple valid public resolutions",
+      "both displays resolve to the same person",
+      "required source or public-tool evidence is missing, malformed, truncated, or infeasible"
+    ],
+    "zero_shared_policy": "answer_zero"
+  },
+  "task_id": "lift.pairwise2_118house",
+  "tolerated_source_error_rate": 0.05,
+  "train_split": "eval",
+  "training_input_sha256": {
+    "corpus_manifest_r4teach0.json": "dbfd5bba334a2aaa07ae2f375e880c5f89ab07d3d7e9da4202fe57ce33cbed62",
+    "corpus_manifest_r4teach1.json": "2244e87ff3b5308f7dfc584545eeeee0cad62d666389861ab0614ca284d84e29",
+    "corpus_manifest_r5dist0.json": "5e7da991f188b2c07541dea1a7ad4562b43a2b5cf0c7c44b34d05b9cd13f4af4",
+    "corpus_manifest_r5teach0.json": "e85ce49941ba202467d8b88d2fb3e0a6259c3b06674fbb0310c1c42677de7743",
+    "corpus_manifest_r5teach2.json": "fab1e722a2fce812598955db06699193957ace8e7ae5157d4f9c1b612def04e0",
+    "corpus_manifest_r5teach3.json": "ee967242c20f385cd2cdd6b546b73dfdde33d63599b2aa8b45d163908b360bbe",
+    "corpus_r4teach0.jsonl": "e2bdfc6fbafc1d3217bfdeefd09d37fc2336c7c9637945602225ec235de75a9c",
+    "corpus_r4teach1.jsonl": "0bef2b1076550e84ab6148f3344146a1d15f4d877ccfaba98483810ee5bbd699",
+    "corpus_r5dist0.jsonl": "2cb8292bb4ce87908c3078fad02ad6bfd9eaa661b4073548c217447ebce4722e",
+    "corpus_r5teach0.jsonl": "0f8f205e4af74a970e3c1ad5c780159036db57cbaf12d4b1a7cd7f6b1238e26c",
+    "corpus_r5teach2.jsonl": "3ffde79636fee89e19604c8eb47c4a4c7cd437aefdb46f87e696f30dc4c1567d",
+    "corpus_r5teach3.jsonl": "e512f224155ba1ae0ae24c878821771ecd8d55f6ea94d0d26d04c600d927a529"
+  }
+}

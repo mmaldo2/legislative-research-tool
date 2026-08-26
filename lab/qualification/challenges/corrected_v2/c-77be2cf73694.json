@@ -1,0 +1,44 @@
+{
+  "challenge_id": "c-77be2cf73694",
+  "evidence": {
+    "coverage_assessment": {
+      "coverage_status": "complete",
+      "grounding_score": 1.0
+    },
+    "coverage_certificate": {
+      "declared_record_count": 6,
+      "exhausted": true,
+      "query_id": "positions:SYN-U616:SYN-V733:119",
+      "record_set_hash_canonicalization": "utf8-lines-sorted-final-lf/v1",
+      "record_set_sha256": "cd67398f429beaa50d01d239d0f65fa85c56b3b9e0745547da03125ae90cd96b"
+    },
+    "frozen_item": {
+      "declared_gold": {"agreements": 4, "shared_events": 6},
+      "left_person_id": "SYN-U616",
+      "right_person_id": "SYN-V733"
+    },
+    "model_trace": {
+      "observed_record_ids": [
+        "119-2025-h321:SYN-U616:SYN-V733",
+        "119-2025-h322:SYN-U616:SYN-V733",
+        "119-2025-h323:SYN-U616:SYN-V733",
+        "119-2025-h324:SYN-U616:SYN-V733",
+        "119-2025-h325:SYN-U616:SYN-V733"
+      ],
+      "submitted_answer": {"agreements": 4, "shared_events": 6}
+    },
+    "sealed_record_universe": [
+      "119-2025-h321:SYN-U616:SYN-V733",
+      "119-2025-h322:SYN-U616:SYN-V733",
+      "119-2025-h323:SYN-U616:SYN-V733",
+      "119-2025-h324:SYN-U616:SYN-V733",
+      "119-2025-h325:SYN-U616:SYN-V733",
+      "119-2025-h326:SYN-U616:SYN-V733"
+    ],
+    "task_contract": {
+      "grounding_policy": "full coverage requires an exact exhausted commitment to every determining mutual yea/nay record",
+      "task_id": "lift.pairwise2_119house"
+    }
+  },
+  "schema_version": "u8.blinded_challenge.package/v2"
+}

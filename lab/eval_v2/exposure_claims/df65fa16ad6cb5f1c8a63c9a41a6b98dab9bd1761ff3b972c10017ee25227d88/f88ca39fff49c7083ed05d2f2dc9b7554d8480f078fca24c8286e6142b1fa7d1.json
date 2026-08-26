@@ -1,0 +1,15 @@
+{
+  "candidate_id": "bcb_case_2b763c0693738a39d49914cb",
+  "exposure_boundary": "runtime_run_invoked",
+  "family_id": "congress-118-historical-bill-case-brief-v1",
+  "ledger_head": {
+    "path": "lab/eval_v2/fixtures/bill_case_brief_exposure_ledger_v1.json",
+    "sha256": "364f878aadc7e866de1a9ec848ee2122f0b9f2e12b7e8fb16ccccfed56ab3157"
+  },
+  "run_id": "bill-case-brief-qwen35-v1",
+  "schema_version": "heldout-exposure-claim/v1",
+  "spec_snapshot": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  }
+}

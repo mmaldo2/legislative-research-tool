@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -63,6 +64,256 @@ class AttestationResult(StrEnum):
 class ApprovalDecision(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
+
+
+class OutcomeKind(StrEnum):
+    SUCCESS = "success"
+    MODEL_MALFORMATION = "model_malformation"
+    MODEL_REFUSAL = "model_refusal"
+    CONTROLLED_EXHAUSTION = "controlled_exhaustion"
+    TOOL_FAILURE = "tool_failure"
+    EVALUATOR_VALIDATOR_FAILURE = "evaluator_validator_failure"
+    APPARATUS_FAILURE = "apparatus_failure"
+
+
+class AnswerDisposition(StrEnum):
+    ANSWERED = "answered"
+    REFUSED = "refused"
+    NO_ANSWER = "no_answer"
+
+
+class CoverageAssessmentStatus(StrEnum):
+    COMPLETE = "complete"
+    INCOMPLETE = "incomplete"
+    INVALID = "invalid"
+    UNAVAILABLE = "unavailable"
+    EVALUATOR_ERROR = "evaluator_error"
+
+
+class CoverageFailureCode(StrEnum):
+    MISSING_CERTIFICATE = "missing_certificate"
+    WRONG_TASK = "wrong_task"
+    WRONG_PROMPT = "wrong_prompt"
+    WRONG_PERSON = "wrong_person"
+    WRONG_SCOPE = "wrong_scope"
+    WRONG_QUERY = "wrong_query"
+    MISSING_QUERY = "missing_query"
+    DUPLICATE_QUERY = "duplicate_query"
+    DUPLICATE_RECORD = "duplicate_record"
+    EXTRA_EVIDENCE = "extra_evidence"
+    MALFORMED_PAYLOAD = "malformed_payload"
+    TRUNCATED_PAYLOAD = "truncated_payload"
+    TOOL_ERROR = "tool_error"
+    MISSING_EXHAUSTION = "missing_exhaustion"
+    COUNT_MISMATCH = "count_mismatch"
+    EVENT_SET_MISMATCH = "event_set_mismatch"
+    RECORD_SET_MISMATCH = "record_set_mismatch"
+    RECOMPUTATION_MISMATCH = "recomputation_mismatch"
+    EVALUATOR_ERROR = "evaluator_error"
+    WRONG_AUTHORITY = "wrong_authority"
+
+
+class EpisodeOutcome(AuthorityModel):
+    schema_version: str = "lab-episode-outcome/v1"
+    kind: OutcomeKind
+    code: str = Field(min_length=1)
+    answer_disposition: AnswerDisposition
+    claim_excluded: bool
+    result_subtype: str | None = None
+    detail: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent_terminal_state(self) -> EpisodeOutcome:
+        if self.kind == OutcomeKind.SUCCESS and (
+            self.answer_disposition != AnswerDisposition.ANSWERED or self.claim_excluded
+        ):
+            raise ValueError("success requires an answered, claim-included disposition")
+        if self.kind == OutcomeKind.MODEL_REFUSAL and (
+            self.answer_disposition != AnswerDisposition.REFUSED or self.claim_excluded
+        ):
+            raise ValueError("model refusal requires a non-excluded refused disposition")
+        if self.kind in {OutcomeKind.MODEL_MALFORMATION, OutcomeKind.CONTROLLED_EXHAUSTION} and (
+            self.claim_excluded
+        ):
+            raise ValueError("model-owned failures must remain claim-included")
+        if (
+            self.kind
+            in {
+                OutcomeKind.TOOL_FAILURE,
+                OutcomeKind.EVALUATOR_VALIDATOR_FAILURE,
+                OutcomeKind.APPARATUS_FAILURE,
+            }
+            and not self.claim_excluded
+        ):
+            raise ValueError("non-model failures must be claim-excluded")
+        return self
+
+
+class MemberUniverseCommitment(AuthorityModel):
+    schema_version: str = "pairwise-member-universe/v1"
+    person_id: str = Field(min_length=1)
+    congress: str = Field(min_length=1)
+    chamber: str = Field(min_length=1)
+    query_identity_sha256: str
+    event_set_sha256: str
+    record_set_sha256: str
+    record_count: int = Field(ge=1)
+    exhaustion_mode: str = "single_response_complete"
+    exhaustion_proof_sha256: str
+    source_snapshot_sha256: str
+
+    @field_validator(
+        "query_identity_sha256",
+        "event_set_sha256",
+        "record_set_sha256",
+        "exhaustion_proof_sha256",
+        "source_snapshot_sha256",
+    )
+    @classmethod
+    def _commitment_hashes(cls, value: str) -> str:
+        if not _SHA256.fullmatch(value):
+            raise ValueError("coverage identities must be full lowercase SHA-256")
+        return value
+
+    @field_validator("exhaustion_mode")
+    @classmethod
+    def _known_exhaustion(cls, value: str) -> str:
+        if value != "single_response_complete":
+            raise ValueError("unknown pairwise exhaustion mode")
+        return value
+
+
+class ResolutionQueryCommitment(AuthorityModel):
+    schema_version: str = "pairwise-resolution-query/v1"
+    person_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    congress: str = Field(min_length=1)
+    chamber: str = Field(min_length=1)
+    query_identity_sha256: str
+
+    @field_validator("query_identity_sha256")
+    @classmethod
+    def _query_hash(cls, value: str) -> str:
+        if not _SHA256.fullmatch(value):
+            raise ValueError("resolution identity must be a full lowercase SHA-256")
+        return value
+
+
+class PairwiseCoverageCertificate(AuthorityModel):
+    schema_version: str = "phase1-pairwise2-coverage-certificate/v1"
+    candidate_id: str
+    task_id: str
+    prompt_sha256: str
+    ordered_people: tuple[str, str]
+    resolution_queries: tuple[ResolutionQueryCommitment, ResolutionQueryCommitment]
+    congress: str
+    chamber: str
+    requested_window: Literal["all_roll_call_votes_on_bills_and_resolutions"]
+    members: tuple[MemberUniverseCommitment, MemberUniverseCommitment]
+    expected_tagged_union_count: int = Field(ge=2)
+    expected_tagged_union_sha256: str
+    recomputation_evidence_sha256: str
+    u3_root_sha256: str
+    u4_root_sha256: str
+    u4_manifest_sha256: str
+
+    @field_validator(
+        "candidate_id",
+        "prompt_sha256",
+        "expected_tagged_union_sha256",
+        "recomputation_evidence_sha256",
+        "u3_root_sha256",
+        "u4_root_sha256",
+        "u4_manifest_sha256",
+    )
+    @classmethod
+    def _certificate_hashes(cls, value: str) -> str:
+        if not _SHA256.fullmatch(value):
+            raise ValueError("certificate identities must be full lowercase SHA-256")
+        return value
+
+    @model_validator(mode="after")
+    def _exact_pair(self) -> PairwiseCoverageCertificate:
+        if len(set(self.ordered_people)) != 2:
+            raise ValueError("coverage certificate requires two distinct people")
+        if tuple(item.person_id for item in self.members) != self.ordered_people:
+            raise ValueError("member commitments must follow the ordered people")
+        if tuple(item.person_id for item in self.resolution_queries) != self.ordered_people:
+            raise ValueError("resolution queries must follow the ordered people")
+        if any(
+            item.congress != self.congress or item.chamber != self.chamber
+            for item in self.resolution_queries
+        ):
+            raise ValueError("resolution queries disagree with certificate scope")
+        if any(
+            item.congress != self.congress or item.chamber != self.chamber for item in self.members
+        ):
+            raise ValueError("member commitments disagree with certificate scope")
+        if sum(item.record_count for item in self.members) != self.expected_tagged_union_count:
+            raise ValueError("tagged union count disagrees with member commitments")
+        return self
+
+
+class PairwiseCoverageExpectation(AuthorityModel):
+    """Admission-bound identity checked independently of the supplied certificate."""
+
+    schema_version: str = "phase1-pairwise2-coverage-expectation/v1"
+    candidate_id: str
+    certificate_sha256: str
+    source_snapshot_sha256: str
+    u3_root_sha256: str
+    u4_root_sha256: str
+    u4_manifest_sha256: str
+
+    @field_validator(
+        "candidate_id",
+        "certificate_sha256",
+        "source_snapshot_sha256",
+        "u3_root_sha256",
+        "u4_root_sha256",
+        "u4_manifest_sha256",
+    )
+    @classmethod
+    def _expectation_hashes(cls, value: str) -> str:
+        if not _SHA256.fullmatch(value):
+            raise ValueError("coverage expectation identities must be full lowercase SHA-256")
+        return value
+
+
+class CoverageAssessment(AuthorityModel):
+    schema_version: str = "pairwise-coverage-assessment/v1"
+    certificate_sha256: str | None = None
+    status: CoverageAssessmentStatus
+    failure_code: CoverageFailureCode | None = None
+    observed_tagged_union_count: int = Field(ge=0)
+    observed_tagged_union_sha256: str | None = None
+    recomputation_evidence_sha256: str | None = None
+
+    @field_validator(
+        "certificate_sha256", "observed_tagged_union_sha256", "recomputation_evidence_sha256"
+    )
+    @classmethod
+    def _assessment_hashes(cls, value: str | None) -> str | None:
+        if value is not None and not _SHA256.fullmatch(value):
+            raise ValueError("assessment identities must be full lowercase SHA-256")
+        return value
+
+    @model_validator(mode="after")
+    def _status_matches_failure(self) -> CoverageAssessment:
+        if self.status == CoverageAssessmentStatus.COMPLETE:
+            if self.failure_code is not None:
+                raise ValueError("complete assessment cannot carry a failure")
+            if (
+                self.certificate_sha256 is None
+                or self.observed_tagged_union_sha256 is None
+                or self.recomputation_evidence_sha256 is None
+            ):
+                raise ValueError(
+                    "complete assessment requires observed and recomputation identities"
+                )
+        elif self.failure_code is None:
+            raise ValueError("non-complete assessment requires a failure code")
+        return self
 
 
 def validate_utc_timestamp(value: str) -> str:
@@ -168,8 +419,7 @@ class QualificationTrustPolicy(AuthorityModel):
             for item in self.verifiers
         ]
         reviewer_keys = [
-            (item.approval_kind, item.reviewer_id, item.public_key_hex)
-            for item in self.reviewers
+            (item.approval_kind, item.reviewer_id, item.public_key_hex) for item in self.reviewers
         ]
         if verifier_keys != sorted(set(verifier_keys)) or not verifier_keys:
             raise ValueError("verifier trust entries must be nonempty, sorted, and unique")

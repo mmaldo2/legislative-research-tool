@@ -1,0 +1,33 @@
+{
+  "block_order": "ascending_sha256(seed|population_kind|candidate_id|repetition)",
+  "cell_orders": [
+    [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    [
+      "D",
+      "C",
+      "B",
+      "A"
+    ],
+    [
+      "C",
+      "D",
+      "A",
+      "B"
+    ],
+    [
+      "B",
+      "A",
+      "D",
+      "C"
+    ]
+  ],
+  "request_context_isolation": true,
+  "row_rng": "sha256(seed|cell|population_kind|candidate_id|repetition)",
+  "schema_version": "round6-counterbalanced-schedule/u7r1",
+  "seed": 8675309
+}

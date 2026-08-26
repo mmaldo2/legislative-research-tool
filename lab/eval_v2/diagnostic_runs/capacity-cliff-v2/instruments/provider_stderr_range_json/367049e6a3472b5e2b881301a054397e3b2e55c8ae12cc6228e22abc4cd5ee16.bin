@@ -1,0 +1,9 @@
+{
+  "device": 584575822909966170,
+  "end_offset": 42415,
+  "inode": 5348024558415378,
+  "path": "C:\\Users\\marcu\\legislative-research-tool\\.review-artifacts\\ollama-provider-diagnostic-20260825-qualification2\\stderr.log",
+  "prefix_sha256": "93648f362224fb4d80c9c9321482c6c469f18b9fdc5daa443a499e5646e16ba5",
+  "range_sha256": "a02cb8f9289a337a59b001c2340c100f8fe7f8e2fae21f590e892788ef7b1c4b",
+  "start_offset": 3128
+}

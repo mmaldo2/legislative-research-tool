@@ -219,7 +219,7 @@ def test_no_gold_anywhere_in_signature_or_effect():
     import lab.grounding as g
 
     params = list(inspect.signature(g.ground_answer).parameters)
-    assert params == ["template_id", "params", "answer", "records"]
+    assert params == ["template_id", "params", "answer", "records", "coverage"]
     src = Path(g.__file__).read_text(encoding="utf-8")
     assert "inst.gold" not in src and "gold" not in params
     records = records_from_trajectory([_step("real_thin_result.json")])
@@ -361,7 +361,8 @@ def test_harness_wiring_grounds_agent_rows_only(tmp_path, monkeypatch):
     assert lines[0].verdict.subscores["grounded"] == 1.0  # agent row grounded
     assert lines[1].verdict.subscores["grounded"] is None  # deterministic untouched
     assert verdicts[0].score == verdicts[1].score == 1.0  # score unaffected by grounding
-    assert all(line.trace_schema_version == "v2" for line in lines)
+    assert all(line.trace_schema_version == "u5" for line in lines)
+    assert all(line.outcome is not None for line in lines)
 
 
 def test_every_lift_template_has_recomputer_or_exemption():

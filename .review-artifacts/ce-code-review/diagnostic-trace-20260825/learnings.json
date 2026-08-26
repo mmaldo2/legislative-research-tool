@@ -1,0 +1,29 @@
+{
+  "reviewer": "learnings-researcher",
+  "findings": [
+    {
+      "title": "Wire recorder into default provider client",
+      "severity": "P1",
+      "file": "src/research_runtime/runtime.py",
+      "line": 248,
+      "why_it_matters": "Diagnostic runs using the runtime's normal local OpenAI-compatible construction cannot produce the required raw provider evidence: the recorder is retained only for reset/snapshot, while the default client is created without its httpx event hooks. The append-only ledger correctly rejects missing provider traces as insufficient, but that makes every normal diagnostic replay stop as an apparatus failure instead of establishing the requested independent provider/adapter correlation. This repeats the MCP integration learning that adapter or unit-level evidence is insufficient unless the real subprocess/provider path is exercised.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Pass the optional recorder into the local OpenAI-compatible model factory, create and retain a lifecycle-managed httpx.AsyncClient with event_hooks=recorder.event_hooks, and pass it as ChatOpenAI's http_async_client. Add an end-to-end runtime test that uses the default/local construction (or its real factory seam) and asserts a successful run has one matching provider trace and raw response body, rather than only testing the recorder and adapter in isolation.",
+      "confidence": 100,
+      "evidence": [
+        "src/research_runtime/runtime.py:248-255 -- return init_chat_model(config.model, model_provider=\"openai\", base_url=config.endpoint, api_key=\"ollama\", max_retries=0, **decoding_kwargs)"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [
+    "Relevant learning: docs/solutions/architecture/mcp-server-research-tools.md (2026-03-22, module src/mcp/src/services/chat_service/src/search/engine, category architecture, severity high) documents that mocked SDK clients missed real integration failures and explicitly requires exercising the actual integration path. The same boundary applies to this raw-provider tracing change.",
+    "The learning also establishes that subprocess/provider diagnostics must survive stderr loss and cold starts; the new ledger preserves process, GPU, and stderr-range artifacts, but those captures still need a real local-provider replay before being relied upon operationally."
+  ],
+  "testing_gaps": [
+    "No test constructs LangGraphResearchRuntime with provider_trace_recorder and the normal local_openai_compatible default model, then proves provider_call_traces and raw_response_body are populated and correlate with model_call_traces.",
+    "The existing probe and recorder tests use an independently-created ChatOpenAI/httpx client or direct httpx requests, so they do not validate the runtime wiring required by the diagnostic ledger."
+  ]
+}

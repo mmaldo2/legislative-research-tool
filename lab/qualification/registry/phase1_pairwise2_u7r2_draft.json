@@ -1,0 +1,44 @@
+{
+  "analysis_only": true,
+  "blockers": [
+    "external_adapter_lineage_completeness_unverified",
+    "independent_reviewer_approvals_missing"
+  ],
+  "claim_eligible": false,
+  "evidence_manifest": {
+    "media_type": "application/json",
+    "sha256": "2a065426f343d29e27bdd782ab76931fc81e6b7b902064c51d219d2703e27605",
+    "size_bytes": 10719,
+    "uri": "cas://sha256/2a065426f343d29e27bdd782ab76931fc81e6b7b902064c51d219d2703e27605"
+  },
+  "execution_mode": "qualification_only",
+  "predecessor": {
+    "analysis_only": true,
+    "blockers": [
+      "external_adapter_lineage_completeness_unverified",
+      "independent_reviewer_approvals_missing"
+    ],
+    "bundle_path": "lab/qualification/portable/phase1_pairwise2_u6r1_draft.zip",
+    "bundle_sha256": "968e688709688ee39c5bfb8903843d1d1631e47bb345c08bbc5cb16e9dc0cf0c",
+    "bundle_size_bytes": 58775114,
+    "claim_eligible": false,
+    "evidence_commit_sha": "0e5ee6d8efc631993baa4db29a7b983547c1a613",
+    "implementation_commit_sha": "5d5ece2f17584a18514c385478e90a8cde0c940e",
+    "manifest_sha256": "85a36a1b7f1af4837035d4bb3f591f3cdd5578f4fd00df981fefdddfe4a91650",
+    "manifest_size_bytes": 4505,
+    "qualification_state": "draft",
+    "root_path": "lab/qualification/registry/phase1_pairwise2_u6r1_draft.json",
+    "root_sha256": "4c6a6926c00a06d9c210f401f3e2b102d2ee3b3d47a2f86963c9d78f8bc38949",
+    "root_size_bytes": 844,
+    "schema_version": "phase1-pairwise2-u6-predecessor/v1"
+  },
+  "qualification_state": "draft",
+  "round6_execution_authorized": false,
+  "schema_version": "phase1-pairwise2-u7-experiment-contract-root/v2",
+  "successor_sequence": [
+    "complete_u8",
+    "complete_u9",
+    "only_then_round6_claim_eligible_evaluation"
+  ],
+  "task_id": "lift.pairwise2_118house"
+}

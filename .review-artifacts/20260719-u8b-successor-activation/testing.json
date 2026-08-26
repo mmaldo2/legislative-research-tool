@@ -1,0 +1,50 @@
+{
+  "reviewer": "testing",
+  "findings": [
+    {
+      "title": "Authority guard rejection paths have no tests",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_execution.py",
+      "line": 319,
+      "why_it_matters": "A regression in the separately authenticated pre-provider guard can turn an authority, runtime-distribution, tokenizer, or worktree drift into an undetected paid-execution risk. The current successor tests assert only constants and frozen-candidate selection, so none proves that each rejection prevents the next execution boundary from being reached.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Add successor-specific, fully mocked tests for Gate2ProviderGuard.revalidate_before_provider that separately change the authority commit, runtime distributions, tokenizer binding, tracked worktree, and untracked runtime code; assert the corresponding RuntimeError and that a provider-dispatch sentinel is never called. Add one passing control case for the clean committed authority.",
+      "confidence": 75,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_execution.py:319 --     def revalidate_before_provider(self, *, local_only: bool = False) -> None:",
+        "lab/qualification/u8b_gate2_successor_execution.py:324 --         if authority != self.authority or _commit(self.repo, \"HEAD\") != self.authority_commit_sha:",
+        "lab/qualification/u8b_gate2_successor_execution.py:327 --         if _runtime_distributions() != authority.runtime_distributions:",
+        "tests/test_lab/test_qualification_u8b_gate2_successor_execution.py:15 -- def test_successor_execution_scope_and_cumulative_cap_are_explicit() -> None:",
+        "tests/test_lab/test_qualification_u8b_gate2_successor_execution.py:21 -- def test_successor_execution_loads_only_the_replacement_schedule() -> None:"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Durability and closure paths have no tests",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 1146,
+      "why_it_matters": "An accounting or receipt-validation failure must still leave raw provider evidence durable, and the claimed portable closure must reject any corrupted member. Neither behavior is exercised by the successor test module, so a future change can silently violate the audit trail or accept an unverifiable closure before any paid run exposes it.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Add successor-runtime tests that make receipt validation fail after _persist_teacher_episode_before_receipt and assert the fsynced episode_result remains in the journal, then build a controlled successor closure that verifies successfully and assert tampering with a journal, freeze, or manifest member raises ValueError. Keep all provider interfaces mocked.",
+      "confidence": 75,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:1146 --     journal.append(\"episode_result\", {\"episode\": episode})",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1150 --     if not isinstance(served, list) or not served:",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1905 -- def verify_gate2_closure(payload: bytes) -> Gate2RunRecord:",
+        "tests/test_lab/test_qualification_u8b_gate2_successor_runtime.py:3 -- from lab.qualification.u8b_gate2_successor_runtime import (",
+        "tests/test_lab/test_qualification_u8b_gate2_successor_runtime.py:17 -- def test_successor_runtime_keeps_conservative_subscription_accounting() -> None:"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [],
+  "testing_gaps": [
+    "No successor-specific test proves that failed authority reauthentication blocks a provider boundary for every guard failure mode.",
+    "No successor-specific test proves raw evidence persists before receipt/accounting rejection or that the portable closure rejects corruption."
+  ]
+}

@@ -1,0 +1,785 @@
+{
+  "cell_count": 3,
+  "cells": [
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r01",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_flash_attn_off_v1\\bare__local__r01/2026-08-18T12-11-56-00-00_successor-runtime-bare_en9j8ixgTuLB2N2r4TKHyw.eval",
+      "metrics": {
+        "input_tokens": 18721,
+        "latency_ms": 274974.4942999678,
+        "model_calls": 17,
+        "output_tokens": 4048,
+        "total_tokens": 22769
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 1,
+      "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+      "samples": [
+        {
+          "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 32960.46269999351,
+            "model_calls": 1,
+            "output_tokens": 503,
+            "total_tokens": 1394
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "25a651dca8afbeb32396bc48a9c388b2d26f550023cb5c50eb892c6f995f6738",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3543,
+            "latency_ms": 37529.39029992558,
+            "model_calls": 3,
+            "output_tokens": 568,
+            "total_tokens": 4111
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":171,\"refused\":false,\"shared_events\":514}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+          "error": "message='RuntimeError(\"runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\")' traceback='  + Exception Group Traceback (most recent call last):\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1516, in task_run_sample\\n  |     async with anyio.create_task_group() as tg:\\n  |                ~~~~~~~~~~~~~~~~~~~~~~~^^\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_backends\\\\_asyncio.py\", line 811, in __aexit__\\n  |     raise BaseExceptionGroup(\\n  |         \"unhandled errors in a TaskGroup\", self._exceptions\\n  |     ) from None\\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\\n  +-+---------------- 1 ----------------\\n    | Traceback (most recent call last):\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    |     raise inner_exception(ex)\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    |     retval = await self._coro\\n    |              ^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    |     state = await plan(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    |     state = await solver(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    |     raise RuntimeError(\\n    |     ...<2 lines>...\\n    |     )\\n    | RuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n    +------------------------------------\\n\\nDuring handling of the above exception, another exception occurred:\\n\\nTraceback (most recent call last):\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    raise inner_exception(ex)\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    retval = await self._coro\\n             ^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    state = await plan(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    state = await solver(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    raise RuntimeError(\\n    ...<2 lines>...\\n    )\\nRuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n' traceback_ansi='\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1516 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_back \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m ends\\\\_asyncio.py:811 in __aexit__                                            \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 808 \\x1b[0m                    \\x1b[2m# added to self._exceptions so it\\'s ok to break e\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 809 \\x1b[0m                    \\x1b[2m# chaining and avoid adding a \"During handling of\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 810 \\x1b[0m                    \\x1b[2m# for each nesting level.\\x1b[0m                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m 811                     \\x1b[94mraise\\x1b[0m BaseExceptionGroup(                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 812 \\x1b[0m                        \\x1b[33m\"\\x1b[0m\\x1b[33munhandled errors in a TaskGroup\\x1b[0m\\x1b[33m\"\\x1b[0m, \\x1b[96mself\\x1b[0m._exce \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 813 \\x1b[0m                    ) \\x1b[94mfrom\\x1b[0m\\x1b[90m \\x1b[0m\\x1b[94mNone\\x1b[0m                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 814 \\x1b[0m                \\x1b[94melif\\x1b[0m exc_val:                                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mExceptionGroup: \\x1b[0munhandled errors in a TaskGroup \\x1b[1m(\\x1b[0m\\x1b[1;36m1\\x1b[0m sub-exception\\x1b[1m)\\x1b[0m\\n\\n\\x1b[35m+-\\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m Sub-exception #1 \\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m-+\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+-\\x1b[0m\\x1b[31m------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m-------------------\\x1b[0m\\x1b[31m-+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1519 in task_run_sample                            \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_ \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m core\\\\_tasks.py:278 in _run_coro                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                           \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1411 in run                                        \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\solver\\\\_plan.py:105 in __call__                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py: \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m 460 in solve                                                             \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:       \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                    \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+--------------------------------------------------------------------------+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m:      \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: \\x1b[0m   \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThe system detected an overrun of a stack-based buffer in this application. \\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThis overrun could potentially allow a malicious user to gain control of \\x1b[0m    \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mthis application.: CUDA error\\\\nCUDA error: shared object initialization \\x1b[0m     \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mfailed\\'\\x1b[0m, \\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m                  \\x1b[35m|\\x1b[0m\\n\\x1b[35m+------------------------------------------------------------------------------+\\x1b[0m\\n\\n\\x1b[3mDuring handling of the above exception, another exception occurred:\\x1b[0m\\n\\n\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1519 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\\\_tasks.py:278 in _run_coro                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                               \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1411 in run                                                \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m solver\\\\_plan.py:105 in __call__                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py:460  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m in solve                                                                     \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                          \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:           \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.exc\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                        \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m: \\n\\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: The \\x1b[0m\\n\\x1b[32msystem detected an overrun of a stack-based buffer in this application. This \\x1b[0m\\n\\x1b[32moverrun could potentially allow a malicious user to gain control of this \\x1b[0m\\n\\x1b[32mapplication.: CUDA error\\\\nCUDA error: shared object initialization failed\\'\\x1b[0m, \\n\\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m\\n'",
+          "metrics": null,
+          "operational_status": "APPARATUS_FAILURE",
+          "response": "\"\"",
+          "runtime_config_hash": null,
+          "runtime_status": null,
+          "scores": null
+        },
+        {
+          "candidate_id": "396ee44362bec2ac1c5611105ad867c32106f0f1a0c4690222e07b166b8229d8",
+          "error": "message='RuntimeError(\"runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\")' traceback='  + Exception Group Traceback (most recent call last):\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1516, in task_run_sample\\n  |     async with anyio.create_task_group() as tg:\\n  |                ~~~~~~~~~~~~~~~~~~~~~~~^^\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_backends\\\\_asyncio.py\", line 811, in __aexit__\\n  |     raise BaseExceptionGroup(\\n  |         \"unhandled errors in a TaskGroup\", self._exceptions\\n  |     ) from None\\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\\n  +-+---------------- 1 ----------------\\n    | Traceback (most recent call last):\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    |     raise inner_exception(ex)\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    |     retval = await self._coro\\n    |              ^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    |     state = await plan(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    |     state = await solver(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    |     raise RuntimeError(\\n    |     ...<2 lines>...\\n    |     )\\n    | RuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n    +------------------------------------\\n\\nDuring handling of the above exception, another exception occurred:\\n\\nTraceback (most recent call last):\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    raise inner_exception(ex)\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    retval = await self._coro\\n             ^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    state = await plan(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    state = await solver(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    raise RuntimeError(\\n    ...<2 lines>...\\n    )\\nRuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n' traceback_ansi='\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1516 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_back \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m ends\\\\_asyncio.py:811 in __aexit__                                            \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 808 \\x1b[0m                    \\x1b[2m# added to self._exceptions so it\\'s ok to break e\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 809 \\x1b[0m                    \\x1b[2m# chaining and avoid adding a \"During handling of\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 810 \\x1b[0m                    \\x1b[2m# for each nesting level.\\x1b[0m                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m 811                     \\x1b[94mraise\\x1b[0m BaseExceptionGroup(                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 812 \\x1b[0m                        \\x1b[33m\"\\x1b[0m\\x1b[33munhandled errors in a TaskGroup\\x1b[0m\\x1b[33m\"\\x1b[0m, \\x1b[96mself\\x1b[0m._exce \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 813 \\x1b[0m                    ) \\x1b[94mfrom\\x1b[0m\\x1b[90m \\x1b[0m\\x1b[94mNone\\x1b[0m                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 814 \\x1b[0m                \\x1b[94melif\\x1b[0m exc_val:                                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mExceptionGroup: \\x1b[0munhandled errors in a TaskGroup \\x1b[1m(\\x1b[0m\\x1b[1;36m1\\x1b[0m sub-exception\\x1b[1m)\\x1b[0m\\n\\n\\x1b[35m+-\\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m Sub-exception #1 \\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m-+\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+-\\x1b[0m\\x1b[31m------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m-------------------\\x1b[0m\\x1b[31m-+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1519 in task_run_sample                            \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_ \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m core\\\\_tasks.py:278 in _run_coro                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                           \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1411 in run                                        \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\solver\\\\_plan.py:105 in __call__                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py: \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m 460 in solve                                                             \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:       \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                    \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+--------------------------------------------------------------------------+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m:      \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: \\x1b[0m   \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThe system detected an overrun of a stack-based buffer in this application. \\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThis overrun could potentially allow a malicious user to gain control of \\x1b[0m    \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mthis application.: CUDA error\\\\nCUDA error: shared object initialization \\x1b[0m     \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mfailed\\'\\x1b[0m, \\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m                  \\x1b[35m|\\x1b[0m\\n\\x1b[35m+------------------------------------------------------------------------------+\\x1b[0m\\n\\n\\x1b[3mDuring handling of the above exception, another exception occurred:\\x1b[0m\\n\\n\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1519 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\\\_tasks.py:278 in _run_coro                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                               \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1411 in run                                                \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m solver\\\\_plan.py:105 in __call__                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py:460  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m in solve                                                                     \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                          \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:           \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.exc\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                        \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m: \\n\\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: The \\x1b[0m\\n\\x1b[32msystem detected an overrun of a stack-based buffer in this application. This \\x1b[0m\\n\\x1b[32moverrun could potentially allow a malicious user to gain control of this \\x1b[0m\\n\\x1b[32mapplication.: CUDA error\\\\nCUDA error: shared object initialization failed\\'\\x1b[0m, \\n\\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m\\n'",
+          "metrics": null,
+          "operational_status": "APPARATUS_FAILURE",
+          "response": "\"\"",
+          "runtime_config_hash": null,
+          "runtime_status": null,
+          "scores": null
+        },
+        {
+          "candidate_id": "725775c017c8abe431857ae40a94d8d764bba6c8a2646d44545530c35654aa0a",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3554,
+            "latency_ms": 26907.602700055577,
+            "model_calls": 3,
+            "output_tokens": 399,
+            "total_tokens": 3953
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":210,\"refused\":false,\"shared_events\":962}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "779c0c1079e5538b1312c40169056985c942f3508c7879f4632098d509d9963e",
+          "error": "message='RuntimeError(\"runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\")' traceback='  + Exception Group Traceback (most recent call last):\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1516, in task_run_sample\\n  |     async with anyio.create_task_group() as tg:\\n  |                ~~~~~~~~~~~~~~~~~~~~~~~^^\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_backends\\\\_asyncio.py\", line 811, in __aexit__\\n  |     raise BaseExceptionGroup(\\n  |         \"unhandled errors in a TaskGroup\", self._exceptions\\n  |     ) from None\\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\\n  +-+---------------- 1 ----------------\\n    | Traceback (most recent call last):\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    |     raise inner_exception(ex)\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    |     retval = await self._coro\\n    |              ^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    |     state = await plan(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    |     state = await solver(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    |     raise RuntimeError(\\n    |     ...<2 lines>...\\n    |     )\\n    | RuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n    +------------------------------------\\n\\nDuring handling of the above exception, another exception occurred:\\n\\nTraceback (most recent call last):\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    raise inner_exception(ex)\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    retval = await self._coro\\n             ^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    state = await plan(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    state = await solver(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    raise RuntimeError(\\n    ...<2 lines>...\\n    )\\nRuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n' traceback_ansi='\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1516 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_back \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m ends\\\\_asyncio.py:811 in __aexit__                                            \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 808 \\x1b[0m                    \\x1b[2m# added to self._exceptions so it\\'s ok to break e\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 809 \\x1b[0m                    \\x1b[2m# chaining and avoid adding a \"During handling of\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 810 \\x1b[0m                    \\x1b[2m# for each nesting level.\\x1b[0m                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m 811                     \\x1b[94mraise\\x1b[0m BaseExceptionGroup(                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 812 \\x1b[0m                        \\x1b[33m\"\\x1b[0m\\x1b[33munhandled errors in a TaskGroup\\x1b[0m\\x1b[33m\"\\x1b[0m, \\x1b[96mself\\x1b[0m._exce \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 813 \\x1b[0m                    ) \\x1b[94mfrom\\x1b[0m\\x1b[90m \\x1b[0m\\x1b[94mNone\\x1b[0m                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 814 \\x1b[0m                \\x1b[94melif\\x1b[0m exc_val:                                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mExceptionGroup: \\x1b[0munhandled errors in a TaskGroup \\x1b[1m(\\x1b[0m\\x1b[1;36m1\\x1b[0m sub-exception\\x1b[1m)\\x1b[0m\\n\\n\\x1b[35m+-\\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m Sub-exception #1 \\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m-+\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+-\\x1b[0m\\x1b[31m------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m-------------------\\x1b[0m\\x1b[31m-+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1519 in task_run_sample                            \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_ \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m core\\\\_tasks.py:278 in _run_coro                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                           \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1411 in run                                        \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\solver\\\\_plan.py:105 in __call__                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py: \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m 460 in solve                                                             \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:       \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                    \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+--------------------------------------------------------------------------+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m:      \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: \\x1b[0m   \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThe system detected an overrun of a stack-based buffer in this application. \\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThis overrun could potentially allow a malicious user to gain control of \\x1b[0m    \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mthis application.: CUDA error\\\\nCUDA error: shared object initialization \\x1b[0m     \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mfailed\\'\\x1b[0m, \\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m                  \\x1b[35m|\\x1b[0m\\n\\x1b[35m+------------------------------------------------------------------------------+\\x1b[0m\\n\\n\\x1b[3mDuring handling of the above exception, another exception occurred:\\x1b[0m\\n\\n\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1519 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\\\_tasks.py:278 in _run_coro                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                               \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1411 in run                                                \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m solver\\\\_plan.py:105 in __call__                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py:460  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m in solve                                                                     \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                          \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:           \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.exc\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                        \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m: \\n\\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: The \\x1b[0m\\n\\x1b[32msystem detected an overrun of a stack-based buffer in this application. This \\x1b[0m\\n\\x1b[32moverrun could potentially allow a malicious user to gain control of this \\x1b[0m\\n\\x1b[32mapplication.: CUDA error\\\\nCUDA error: shared object initialization failed\\'\\x1b[0m, \\n\\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m\\n'",
+          "metrics": null,
+          "operational_status": "APPARATUS_FAILURE",
+          "response": "\"\"",
+          "runtime_config_hash": null,
+          "runtime_status": null,
+          "scores": null
+        },
+        {
+          "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 22480.79320008401,
+            "model_calls": 1,
+            "output_tokens": 353,
+            "total_tokens": 1244
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "acbb8d124c4fce2d008d622b4ef352ca719d5b448c4da4b3818a0b14f2620f06",
+          "error": "message='RuntimeError(\"runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\")' traceback='  + Exception Group Traceback (most recent call last):\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1516, in task_run_sample\\n  |     async with anyio.create_task_group() as tg:\\n  |                ~~~~~~~~~~~~~~~~~~~~~~~^^\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_backends\\\\_asyncio.py\", line 811, in __aexit__\\n  |     raise BaseExceptionGroup(\\n  |         \"unhandled errors in a TaskGroup\", self._exceptions\\n  |     ) from None\\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\\n  +-+---------------- 1 ----------------\\n    | Traceback (most recent call last):\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    |     raise inner_exception(ex)\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    |     retval = await self._coro\\n    |              ^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    |     state = await plan(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    |     state = await solver(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    |     raise RuntimeError(\\n    |     ...<2 lines>...\\n    |     )\\n    | RuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n    +------------------------------------\\n\\nDuring handling of the above exception, another exception occurred:\\n\\nTraceback (most recent call last):\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    raise inner_exception(ex)\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    retval = await self._coro\\n             ^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    state = await plan(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    state = await solver(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    raise RuntimeError(\\n    ...<2 lines>...\\n    )\\nRuntimeError: runtime: InternalServerError: Error code: 500 - {\\'error\\': {\\'message\\': \\'llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error\\\\nCUDA error: shared object initialization failed\\', \\'type\\': \\'api_error\\', \\'param\\': None, \\'code\\': None}}\\n' traceback_ansi='\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1516 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_back \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m ends\\\\_asyncio.py:811 in __aexit__                                            \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 808 \\x1b[0m                    \\x1b[2m# added to self._exceptions so it\\'s ok to break e\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 809 \\x1b[0m                    \\x1b[2m# chaining and avoid adding a \"During handling of\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 810 \\x1b[0m                    \\x1b[2m# for each nesting level.\\x1b[0m                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m 811                     \\x1b[94mraise\\x1b[0m BaseExceptionGroup(                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 812 \\x1b[0m                        \\x1b[33m\"\\x1b[0m\\x1b[33munhandled errors in a TaskGroup\\x1b[0m\\x1b[33m\"\\x1b[0m, \\x1b[96mself\\x1b[0m._exce \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 813 \\x1b[0m                    ) \\x1b[94mfrom\\x1b[0m\\x1b[90m \\x1b[0m\\x1b[94mNone\\x1b[0m                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 814 \\x1b[0m                \\x1b[94melif\\x1b[0m exc_val:                                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mExceptionGroup: \\x1b[0munhandled errors in a TaskGroup \\x1b[1m(\\x1b[0m\\x1b[1;36m1\\x1b[0m sub-exception\\x1b[1m)\\x1b[0m\\n\\n\\x1b[35m+-\\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m Sub-exception #1 \\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m-+\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+-\\x1b[0m\\x1b[31m------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m-------------------\\x1b[0m\\x1b[31m-+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1519 in task_run_sample                            \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_ \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m core\\\\_tasks.py:278 in _run_coro                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                           \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1411 in run                                        \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\solver\\\\_plan.py:105 in __call__                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py: \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m 460 in solve                                                             \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:       \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                    \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+--------------------------------------------------------------------------+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m:      \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: \\x1b[0m   \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThe system detected an overrun of a stack-based buffer in this application. \\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mThis overrun could potentially allow a malicious user to gain control of \\x1b[0m    \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mthis application.: CUDA error\\\\nCUDA error: shared object initialization \\x1b[0m     \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[32mfailed\\'\\x1b[0m, \\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m                  \\x1b[35m|\\x1b[0m\\n\\x1b[35m+------------------------------------------------------------------------------+\\x1b[0m\\n\\n\\x1b[3mDuring handling of the above exception, another exception occurred:\\x1b[0m\\n\\n\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1519 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\\\_tasks.py:278 in _run_coro                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                               \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1411 in run                                                \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m solver\\\\_plan.py:105 in __call__                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py:460  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m in solve                                                                     \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                          \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:           \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.exc\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                        \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mRuntimeError: \\x1b[0mruntime: InternalServerError: Error code: \\x1b[1;36m500\\x1b[0m - \\x1b[1m{\\x1b[0m\\x1b[32m\\'error\\'\\x1b[0m: \\n\\x1b[1m{\\x1b[0m\\x1b[32m\\'message\\'\\x1b[0m: \\x1b[32m\\'llama-server process has terminated: exit status 0xc0000409: The \\x1b[0m\\n\\x1b[32msystem detected an overrun of a stack-based buffer in this application. This \\x1b[0m\\n\\x1b[32moverrun could potentially allow a malicious user to gain control of this \\x1b[0m\\n\\x1b[32mapplication.: CUDA error\\\\nCUDA error: shared object initialization failed\\'\\x1b[0m, \\n\\x1b[32m\\'type\\'\\x1b[0m: \\x1b[32m\\'api_error\\'\\x1b[0m, \\x1b[32m\\'param\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m, \\x1b[32m\\'code\\'\\x1b[0m: \\x1b[3;35mNone\\x1b[0m\\x1b[1m}\\x1b[0m\\x1b[1m}\\x1b[0m\\n'",
+          "metrics": null,
+          "operational_status": "APPARATUS_FAILURE",
+          "response": "\"\"",
+          "runtime_config_hash": null,
+          "runtime_status": null,
+          "scores": null
+        },
+        {
+          "candidate_id": "bc058aa6a3bd3da595b13cff2f9d30cd97b4da365bb0dc45be55c9b54ef59c78",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3533,
+            "latency_ms": 35008.53579991963,
+            "model_calls": 3,
+            "output_tokens": 531,
+            "total_tokens": 4064
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":233,\"refused\":false,\"shared_events\":795}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 1876,
+            "latency_ms": 53457.468900014646,
+            "model_calls": 2,
+            "output_tokens": 831,
+            "total_tokens": 2707
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 26782.755300053395,
+            "model_calls": 1,
+            "output_tokens": 417,
+            "total_tokens": 1308
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "dbe7e46fa2767840a99bf40d11952ee3f9a6a6b04dc6f65db3aa4eb248c12518",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3542,
+            "latency_ms": 39847.485399921425,
+            "model_calls": 3,
+            "output_tokens": 446,
+            "total_tokens": 3988
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":266,\"refused\":false,\"shared_events\":1153}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        }
+      ],
+      "score_totals": null,
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r02",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_flash_attn_off_v1\\bare__local__r02/2026-08-18T12-17-26-00-00_successor-runtime-bare_kkLHrpjYqEQD4oaFSDDF3b.eval",
+      "metrics": {
+        "input_tokens": 28404,
+        "latency_ms": 371901.43019973766,
+        "model_calls": 25,
+        "output_tokens": 5619,
+        "total_tokens": 34023
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 2,
+      "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+      "samples": [
+        {
+          "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 26204.007899970748,
+            "model_calls": 1,
+            "output_tokens": 397,
+            "total_tokens": 1288
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "25a651dca8afbeb32396bc48a9c388b2d26f550023cb5c50eb892c6f995f6738",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3543,
+            "latency_ms": 32141.6400000453,
+            "model_calls": 3,
+            "output_tokens": 482,
+            "total_tokens": 4025
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":171,\"refused\":false,\"shared_events\":514}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+          "error": "message=\"RuntimeError('provider: APIConnectionError: Connection error.')\" traceback='  + Exception Group Traceback (most recent call last):\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1516, in task_run_sample\\n  |     async with anyio.create_task_group() as tg:\\n  |                ~~~~~~~~~~~~~~~~~~~~~~~^^\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_backends\\\\_asyncio.py\", line 811, in __aexit__\\n  |     raise BaseExceptionGroup(\\n  |         \"unhandled errors in a TaskGroup\", self._exceptions\\n  |     ) from None\\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\\n  +-+---------------- 1 ----------------\\n    | Traceback (most recent call last):\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    |     raise inner_exception(ex)\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    |     retval = await self._coro\\n    |              ^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    |     state = await plan(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    |     state = await solver(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    |     raise RuntimeError(\\n    |     ...<2 lines>...\\n    |     )\\n    | RuntimeError: provider: APIConnectionError: Connection error.\\n    +------------------------------------\\n\\nDuring handling of the above exception, another exception occurred:\\n\\nTraceback (most recent call last):\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    raise inner_exception(ex)\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    retval = await self._coro\\n             ^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    state = await plan(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    state = await solver(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    raise RuntimeError(\\n    ...<2 lines>...\\n    )\\nRuntimeError: provider: APIConnectionError: Connection error.\\n' traceback_ansi='\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1516 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_back \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m ends\\\\_asyncio.py:811 in __aexit__                                            \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 808 \\x1b[0m                    \\x1b[2m# added to self._exceptions so it\\'s ok to break e\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 809 \\x1b[0m                    \\x1b[2m# chaining and avoid adding a \"During handling of\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 810 \\x1b[0m                    \\x1b[2m# for each nesting level.\\x1b[0m                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m 811                     \\x1b[94mraise\\x1b[0m BaseExceptionGroup(                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 812 \\x1b[0m                        \\x1b[33m\"\\x1b[0m\\x1b[33munhandled errors in a TaskGroup\\x1b[0m\\x1b[33m\"\\x1b[0m, \\x1b[96mself\\x1b[0m._exce \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 813 \\x1b[0m                    ) \\x1b[94mfrom\\x1b[0m\\x1b[90m \\x1b[0m\\x1b[94mNone\\x1b[0m                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 814 \\x1b[0m                \\x1b[94melif\\x1b[0m exc_val:                                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mExceptionGroup: \\x1b[0munhandled errors in a TaskGroup \\x1b[1m(\\x1b[0m\\x1b[1;36m1\\x1b[0m sub-exception\\x1b[1m)\\x1b[0m\\n\\n\\x1b[35m+-\\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m Sub-exception #1 \\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m-+\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+-\\x1b[0m\\x1b[31m------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m-------------------\\x1b[0m\\x1b[31m-+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1519 in task_run_sample                            \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_ \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m core\\\\_tasks.py:278 in _run_coro                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                           \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1411 in run                                        \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\solver\\\\_plan.py:105 in __call__                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py: \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m 460 in solve                                                             \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:       \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                    \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+--------------------------------------------------------------------------+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1;91mRuntimeError: \\x1b[0mprovider: APIConnectionError: Connection error.                \\x1b[35m|\\x1b[0m\\n\\x1b[35m+------------------------------------------------------------------------------+\\x1b[0m\\n\\n\\x1b[3mDuring handling of the above exception, another exception occurred:\\x1b[0m\\n\\n\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1519 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\\\_tasks.py:278 in _run_coro                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                               \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1411 in run                                                \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m solver\\\\_plan.py:105 in __call__                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py:460  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m in solve                                                                     \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                          \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:           \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.exc\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                        \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mRuntimeError: \\x1b[0mprovider: APIConnectionError: Connection error.\\n'",
+          "metrics": null,
+          "operational_status": "APPARATUS_FAILURE",
+          "response": "\"\"",
+          "runtime_config_hash": null,
+          "runtime_status": null,
+          "scores": null
+        },
+        {
+          "candidate_id": "396ee44362bec2ac1c5611105ad867c32106f0f1a0c4690222e07b166b8229d8",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3551,
+            "latency_ms": 34337.16699993238,
+            "model_calls": 3,
+            "output_tokens": 519,
+            "total_tokens": 4070
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":992,\"refused\":false,\"shared_events\":1149}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "725775c017c8abe431857ae40a94d8d764bba6c8a2646d44545530c35654aa0a",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3554,
+            "latency_ms": 38455.38189995568,
+            "model_calls": 3,
+            "output_tokens": 583,
+            "total_tokens": 4137
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":210,\"refused\":false,\"shared_events\":962}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "779c0c1079e5538b1312c40169056985c942f3508c7879f4632098d509d9963e",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3573,
+            "latency_ms": 36042.57940000389,
+            "model_calls": 3,
+            "output_tokens": 547,
+            "total_tokens": 4120
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1139,\"refused\":false,\"shared_events\":1179}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 27512.077699997462,
+            "model_calls": 1,
+            "output_tokens": 422,
+            "total_tokens": 1313
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "acbb8d124c4fce2d008d622b4ef352ca719d5b448c4da4b3818a0b14f2620f06",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3544,
+            "latency_ms": 31672.131499974057,
+            "model_calls": 3,
+            "output_tokens": 474,
+            "total_tokens": 4018
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":900,\"refused\":false,\"shared_events\":1105}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "bc058aa6a3bd3da595b13cff2f9d30cd97b4da365bb0dc45be55c9b54ef59c78",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3533,
+            "latency_ms": 38006.91629992798,
+            "model_calls": 3,
+            "output_tokens": 566,
+            "total_tokens": 4099
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":233,\"refused\":false,\"shared_events\":795}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 36472.392899915576,
+            "model_calls": 1,
+            "output_tokens": 559,
+            "total_tokens": 1450
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 35830.42909996584,
+            "model_calls": 1,
+            "output_tokens": 534,
+            "total_tokens": 1425
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "dbe7e46fa2767840a99bf40d11952ee3f9a6a6b04dc6f65db3aa4eb248c12518",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3542,
+            "latency_ms": 35226.70650004875,
+            "model_calls": 3,
+            "output_tokens": 536,
+            "total_tokens": 4078
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":266,\"refused\":false,\"shared_events\":1153}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        }
+      ],
+      "score_totals": null,
+      "tier": "local"
+    },
+    {
+      "arm": "bare",
+      "cell_id": "bare__local__r03",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "log_location": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_flash_attn_off_v1\\bare__local__r03/2026-08-18T12-23-38-00-00_successor-runtime-bare_BFtnrYGSDiuEbcDxJuSQWt.eval",
+      "metrics": {
+        "input_tokens": 29375,
+        "latency_ms": 602665.616900078,
+        "model_calls": 26,
+        "output_tokens": 6207,
+        "total_tokens": 35582
+      },
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "operational_status": "APPARATUS_FAILURE",
+      "provider": "local_openai_compatible",
+      "repetition": 3,
+      "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+      "samples": [
+        {
+          "candidate_id": "191b63e8c32d610efca967de78e0ebbef39e65f30013a98a5d5dc742b52581c4",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 17358.49390004296,
+            "model_calls": 1,
+            "output_tokens": 260,
+            "total_tokens": 1151
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "25a651dca8afbeb32396bc48a9c388b2d26f550023cb5c50eb892c6f995f6738",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3543,
+            "latency_ms": 36268.265899969265,
+            "model_calls": 3,
+            "output_tokens": 526,
+            "total_tokens": 4069
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":171,\"refused\":false,\"shared_events\":514}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+          "error": "message=\"RuntimeError('provider: APIConnectionError: Connection error.')\" traceback='  + Exception Group Traceback (most recent call last):\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1516, in task_run_sample\\n  |     async with anyio.create_task_group() as tg:\\n  |                ~~~~~~~~~~~~~~~~~~~~~~~^^\\n  |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_backends\\\\_asyncio.py\", line 811, in __aexit__\\n  |     raise BaseExceptionGroup(\\n  |         \"unhandled errors in a TaskGroup\", self._exceptions\\n  |     ) from None\\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\\n  +-+---------------- 1 ----------------\\n    | Traceback (most recent call last):\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    |     raise inner_exception(ex)\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    |     retval = await self._coro\\n    |              ^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    |     state = await plan(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    |     state = await solver(state, generate)\\n    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n    |   File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    |     raise RuntimeError(\\n    |     ...<2 lines>...\\n    |     )\\n    | RuntimeError: provider: APIConnectionError: Connection error.\\n    +------------------------------------\\n\\nDuring handling of the above exception, another exception occurred:\\n\\nTraceback (most recent call last):\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1519, in task_run_sample\\n    raise inner_exception(ex)\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core\\\\_tasks.py\", line 278, in _run_coro\\n    retval = await self._coro\\n             ^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\_eval\\\\task\\\\run.py\", line 1411, in run\\n    state = await plan(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\solver\\\\_plan.py\", line 105, in __call__\\n    state = await solver(state, generate)\\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py\", line 460, in solve\\n    raise RuntimeError(\\n    ...<2 lines>...\\n    )\\nRuntimeError: provider: APIConnectionError: Connection error.\\n' traceback_ansi='\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1516 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_back \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m ends\\\\_asyncio.py:811 in __aexit__                                            \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 808 \\x1b[0m                    \\x1b[2m# added to self._exceptions so it\\'s ok to break e\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 809 \\x1b[0m                    \\x1b[2m# chaining and avoid adding a \"During handling of\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 810 \\x1b[0m                    \\x1b[2m# for each nesting level.\\x1b[0m                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m 811                     \\x1b[94mraise\\x1b[0m BaseExceptionGroup(                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 812 \\x1b[0m                        \\x1b[33m\"\\x1b[0m\\x1b[33munhandled errors in a TaskGroup\\x1b[0m\\x1b[33m\"\\x1b[0m, \\x1b[96mself\\x1b[0m._exce \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 813 \\x1b[0m                    ) \\x1b[94mfrom\\x1b[0m\\x1b[90m \\x1b[0m\\x1b[94mNone\\x1b[0m                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m 814 \\x1b[0m                \\x1b[94melif\\x1b[0m exc_val:                                         \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mExceptionGroup: \\x1b[0munhandled errors in a TaskGroup \\x1b[1m(\\x1b[0m\\x1b[1;36m1\\x1b[0m sub-exception\\x1b[1m)\\x1b[0m\\n\\n\\x1b[35m+-\\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m Sub-exception #1 \\x1b[0m\\x1b[35m-----------------------------\\x1b[0m\\x1b[35m-+\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+-\\x1b[0m\\x1b[31m------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m-------------------\\x1b[0m\\x1b[31m-+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1519 in task_run_sample                            \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_ \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m core\\\\_tasks.py:278 in _run_coro                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                   \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                           \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                              \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\_eval\\\\task\\\\run.py:1411 in run                                        \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m _ai\\\\solver\\\\_plan.py:105 in __call__                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py: \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m 460 in solve                                                             \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m                                                                          \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                      \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:       \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure\\x1b[0m \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                    \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                  \\x1b[31m|\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[31m+--------------------------------------------------------------------------+\\x1b[0m \\x1b[35m|\\x1b[0m\\n\\x1b[35m|\\x1b[0m \\x1b[1;91mRuntimeError: \\x1b[0mprovider: APIConnectionError: Connection error.                \\x1b[35m|\\x1b[0m\\n\\x1b[35m+------------------------------------------------------------------------------+\\x1b[0m\\n\\n\\x1b[3mDuring handling of the above exception, another exception occurred:\\x1b[0m\\n\\n\\x1b[31m+-\\x1b[0m\\x1b[31m--------------------\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[1;31mTraceback \\x1b[0m\\x1b[1;2;31m(most recent call last)\\x1b[0m\\x1b[31m \\x1b[0m\\x1b[31m---------------------\\x1b[0m\\x1b[31m-+\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1519 in task_run_sample                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\anyio\\\\_core \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\\\_tasks.py:278 in _run_coro                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m275 \\x1b[0m                                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m276 \\x1b[0m        \\x1b[94mwith\\x1b[0m \\x1b[96mself\\x1b[0m._cancel_scope:                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m277 \\x1b[0m            \\x1b[94mtry\\x1b[0m:                                                       \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m278                 retval = \\x1b[94mawait\\x1b[0m \\x1b[96mself\\x1b[0m._coro                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m279 \\x1b[0m            \\x1b[94mexcept\\x1b[0m \\x1b[96mBaseException\\x1b[0m \\x1b[94mas\\x1b[0m exc:                               \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m280 \\x1b[0m                \\x1b[96mself\\x1b[0m._exception = exc                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m281 \\x1b[0m                \\x1b[94mraise\\x1b[0m                                                  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m _eval\\\\task\\\\run.py:1411 in run                                                \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\.venv\\\\Lib\\\\site-packages\\\\inspect_ai\\\\ \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m solver\\\\_plan.py:105 in __call__                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m C:\\\\Users\\\\marcu\\\\legislative-research-tool\\\\lab\\\\eval_v2\\\\successor_spike.py:460  \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m in solve                                                                     \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m                                                                              \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m457 \\x1b[0m            )                                                          \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m458 \\x1b[0m            \\x1b[94mif\\x1b[0m result.status \\x1b[95mis\\x1b[0m RunStatus.APPARATUS_FAILURE:           \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m459 \\x1b[0m                \\x1b[94massert\\x1b[0m result.failure \\x1b[95mis\\x1b[0m \\x1b[95mnot\\x1b[0m \\x1b[94mNone\\x1b[0m                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m \\x1b[31m> \\x1b[0m460                 \\x1b[1;4;94mraise\\x1b[0m\\x1b[1;4m \\x1b[0m\\x1b[1;4;96mRuntimeError\\x1b[0m\\x1b[1;4m(\\x1b[0m                                    \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m461 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.kind.value\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m: \\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.exc\\x1b[0m \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m462 \\x1b[0m                    \\x1b[1;4;33mf\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m\\x1b[1;4;33m{\\x1b[0m\\x1b[1;4mresult.failure.message\\x1b[0m\\x1b[1;4;33m}\\x1b[0m\\x1b[1;4;33m\"\\x1b[0m                        \\x1b[31m|\\x1b[0m\\n\\x1b[31m|\\x1b[0m   \\x1b[2m463 \\x1b[0m                \\x1b[1;4m)\\x1b[0m                                                      \\x1b[31m|\\x1b[0m\\n\\x1b[31m+------------------------------------------------------------------------------+\\x1b[0m\\n\\x1b[1;91mRuntimeError: \\x1b[0mprovider: APIConnectionError: Connection error.\\n'",
+          "metrics": null,
+          "operational_status": "APPARATUS_FAILURE",
+          "response": "\"\"",
+          "runtime_config_hash": null,
+          "runtime_status": null,
+          "scores": null
+        },
+        {
+          "candidate_id": "396ee44362bec2ac1c5611105ad867c32106f0f1a0c4690222e07b166b8229d8",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3551,
+            "latency_ms": 140811.4277999848,
+            "model_calls": 3,
+            "output_tokens": 479,
+            "total_tokens": 4030
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":992,\"refused\":false,\"shared_events\":1149}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "725775c017c8abe431857ae40a94d8d764bba6c8a2646d44545530c35654aa0a",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3554,
+            "latency_ms": 49750.13709999621,
+            "model_calls": 3,
+            "output_tokens": 738,
+            "total_tokens": 4292
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":210,\"refused\":false,\"shared_events\":962}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "779c0c1079e5538b1312c40169056985c942f3508c7879f4632098d509d9963e",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3567,
+            "latency_ms": 33085.9797000885,
+            "model_calls": 3,
+            "output_tokens": 457,
+            "total_tokens": 4024
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":1139,\"refused\":false,\"shared_events\":1179}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "a92dca86151a354299359b83b767b206c11d7da51f8aa73bd382996e3d69896f",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 24768.806700012647,
+            "model_calls": 1,
+            "output_tokens": 370,
+            "total_tokens": 1261
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "acbb8d124c4fce2d008d622b4ef352ca719d5b448c4da4b3818a0b14f2620f06",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3544,
+            "latency_ms": 91894.17039998807,
+            "model_calls": 3,
+            "output_tokens": 505,
+            "total_tokens": 4049
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":900,\"refused\":false,\"shared_events\":1105}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "bc058aa6a3bd3da595b13cff2f9d30cd97b4da365bb0dc45be55c9b54ef59c78",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3525,
+            "latency_ms": 40424.4368999498,
+            "model_calls": 3,
+            "output_tokens": 589,
+            "total_tokens": 4114
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":233,\"refused\":false,\"shared_events\":795}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "d0b412a123e47477797d0d0c2e1aef8306126b086a08a11d50b4aa02d1a950ee",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 891,
+            "latency_ms": 29542.64460003469,
+            "model_calls": 1,
+            "output_tokens": 446,
+            "total_tokens": 1337
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        },
+        {
+          "candidate_id": "d7012e8b7b969a08a5b381cf1858aef63295f78f85bb840783a85e0630745a82",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 1876,
+            "latency_ms": 81302.7599999914,
+            "model_calls": 2,
+            "output_tokens": 1232,
+            "total_tokens": 3108
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":null,\"refused\":true,\"shared_events\":null}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "refused",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 1,
+            "evidence_pass": 1
+          }
+        },
+        {
+          "candidate_id": "dbe7e46fa2767840a99bf40d11952ee3f9a6a6b04dc6f65db3aa4eb248c12518",
+          "error": null,
+          "metrics": {
+            "cost_usd": null,
+            "input_tokens": 3542,
+            "latency_ms": 57458.493900019675,
+            "model_calls": 3,
+            "output_tokens": 605,
+            "total_tokens": 4147
+          },
+          "operational_status": "MODEL_OUTCOME",
+          "response": "{\"agreements\":266,\"refused\":false,\"shared_events\":1153}",
+          "runtime_config_hash": "b73c09342314c61a49cc0e387169aebd3335859bf0af2496d0cf1aa0465b270c",
+          "runtime_status": "completed",
+          "scores": {
+            "answer_pass": 1,
+            "corpus_admit": 0,
+            "evidence_pass": 0
+          }
+        }
+      ],
+      "score_totals": null,
+      "tier": "local"
+    }
+  ],
+  "decision": {
+    "apparatus": "UNSTABLE",
+    "model_consistency": "UNDETERMINED",
+    "quality": "UNDETERMINED",
+    "reasons": [
+      "bare/local/r01: incomplete apparatus path",
+      "bare/local/r02: incomplete apparatus path",
+      "bare/local/r03: incomplete apparatus path"
+    ],
+    "resources": "UNDETERMINED",
+    "verdict": "STOP_OR_REVISE"
+  },
+  "repetitions": 3,
+  "sample_count_per_cell": 12,
+  "schema_version": "successor-runtime-spike-result/v1",
+  "spec": "lab\\eval_v2\\specs\\successor_local_qwen35_stability_flash_attn_off_v1.json",
+  "spec_snapshot": {
+    "path": "C:\\Users\\marcu\\legislative-research-tool\\lab\\eval_v2\\runs\\successor_local_qwen35_stability_flash_attn_off_v1\\spec.snapshot.json",
+    "sha256": "1ec9be2c8298efc4009c89fd50e65b30ba005d434aed0c14fd7c91c56956252e"
+  },
+  "trajectory_count": 36
+}

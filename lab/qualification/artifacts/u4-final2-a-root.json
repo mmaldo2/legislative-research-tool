@@ -1,0 +1,27 @@
+{
+  "analysis_only": true,
+  "blockers": [
+    "boundary_evidence_incomplete",
+    "fresh_post_predicate_population_required",
+    "frozen_ambiguity_candidates_invalid",
+    "independent_reviewer_approvals_missing",
+    "model_visible_entity_exposure_policy_unresolved",
+    "preregistered_authoritative_item_sample_missing",
+    "preregistered_authoritative_source_sample_incomplete",
+    "shortcut_policy_not_validated",
+    "task_semantic_authority_unresolved",
+    "zero_shared_contract_conflict_unresolved"
+  ],
+  "claim_eligible": false,
+  "evidence_manifest": {
+    "media_type": "application/json",
+    "sha256": "58d6da121b6b104150a4fb447af9423c3418d952c702825e6e51db20250a5b26",
+    "size_bytes": 44194,
+    "uri": "cas://sha256/58d6da121b6b104150a4fb447af9423c3418d952c702825e6e51db20250a5b26"
+  },
+  "execution_mode": "qualification_only",
+  "qualification_state": "draft",
+  "schema_version": "phase1-pairwise2-u4-evidence-root/v1",
+  "task_id": "lift.pairwise2_118house",
+  "u3_root_sha256": "da48800f891ed3e43a8cdfeb330ca70524d538b4e19cc3dbea9853a7d5779008"
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": "u8b-gate2-bounded-recovery/v1",
+  "created_at": "2026-07-23T02:38:49.2964469Z",
+  "reconciled_at": "2026-07-23T02:42:47.4030242Z",
+  "run_id": "u8b-gate2-active-primary-v1",
+  "protocol_sha256": "e34eb7466cc9fc4933ea2f2e090014550f3ee3a3e494fc8d217ee92371b78f3b",
+  "authorization_id": "6bba4f0cc75e17e79881ead08d2198e6c4453f0708ba434c2b9081a42e647d55",
+  "decision_timing": {
+    "aggregate_results_consulted": false,
+    "basis": "apparatus interruption and durable position state only",
+    "made_before_paid_continuation": true
+  },
+  "incident": {
+    "position": 80,
+    "candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+    "call_id": "u8b-gate2-active-primary-v1-0080-ff08aedb9a014a159239e2779b6242f0",
+    "route": "claude",
+    "model": "claude-sonnet-4-6",
+    "durable_state_before_reconciliation": "dispatch_intent",
+    "durable_raw_present": false,
+    "diagnostic_transcript": "position_0080_claude_sdk_transcript.diagnostic.jsonl",
+    "diagnostic_submit_answer_calls": 0,
+    "classification": "apparatus_censored",
+    "cause": "Codex CLI invoked the runner without shell_command.timeout_ms; the approximately ten-second command handle expired with exit 124 while the child process continued unmanaged and was later terminated mid-episode"
+  },
+  "recovery_policy": {
+    "preserve_completed_prefix": [0, 79],
+    "reconcile_position_80_as": "dispatch_intent_without_durable_output",
+    "redispatch_position_80_in_primary": false,
+    "continue_primary_positions": [81, 161],
+    "primary_continuation_attempts": 1,
+    "replacement_attempts": 1,
+    "replacement_candidate_id": "2ef32b5986eca017a0f7d92cfc5f6782d85384e91055cade8d157ceba4e078b5",
+    "replacement_route": "claude",
+    "replacement_model": "claude-sonnet-4-6",
+    "replacement_use": "solely replace apparatus-censored position 80 in the recovery closure",
+    "partial_transcript_use": "diagnostic_only_never_graded",
+    "additional_retries_or_replacements": 0,
+    "primary_manifest_status_with_unknown": "noncertifying_until_recovery_closure"
+  },
+  "financial_bounds": {
+    "authorization_cap_usd": "109.24631040",
+    "reserved_before_reconciliation_usd": "56.00",
+    "maximum_remaining_primary_reservation_usd": "53.24631040",
+    "maximum_replacement_reservation_usd": "0.80"
+  },
+  "execution_constraints": {
+    "frozen_runner_commit": "e0cb43847fb9fff66ad3fdf9ddc2833346e1a227",
+    "runner_code_changes_before_primary_continuation": false,
+    "required_shell_timeout_ms": 14400000,
+    "never_launch_a_second_process_while_the_first_is_alive": true,
+    "primary_execution_window_ends_at": "2026-07-25T21:49:31-04:00"
+  },
+  "status": "reconciled_pending_paid_continuation_approval"
+}

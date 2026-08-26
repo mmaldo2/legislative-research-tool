@@ -1,0 +1,49 @@
+{
+  "reviewer": "reliability",
+  "findings": [
+    {
+      "title": "Parent factories reject successor guard and cap",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 1465,
+      "why_it_matters": "The first successor solver construction is rejected because both inherited factories require the parent module's nominal Gate2ProviderGuard type, while this change creates a distinct successor guard. Even if that type check is widened, the inherited open-model factory also requires the parent $60.00 cap while the successor meter correctly uses $59.60. The run will record a terminal incident before the affected provider boundary and can never finish the exact 162-trajectory schedule; use a successor-specific private factory (or a tightly parameterized shared one) that validates the successor guard and its committed cap without weakening the parent authority checks.",
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Add successor-specific teacher and open-model factories, or parameterize the existing private factories with an explicit authority contract, so they accept only the successor Gate2ProviderGuard and require the authority's 59.60000000 hard cap. Keep the parent factories locked to their original guard/cap, then add a no-provider construction test for both successor policies.",
+      "confidence": 100,
+      "evidence": [
+        "lab/solvers.py:1906 -- if not isinstance(gate2_guard, Gate2ProviderGuard):",
+        "lab/qualification/u8b_gate2_successor_execution.py:314 -- class Gate2ProviderGuard:",
+        "lab/qualification/u8b_gate2_successor_runtime.py:1465 -- solver = _create_u8b_gate2_teacher_solver(",
+        "lab/qualification/u8b_gate2_successor_execution.py:63 -- HARD_CAP_USD = __import__(\"decimal\").Decimal(\"59.60000000\")",
+        "lab/qualification/u8b_gate2_execution.py:82 -- HARD_CAP_USD = Decimal(\"60.00000000\")"
+      ],
+      "pre_existing": false
+    },
+    {
+      "title": "Publish certification only after closure verification",
+      "severity": "P1",
+      "file": "lab/qualification/u8b_gate2_successor_runtime.py",
+      "line": 2217,
+      "why_it_matters": "A crash or verification failure after the corpus files and CERTIFIED run record are written leaves durable output that claims a certified run, but no verified portable closure. The outer execution handler then appends a terminal incident, so the run cannot be retried or repaired automatically even though the public artifacts remain. Build and verify the closure from in-memory payloads before publishing any certification-facing output, and publish the run record only after the closure and its referenced artifacts are durable.",
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Keep certified corpus payloads and ArtifactRefs in memory, build and verify the closure first, then publish the closure and corpus artifacts; write RUN_RECORD_PATH last as the certification commit point. Add failure-injection tests for build_gate2_closure and verify_gate2_closure that assert no certified run record or published corpus remains on failure.",
+      "confidence": 100,
+      "evidence": [
+        "lab/qualification/u8b_gate2_successor_runtime.py:2217 -- atomic_write(repo / path, payload)",
+        "lab/qualification/u8b_gate2_successor_runtime.py:2264 -- atomic_write(repo / RUN_RECORD_PATH, canonical_json_bytes(run_record))",
+        "lab/qualification/u8b_gate2_successor_runtime.py:2271 -- if verify_gate2_closure(closure) != run_record:",
+        "lab/qualification/u8b_gate2_successor_runtime.py:2273 -- atomic_write(repo / CLOSURE_PATH, closure)"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [],
+  "testing_gaps": [
+    "The new tests do not construct either inherited provider factory with the successor guard and 59.60 cap, so the deterministic pre-dispatch failure is not exercised.",
+    "No failure-injection test covers a closure build or verification failure after all episodes complete and verifies that certification-facing files remain unpublished."
+  ]
+}

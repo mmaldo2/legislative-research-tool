@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.deps import get_session
+from src.models.sponsorship import latest_sponsorship_episodes
 from src.schemas.bill import (
     BillActionResponse,
     BillDetailResponse,
@@ -117,14 +118,31 @@ async def get_bill_endpoint(
         key=lambda a: a.action_date,
     )
 
+    sponsorship_history = sorted(
+        [
+            SponsorResponse(
+                person_id=s.person_id,
+                name=s.person.name,
+                party=s.person.party,
+                classification=s.classification,
+                episode=s.episode,
+                sponsorship_date=s.sponsorship_date,
+                sponsorship_withdrawn_date=s.sponsorship_withdrawn_date,
+                is_original_cosponsor=s.is_original_cosponsor,
+                source_name=s.source_name,
+                source_url=s.source_url,
+                source_retrieved_at=s.source_retrieved_at,
+            )
+            for s in bill.sponsorships
+        ],
+        key=lambda sponsor: (sponsor.classification, sponsor.person_id, sponsor.episode),
+    )
+    history_by_key = {
+        (row.person_id, row.classification, row.episode): row for row in sponsorship_history
+    }
     sponsors = [
-        SponsorResponse(
-            person_id=s.person_id,
-            name=s.person.name,
-            party=s.person.party,
-            classification=s.classification,
-        )
-        for s in bill.sponsorships
+        history_by_key[(sponsorship.person_id, sponsorship.classification, sponsorship.episode)]
+        for sponsorship in latest_sponsorship_episodes(bill.sponsorships)
     ]
 
     return BillDetailResponse(
@@ -145,4 +163,5 @@ async def get_bill_endpoint(
         texts=texts,
         actions=actions,
         sponsors=sponsors,
+        sponsorship_history=sponsorship_history,
     )

@@ -22,6 +22,7 @@ from src.database import async_session_factory
 from src.llm.codex_local_bridge import CodexLocalBridge
 from src.llm.harness import LLMHarness
 from src.llm.prompts import research_assistant_v1
+from src.llm.tool_payloads import encode_position_records, person_name_query_tokens
 from src.models.bill import Bill
 from src.models.bill_text import texts_without_markup
 from src.models.conversation import Conversation, ConversationMessage
@@ -29,7 +30,7 @@ from src.models.jurisdiction import Jurisdiction
 from src.models.person import Person
 from src.models.person_party_span import PersonPartySpan
 from src.models.session import LegislativeSession
-from src.models.sponsorship import Sponsorship
+from src.models.sponsorship import Sponsorship, latest_sponsorship_episodes
 from src.models.vote import VoteEvent, VoteRecord
 from src.schemas.chat import (
     ChatMessageResponse,
@@ -174,7 +175,7 @@ async def _tool_get_bill_detail(
             "party": s.person.party,
             "classification": s.classification,
         }
-        for s in bill.sponsorships
+        for s in latest_sponsorship_episodes(bill.sponsorships)
     ]
 
     detail = {
@@ -456,7 +457,7 @@ async def _tool_find_people(
     try:
         # Alphabetic tokens only (drops 'Jr.', commas, a bioguide id, etc.). `isalpha` guarantees no
         # LIKE wildcards (%/_) in a token, so the f-string pattern is injection-safe.
-        tokens = [t for t in name.lower().replace(",", " ").split() if t.isalpha()]
+        tokens = person_name_query_tokens(name)
         if not tokens:
             return json.dumps(
                 {"people": [], "count": 0}
@@ -487,6 +488,76 @@ async def _tool_find_people(
     except Exception:
         logger.exception("find_people failed for name=%r congress=%r", name, congress)
         return json.dumps({"error": "Failed to find people."})
+
+
+async def _tool_get_person_by_id(
+    arguments: dict[str, Any], db: AsyncSession, harness: LLMHarness
+) -> str:
+    """Resolve one exact member ID in a valid voting window.
+
+    Unlike ``find_people``, this tool is authoritative for absence. A missing member becomes
+    ``status=not_found`` only after the requested Congress/chamber is proven to exist. Invalid
+    scope and database failures remain errors so they cannot be mistaken for refusal evidence.
+    """
+
+    raw_person_id = arguments.get("person_id")
+    congress = str(arguments.get("congress", ""))
+    chamber = str(arguments.get("chamber", ""))
+    if not isinstance(raw_person_id, str) or not raw_person_id.strip():
+        return json.dumps({"error": "person_id must be a non-empty string."})
+    person_id = raw_person_id.strip()
+    scope = {"congress": congress, "chamber": chamber}
+    try:
+        person = (
+            await db.execute(
+                select(Person.id, Person.name)
+                .join(VoteRecord, VoteRecord.person_id == Person.id)
+                .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+                .join(Bill, Bill.id == VoteEvent.bill_id)
+                .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+                .where(
+                    Person.id == person_id,
+                    LegislativeSession.identifier == congress,
+                    VoteEvent.chamber == chamber,
+                )
+                .limit(1)
+            )
+        ).first()
+        if person is not None:
+            found_id, found_name = person
+            return json.dumps(
+                {
+                    "status": "found",
+                    "person": {"person_id": found_id, "name": found_name},
+                    "scope": scope,
+                }
+            )
+
+        scope_exists = (
+            await db.execute(
+                select(VoteEvent.id)
+                .join(Bill, Bill.id == VoteEvent.bill_id)
+                .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+                .where(
+                    LegislativeSession.identifier == congress,
+                    VoteEvent.chamber == chamber,
+                )
+                .limit(1)
+            )
+        ).first()
+        if scope_exists is None:
+            return json.dumps(
+                {"error": f"Voting scope unavailable in {chamber} Congress {congress}."}
+            )
+        return json.dumps({"status": "not_found", "person": None, "scope": scope})
+    except Exception:
+        logger.exception(
+            "get_person_by_id failed for person_id=%r congress=%r chamber=%r",
+            person_id,
+            congress,
+            chamber,
+        )
+        return json.dumps({"error": "Failed to get person by ID."})
 
 
 async def _tool_get_member_voting_record(
@@ -535,9 +606,7 @@ async def _tool_get_member_voting_record(
         return json.dumps({"error": "Failed to retrieve the member voting record."})
 
 
-def _encode_detailed_records(
-    person_id: str, congress: str, chamber: str, rows: list[tuple]
-) -> str:
+def _encode_detailed_records(person_id: str, congress: str, chamber: str, rows: list[tuple]) -> str:
     """Compact COLUMNAR encoding of a member's voting record with per-event context.
 
     Legend tables (options/results/motions) replace repeated strings with small indices, and the
@@ -591,9 +660,7 @@ def _encode_detailed_records(
     )
 
 
-def _encode_position_records(
-    person_id: str, congress: str, chamber: str, rows: list[tuple]
-) -> str:
+def _encode_position_records(person_id: str, congress: str, chamber: str, rows: list[tuple]) -> str:
     """MINIMAL columnar encoding of a member's voting record: positions only, no event context.
 
     The two-column sibling of `_encode_detailed_records`, built so TWO members' full records fit
@@ -602,25 +669,7 @@ def _encode_position_records(
     lab/runs/round5_pairwise_payload_budget.json; the format is FROZEN against that
     measurement). Pure function (no DB). Row tuples: (vote_event_id, option).
     """
-    options = sorted({r[1] for r in rows})
-    o_idx = {v: i for i, v in enumerate(options)}
-    ids = [r[0] for r in rows]
-    prefix = os.path.commonprefix(ids) if len(ids) > 1 else ""
-    return json.dumps(
-        {
-            "person_id": person_id,
-            "congress": congress,
-            "chamber": chamber,
-            "count": len(rows),
-            "legend": {
-                "id_prefix": prefix,
-                "options": options,
-                "columns": ["vote_event_id_suffix", "option_idx"],
-            },
-            "rows": [[r[0][len(prefix) :], o_idx[r[1]]] for r in rows],
-        },
-        separators=(",", ":"),
-    )
+    return encode_position_records(person_id, congress, chamber, rows)
 
 
 async def _tool_get_member_vote_positions(
@@ -941,6 +990,7 @@ _TOOL_HANDLERS: dict[str, _ToolHandler] = {
     "get_member_sponsorships": _tool_get_member_sponsorships,
     "list_vote_events": _tool_list_vote_events,
     "find_people": _tool_find_people,
+    "get_person_by_id": _tool_get_person_by_id,
     "get_member_voting_record": _tool_get_member_voting_record,
     "get_member_voting_record_detailed": _tool_get_member_voting_record_detailed,
     "get_member_vote_positions": _tool_get_member_vote_positions,

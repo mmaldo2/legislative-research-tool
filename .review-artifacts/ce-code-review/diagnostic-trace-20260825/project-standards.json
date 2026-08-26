@@ -1,0 +1,24 @@
+{
+  "reviewer": "project-standards",
+  "findings": [
+    {
+      "title": "Annotate diagnostic lock context manager",
+      "severity": "P2",
+      "file": "lab/eval_v2/diagnostic_experiments.py",
+      "line": 210,
+      "why_it_matters": "The new append-only diagnostic ledger's lock helper bypasses the project's requirement for type hints everywhere. That leaves the context-manager return contract unchecked in code responsible for serializing ledger writes; declaring its yielded type removes the suppression and lets static checking validate callers.",
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "suggested_fix": "Import Iterator from collections.abc and declare `_run_lock(path: Path) -> Iterator[None]`; remove the `# type: ignore[no-untyped-def]` suppression.",
+      "confidence": 100,
+      "evidence": [
+        "lab/eval_v2/diagnostic_experiments.py:210 -- def _run_lock(path: Path):  # type: ignore[no-untyped-def]",
+        "CLAUDE.md: Conventions -- Python 3.12+, type hints everywhere"
+      ],
+      "pre_existing": false
+    }
+  ],
+  "residual_risks": [],
+  "testing_gaps": []
+}

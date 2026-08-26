@@ -27,6 +27,10 @@ dependencies = [
     "mcp>=1.20.0",
     "claude-agent-sdk>=0.1.58",
     "psycopg2-binary>=2.9.0",  # lab/ benchmark harness — sync raw SQL (mirrors autoresearch)
+    "deepagents==0.7.6",
+    "langchain-anthropic>=1.5.6",
+    "langchain-openai>=1.5.1",
+    "langchain-openrouter>=0.2.8",
 ]
 
 [project.optional-dependencies]
@@ -36,6 +40,7 @@ dev = [
     "deepeval>=1.5.0",
     "ruff>=0.8.0",
     "duckdb>=1.1.0",  # lab/ engine-portability + adversarial gold fixtures (test-only)
+    "inspect-ai==0.3.249",
 ]
 
 [project.scripts]
@@ -47,6 +52,7 @@ legis-qa-agent = "src.agents.cli:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = ["--import-mode=importlib"]
 markers = [
     "requires_pg: test needs a live Postgres (skipped when unreachable)",
     "requires_docker: test needs a working Docker daemon (skipped when unavailable)",

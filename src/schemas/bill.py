@@ -39,6 +39,13 @@ class SponsorResponse(BaseModel):
     name: str
     party: str | None = None
     classification: str  # primary, cosponsor
+    episode: int = 0
+    sponsorship_date: date | None = None
+    sponsorship_withdrawn_date: date | None = None
+    is_original_cosponsor: bool | None = None
+    source_name: str | None = None
+    source_url: str | None = None
+    source_retrieved_at: datetime | None = None
 
 
 class BillDetailResponse(BaseModel):
@@ -59,6 +66,7 @@ class BillDetailResponse(BaseModel):
     texts: list[BillTextResponse] = []
     actions: list[BillActionResponse] = []
     sponsors: list[SponsorResponse] = []
+    sponsorship_history: list[SponsorResponse] = []
 
 
 class BillListResponse(BaseModel):

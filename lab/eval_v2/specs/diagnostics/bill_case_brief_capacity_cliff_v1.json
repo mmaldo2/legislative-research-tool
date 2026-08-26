@@ -1,0 +1,101 @@
+{
+  "schema_version": "bill-case-brief-diagnostic-spec/v1",
+  "experiment_id": "capacity-cliff-v1",
+  "hypothesis": "A 24k requested context budget recovers the observed two-call capacity-cliff failures without destabilizing matched controls.",
+  "official_run_id": "bill-case-brief-qwen35-v1",
+  "official_run_spec": {
+    "path": "lab/eval_v2/specs/bill_case_brief_frozen_v1.json",
+    "sha256": "3237b199420932620dcdffe343a048aeee3d1045a9bdfd8c078e0a0b93ccd7c6"
+  },
+  "replay_policy": "already_exposed_only",
+  "diagnostic_root": "lab/eval_v2/diagnostic_runs",
+  "cases": [
+    {"case_id": "bcb_case_b36e5aa71ec0a7cae3413830", "identifier": "S4369", "position": 9, "role": "capacity_failure"},
+    {"case_id": "bcb_case_5666bba16913a8e1a8467745", "identifier": "HR2313", "position": 27, "role": "capacity_failure"},
+    {"case_id": "bcb_case_384edf7f4458778f6cc281fa", "identifier": "S3250", "position": 35, "role": "capacity_failure"},
+    {"case_id": "bcb_case_06f626e1fb6276f32bb3d714", "identifier": "S3640", "position": 48, "role": "capacity_failure"},
+    {"case_id": "bcb_case_60974851c53e223eb632e019", "identifier": "HR2908", "position": 3, "role": "matched_control"},
+    {"case_id": "bcb_case_78abafa17af89396fec3411a", "identifier": "S1197", "position": 20, "role": "matched_control"},
+    {"case_id": "bcb_case_fab6f6dd1c3e95b18b7dac11", "identifier": "HR7332", "position": 30, "role": "matched_control"},
+    {"case_id": "bcb_case_aff259e59b797b5aaa6f9cf2", "identifier": "HR5179", "position": 29, "role": "matched_control"}
+  ],
+  "arms": [
+    {
+      "arm_id": "ctx16k",
+      "model": "legislative-qwen3.5:27b-q3-text-16k",
+      "model_digest": "550876f30d77dca2f215ef5a3c30e0f71fff63f5e8afadca4805c0b483b9b21e",
+      "requested_context_tokens": 16384,
+      "runtime_fingerprint": "b1c7e5b84aaf7c3a9c82a690635ae2f5db52e4815154d299546c5f5b2d419e81",
+      "response_transport": "prompt_only"
+    },
+    {
+      "arm_id": "ctx24k",
+      "model": "legislative-qwen3.5:27b-q3-text-32k",
+      "model_digest": "3bc7c6fbbf390981cd411b906e065e302a66cd87743c41ae70d920523e2cf8c1",
+      "requested_context_tokens": 24576,
+      "runtime_fingerprint": "7024495590cb9ac08fd44c64d22e4fbb91035d659ac2cffc5281a9f9e0301acd",
+      "response_transport": "prompt_only"
+    }
+  ],
+  "runtime_pins": {
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "provider": "local_openai_compatible",
+    "provider_implementation": "ollama 0.32.15",
+    "decoding": {"temperature": 0.0, "top_p": 1.0, "top_k": null, "seed": 42},
+    "max_model_calls": 6,
+    "max_total_tokens": 32768,
+    "timeout_seconds": 900.0,
+    "ollama": {
+      "flash_attention": false,
+      "kv_cache_type": "f16",
+      "llm_library": "cuda_v13",
+      "num_parallel": 1
+    },
+    "gpu": "NVIDIA GeForce RTX 5080"
+  },
+  "schedule": {
+    "algorithm": "balanced_latin_square",
+    "case_order": [
+      "bcb_case_b36e5aa71ec0a7cae3413830",
+      "bcb_case_5666bba16913a8e1a8467745",
+      "bcb_case_384edf7f4458778f6cc281fa",
+      "bcb_case_06f626e1fb6276f32bb3d714",
+      "bcb_case_60974851c53e223eb632e019",
+      "bcb_case_78abafa17af89396fec3411a",
+      "bcb_case_fab6f6dd1c3e95b18b7dac11",
+      "bcb_case_aff259e59b797b5aaa6f9cf2"
+    ],
+    "arm_order": ["ctx16k", "ctx24k"],
+    "repetitions": 1,
+    "warmup": {"per_arm": 1, "excluded_from_analysis": true}
+  },
+  "instruments": {
+    "finish_reason": true,
+    "gpu_snapshot": true,
+    "parsed_adapter_message": true,
+    "parser_outcome": true,
+    "per_call_token_usage": true,
+    "provider_process_snapshot": true,
+    "provider_stderr_byte_range": true,
+    "raw_provider_response": true,
+    "reasoning_fingerprint": true,
+    "request_message_shapes": true,
+    "runtime_identity": true,
+    "tool_trace": true
+  },
+  "stop_policy": {
+    "apparatus_failure": "stop",
+    "automatic_resume": false,
+    "trace_insufficiency": "apparatus_failure"
+  },
+  "derived_contract": {
+    "schema_valid": "boolean",
+    "factual_score": "integer",
+    "evidence_score": "integer",
+    "output_tps": "number"
+  },
+  "decision_rule": {
+    "support_if": "ctx24k recovers at least 3 of 4 capacity failures, all 4 controls remain schema-valid at the same transport, and the correlated traces identify provider capacity termination rather than adapter loss",
+    "reject_if": "the recovery threshold is missed, any control regresses, or trace sufficiency fails"
+  }
+}
